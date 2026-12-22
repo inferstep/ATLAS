@@ -63,6 +63,9 @@ type ChatCompletions struct {
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
 	CompiledPrompt bool
+	// SessionRank adds old regions of the session to a compiled prompt, the best text match with the current request
+	// first (#1195). With no compiled prompt it does nothing. A research switch, off by default.
+	SessionRank bool
 	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
 	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
 	SyntaxCheck       bool

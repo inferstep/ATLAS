@@ -75,6 +75,11 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
 			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
 		}
+	case "SessionRank":
+		hasRegions := func(request sentRequest) bool { return strings.Contains(request.body, "# Old parts of this session") }
+		if slices.ContainsFunc(off, hasRegions) || !slices.ContainsFunc(on, hasRegions) {
+			t.Error("the model must get old regions with SessionRank on, and no old region with SessionRank off")
+		}
 	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
@@ -99,17 +104,13 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 		sent = append(sent, sentRequest{to, current.name, string(body)})
 		return current.reply
 	}
-	// Each prompt has 16384 tokens, the size from which masking replaces old tool results, and it fits in the slot.
-	tokens := `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/health":
 		case "/props":
 			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
-		case "/apply-template":
-			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
-		case "/tokenize":
-			io.WriteString(w, tokens)
+		case "/apply-template", "/tokenize":
+			io.WriteString(w, countingReply(t, r))
 		case "/v1/chat/completions":
 			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, receive("model", r))
@@ -131,6 +132,9 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
+	if name == "SessionRank" {
+		handler.CompiledPrompt = true // In both positions: the switch acts only in a compiled prompt.
+	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
 	server := httptest.NewServer(mux)
@@ -157,6 +161,24 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	mu.Lock()
 	defer mu.Unlock()
 	return sent
+}
+
+// countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from
+// which masking replaces old tool results, and it fits in the slot. A packet with no other message has 1 token, so old regions fit in it.
+func countingReply(t *testing.T, r *http.Request) string {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	switch {
+	case strings.HasPrefix(string(body), `{"messages":[{"content":"ATLAS made this message`):
+		return `{"prompt":"only a packet"}`
+	case r.URL.Path == "/apply-template":
+		return `{"prompt":"the prompt of the request"}`
+	case strings.Contains(string(body), "only a packet"):
+		return `{"tokens":[0]}`
+	}
+	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 }
 
 // expectedReply gives the reply of the engine. With EvidenceChain on, the final reply after a file change also has the completion note.
