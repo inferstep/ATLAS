@@ -4,11 +4,12 @@ Date 2026-12-21. [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The evidence chain is a research configuration of the endpoint. The model runs its tests with the tools of the client, and ATLAS uses only the results that the client sends.
-This page is part 1 of 5: the design, and a baseline count on stored runs. No part of the chain is built, and no product code changes here.
+This page was part 1 of 5: the design, and a baseline count on stored runs. The endpoint now also has part 2 (the work state block) and part 3 (the repair).
+One switch controls them, and it is off. The completion note is not built.
 
 **The answer in short.** The model already starts tests: 54 of 88 completion claims follow a collected test, and 32 follow a meaningful one.
 Only 2 of 48 runs have a failed test after a change, so a repair has little input.
-Thus part 2 first checks if a short block of facts gives more relevant tests. The repair is built only after that check.
+Thus part 2 first checked if a short block of facts gives more relevant tests. That check gave "not reached". [The note of 2026-12-22](#note-of-2026-12-22-the-check-sets-the-priority) tells why the repair is built.
 
 ## Definitions of the baseline count
 
@@ -106,7 +107,7 @@ The model usually repaired the command itself: each run had a meaningful result 
 ### What the numbers mean for the design
 
 - **The repair part has little input in the bare arm.** Fewer than 5 of 48 runs have a failed check, by both readings.
-  So [the early sign](#the-early-sign-a-gate-of-part-2) decides if the build of the repair starts.
+  So [the early sign](#the-early-sign-a-gate-of-part-2) sets the priority of the repair.
 - The bare arm delivered 22 of 48 runs ([calibration](development-split-v4-calibration.md#delivery)). So 26 runs were not delivered, and at most 4 of them can have a failed check.
   At least 22 failed runs show the endpoint no failed test. More repair stages cannot reach these runs. A better test can.
 - The model already starts tests. By the second look, 75 of 88 claims follow a collected test, but only 48 follow a meaningful one.
@@ -216,10 +217,11 @@ This is a step before the rule. The frozen rule and its script do not change.
 - The test command ran after an applied file change in the open turn.
 - The client gave an exit line with a number above 0.
 - The status belongs to the test. A part after `;`, a pipe, `||`, `&` or a new line hides it.
-- The test collected at least one test.
+- The test collected at least one test. A Python run that stopped at an import error or a syntax error of a file also counts as no collected test.
 
 A hidden status, a result that the endpoint cannot read and a test run that stopped in the collection are not failures.
 So an import error in the collection starts no repair. The block still shows its error line to the model.
+The rule for the import error and the syntax error is only in the repair. The block and the counts of this page do not use it.
 
 **Why a rule of its own.** The registered rule in `services/proxy/internal/verifier/checked.go` needs the name of a changed file or of its test in the command.
 It found a failure in 1 of 48 runs, although 58 of 143 test results had a non-zero exit status.
@@ -236,6 +238,7 @@ The endpoint sends V3 a turn request (`wire.V3Turn`) with these data for each fa
 - the real result text of the client.
 
 When the messages do not show that code, the endpoint sends no request.
+The limits of the candidate step also apply: the profile must recognize the client version, and the file must be a code file with 10 lines or more.
 
 The list `stages` in `services/proxy/internal/candidates/turn.go` stays as it is for `ATLAS_CANDIDATES`. The chain uses its own list:
 
@@ -251,6 +254,7 @@ The list `stages` in `services/proxy/internal/candidates/turn.go` stays as it is
 
 - The stage that makes three new candidates and the first-reply path are out.
 - The repair stops after six failed checks in a turn (Part 3c, 3c.4). One request has at most two repairs, also when `ATLAS_V3_REPAIRS` is higher.
+  The code changes of one reply share these two repairs.
 - When V3 does not answer or gives no valid code, the client gets the reply of the model.
 - ATLAS does not run the repaired code. The next test at the client shows if the repair helped.
 
@@ -287,16 +291,16 @@ The findings are from the [reconciliation of client test evidence](client-test-e
 | Model-written tests can share the mistake of the model: 4 of 44 were clean on wrong work. | A new test of the model is evidence for the model, not a verdict of ATLAS. |
 | `pip list` with a search for `pytest` counted as a test in 4 cases. | The chain uses the frozen fact 1 rule, not a search for a word. |
 | 21 of 21 clean results came from 10 events, because each request counted again. | A result counts one time, at its first arrival. |
-| 20 of 21 undelivered runs had no unrepaired failed check. | The first gate is the start of tests, before the repair is built. The round reports the failed checks on wrong work. |
+| 20 of 21 undelivered runs had no unrepaired failed check. | The early check counts the start of tests first. The round reports the failed checks on wrong work. |
 
 One limit stays. An old test that fails after a change starts a repair, because the endpoint cannot see the class.
 This can be correct (the change broke old behaviour) or wrong (the request changed that behaviour). The harm replay of part 3 counts both.
 
 ## The early sign, a gate of part 2
 
-Part 3 is not built before this check passes. **The check is no measurement of a gain.** It reads no grade and gives no scored result.
+**The check is no measurement of a gain.** It reads no grade and gives no scored result.
 The [page of the check](evidence-chain-early-check.md) has its rules, the harm replay and the result.
-**Result on 2026-12-22: "not reached".** The two checks failed, so part 3 does not start.
+**Result on 2026-12-22: "not reached".** The two checks failed. The list below is the recorded rule, and [the note after it](#note-of-2026-12-22-the-check-sets-the-priority) changes its effect on part 3.
 
 - **Tasks:** 8 of the 36 tasks that `phase0-development-split-v4` took from the split before it. The 24 new tasks stay unseen for the wording.
 - **Draw:** sort the 36 task names by the SHA-256 of the text `1329:<task name>`, in lower-case hexadecimal. The first 8 are for the first check, and the next 8 for the second. The draw uses no grade.
@@ -316,6 +320,25 @@ The check also reports these numbers for both positions. They have no limit:
 The bare arm of this page has 61.1 % for the same measure, and 84.4 % with the variables removed. So 50 % is a low limit when tasks start with a test.
 Most of the 36 tasks start with no test. Thus the comparison with the switch off is the important half of the rule. With 8 pairs, only a large effect is visible.
 
+### Note of 2026-12-22: the check sets the priority
+
+The result "not reached" stays, and so do the rules and the counts. The result does not stop part 3. It sets the priority of part 3: low.
+
+- By [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 3, a proxy number cannot stop a mechanism whose entry rule is a live test of delivery or efficiency. The share of turns with a test is a proxy number.
+- The repair enters the product only after a measured gain in live runs. The integrated round ([#1770](https://github.com/inferstep/ATLAS/issues/1770)) does that test, and it needs the repair as a part of its configuration.
+- So part 3 is built behind the switch, and the switch stays off.
+
+**The input of the repair.** The early check and [the harm replay](#result-of-the-harm-replay-of-part-3) give these counts:
+
+| Records | Turns with a failed check | Runs with a failed check | Runs with a repair start | Tasks with a repair start |
+| --- | ---: | ---: | ---: | ---: |
+| Early check, switch on | 2 of 26 | 2 of 16 | not counted | not counted |
+| Early check, switch off | 0 of 26 | 0 of 16 | not counted | not counted |
+| The 216 runs of the harm replay | not counted | not counted | 15 of 216 | 8 of 36 |
+
+This input is enough for a test in the integrated round: ADR 0027, rule 2, needs a mechanism that acts in four tasks or more.
+A gain from the repair alone is not expected, because the repair can act in about 7 % of the runs.
+
 ## The harm replay
 
 Each replay reads stored records on the processor. It sends no request to a model.
@@ -329,6 +352,60 @@ Each replay reads stored records on the processor. It sends no request to a mode
 - **Sample:** 100 blocks (part 2), all repair starts up to 100 (part 3) and 100 notes (part 4) from the 216 runs. The order is the SHA-256 of `1329:<run>:<request number>`.
 - A person or a second reader compares each statement of the sample with the messages. The second reader does not see the code of the rule.
 - A stop holds the part until its cause is repaired. Then the full replay runs again with the next 100 of the order.
+
+### Result of the harm replay of part 3
+
+The replay ran on 2026-12-22. **The final replay has no stop.** `TestEvidenceChainReplay` sends each stored client request through the route of the endpoint, with the switch on.
+The test answers the calls to the engine and to V3 itself. The model reply is the stored reply, so the repairs do not run here.
+A second rule in the test, written apart from the product rule, finds the failed checks for the comparison.
+
+```sh
+cd services/proxy
+ATLAS_REPAIR_REPLAY_RUNS="$RUNS" ATLAS_REPAIR_REPLAY_STARTS="$STARTS" \
+  go test ./internal/endpoint -run TestEvidenceChainReplay -v -timeout 100m
+```
+
+| Count | 216 runs | 48 bare runs |
+| --- | ---: | ---: |
+| Requests with a reply | 4,312 | 1,259 |
+| Code changes after a failed check | 18 | 5 |
+| Of these, at the stage `pr_cot` | 17 | 5 |
+| Of these, at the stage `refinement` | 1 | 0 |
+| Repair starts | 18 | 2 |
+| Runs with a repair start | 15 | 2 |
+| Tasks with a repair start | 8 | 2 |
+| Repairs with no failed check of the open turn | 0 | 0 |
+| Repairs from a hidden status | 0 | 0 |
+| Repairs from a run with no collected test | 0 | 0 |
+| Failures of an old test that the request made wrong | 0 | not read |
+
+Three code changes of the bare runs started no repair, because the limits of [the repair](#the-repair) left them out. The replay does not record which limit it was.
+
+**The first replay had three wrong starts in two runs.** In each one, a Python test file stopped at an import error or a syntax error before its first test.
+The text of these stops is not in the rule for "no collected test". The second rule marked only one of the three, and a comparison of the lists of starts showed the other two.
+Both rules now know these stops. Then the full replay ran again. The 216 runs have only 18 starts, so there is no next group of 100.
+
+**The second reader.** A model session compared all 18 repair starts of the 216 runs with the messages. It had the conditions in words, and it did not see the code of the rules.
+
+| Question for the 18 starts | Answer |
+| --- | ---: |
+| Each named failure is a failed check of the open turn | 18 |
+| A failed check is missing | 0 |
+| The code before each failure and the result text agree with the messages | 18 |
+| The failed test is an old test, and the request made it wrong | 0 |
+| The change is in a test file | 11 |
+| The change is in a product file | 7 |
+
+For two starts, the open turn shows only an edit of the file. A read of the file in an earlier turn of the same request gives the rest.
+
+**What the reader saw about the use of the repair:**
+
+- In 13 starts, the cause was a mistake in a test that the model wrote. In 2 starts, it was a defect of the product code. In 3 starts, the test file did not import the new function.
+- In 5 of the 7 starts with a product file, the wrong part was the self-test at the end of that file.
+- In 1 start, a later run of the changed file had already ended without an error. The design counts each failed check of the turn, so the repair still starts.
+- The starts are not independent cases. Two pairs of runs have the same or almost the same messages.
+
+So most repairs would work on a test, not on the product code. This is one more reason to expect no gain from the repair alone.
 
 ## What the integrated round reports
 
@@ -365,7 +442,7 @@ Each part gets its own plan, which starts from this page.
 4. The harm replay of part 2 has no stop.
 5. The early check gives its numbers, and the report says "continue" or "not reached".
 
-**Part 3: the checked fact and the repair.** It starts only after "continue".
+**Part 3: the checked fact and the repair.** The first rule was that it starts only after "continue". [The note of 2026-12-22](#note-of-2026-12-22-the-check-sets-the-priority) replaces that rule.
 
 1. Its plan gives the number of failed checks in the early check, and says if the repair has enough input.
 2. Tests show each condition of a failed check, and that `CheckedState` and `FailedChecks` give the same answers as before.

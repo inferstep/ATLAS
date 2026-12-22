@@ -3,12 +3,13 @@
 [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769), part 2. The [design](evidence-chain.md) defines each term and each rule.
 
 The endpoint can add a **work state block** to the last message of an engine request. The switch `EvidenceChain` controls it, and it is off.
-This page asks two questions before part 3 is built:
+This page asks two questions about the block:
 
 1. Does the block say only true things, and does it keep the token budget? The harm replay answers this on stored requests.
 2. With the block, does the model run a test after its last change? The early check answers this with 16 or 32 live runs.
 
-**The result is "not reached".** The harm replay has no stop, but [the first check](#the-first-check) and [the second check](#the-second-check) fail. Part 3 does not start.
+**The result is "not reached".** The harm replay has no stop, but [the first check](#the-first-check) and [the second check](#the-second-check) fail.
+This result does not stop part 3, the repair. [The note of 2026-12-22](#note-of-2026-12-22) gives the reason.
 
 **The early check is no measurement of a gain.** Nobody read a grade for this page, and it gives no scored result.
 
@@ -189,4 +190,11 @@ In six of the seven, the model ran its own program, and in five of these six it 
 - The check has one run for each task and position. The difference of one turn between the positions can be chance.
 - The check does not tell why the model did not follow the sentence. The place, the length and the words of the block are possible causes, and so is the model.
 
-**The decision.** The result is "not reached". Part 3 does not start, and there is no third check. The switch `EvidenceChain` stays off.
+**The decision.** The result is "not reached", and there is no third check. The switch `EvidenceChain` stays off.
+
+## Note of 2026-12-22
+
+The rules, the counts and the result "not reached" of this page stay as they are. One effect of the result changes.
+The recorded rule says that part 3 does not start after a second failed check. By [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 3, a proxy number cannot stop a mechanism whose entry rule is a live test.
+The share of this page is a proxy number. So the result sets the priority of part 3, and part 3 is built with its switch off.
+The [design page](evidence-chain.md#note-of-2026-12-22-the-check-sets-the-priority) has the full reason and the input of the repair.
