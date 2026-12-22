@@ -91,19 +91,22 @@ def main(argv=None, docker=subprocess.run) -> int:
     for arm in arms:
         arm.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     with contextlib.ExitStack() as files:
-        folders = [files.enter_context(open_file(arm.out, os.O_RDONLY)) for arm in arms]
-        engine = files.enter_context(open_file(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT))
+        folders = [files.enter_context(LockFile(arm.out, os.O_RDONLY)) for arm in arms]
+        engine = files.enter_context(LockFile(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT))
         return run_all(tasks, arms, folders, engine, docker)
 
 
-@contextlib.contextmanager
-def open_file(path: Path, flags: int):
-    """Open a file or a folder for its lock. The close at the end of the command ends the lock."""
-    file = os.open(path, flags, 0o600)
-    try:
-        yield file
-    finally:
-        os.close(file)
+class LockFile:
+    """An open file or folder for a lock. The close at the end of the command ends the lock."""
+
+    def __init__(self, path: Path, flags: int):
+        self.file = os.open(path, flags, 0o600)
+
+    def __enter__(self) -> int:
+        return self.file
+
+    def __exit__(self, *_error):
+        os.close(self.file)
 
 
 def arguments_of_arms(args) -> list:
