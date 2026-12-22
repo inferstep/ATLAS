@@ -195,6 +195,8 @@ jobs:
           # A download can break off, or the site can refuse it (HTTP 429). The
           # step tries a failed build again after three waits: 60, 180 and 300
           # seconds. A fourth failure fails the step with Gradle's own words.
+          # A merge queue run reads no cache. A refusal through all waits takes
+          # its pull request out of the queue, so the board starts it again.
           # Each try writes kotlin-compile.log again, so the check below reads
           # the last one.
           build() {
