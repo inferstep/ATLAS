@@ -29,10 +29,11 @@ The endpoint reads these settings from the environment:
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
 | ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. The setting does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
-| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three counts below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value then stops the start. |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting, the three counts below and `ATLAS_V3_STAGES_OFF` below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value then stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_CANDIDATES | 6 | The largest number of candidates of one V3 request: 1 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
+| ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The ten names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. The stages `probe` and `self_tests` do no work for a request of the endpoint, so to name them has no effect on the reply. |
 
 With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
 This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).
@@ -58,7 +59,7 @@ A request with `stream: false` gets no reasoning of V3 and no ATLAS line.
 The endpoint sets no time limit for V3. The three counts are the limit, and the request ends when the client leaves.
 A reply with two or more code files divides the model calls in equal parts between its V3 requests.
 With the switch on, the endpoint does not start when the address or a count is wrong.
-With the switch off, the endpoint does not read these four settings and sends V3 no request.
+With the switch off, the endpoint does not read these five settings and sends V3 no request.
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
@@ -75,6 +76,13 @@ The switch `MaskingTuned` is off (`false`), and it has no environment variable. 
 A step is one assistant message with tool calls and all its results. The member `mask_kept_steps` of the client profile gives the number of steps.
 When these steps do not fit the engine slot, or the profile does not know the client, the rule of the 3 newest results applies
 ([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
+
+The switch `CompiledPrompt` is off, and it has no environment variable. With it on, the endpoint can replace the old part of a long session
+with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 newest steps stay in full.
+This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
+In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
+Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
 
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.

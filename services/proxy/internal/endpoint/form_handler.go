@@ -44,6 +44,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			run.turn.RecordUserFacts()
+			fields.carried = carriedMessages(run.turn)
 			h.recordStage(id, "session_wait", started, "acquired", nil)
 		}
 		return err
@@ -69,7 +70,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		h.endWithoutSession(id, key, started, "client_gone")
 		return
 	}
-	run.preflight(ctx, w, stream, sent)
+	run.preflight(ctx, w, stream, h.withCompiledPrompt(ctx, id, fields, sent))
 }
 
 // editHistory removes text of ATLAS that the client sent back. clean gives one message without that text and reports a change.
@@ -180,6 +181,7 @@ func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stre
 			if err := acquire(ctx); err != nil {
 				return openai.SelectedReply{}, err
 			}
+			body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 		}
 		var err error
 		chosen, err = run.selectReply(ctx, body, first)

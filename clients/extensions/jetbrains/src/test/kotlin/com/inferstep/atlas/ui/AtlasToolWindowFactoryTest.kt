@@ -1,12 +1,20 @@
 package com.inferstep.atlas.ui
 
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.awt.ComposePanel
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import com.inferstep.atlas.ide.AtlasProjectService
+import com.inferstep.atlas.session.ChatUiState
+import com.inferstep.atlas.session.TranscriptEntry
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.wm.RegisterToolWindowTask
 import com.intellij.openapi.wm.ToolWindowAnchor
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.jetbrains.jewel.bridge.theme.SwingBridgeTheme
+import org.jetbrains.skia.Image
 import java.awt.Component
 import java.awt.Container
 
@@ -134,6 +142,35 @@ class AtlasToolWindowFactoryTest : BasePlatformTestCase() {
         actions.forEach { id ->
             assertNotNull("$id must be a registered action", manager.getAction(id))
         }
+    }
+
+    /**
+     * Draws the transcript off screen. Jewel reads the Markdown on another
+     * thread, so the first images are empty and the test draws until text shows.
+     */
+    fun testTheTranscriptDrawsAnAssistantEntry() {
+        val state = ChatUiState(entries = listOf(TranscriptEntry.Assistant(1, "The **answer**.")))
+        val scene = ImageComposeScene(width = 600, height = 600)
+        try {
+            scene.setContent {
+                SwingBridgeTheme {
+                    transcript(state, project)
+                }
+            }
+            PlatformTestUtil.waitWithEventsDispatching(
+                "the transcript must draw the text of the assistant",
+                { hasDrawing(scene.render()) },
+                10,
+            )
+        } finally {
+            scene.close()
+        }
+    }
+
+    /** An empty image has the same color in each pixel. */
+    private fun hasDrawing(image: Image): Boolean {
+        val pixels = image.toComposeImageBitmap().toPixelMap().buffer
+        return pixels.any { it != pixels.first() }
     }
 
     private fun findComposePanel(component: Component): ComposePanel? =

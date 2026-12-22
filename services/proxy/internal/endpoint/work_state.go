@@ -125,7 +125,9 @@ func (h ChatCompletions) maskWithWorkState(ctx context.Context, id string, messa
 		return sent, report // engineBody sends base instead.
 	case "overflow_cut", "overflow_unfitted":
 		h.logWorkState(id, "over_budget", state)
-		return h.maskWithCutReasoning(ctx, id, messages, base, body, cut)
+		sent, report = h.maskWithCutReasoning(ctx, id, messages, base, body, cut)
+		report.unmasked = state.body // A request with a packet can have room for the block.
+		return sent, report
 	}
 	h.logWorkState(id, "added", state)
 	h.logCutReasoning(id, cut)

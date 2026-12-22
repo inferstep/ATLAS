@@ -21,6 +21,8 @@ The actions do not work on native Windows, because `atlas chat` uses functions t
 
 The chat panel is a Jewel Compose panel in a Swing tool window (`src/main/kotlin/com/inferstep/atlas/ui/AtlasToolWindowFactory.kt`). It follows the IDE theme through `SwingBridgeTheme`, and it renders the assistant's text with Jewel's Markdown renderer (`src/main/kotlin/com/inferstep/atlas/ui/AtlasChatPanel.kt`).
 
+`SwingBridgeTheme` gives no Markdown styling. `ProvideMarkdownStyling(project)` gives it, in the `transcript` function of the chat panel. Without that call, the first assistant entry throws `IllegalStateException: No MarkdownStyling defined`, and the panel shows no more updates.
+
 `composeUI()` only adds a *compile-time* dependency. Without the matching `<depends>com.intellij.modules.compose</depends>` in the descriptor the tool window throws `NoClassDefFoundError: androidx/compose/ui/awt/ComposePanel` on a product that does not enable Compose for other plugins, PyCharm 2026.1 among them, even though the class is in its distribution.
 
 Jewel's Markdown renderer is reached by **module name, not by plugin id.** The `intellij.platform.jewel.markdown.*` modules ship in every 2026.1 product, but a `<depends>` takes a plugin id and these are content modules: `<depends>intellij.platform.jewel.markdown.core</depends>` names nothing and makes the platform refuse to load the plugin. The platform's own descriptor declares `intellij.platform.compose.markdown` with `visibility="public"` (in `lib/product-backend.jar` as `META-INF/plugin.xml` on IDEA 2026.1.3 and `META-INF/PythonPlugin.xml` on PyCharm 2026.1), and that one module pulls in Compose plus every Jewel Markdown module. So the descriptor says `<dependencies><module name="intellij.platform.compose.markdown"/></dependencies>`.
@@ -198,10 +200,10 @@ local release run leaves the property unset and checks all eight.
 | WebStorm | WS-261.27258.45 | WS-262.10968.77 |
 | GoLand | GO-261.27258.47 | GO-262.10968.67 |
 
-All eight reports say **Compatible**. The 2026.1 reports carry two
-experimental-API usages (`Markdown` and `SwingBridgeTheme`); the 2026.2
-reports add one deprecated usage (`Markdown`) and carry the same two
-experimental ones.
+All eight reports say **Compatible**. The 2026.1 reports carry three
+experimental-API usages (`Markdown`, `ProvideMarkdownStyling` and
+`SwingBridgeTheme`); the 2026.2 reports add one deprecated usage (`Markdown`)
+and carry the same three experimental ones.
 
 The plugin compiles against 2026.1.3 and declares `sinceBuild = 261`, so the
 2026.1 line is the supported baseline and 2026.2 is the current stable line
@@ -224,8 +226,9 @@ newer API. Verifying against a newer build is the forward-compatibility check.
   usage. Compiling with `-jvm-default=no-compatibility` lets the platform's
   implementation be the only one; the six delegating methods, each reported as
   an override and an invocation, disappeared from both reports.
-- **Jewel's Markdown composable and `SwingBridgeTheme` remain reported.** Both
-  are experimental API in 2026.2 and the Markdown composable is deprecated
+- **Jewel's Markdown composable, `ProvideMarkdownStyling` and
+  `SwingBridgeTheme` remain reported.** All three are experimental API in
+  2026.2 and the Markdown composable is deprecated
   there too. No plugin-visible replacement exists (see
   [Compose and Jewel in the tool window](#compose-and-jewel-in-the-tool-window)), so they stay, are reported, and are read at release rather than
   muted.
@@ -308,7 +311,7 @@ the UI half ([Smoke-test status](#smoke-test-status)).
 | `AtlasCommandTest` | where the `atlas` command comes from, the folder, arguments, input and output of a run, the time limit, and the text for each failure |
 | `AtlasDebugViewTest` | the text of the tab "Debug" for the saved turns and the test chat, an action that does not block the UI thread, and a closed project that ends its command |
 | `AtlasWorkspaceRefreshTest` | a file written outside the IDE is found in the VFS after `refreshWorkspacePath` |
-| `AtlasToolWindowFactoryTest` | the Compose panel mounts in a registered tool window, recreation keeps the project session, every action is registered, and the descriptor keeps the Compose module and the Stage 5 extensions |
+| `AtlasToolWindowFactoryTest` | the Compose panel mounts in a registered tool window, recreation keeps the project session, every action is registered, the transcript draws an assistant entry off screen with its Markdown styling, and the descriptor keeps the Compose module and the Stage 5 extensions |
 | `AtlasToolWindowIconTest` | the descriptor gives the tool window an icon, both theme files are 13 x 13 with the mark's six shapes, and the pair differ only in fill |
 | `DoneOutcomeTest` | the status/reason rules, including an absent status and a stream with no `done` at all |
 | `ToolSummaryTest` | directory listings, capped listings, match counts, the generic fallbacks, and a shape it does not know |

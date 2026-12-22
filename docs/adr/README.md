@@ -77,4 +77,4 @@ work separately.
 | [0026](0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Accepted, revised 2026-12 |
 | [0027](0027-prospective-mechanism-elimination-rules.md) | Prospective mechanism elimination and integrated testing rules | Accepted |
 | [0028](0028-runtime-token-scores.md) | The runtime asks for no token scores | Accepted |
-| [0029](0029-the-harness-of-an-extension.md) | Both editor extensions use one harness program, in Go | Accepted |
+| [0029](0029-the-harness-of-an-extension.md) | Both editor extensions use one harness program, in Go | Accepted, revised 2026-12 |

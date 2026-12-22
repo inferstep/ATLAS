@@ -134,6 +134,7 @@ func (r CompactionRules) conversationUserTexts(message openai.Message) []string 
 
 // userEntries gives the text of each user entry.
 // A user entry starts at a line that begins with UserEntry and ends before the next entry line or at the end of the text.
+// An entry that the client wrote itself gives no text.
 func (r CompactionRules) userEntries(text string) []string {
 	if r.UserEntry == "" {
 		return nil
@@ -154,7 +155,7 @@ func (r CompactionRules) userEntries(text string) []string {
 	}
 	var texts []string
 	for _, entry := range entries {
-		if entry = strings.TrimSpace(entry); entry != "" {
+		if entry = strings.TrimSpace(entry); entry != "" && !r.startsClientRow(entry) {
 			texts = append(texts, entry)
 		}
 	}
@@ -183,6 +184,10 @@ func (r CompactionRules) recentPart(message openai.Message) (string, bool) {
 func (r CompactionRules) startsEntry(line string) bool {
 	return strings.HasPrefix(line, r.UserEntry) ||
 		slices.ContainsFunc(r.EntryMarkers, func(marker string) bool { return marker != "" && strings.HasPrefix(line, marker) })
+}
+
+func (r CompactionRules) startsClientRow(text string) bool {
+	return slices.ContainsFunc(r.ClientRows, func(start string) bool { return start != "" && strings.HasPrefix(text, start) })
 }
 
 // checkpointSummary reads the summary in the client's checkpoint. Only a completed summary reply can verify it.

@@ -97,9 +97,21 @@ func TestTheNewestActionOfAFileWins(t *testing.T) {
 
 	expect(t, ledger.Files, []File{
 		{Place: Place{Task: 1, Request: 3, Message: 4}, Path: "b.py", Action: toolmap.Read},
-		{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "a.py", Action: toolmap.Edit},
+		{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "a.py", Action: toolmap.Edit, Changed: true},
 	})
 	expect(t, ledger.Copies, map[string]string{"a.py": "x = 2", "b.py": "y = 1"})
+}
+
+func TestAReadKeepsTheSignOfAChange(t *testing.T) {
+	ledger := read([]openai.Message{
+		user("Hello"),
+		call("1", "write", `{"path":"a.py","content":"x = 1"}`), result("1", "Wrote file successfully: a.py"),
+		user("Now read it."),
+		call("2", "read", `{"path":"a.py"}`), result("2", "Read file a.py, lines 1-1\n1: x = 1"),
+	})
+
+	expect(t, ledger.Files, []File{
+		{Place: Place{Task: 2, Request: 2, Message: 5}, Path: "a.py", Action: toolmap.Read, Changed: true}})
 }
 
 func TestAShellCommandCanMakeAFileOld(t *testing.T) {
@@ -124,7 +136,7 @@ func TestAShellCommandCanMakeAFileOld(t *testing.T) {
 				call("2", "shell", string(arguments)), result("2", "(no output)")})
 
 			expect(t, ledger.Files, []File{
-				{Place: Place{Task: 1, Request: 2, Message: 2}, Path: "a.json", Action: toolmap.Write, CanBeOld: tc.canBeOld}})
+				{Place: Place{Task: 1, Request: 2, Message: 2}, Path: "a.json", Action: toolmap.Write, Changed: true, CanBeOld: tc.canBeOld}})
 			expect(t, ledger.Copies, tc.copies)
 		})
 	}
@@ -172,7 +184,7 @@ func TestOnlyTheFullTextOfAFileEndsTheMark(t *testing.T) {
 				tc.call, tc.result})
 
 			expect(t, ledger.Files, []File{
-				{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "out.json", Action: tc.action, CanBeOld: tc.canBeOld}})
+				{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "out.json", Action: tc.action, Changed: true, CanBeOld: tc.canBeOld}})
 			expect(t, ledger.Copies, tc.copies)
 		})
 	}
@@ -315,7 +327,7 @@ func TestAnUnknownResultOrCallGivesNoFact(t *testing.T) {
 				call("2", "shell", `{"command":"pytest"}`), result("2", "3 passed"),
 				tc.call, tc.result})
 
-			expect(t, ledger.Files, []File{{Place: written, Path: "a.py", Action: toolmap.Write, CanBeOld: tc.fileCanBeOld}})
+			expect(t, ledger.Files, []File{{Place: written, Path: "a.py", Action: toolmap.Write, Changed: true, CanBeOld: tc.fileCanBeOld}})
 			expect(t, ledger.Commands, []Command{{Place: tested, Text: "pytest", WriteAfter: tc.writeAfter}})
 			expect(t, ledger.Failures, []Failure(nil))
 			expect(t, ledger.Obligations, []Obligation{

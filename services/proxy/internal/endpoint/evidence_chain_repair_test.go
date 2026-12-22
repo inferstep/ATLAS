@@ -161,6 +161,40 @@ func TestEvidenceChainKeepsTheReplyOfTheModel(t *testing.T) {
 	})
 }
 
+// The repair request carries each stage that V3StagesOff switches off.
+// With no stage off, it carries the empty object.
+func TestEvidenceChainSendsTheStagesOffToTheService(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		off  map[string]bool
+		want map[string]bool
+	}{
+		{"pr_cot off", map[string]bool{"pr_cot": false}, map[string]bool{"pr_cot": false}},
+		{"no stage off", nil, map[string]bool{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := newStandInService(t, newFile(serviceTotal))
+			h := ChatCompletions{
+				FormChecks: true, EvidenceChain: true, V3URL: service.url,
+				V3Limits:    wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2},
+				V3StagesOff: tc.off,
+			}
+			x := switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+				return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+			})
+
+			x.post(recordedRequest(t, 2, false, failedTests(1)...))
+
+			if len(service.requests) != 1 {
+				t.Fatalf("the service got %d requests, want 1", len(service.requests))
+			}
+			if got := service.requests[0].Stages; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("the repair request has stages %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // newInEachReply finds the identifier and the time that ATLAS makes for each reply.
 var newInEachReply = regexp.MustCompile(`"id":"chatcmpl-[A-Z0-9]+"|"created":[0-9]+`)
 

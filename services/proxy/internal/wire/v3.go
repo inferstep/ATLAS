@@ -51,8 +51,9 @@ type V3GenerateRequest struct {
 	// FirstReply or Turn. nil sends no field. The 3.x callers never set it.
 	Limits *V3Limits `json:"limits,omitempty"`
 	// Stages is the stage switches: stage name to on (true) or off (false).
-	// The endpoint sends the empty object: each stage stays on, and the
-	// service then sends a stage_ran or stage_skipped event for each stage.
+	// The endpoint sends the empty object when no stage is off, so each stage
+	// stays on. A stage that ATLAS_V3_STAGES_OFF names goes as false.
+	// The service then sends a stage_ran or stage_skipped event for each stage.
 	// nil sends no field. The 3.x callers never set it.
 	Stages map[string]bool `json:"stages,omitzero"`
 }
