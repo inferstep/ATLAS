@@ -3,7 +3,7 @@ package clients
 
 import "embed"
 
-// Files holds each profile as one JSON file.
+// Files holds each profile as one JSON file. The text files are long prompts that a profile names.
 //
-//go:embed *.json
+//go:embed *.json *.txt
 var Files embed.FS

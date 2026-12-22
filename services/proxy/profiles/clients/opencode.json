@@ -2,6 +2,30 @@
   "name": "OpenCode",
   "version": "2.2.7",
   "user_agent": "opencode/*/2.2.7/*",
+  "session_header": "x-opencode-session-id",
+  "title_prompt_file": "opencode-title.txt",
+  "compaction": {
+    "summary_prompts": [
+      "You MUST summarize the conversation",
+      "Update the existing checkpoint in the conversation above",
+      "The previous response did not fill in the required summary template"
+    ],
+    "checkpoint": "<conversation-checkpoint>",
+    "summary_start": "<summary>",
+    "summary_end": "</summary>",
+    "recent_start": "<recent-context>",
+    "recent_end": "</recent-context>",
+    "user_entry": "[User]: ",
+    "entry_markers": [
+      "[User]: ", "[Assistant]: ", "[Assistant tool call]: ", "[Tool result]: ", "[Tool error]: ",
+      "[Synthetic context]: ", "[Shell]: ", "[Skill activated: ", "[Attached "
+    ],
+    "client_rows": [
+      "Your last response hit the output token limit",
+      "The previous response was interrupted",
+      "<system-update>"
+    ]
+  },
   "tools": {
     "edit": {
       "class": "edit",
