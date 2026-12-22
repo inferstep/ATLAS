@@ -17,12 +17,16 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
 
-// applyReplay sends the stored requests of a client through the route with the apply gate on.
+// storedRoute sends the stored requests of a client through the route.
 // The engine gives the stored reply each time, so each repair fails again and the client must get the stored reply.
-type applyReplay struct {
-	route *formExchange
+type storedRoute struct {
+	*formExchange
 	reply string // The stored reply to the present request.
+}
 
+// applyReplay is the replay with the apply gate on.
+type applyReplay struct {
+	route                          *storedRoute
 	requests, moreModelCalls       int
 	edits, checked, failed         int
 	refused, applied, noResult     int // By the result that the client gave for the edit.
@@ -42,13 +46,7 @@ func TestApplyGateReplay(t *testing.T) {
 		files := newRequestFiles(t, os.Getenv(group), seen)
 		t.Run(group, func(t *testing.T) {
 			t.Parallel()
-			replay := &applyReplay{}
-			replay.route = switchedRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true,
-				TitleSystemPrompt: profiles.TitlePrompt, CompactionPrompts: profiles.Compaction.SummaryPrompts,
-				Sessions: session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction})},
-				func(int, *http.Request) (*http.Response, error) {
-					return wireResponse(http.StatusOK, replay.reply), nil
-				})
+			replay := &applyReplay{route: newStoredRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true})}
 			for _, file := range files {
 				records, results := clientRequests(t, readLines(t, file))
 				for _, record := range records {
@@ -65,6 +63,32 @@ func TestApplyGateReplay(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newStoredRoute(t *testing.T, h ChatCompletions) *storedRoute {
+	t.Helper()
+	route := &storedRoute{}
+	h.TitleSystemPrompt, h.CompactionPrompts = profiles.TitlePrompt, profiles.Compaction.SummaryPrompts
+	h.Sessions = session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction})
+	route.formExchange = switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(http.StatusOK, route.reply), nil
+	})
+	return route
+}
+
+// send gives the stored reply to the request, and tells if the client got another one.
+// After it, log and generations hold the rows and the model requests of this request only.
+func (r *storedRoute) send(t *testing.T, record replayRecord) (stored openai.AssistantReply, changed bool) {
+	t.Helper()
+	r.reply, r.generations = record.Reply, nil
+	r.log.Reset()
+	response := r.postFrom(record.Headers["User-Agent"], record.Body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status %d for a stored request", response.Code)
+	}
+	stream := strings.HasPrefix(record.Reply, "data: ") || strings.HasPrefix(record.Reply, ": ")
+	want, got := readClient(t, record.Reply, stream), readClient(t, response.Body.String(), stream)
+	return want.message, !sameReply(got.message, want.message) || got.finish != want.finish
 }
 
 // newRequestFiles gives the request files of the runs in the folders that are not in seen, and adds them to seen.
@@ -127,19 +151,12 @@ func addResults(t *testing.T, results map[string]string, body []byte) {
 
 func (r *applyReplay) sendRequest(t *testing.T, record replayRecord, results map[string]string) {
 	r.requests++
-	r.reply, r.route.generations = record.Reply, nil
-	r.route.log.Reset()
-	response := r.route.postFrom(record.Headers["User-Agent"], record.Body)
-	if response.Code != http.StatusOK {
-		t.Fatalf("status %d for a stored request", response.Code)
-	}
-	stream := strings.HasPrefix(record.Reply, "data: ") || strings.HasPrefix(record.Reply, ": ")
-	stored, sent := readClient(t, record.Reply, stream), readClient(t, response.Body.String(), stream)
-	if !sameReply(sent.message, stored.message) || sent.finish != stored.finish {
+	stored, changed := r.route.send(t, record)
+	if changed {
 		r.changedReplies++
 	}
-	failedCalls := gateFailures(t, r.route.log.String())
-	if len(failedCalls) > 0 {
+	failed := failedCalls(t, r.route.log.String(), "apply check")
+	if len(failed) > 0 {
 		r.moreModelCalls += len(r.route.generations) - 1
 	}
 
@@ -148,17 +165,17 @@ func (r *applyReplay) sendRequest(t *testing.T, record replayRecord, results map
 		t.Fatal(err)
 	}
 	walk := candidates.NewWalk(client.Messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
-	for i, call := range stored.message.ToolCalls {
+	for i, call := range stored.ToolCalls {
 		check := walk.CheckEdit(call)
 		walk.Deliver(call)
 		if profiles.Tools.Class(call.Function.Name) == toolmap.Edit {
-			r.countEdit(check.Checked, failedCalls[i+1], results[call.ID])
+			r.countEdit(check.Checked, failed[i+1], results[call.ID])
 		}
 	}
 }
 
-// gateFailures gives the numbers of the calls that the gate failed, from the log of the route.
-func gateFailures(t *testing.T, log string) map[int]bool {
+// failedCalls gives the numbers of the calls that a check failed, from the rows of the route log with the given message.
+func failedCalls(t *testing.T, log, message string) map[int]bool {
 	t.Helper()
 	calls := map[int]bool{}
 	for line := range strings.Lines(log) {
@@ -169,7 +186,7 @@ func gateFailures(t *testing.T, log string) map[int]bool {
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			t.Fatal(err)
 		}
-		if row.Msg == "apply check" {
+		if row.Msg == message {
 			calls[row.Call] = true
 		}
 	}

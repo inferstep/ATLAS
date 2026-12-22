@@ -59,7 +59,10 @@ type ChatCompletions struct {
 	EvidenceChain bool
 	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
 	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
-	ApplyGate         bool
+	ApplyGate bool
+	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
+	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
+	SyntaxCheck       bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.

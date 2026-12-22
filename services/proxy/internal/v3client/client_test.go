@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -509,5 +510,80 @@ func TestClientGenerateStreamingScrubsTokenFromTransportErrorAndPreservesCancel(
 	}
 	if strings.Contains(err.Error(), token) {
 		t.Errorf("transport error leaked token: %q", err.Error())
+	}
+}
+
+func TestParseCheckGivesTheAnswerOfTheService(t *testing.T) {
+	var got *http.Request
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent, _ := io.ReadAll(r.Body)
+		got, body = r, string(sent)
+		_, _ = io.WriteString(w, `{"status":"failed","error":"line 2"}`)
+	}))
+	defer srv.Close()
+
+	result, err := (Client{Token: "secret"}).ParseCheck(context.Background(), srv.URL, "req-1", "app.py", "x = (")
+
+	if want := (ParseResult{Status: ParseFailed, Error: "line 2"}); err != nil || result != want {
+		t.Errorf("got %+v and the error %v, want %+v", result, err, want)
+	}
+	if got.Method != http.MethodPost || got.URL.Path != "/internal/parse_check" || body != `{"path":"app.py","source":"x = ("}` {
+		t.Errorf("the service got %s %s %s", got.Method, got.URL.Path, body)
+	}
+	if got.Header.Get("Authorization") != "Bearer secret" || got.Header.Get(wire.RequestIDHeader) != "req-1" {
+		t.Errorf("the service got the headers %v, want the token and the request id", got.Header)
+	}
+}
+
+func TestParseCheckRefusesABadAnswer(t *testing.T) {
+	for name, answer := range map[string]struct {
+		status int
+		body   string
+	}{
+		"another status code": {http.StatusServiceUnavailable, `{"status":"passed","error":""}`},
+		"not JSON":            {http.StatusOK, "passed"},
+		"an unknown status":   {http.StatusOK, `{"status":"maybe","error":""}`},
+		"too long":            {http.StatusOK, `{"status":"passed","error":"` + strings.Repeat("x", maxParseAnswer) + `"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(answer.status)
+				_, _ = io.WriteString(w, answer.body)
+			}))
+			defer srv.Close()
+
+			result, err := (Client{}).ParseCheck(context.Background(), srv.URL, "", "app.py", "x = 1")
+
+			if err == nil {
+				t.Errorf("got %+v, want an error", result)
+			}
+		})
+	}
+}
+
+func TestParseCheckFollowsNoRedirect(t *testing.T) {
+	var followed atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Add(1) }))
+	defer other.Close()
+	srv := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer srv.Close()
+
+	_, err := (Client{Token: "secret"}).ParseCheck(context.Background(), srv.URL, "", "app.py", "x = 1")
+
+	if err == nil || followed.Load() != 0 {
+		t.Errorf("error %v and %d requests to the other address, want an error and 0", err, followed.Load())
+	}
+}
+
+func TestParseCheckRemovesTheTokenFromAnError(t *testing.T) {
+	client := Client{Token: "synthetic-secret", Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection with synthetic-secret refused")
+	})}
+
+	_, err := client.ParseCheck(context.Background(), "http://v3.invalid", "", "app.py", "x = 1")
+
+	if err == nil || strings.Contains(err.Error(), "synthetic-secret") {
+		t.Errorf("error %v, want an error without the token", err)
 	}
 }

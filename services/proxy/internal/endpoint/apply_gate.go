@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/itigges22/atlas-proxy/internal/candidates"
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
@@ -17,11 +18,19 @@ const applyCheck = "apply"
 // startWalk starts the walk of the apply gate. The walk has no error path, so a test replaces it to force an internal error.
 var startWalk = candidates.NewWalk
 
-// applyGate asks the model one time to correct each edit that the client cannot apply.
+// applyResult is what one check of the apply gate found in a reply.
+type applyResult struct {
+	check     string // applyCheck or syntaxCheck, also the name in the session record
+	failures  []gates.Failure
+	checked   []int // the numbers of the checked calls
+	unchecked bool  // the reply writes a code file that was not parsed
+}
+
+// applyGate asks the model one time to correct each edit that the client cannot apply and each written file that does not parse.
 // reply passed the form check and the loop check. The client gets it as it is, unless the repair passes each check.
 // So the gate never blocks a call, and an internal error of the gate changes nothing. Its only error is a client that left.
 func (run *formRun) applyGate(ctx context.Context, reply formCandidate) (chosen formCandidate, err error) {
-	if !run.ApplyGate || !run.FormChecks || !run.clientMatchesProfile() {
+	if (!run.ApplyGate && !run.SyntaxCheck) || !run.FormChecks || !run.clientMatchesProfile() {
 		return reply, nil
 	}
 	defer func() {
@@ -31,20 +40,24 @@ func (run *formRun) applyGate(ctx context.Context, reply formCandidate) (chosen 
 		}
 	}()
 	number := reply.selected.Candidate
-	failures, checked := run.checkEdits(reply.message.ToolCalls)
-	if checked == 0 {
-		return reply, nil
+	results := run.applyChecks(ctx, reply.message.ToolCalls)
+	if ctx.Err() != nil {
+		return formCandidate{}, ctx.Err()
+	}
+	var failures []gates.Failure
+	for _, result := range results {
+		failures = append(failures, result.failures...)
 	}
 	if len(failures) == 0 {
-		run.gate(applyCheck, "pass", number)
+		run.recordApply(results, "", number)
 		return reply, nil
 	}
 	if run.turn.RepairCount >= formRepairLimit || !run.request.spend(reply.selected) {
-		run.gate(applyCheck, "reject", number)
+		run.recordApply(results, "reject", number)
 		return reply, nil
 	}
-	run.gate(applyCheck, "repair", number)
-	repaired, ok := run.repairEdits(ctx, reply, failures, checked)
+	run.recordApply(results, "repair", number)
+	repaired, ok := run.repairCalls(ctx, reply, failures, results)
 	if ctx.Err() != nil {
 		return formCandidate{}, ctx.Err()
 	}
@@ -54,6 +67,31 @@ func (run *formRun) applyGate(ctx context.Context, reply formCandidate) (chosen 
 	return repaired, nil
 }
 
+// applyChecks gives the result of each check that is on, always in the same order.
+func (run *formRun) applyChecks(ctx context.Context, calls []openai.ToolCall) (results []applyResult) {
+	if run.ApplyGate {
+		results = append(results, run.checkEdits(calls))
+	}
+	if run.SyntaxCheck {
+		results = append(results, run.checkBodies(ctx, calls))
+	}
+	return results
+}
+
+// recordApply records one decision for each check that had something to check. failed is the decision of a check with a failure.
+func (run *formRun) recordApply(results []applyResult, failed string, number int) {
+	for _, result := range results {
+		switch {
+		case len(result.failures) > 0:
+			run.gate(result.check, failed, number)
+		case len(result.checked) > 0:
+			run.gate(result.check, "pass", number)
+		case result.unchecked:
+			run.gate(result.check, "not_checked", number)
+		}
+	}
+}
+
 // withoutApplyRepair gives the reply from before the gate. The record keeps its finish reason, not the one of the repair.
 func (run *formRun) withoutApplyRepair(reply formCandidate) formCandidate {
 	run.record.setFinish(reply.selected.FinishReason)
@@ -61,8 +99,9 @@ func (run *formRun) withoutApplyRepair(reply formCandidate) formCandidate {
 }
 
 // checkEdits gives a failure for each edit that the client cannot apply.
-// checked is the number of checked edits. An edit is not checked when, for example, the messages do not show the text of its file.
-func (run *formRun) checkEdits(calls []openai.ToolCall) (failures []gates.Failure, checked int) {
+// An edit is not checked when, for example, the messages do not show the text of its file.
+func (run *formRun) checkEdits(calls []openai.ToolCall) applyResult {
+	result := applyResult{check: applyCheck}
 	walk := startWalk(run.fields.Messages, verifier.Tools{Map: profiles.Tools, ClientRows: run.Sessions.ClientRows()})
 	for i, call := range calls {
 		edit := walk.CheckEdit(call)
@@ -70,7 +109,7 @@ func (run *formRun) checkEdits(calls []openai.ToolCall) (failures []gates.Failur
 		if !edit.Checked {
 			continue
 		}
-		checked++
+		result.checked = append(result.checked, i+1)
 		if edit.Applies {
 			continue
 		}
@@ -80,35 +119,56 @@ func (run *formRun) checkEdits(calls []openai.ToolCall) (failures []gates.Failur
 			reason = fmt.Sprintf("the old text is in the file %d times, and the call does not ask to replace all", edit.Matches)
 		}
 		oldText := profiles.Tools[call.Function.Name].Arguments[toolmap.OldText]
-		failures = append(failures, gates.Failure{Call: i + 1, Check: applyCheck, Path: "/" + oldText, Reason: reason})
+		result.failures = append(result.failures, gates.Failure{Call: i + 1, Check: applyCheck, Path: "/" + oldText, Reason: reason})
 	}
-	return failures, checked
+	return result
 }
 
-// repairEdits asks the model for the reply again, with the failures. It gives false when the new reply fails a check.
-// A repair with fewer checked edits is not good: it made an edit that nobody can check, for example with an empty old text.
-func (run *formRun) repairEdits(ctx context.Context, reply formCandidate, failures []gates.Failure, checked int) (formCandidate, bool) {
+// repairCalls asks the model for the reply again, with the failures. It gives false when the new reply fails a check.
+func (run *formRun) repairCalls(ctx context.Context, reply formCandidate, failures []gates.Failure, before []applyResult) (formCandidate, bool) {
 	body, ok := run.engineBody(ctx, run.id, run.fields, run.request.repairBody(reply, failures))
 	if !ok {
 		return formCandidate{}, false
 	}
 	number := reply.selected.Candidate + 1
-	run.repair = applyCheck
+	run.repair = failures[0].Check // One repair for both checks has the kind of the first failure.
 	repaired, err := run.generate(ctx, body, nil, "repairing", number)
 	if err != nil {
 		run.Logger.Warn("apply repair failed", "request_id", run.id, "error", err)
 		return formCandidate{}, false
 	}
 	invalid, err := run.check(&repaired)
-	if err != nil || len(invalid) > 0 || len(repaired.checkRepair(reply, failures)) > 0 {
-		run.gate(applyCheck, "reject", number)
-		return formCandidate{}, false
+	good := err == nil && len(invalid) == 0 && len(repaired.checkRepair(reply, failures)) == 0
+	var after []applyResult
+	if good {
+		after = run.applyChecks(ctx, repaired.message.ToolCalls)
+		good = passedAgain(before, after)
 	}
-	if again, checkedAgain := run.checkEdits(repaired.message.ToolCalls); len(again) > 0 || checkedAgain < checked {
-		run.gate(applyCheck, "reject", number)
+	if !good {
+		for _, result := range before {
+			if len(result.failures) > 0 {
+				run.gate(result.check, "reject", number)
+			}
+		}
 		return formCandidate{}, false
 	}
 	run.passed(number)
-	run.gate(applyCheck, "pass", number)
+	run.recordApply(after, "", number)
 	return repaired, true
+}
+
+// passedAgain tells if a repaired reply has no failure and each call that was checked before is checked again.
+// Without the second rule, a repair could pass with a call that nobody can check, for example an edit with an empty old text.
+func passedAgain(before, after []applyResult) bool {
+	for i, result := range after {
+		if len(result.failures) > 0 {
+			return false
+		}
+		for _, call := range before[i].checked {
+			if !slices.Contains(result.checked, call) {
+				return false
+			}
+		}
+	}
+	return true
 }

@@ -66,6 +66,7 @@ sys.stdout.reconfigure(line_buffering=True)
 
 import adapters
 import contract
+from parse_check import parse_check
 from pipeline import V3PipelineService, _build_problem_from_request
 from run_steps import START_LIMITS
 from stage_telemetry import stage_switches
@@ -368,21 +369,26 @@ class V3Handler(BaseHTTPRequestHandler):
                       "(secrets/service-token)"})
         return False
 
-    def do_POST(self):
-        from structured_log import set_request_id as _set_rid
-        _set_rid(self.headers.get("X-ATLAS-Request-ID", ""))
-        if not self._authorized():
-            return
-        # The one read of Content-Length: every route reads this many bytes.
+    def _read_body_length(self) -> bool:
+        """The one read of Content-Length: every route reads this many bytes. A bad length is refused, and then it gives False."""
         try:
             self.body_length = int(self.headers.get("Content-Length", 0))
         except ValueError:
             self.body_length = -1
         if self.body_length < 0:
             self._refuse(400, {"error": "Content-Length is not a whole number of 0 or more"})
-            return
+            return False
         if self.body_length > MAX_REQUEST_BODY_BYTES:
             self._refuse(413, {"error": f"request body over {MAX_REQUEST_BODY_BYTES} bytes"})
+            return False
+        return True
+
+    def do_POST(self):
+        from structured_log import set_request_id as _set_rid
+        _set_rid(self.headers.get("X-ATLAS-Request-ID", ""))
+        if not self._authorized():
+            return
+        if not self._read_body_length():
             return
         if self.path == "/v3/generate":
             self._handle_generate()
@@ -402,6 +408,8 @@ class V3Handler(BaseHTTPRequestHandler):
             self._handle_embedded_script_check()
         elif self.path == "/internal/orphaned_symbols":
             self._handle_orphaned_symbols()
+        elif self.path == "/internal/parse_check":
+            self._handle_parse_check()
         elif self.path == "/health":
             self._json_response(200, {"status": "ok"})
         else:
@@ -991,6 +999,24 @@ class V3Handler(BaseHTTPRequestHandler):
             print(f"  [orphaned_symbols] {path}: "
                   f"{', '.join(o['name'] for o in orphans)}", flush=True)
         self._json_response(200, {"orphans": orphans})
+
+    def _handle_parse_check(self):
+        """POST /internal/parse_check: does this file parse? It runs no code.
+
+        Request:  {"path": "app.py", "source": "<file text>"}
+        Response: {"status": "passed" | "failed" | "not_checked", "error": "<empty unless failed>"}
+        """
+        try:
+            body = json_object(self.rfile.read(self.body_length))
+        except JSON_BODY_ERRORS as e:
+            self._json_response(400, {"error": f"invalid JSON body: {e}"})
+            return
+        path, source = body.get("path"), body.get("source")
+        if not isinstance(path, str) or not path or not isinstance(source, str):
+            self._json_response(400, {"error": "path and source must be strings, and path must not be empty"})
+            return
+        status, error = parse_check(path, source)
+        self._json_response(200, {"status": status, "error": error})
 
     def _handle_outline(self):
         """POST /internal/outline — list a file's top-level functions/classes.

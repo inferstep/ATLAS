@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
@@ -63,20 +64,24 @@ func sameArguments(original, corrected openai.FunctionCall, failure gates.Failur
 			return false
 		}
 	case applyCheck:
-		return sameOutsideEditText(original.Name, old, kept)
+		return sameOutside(original.Name, old, kept, toolmap.OldText, toolmap.NewText)
+	case syntaxCheck:
+		return sameOutside(original.Name, old, kept, toolmap.Content)
 	default:
 		return false
 	}
 	return retainedValues(old, kept, failure)
 }
 
-// A repair of an edit can change only the old text and the new text. No argument can come or go.
-func sameOutsideEditText(tool string, old, kept map[string]json.RawMessage) bool {
-	names := profiles.Tools[tool].Arguments
+// A repair of an edit or of a written file can change only the arguments with the given roles. No argument can come or go.
+func sameOutside(tool string, old, kept map[string]json.RawMessage, roles ...toolmap.Role) bool {
+	var changeable []string
+	for _, role := range roles {
+		changeable = append(changeable, profiles.Tools[tool].Arguments[role])
+	}
 	for name, value := range old {
 		other, ok := kept[name]
-		editText := name == names[toolmap.OldText] || name == names[toolmap.NewText]
-		if !ok || (!editText && !bytes.Equal(value, other)) {
+		if !ok || (!slices.Contains(changeable, name) && !bytes.Equal(value, other)) {
 			return false
 		}
 	}
