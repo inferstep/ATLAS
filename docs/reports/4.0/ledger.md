@@ -6,8 +6,8 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 The ledger is a list of the facts of a session that the client messages show (Part 3, section 3.6, and Part 3b, section 3b.5).
 The Go package is [`services/proxy/internal/ledger`](../../../services/proxy/internal/ledger/ledger.go).
 
-**No request uses the ledger yet.** No product code calls the package, so it has no switch and it changes nothing for a user.
-A later part builds the compiled prompt from it, with a switch. A paired measurement then decides if the two stay.
+**Only the [compiled prompt](compiled-prompt.md) uses the ledger, and its switch `CompiledPrompt` is off.** So the ledger changes nothing for a user.
+A later paired measurement decides if the two stay.
 
 ## What the ledger does
 
@@ -24,7 +24,7 @@ Each entry has its task number, its request number and the index of the message 
 | Field | Content |
 | --- | --- |
 | User messages | Each typed message, word for word. When a part of a message is not text, the entry has the JSON of the content. |
-| Files | Each path with a successful read, write or edit, its newest action, and the mark "can be old". |
+| Files | Each path with a successful read, write or edit, its newest action, the mark "can be old", and a sign that a write or an edit changed the file at any time. |
 | Commands | Each shell command with a result: its text, the exit line that the client shows, and the mark that a write or an edit came later. |
 | Open failures | The newest run of a command, when the client shows an error for it. The entry has the command and the error text. |
 | Obligations | Each file that a user message names, and each user message that asks for a test. The entry has a status and the message that shows it. |
@@ -179,7 +179,7 @@ The number of user messages is 6 smaller than before. These are the 6 rows of th
 Four new model sessions compared statements 201 to 300 with the messages: **100 correct, 0 wrong and 0 unclear.**
 The sample had each kind of statement, in the numbers of the table above.
 
-**What this result does not show.** The replay tests the facts, not a gain. No request uses the ledger yet.
+**What this result does not show.** The replay tests the facts, not a gain. No request used the ledger at that time.
 The readers compared long texts by eye. The build knew the two earlier results on the same runs, so these runs are not new for a later rule of the ledger.
 
 ### The repair of the mark "can be old": 2026-12-22

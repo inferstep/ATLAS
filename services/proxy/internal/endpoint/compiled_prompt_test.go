@@ -118,6 +118,27 @@ func TestCompiledPromptReplacesTheMessagesBeforeTheNewestSteps(t *testing.T) {
 	}
 }
 
+func TestTheSameRequestGivesTheSameBytes(t *testing.T) {
+	request := marshal(t, agentRequest(sixSteps(bigResult)...))
+	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
+		Masking: true, ContextTokens: 32768, CompiledPrompt: true,
+	})
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, request)
+	first := <-chats
+
+	for range 20 {
+		postChatFrom(t, server, "Bearer client", recordedUserAgent, request)
+		if sent := <-chats; !bytes.Equal(sent, first) {
+			t.Fatalf("engine received\n%s\nand before\n%s", sent, first)
+		}
+	}
+	if _, packet := messagesOf(t, first); packet == "" {
+		t.Error("the request has no packet")
+	}
+}
+
 // jsonEqual compares two JSON values. The order of the fields has no effect.
 func jsonEqual(t *testing.T, a, b []byte) bool {
 	t.Helper()
