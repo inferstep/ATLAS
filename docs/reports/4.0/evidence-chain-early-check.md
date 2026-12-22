@@ -1,0 +1,89 @@
+# The harm replay and the early check of the evidence chain
+
+[Issue #1769](https://github.com/inferstep/ATLAS/issues/1769), part 2. The [design](evidence-chain.md) defines each term and each rule.
+
+The endpoint can add a **work state block** to the last message of an engine request. The switch `EvidenceChain` controls it, and it is off.
+This page asks two questions before part 3 is built:
+
+1. Does the block say only true things, and does it keep the token budget? The harm replay answers this on stored requests.
+2. With the block, does the model run a test after its last change? The early check answers this with 16 or 32 live runs.
+
+**The early check is no measurement of a gain.** Nobody read a grade for this page, and it gives no scored result.
+
+## The test-command rule in Go
+
+`shellcmd.TestSign` is the port of `test_sign` in `scripts/research/client_fact_rules.py`. The two rules read the same 2,323 shell rows of private records.
+
+| Commands of the rows | Rows | Equal sign | Rows with a test sign |
+| --- | ---: | ---: | ---: |
+| As the client recorded them | 2,323 | 2,323 | 36 |
+| With the variables before a program name removed | 2,323 | 2,323 | 36 |
+
+`shellcmd.LastCommand` also gives the same last command as `evidence_chain_count.py` on all 2,323 rows.
+
+`TestFrozenRule` does the comparison. `ANSWERS` is a private file with one JSON line for each row: the command, the result and the answers of the frozen rule.
+
+```sh
+cd services/proxy
+ATLAS_FROZEN_RULE_ANSWERS="$ANSWERS" go test ./internal/shellcmd -run TestFrozenRule -v
+```
+
+## The harm replay
+
+`TestWorkStateReplay` sends each stored client request through the route of the endpoint. The switches are those of the product, with `EvidenceChain` on.
+The test answers each model call itself, so no model runs. The registered engine image counts the tokens on the processor.
+The output limit is 4,096 tokens and the context limit is 32,768 tokens, also for the runs that were recorded with an output limit of 12,288 tokens.
+
+```sh
+cd services/proxy
+ATLAS_WORK_STATE_REPLAY_RUNS="$RUNS" ATLAS_WORK_STATE_REPLAY_ENGINE="$ENGINE" ATLAS_WORK_STATE_REPLAY_BLOCKS="$BLOCKS" \
+  go test ./internal/endpoint -run TestWorkStateReplay -v -timeout 100m
+```
+
+REPLAY_RESULT
+
+## The rules of the early check
+
+These rules are fixed before the first run.
+
+- **Tasks:** the 36 tasks that `phase0-development-split-v4` took from the split before it. The suite at that tag, without its 24 new tasks, holds the same 36 names. No run uses one of the 24 new tasks.
+- **Draw:** sort the 36 names by the SHA-256 of the text `1329:<task name>`, in lower-case hexadecimal.
+  - The first check uses d37, d26, d42, d05, d14, d32, d27 and d36.
+  - The second check uses d22, d18, d43, d11, d34, d07, d19 and d23.
+- **Seeds:** 1329001 for the first check, and 1329002 for the second check.
+- **Runs:** one run of each task in each position of the switch, so 16 runs for a check. The first pair runs off and then on. Each next pair changes this order.
+- **Programs:** one endpoint program, built from the commit of the check. Each position has its own process, `HOME` folder and key file. The two processes differ only in `ATLAS_EVIDENCE_CHAIN`.
+- **Measure:** the share of the turns with a file change that have a collected test after the last change and before the final reply.
+  `scripts/research/evidence_chain_early_check.py` counts it. It removes the variables before a program name, and then the frozen fact 1 rule reads each command.
+- **The check passes** when the share with the switch on is 50 % or more, and not lower than the share with the switch off. The result is then "continue".
+- **When the first check fails:** change the wording one time, do the tests and the harm replay again, and do the second check.
+- **When the second check also fails:** the result is "not reached", and part 3 does not start. There is no third check.
+- **A run that counts:** the harness gives the status `ok`, or the client exits with 1 after a reply of the model. A run with a fault of the machine is done again.
+- **Grades:** the harness writes the grades to a private file. Nobody opens it.
+
+The settings of the runs:
+
+| Part | Value |
+| --- | --- |
+| Engine image | `sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033`, two slots of 32,768 tokens, no host prompt cache, no steering vector |
+| Client image | `sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d` |
+| Grader image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+| Limits | context 32,768 tokens, output 4,096 tokens, `--generated-token-budget` |
+
+| File | SHA-256 |
+| --- | --- |
+| Model file `gemma-4-12b-it-Q4_K_M.gguf` | `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+
+`POSITION` is `off` or `on`. The command of one run:
+
+```sh
+python3 scripts/eval/phase0.py "$SUITE" --arm B --tasks "$TASK" --seeds "$SEED" --out "$ROUND/$POSITION" \
+  --client-image "$CLIENT" --grader-image "$GRADER" --engine-url "$ENGINE" --endpoint-url "$ENDPOINT" --engine-door "$DOOR" \
+  --model default --context-tokens 32768 --output-tokens 4096 --generated-token-budget >> "$ROUND/harness.log" 2>&1
+```
+
+The command of the count:
+
+```sh
+python3 scripts/research/evidence_chain_early_check.py "$ROUND/off" "$ROUND/on"
+```

@@ -295,6 +295,7 @@ This can be correct (the change broke old behaviour) or wrong (the request chang
 ## The early sign, a gate of part 2
 
 Part 3 is not built before this check passes. **The check is no measurement of a gain.** It reads no grade and gives no scored result.
+The [page of the check](evidence-chain-early-check.md) has its rules, the harm replay and the result.
 
 - **Tasks:** 8 of the 36 tasks that `phase0-development-split-v4` took from the split before it. The 24 new tasks stay unseen for the wording.
 - **Draw:** sort the 36 task names by the SHA-256 of the text `1329:<task name>`, in lower-case hexadecimal. The first 8 are for the first check, and the next 8 for the second. The draw uses no grade.
