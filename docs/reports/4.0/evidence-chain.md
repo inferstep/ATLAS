@@ -4,8 +4,8 @@ Date 2026-12-21. [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The evidence chain is a research configuration of the endpoint. The model runs its tests with the tools of the client, and ATLAS uses only the results that the client sends.
-This page was part 1 of 5: the design, and a baseline count on stored runs. The endpoint now also has part 2 (the work state block) and part 3 (the repair).
-One switch controls them, and it is off. The completion note is not built.
+This page was part 1 of 5: the design, and a baseline count on stored runs. The endpoint now also has part 2 (the work state block), part 3 (the repair) and part 4 (the completion note).
+One switch controls them, and it is off.
 
 **The answer in short.** The model already starts tests: 54 of 88 completion claims follow a collected test, and 32 follow a meaningful one.
 Only 2 of 48 runs have a failed test after a change, so a repair has little input.
@@ -269,14 +269,37 @@ For example, the sign "checked" was correct in 0.631 of its periods on the first
 The completion note is for the user. Rules write it, not the model. The endpoint adds it to the final reply of a turn with a change:
 
 ```text
-ATLAS note: changed files: <names>. <No test command was recognized after the last change. | The last test command after the last change ended with "<exit line>".>
+ATLAS note: changed files: <names>. <the second sentence>
 ```
 
-- When the client gave no exit line, or another command hides the status, the note says that. It never says that the test passed.
-- A turn with no change, a reply with a tool call and a reply to a summary request get no note.
-- The grader reads the reply before the note. The harness removes the text from the fixed start `ATLAS note:`, and a test proves it.
-- The client sends the note back in its history. The endpoint removes it from the engine request, so the model does not see or copy it.
-- The session store must still find the turn when the client sends the note back. Part 4 tests this.
+The note is one line, after an empty line. The second sentence is one of these:
+
+- `No test command was recognized after the last change.`
+- `The last test command after the last change ended with "<exit line>".`
+- `The client gave no exit line for the last test command after the last change.`
+- `The exit status of the last test command after the last change is hidden by a later command.`
+
+When that test collected no test, the note also says `That command collected no test.` It never says that a test passed.
+The names follow the rules of [the block](#the-work-state-block): at most 10 files, the latest first, and then `and N more`. A new line in a file name becomes a space.
+
+**Replies with no note:**
+
+- a reply in a turn with no change, and a reply with a tool call;
+- a reply with a finish reason other than `stop`, for example a reply that the output limit cut;
+- a reply to a summary request or to a title request;
+- a reply for which the endpoint sent the unchanged body of the client (Level 0, or after a fault of the endpoint).
+
+**The model does not see the note.** The client sends the note back in its history. The endpoint removes it from the assistant rows and from the checkpoint row, on each path to the engine.
+A user row that quotes the note does not change. The session store saves the reply without the note, so it finds the turn again.
+
+**The grader reads the reply before the note.** The function `reply_text` in `scripts/eval/phase0_relay.py` removes the note. A test uses the same text as the test of the endpoint.
+
+**Limits:**
+
+- The note uses only the messages that the client still sends. After a compaction, a change from before it is not visible.
+  Then the note does not name that file. When no other change is visible, the reply gets no note. [The harm replay](#result-of-the-harm-replay-of-part-4) counts both.
+- The endpoint does not remove a note from a tool result. So the reply of a subagent can carry its note to the main model. The 264 stored runs have no subagent session.
+- The note names each file that `write` or `edit` changed, also when a shell command removed it later. It does not name a file that only a shell command changed.
 
 ## How the earlier findings enter the design
 
@@ -413,6 +436,57 @@ For two starts, the open turn shows only an edit of the file. A read of the file
 - The starts are not independent cases. Two pairs of runs have the same or almost the same messages.
 
 So most repairs would work on a test, not on the product code. This is one more reason to expect no gain from the repair alone.
+
+### Result of the harm replay of part 4
+
+The replay ran on 2026-12-22. **The first replay had no stop, so it is the final one.** It uses the same test as part 3, with the stored reply as the model reply.
+The test writes each final reply to a private file. `reply_text` then removes the note and compares the text with the stored reply.
+The outputs are in the private folder `gf1417-note` on the development server.
+
+| Count | 216 runs | 48 bare runs |
+| --- | ---: | ---: |
+| Final replies | 352 | 88 |
+| Final replies with a note | 291 | 68 |
+| Notes in a turn with no change | 0 | 0 |
+| Replies that differ after the harness removes the note | 0 | 0 |
+
+A final reply here is a reply to a work request, with the finish reason `stop` and no tool call.
+A second rule in the test finds the changes for the comparison. It is written apart from the product rule, but it reads the same messages.
+
+| Second sentence of the note | 216 runs | 48 bare runs |
+| --- | ---: | ---: |
+| No test command was recognized | 125 | 8 |
+| The client gave no exit line | 164 | 60 |
+| An exit line | 2 | 0 |
+| A hidden status, or a command that collected no test | 0 | 0 |
+
+So the user almost never sees an exit line with this client. In the sample, clean test runs had no exit line.
+
+**The effect of a compaction.** A count over all requests of a run also finds the changes from before a compaction.
+The turns are those of [the baseline count](#definitions-of-the-baseline-count).
+
+| Count | 216 runs | 48 bare runs |
+| --- | ---: | ---: |
+| Final replies of a turn with a change | 343 | 88 |
+| Of these, with no note, because only messages from before the compaction show the change | 52 | 20 |
+| Notes that do not name a file from before the compaction | 3 | 5 |
+
+This limit comes from rule 7 of [the block](#the-work-state-block). The second sentence stays correct, because the last change is visible in each turn with a note.
+
+**The second reader.** Model sessions compared the first 100 notes of the 216 runs with the messages that the endpoint got.
+Four sessions read 25 notes each. They had the conditions in words, and they did not see the code of the rule.
+
+| Statement of the 100 notes | Correct | Wrong | Unclear |
+| --- | ---: | ---: | ---: |
+| The changed files | 100 | 0 | 0 |
+| The second sentence | 99 | 0 | 1 |
+
+- **The unclear case:** after the last change, the model ran a short program that looked for double rows in the input data. It had no assert. The reader preferred "correct".
+- The sample has only two forms of the second sentence: no recognized test, and no exit line. The Go tests cover the other forms.
+- Some notes name a helper file that the model removed later with a shell command. This follows the rule, but it can confuse a user.
+- The notes are not independent cases. Some pairs of runs have the same messages.
+
+This result shows that the note is correct for the messages that the endpoint gets. It does not show that the note helps a user.
 
 ## What the integrated round reports
 

@@ -30,7 +30,7 @@ import suite as S
 from grading import Grade
 import driver
 import report
-from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer
+from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer, reply_text
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
 KEY = "sk-the-real-key"
@@ -1717,6 +1717,26 @@ def test_in_arm_b_a_run_that_reaches_its_limit_with_one_call_for_each_request_is
     kinds = [(r["kind"], r.get("refused"), r.get("uncounted")) for r in requests_of(out, row)]
     assert kinds == [("work", None, None), ("engine_call", None, None), ("work", stop, None)]
     assert (row["status"], row["stop"], row["calls"], row["tokens"], row["grade"]) == ("ok", stop, 1, 110, "pass")
+
+
+# completion_note_test.go of the endpoint expects the same text.
+NOTE = "ATLAS note: changed files: a.py. No test command was recognized after the last change."
+
+
+@pytest.mark.parametrize("sent, text", [
+    ("Ready.\n\n" + NOTE, "Ready."),
+    ("Ready.\n\n\n" + NOTE, "Ready.\n"),
+    (NOTE, ""),
+    ("Ready.\n\nThe tests ran.\n", "Ready.\n\nThe tests ran.\n"),
+    ("The line is: " + NOTE, "The line is: " + NOTE),
+])
+def test_the_text_of_a_reply_has_no_completion_note(sent, text):
+    complete = json.dumps({"choices": [{"message": {"role": "assistant", "content": sent}, "finish_reason": "stop"}]})
+    deltas = [{"role": "assistant", "content": sent[:9]}, {"content": sent[9:]}, {}]
+    stream = "".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas) + "data: [DONE]\n\n"
+
+    assert reply_text(complete) == text
+    assert reply_text(stream) == text
 
 
 def phase0_row(task: str, **fields) -> dict:

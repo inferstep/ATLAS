@@ -62,6 +62,7 @@ from __future__ import annotations
 import concurrent.futures
 import http.client
 import json
+import re
 import socket
 import socketserver
 import threading
@@ -402,6 +403,18 @@ def read_reply(reply: str) -> tuple:
             if isinstance(message, dict) and message.get("tool_calls"):
                 tool_calls = True
     return usage, finish, tool_calls
+
+
+def reply_text(reply: str) -> str:
+    """The text of a reply for the user, without the completion note that the endpoint adds at its end
+    (docs/reports/4.0/evidence-chain.md)."""
+    text = ""
+    for part in reply_parts(reply):
+        for choice in dicts(part.get("choices")):
+            message = choice.get("delta") or choice.get("message")
+            if isinstance(message, dict) and isinstance(message.get("content"), str):
+                text += message["content"]
+    return re.sub(r"(?:^|\n\n)ATLAS note: changed files: [^\n]*\Z", "", text)
 
 
 def reply_parts(reply: str) -> list:

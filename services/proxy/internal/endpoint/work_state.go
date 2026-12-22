@@ -14,7 +14,7 @@ import (
 // The work state block tells the model what the client messages show about the open turn.
 // The form and the rules of the block are in docs/reports/4.0/evidence-chain.md.
 const (
-	namedFiles       = 10 // The largest number of changed files that the block names.
+	namedFiles       = 10 // The largest number of changed files that the block and the completion note name.
 	commandsToAskFor = 3  // The block asks for a test until the model ran this number of shell commands after its last change.
 )
 
@@ -28,11 +28,8 @@ type workState struct {
 
 // withWorkState adds the block to the last message of body. It gives nil when the request gets no block.
 func (h ChatCompletions) withWorkState(messages []openai.Message, body []byte) *workState {
-	if !h.EvidenceChain || h.compaction(messages) {
-		return nil
-	}
-	facts := verifier.ReadWorkFacts(messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
-	if len(facts.ChangedFiles) == 0 {
+	facts, ok := h.workFacts(messages)
+	if !ok {
 		return nil
 	}
 	request, err := decodeChat(body)
@@ -49,31 +46,53 @@ func (h ChatCompletions) withWorkState(messages []openai.Message, body []byte) *
 	return &state
 }
 
-// workStateText writes the facts of the block. A line with no fact is left out.
-func workStateText(facts verifier.WorkFacts) string {
-	var text strings.Builder
-	files := facts.ChangedFiles
+// workFacts reads the facts of the open turn. It gives false with the switch off, for a compaction request,
+// and for a turn with no applied change.
+func (h ChatCompletions) workFacts(messages []openai.Message) (verifier.WorkFacts, bool) {
+	if !h.EvidenceChain || h.compaction(messages) {
+		return verifier.WorkFacts{}, false
+	}
+	facts := verifier.ReadWorkFacts(messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
+	return facts, len(facts.ChangedFiles) > 0
+}
+
+// changedFileNames names at most namedFiles files.
+func changedFileNames(files []string) string {
 	names := strings.Join(files[:min(len(files), namedFiles)], ", ")
 	if others := len(files) - namedFiles; others > 0 {
 		names += fmt.Sprintf(" and %d more", others)
 	}
+	return names
+}
+
+// exitText selects the words for the exit of a test command: line when the client shows its exit line,
+// hidden when a later command hides the exit status, and missing when the client gave no exit line.
+func exitText(test *verifier.TestRun, line, hidden, missing string) string {
+	switch {
+	case test.StatusHidden:
+		return hidden
+	case test.ExitLine == "":
+		return missing
+	default:
+		return line
+	}
+}
+
+// workStateText writes the facts of the block. A line with no fact is left out.
+func workStateText(facts verifier.WorkFacts) string {
+	var text strings.Builder
 	recognized := "none recognized"
 	if facts.Tests > 0 {
 		recognized = "recognized"
 	}
 	fmt.Fprintf(&text, "Work state of this turn (facts from the messages):\n- Changed files: %s\n- Test command after the last change: %s\n",
-		names, recognized)
+		changedFileNames(facts.ChangedFiles), recognized)
 	test := facts.LastTest
 	if test == nil {
 		return text.String()
 	}
-	exit := test.ExitLine
-	if test.StatusHidden {
-		exit = "the exit status is hidden by a later command"
-	} else if exit == "" {
-		exit = "the client gave no exit line"
-	}
-	fmt.Fprintf(&text, "- Last test command: %s\n", exit)
+	fmt.Fprintf(&text, "- Last test command: %s\n", exitText(test, test.ExitLine,
+		"the exit status is hidden by a later command", "the client gave no exit line"))
 	if test.ErrorLine != "" {
 		fmt.Fprintf(&text, "- First error line of that test: %s\n", test.ErrorLine)
 	}
