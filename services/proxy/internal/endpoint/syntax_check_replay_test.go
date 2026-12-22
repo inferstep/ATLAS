@@ -35,16 +35,16 @@ func TestSyntaxCheckReplay(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, group := range []string{"ATLAS_SYNTAX_REPLAY_FIT", "ATLAS_SYNTAX_REPLAY_FRESH"} {
-		files := newRequestFiles(t, os.Getenv(group), seen)
+		runs := newRuns(t, os.Getenv(group), seen)
 		t.Run(group, func(t *testing.T) {
 			t.Parallel()
 			replay := &syntaxReplay{proofs: map[string]int{}, route: newStoredRoute(t, ChatCompletions{
 				FormChecks: true, SyntaxCheck: true, V3URL: service, V3Key: os.Getenv("ATLAS_SYNTAX_REPLAY_KEY")})}
-			for _, file := range files {
-				replay.sendRun(t, readLines(t, file))
+			for _, run := range runs {
+				replay.sendRun(t, readLines(t, run.requestsFile))
 			}
 			t.Logf("runs %d, requests with a reply %d, whole-file writes %d, of a code file %d, parsed %d, not checked %d, failed %d",
-				len(files), replay.requests, replay.writes, replay.codeWrites, replay.parsed, replay.writes-replay.parsed, replay.failed)
+				len(runs), replay.requests, replay.writes, replay.codeWrites, replay.parsed, replay.writes-replay.parsed, replay.failed)
 			t.Logf("failed bodies by proof %v, more model calls %d, changed replies %d", replay.proofs, replay.moreModelCalls, replay.changedReplies)
 			if replay.changedReplies != 0 {
 				t.Error("the client got another reply than the stored one")
@@ -72,13 +72,13 @@ func (r *syntaxReplay) sendRun(t *testing.T, lines [][]byte) {
 		if len(failedInReply) > 0 {
 			r.moreModelCalls += len(r.route.generations) - 1
 		}
-		r.countWrites(t, stored.ToolCalls, log)
-		for i := range stored.ToolCalls {
+		r.countWrites(t, stored.message.ToolCalls, log)
+		for i := range stored.message.ToolCalls {
 			if failedInReply[i+1] {
 				failed = append(failed, len(calls)+i)
 			}
 		}
-		calls = append(calls, stored.ToolCalls...)
+		calls = append(calls, stored.message.ToolCalls...)
 	}
 	r.failed += len(failed)
 	for _, position := range failed {

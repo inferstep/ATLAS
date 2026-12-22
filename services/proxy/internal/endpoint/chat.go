@@ -57,6 +57,9 @@ type ChatCompletions struct {
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
 	// an applied change, and it removes a returned note from the request. A research switch, off by default.
 	EvidenceChain bool
+	// TextGates asks the model one time for a new reply when a final reply promises work and stops (#1193).
+	// It needs FormChecks, and it never blocks a reply. A research switch, off by default.
+	TextGates bool
 	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
 	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
 	ApplyGate bool

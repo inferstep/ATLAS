@@ -263,7 +263,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.NewDecoder(file).Decode(&loop); err != nil || loop.Channel != "answer" {
 		t.Fatalf("read a loop in the channel %q (error %v), want an answer", loop.Channel, err)
 	}
-	loopText, done := strings.Join(loop.Tokens, ""), "Done."
+	loopText, done, promise := strings.Join(loop.Tokens, ""), "Done.", "I'll look into the total."
 
 	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
 	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
@@ -277,6 +277,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
+		{"promised work", newTask, engineStream(t, openai.Delta{Content: &promise}, "stop")},
 	}
 }
 
