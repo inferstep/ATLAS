@@ -1,4 +1,4 @@
-"""The parse check of a request with first_reply or turn.
+"""The parse check of POST /internal/parse_check and of a request with first_reply or turn.
 
 V3 runs no code of such a request and sends nothing to the sandbox. It
 parses a Python candidate in its own process with the built-in compile,
