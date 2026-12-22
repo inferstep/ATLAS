@@ -111,7 +111,7 @@ type EditCheck struct {
 	Matches int  // The number of places that hold the exact old text.
 }
 
-// CheckEdit tells if the client can apply an edit at this place of the reply. It is never stricter than the client.
+// CheckEdit tells if the client can apply an edit at this place of the reply. When the known text leaves a doubt, it accepts the edit.
 func (w *Walk) CheckEdit(call openai.ToolCall) EditCheck {
 	if w.tools.Map.Class(call.Function.Name) != toolmap.Edit {
 		return EditCheck{}
@@ -121,10 +121,11 @@ func (w *Walk) CheckEdit(call openai.ToolCall) EditCheck {
 	if args.Path == "" || !known || args.OldText == nil || *args.OldText == "" || args.NewText == nil {
 		return EditCheck{}
 	}
-	if !strings.HasSuffix(text, "\n") {
-		text += "\n" // A read does not show the final newline, so an old text can hold one that the known text does not have.
-	}
 	check := EditCheck{Checked: true, Matches: strings.Count(text, *args.OldText)}
+	if check.Matches == 0 {
+		text += "\n" // A read does not show the final newline, so an old text can hold one that the known text does not have.
+		check.Matches = strings.Count(text, *args.OldText)
+	}
 	switch {
 	case check.Matches == 0:
 		check.Applies = strings.Contains(looseText(text), looseText(*args.OldText))
