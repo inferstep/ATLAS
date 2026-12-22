@@ -46,6 +46,7 @@ type File struct {
 	Place
 	Path     string
 	Action   toolmap.Class // The newest action.
+	Changed  bool          // A write or an edit in any task changed the file, also when the newest action is a read.
 	CanBeOld bool          // A later call could change the file, or the copy comes from an older text.
 }
 
@@ -218,6 +219,8 @@ func (l *Ledger) markFilesOld(path string) {
 }
 
 func (l *Ledger) setFile(file File) {
+	file.Changed = file.Action.ChangesFile() ||
+		slices.ContainsFunc(l.Files, func(other File) bool { return other.Path == file.Path && other.Changed })
 	l.Files = slices.DeleteFunc(l.Files, func(other File) bool { return other.Path == file.Path })
 	l.Files = append(l.Files, file)
 }

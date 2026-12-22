@@ -131,6 +131,7 @@ func (run *formRun) repairCalls(ctx context.Context, reply formCandidate, failur
 	if !ok {
 		return formCandidate{}, false
 	}
+	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 	number := reply.selected.Candidate + 1
 	run.repair = failures[0].Check // One repair for both checks has the kind of the first failure.
 	repaired, err := run.generate(ctx, body, nil, "repairing", number)
