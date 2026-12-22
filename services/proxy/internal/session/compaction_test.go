@@ -487,6 +487,23 @@ func TestCheckpointPartGivesOnlyTheUserText(t *testing.T) {
 	}
 }
 
+func TestCheckpointPartGivesNoEntryWrittenByTheClient(t *testing.T) {
+	rules := openCodeCompaction
+	rules.ClientRows = []string{"The working directory has been changed to "}
+	opts := Options{DataDir: t.TempDir(), Compaction: rules}
+	system := textMessage("system", "You are a coding agent.")
+	checkpoint := textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+		"<recent-context>\n[User]: The working directory has been changed to /srv/app.\n\n[User]: Add a logout link.\n</recent-context>\n</conversation-checkpoint>")
+
+	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint}})
+	turn.RecordUserFacts()
+	turn.Close()
+
+	if got := savedCorrections(t, opts.DataDir); !slices.Equal(got, []string{"Add a logout link."}) {
+		t.Fatalf("corrections = %q, want exactly %q", got, []string{"Add a logout link."})
+	}
+}
+
 func TestCheckpointPartTextThatWasCarriedGivesNoNewEvent(t *testing.T) {
 	opts := Options{DataDir: t.TempDir(), Compaction: openCodeCompaction}
 	system := textMessage("system", "You are a coding agent.")
