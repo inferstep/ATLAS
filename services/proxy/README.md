@@ -71,6 +71,11 @@ When the read of the slot size or the count fails, the endpoint sends the reques
 and logs `level_down`. The paired replay showed no harm from masking, not better replies
 ([results](../../docs/reports/4.0/product-masking-replay-results.md)).
 
+The switch `MaskingTuned` is off (`false`), and it has no environment variable. With it on, masking keeps the results of the newest steps in full.
+A step is one assistant message with tool calls and all its results. The member `mask_kept_steps` of the client profile gives the number of steps.
+When these steps do not fit the engine slot, or the profile does not know the client, the rule of the 3 newest results applies
+([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
+
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
 When the client sends such pairs at the end of the messages, the endpoint appends the cut reasoning to the engine request body before masking.

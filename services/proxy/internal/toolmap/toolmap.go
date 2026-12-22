@@ -135,6 +135,7 @@ type Client struct {
 	SessionHeader string                  // the header that has one value for each session, also after a compaction
 	TitlePrompt   string                  // the complete system message of a title request
 	Compaction    session.CompactionRules // the texts that the client writes when it compacts a session
+	MaskKeptSteps int                     // the newest steps that tuned masking keeps in full, or 0 for no tuned masking
 	userAgent     string                  // the path.Match pattern of its User-Agent header
 }
 
@@ -168,7 +169,7 @@ func Load(files fs.FS) ([]Client, error) {
 }
 
 // decodeClient refuses a profile that has tools and no correct user_agent, because it recognizes no client.
-// The session header, the title prompt and the compaction texts are optional.
+// The session header, the title prompt, the compaction texts and the kept steps are optional.
 func decodeClient(files fs.FS, data []byte) (Client, error) {
 	// The other members of a profile are for `atlas connect`.
 	var profile struct {
@@ -176,6 +177,7 @@ func decodeClient(files fs.FS, data []byte) (Client, error) {
 		SessionHeader   string                     `json:"session_header"`
 		TitlePromptFile string                     `json:"title_prompt_file"`
 		Compaction      json.RawMessage            `json:"compaction"`
+		MaskKeptSteps   int                        `json:"mask_kept_steps"`
 		Tools           map[string]json.RawMessage `json:"tools"`
 	}
 	if err := json.Unmarshal(data, &profile); err != nil {
@@ -190,7 +192,7 @@ func decodeClient(files fs.FS, data []byte) (Client, error) {
 	if _, err := path.Match(profile.UserAgent, ""); err != nil {
 		return Client{}, fmt.Errorf("user_agent %q: %w", profile.UserAgent, err)
 	}
-	client := Client{Tools: Map{}, SessionHeader: profile.SessionHeader, userAgent: profile.UserAgent}
+	client := Client{Tools: Map{}, SessionHeader: profile.SessionHeader, MaskKeptSteps: profile.MaskKeptSteps, userAgent: profile.UserAgent}
 	if profile.TitlePromptFile != "" {
 		prompt, err := fs.ReadFile(files, profile.TitlePromptFile)
 		if err != nil {

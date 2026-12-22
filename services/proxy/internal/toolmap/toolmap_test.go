@@ -84,7 +84,7 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 func TestLoadGivesTheSessionTextsOfAProfile(t *testing.T) {
 	loaded, err := Load(fstest.MapFS{
 		"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {"find": {"class": "search"}},
-			"session_header": "Client-Session", "title_prompt_file": "title.txt",
+			"session_header": "Client-Session", "title_prompt_file": "title.txt", "mask_kept_steps": 4,
 			"compaction": {"summary_prompts": ["Sum up"], "checkpoint": "<start>", "summary_start": "<sum>", "summary_end": "</sum>",
 				"recent_start": "<new>", "recent_end": "</new>", "user_entry": "User: ", "entry_markers": ["User: ", "Tool: "],
 				"client_rows": ["Too long"]}}`)},
@@ -99,6 +99,9 @@ func TestLoadGivesTheSessionTextsOfAProfile(t *testing.T) {
 	}
 	if got := loaded[0].TitlePrompt; got != "Name the session.\n" {
 		t.Errorf("title prompt: got %q", got)
+	}
+	if got := loaded[0].MaskKeptSteps; got != 4 {
+		t.Errorf("kept steps: got %d", got)
 	}
 	want := session.CompactionRules{
 		SummaryPrompts: []string{"Sum up"}, Checkpoint: "<start>", SummaryStart: "<sum>", SummaryEnd: "</sum>",
@@ -117,8 +120,9 @@ func TestTheSessionTextsOfAProfileAreOptional(t *testing.T) {
 		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
 	}
 	client := loaded[0]
-	if client.SessionHeader != "" || client.TitlePrompt != "" || !reflect.DeepEqual(client.Compaction, session.CompactionRules{}) {
-		t.Errorf("got header %q, title prompt %q and compaction texts %q, want empty values", client.SessionHeader, client.TitlePrompt, client.Compaction)
+	if client.SessionHeader != "" || client.TitlePrompt != "" || client.MaskKeptSteps != 0 || !reflect.DeepEqual(client.Compaction, session.CompactionRules{}) {
+		t.Errorf("got header %q, title prompt %q, %d kept steps and compaction texts %q, want empty values",
+			client.SessionHeader, client.TitlePrompt, client.MaskKeptSteps, client.Compaction)
 	}
 }
 
@@ -131,6 +135,9 @@ func TestTheShippedProfileHasTheSessionTextsOfTheClient(t *testing.T) {
 	}
 	if got := loaded[0].SessionHeader; got != "x-opencode-session-id" {
 		t.Errorf("session header: got %q", got)
+	}
+	if got := loaded[0].MaskKeptSteps; got != 5 { // The choice of docs/reports/4.0/k-and-token-budget.md.
+		t.Errorf("kept steps: got %d", got)
 	}
 	want := session.CompactionRules{
 		SummaryPrompts: []string{
