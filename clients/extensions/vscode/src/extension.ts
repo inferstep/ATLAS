@@ -6,7 +6,7 @@ import { StatusBar } from './ui/statusBar';
 
 export function activate(context: vscode.ExtensionContext) {
 	const diffs = new DiffProvider();
-	const chat = new ChatViewProvider(context.extensionUri, diffs, context.workspaceState);
+	const chat = new ChatViewProvider(context.extensionUri, diffs);
 	const statusBar = new StatusBar(() => chat.makeClient());
 	chat.attachStatusBar(statusBar);
 	const debugChannel = vscode.window.createOutputChannel('ATLAS Debug');

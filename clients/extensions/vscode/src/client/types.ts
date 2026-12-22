@@ -12,30 +12,6 @@ export interface HistoryMessage {
 /** Permission mode for a turn (docs/reference/API.md, `mode`). */
 export type PermissionMode = 'default' | 'accept-edits' | 'yolo';
 
-/** What the client declares about a request: whether the workspace should
- * change (`work`) or not (`question`). A control the user operates — nothing
- * in the extension derives it from the message text. */
-export type TaskMode = 'work' | 'question';
-
-/** The structured declaration sent with a request (`task_contract`). Mirrors
- * services/proxy/internal/taskcontract/task_contract.go's TaskContract.
- *
- * `expected_outputs` and `verification` stay unset from this client: someone
- * typing into a chat box has told the extension nothing structured about
- * which files must exist or which command must run, and guessing from their
- * prose is exactly what the contract replaces. A caller that genuinely knows
- * can fill them in; the proxy grounds a `work` request in the model's own
- * tool call instead (docs/reference/API.md). */
-export interface TaskContract {
-	/** Required when the object is sent. An unknown mode, or a `question`
-	 * that declares obligations, is refused with HTTP 400. */
-	task_mode: TaskMode;
-	/** Exact workspace paths the request must produce. */
-	expected_outputs?: string[];
-	/** Exact commands that must be run and pass. */
-	verification?: string[];
-}
-
 /** The body of a turn request. Field names MUST match the anonymous
  * struct in handleAgent in server_agent.go of the 3.x proxy. */
 export interface AgentRequest {
@@ -48,10 +24,6 @@ export interface AgentRequest {
 	history?: HistoryMessage[];
 	/** Tools the user approved for the whole session; re-sent every turn. */
 	session_allowed_tools?: string[];
-	/** The client's structured declaration. Absence is reserved for external
-	 * and legacy callers — an owned sender that omits it is indistinguishable
-	 * from a stranger's request, so every turn sends one. */
-	task_contract?: TaskContract;
 }
 
 /** The answer to a permission request. */
@@ -92,8 +64,6 @@ export interface ToolResultEventData {
 	success: boolean;
 	data: unknown;
 	error?: string;
-	/** Go duration string, e.g. "245ms". */
-	elapsed?: string;
 }
 
 export interface PermissionRequestEventData {
@@ -114,33 +84,6 @@ export interface PermissionDeniedEventData {
 	tool: string;
 }
 
-export interface LlmCallStartEventData {
-	turn: number;
-	messages: number;
-	prompt_tokens: number;
-}
-
-export interface LlmFirstTokenEventData {
-	prompt_ms: number;
-}
-
-export interface LlmCallEndEventData {
-	turn: number;
-	tokens: number;
-	total_tokens: number;
-	ms: number;
-	chars?: number;
-	error?: string;
-}
-
-export interface LlmPromptProgressEventData {
-	processed: number;
-	total: number;
-	/** 0–1 float. */
-	pct: number;
-	elapsed_ms: number;
-}
-
 export interface DoneEventData {
 	/** Empty for a text-shaped turn. */
 	summary: string;
@@ -153,88 +96,4 @@ export interface DoneEventData {
 
 export interface ErrorEventData {
 	error: string;
-}
-
-export interface PlanStep {
-	id: string;
-	action: string;
-	target: string;
-	why: string;
-}
-
-export interface PlanLoadedEventData {
-	steps: PlanStep[];
-	verify_step: string;
-	rationale: string;
-	winning_score: number;
-	/** 0 for the initial plan, 1+ for revisions. */
-	revision: number;
-}
-
-/** plan_adherence fires after each tool call. Match shape carries
- * step_index/step_id; miss shape carries tool/off_streak (+ neutral=true
- * for recon tools that leave the off-streak unchanged). */
-export interface PlanAdherenceEventData {
-	matched: boolean;
-	step_index?: number;
-	step_id?: string;
-	step_action?: string;
-	satisfied: number;
-	total: number;
-	tool?: string;
-	off_streak?: number;
-	neutral?: boolean;
-}
-
-export interface PlanReviseEventData {
-	reason: string;
-	/** 1-indexed. */
-	revision: number;
-}
-
-/** v3_progress — fallback for V3 stages without a dedicated typed event. */
-export interface V3ProgressEventData {
-	message: string;
-}
-
-/** Common shape of the typed V3 stage events (v3_phase / v3_sandbox /
- * v3_repair) — every one carries stage + detail plus stage-specific extras
- * the progress line does not need. */
-export interface V3StageEventData {
-	stage: string;
-	detail: string;
-}
-
-export interface V3StructuralVetoEventData {
-	stage: string;
-	detail: string;
-	/** Candidate index. */
-	index: number;
-	n_unresolved: number;
-	unresolved_calls: string[];
-	n_calls_total: number;
-}
-
-// --- Errors. ---
-
-/** Closed error-code set from docs/reference/API.md. Switch on `error`, never on
- * `detail` — the human message may change between versions. */
-export type ErrorCode =
-	| 'unauthorized'
-	| 'invalid_input'
-	| 'unsupported_operation'
-	| 'permission_denied'
-	| 'timeout'
-	| 'cancelled'
-	| 'dependency_unavailable'
-	| 'resource_limit'
-	| 'sandbox_policy_rejected'
-	| 'model_failure'
-	| 'internal_error';
-
-/** Stable error envelope on non-2xx JSON responses. */
-export interface ErrorEnvelope {
-	error: ErrorCode | string;
-	detail?: string;
-	api_version?: string;
 }

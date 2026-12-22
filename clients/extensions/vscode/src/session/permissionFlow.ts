@@ -92,19 +92,6 @@ export function isOneTimeOnly(request: PermissionRequestEventData): boolean {
 	return request.one_time_only === true || request.tool_name === 'delete_file';
 }
 
-/** The command a request would run, shown whole. Approval is the only
- * per-command control, and a detail cut at 117 characters hid the end of a
- * chain. undefined when the call runs no command. */
-export function commandOf(args: unknown): string | undefined {
-	if (args !== null && typeof args === 'object') {
-		const command = (args as { command?: unknown }).command;
-		if (typeof command === 'string') {
-			return command;
-		}
-	}
-	return undefined;
-}
-
 export class PermissionFlow {
 	private pending: PendingPermission[] = [];
 	private nextId = 1;
