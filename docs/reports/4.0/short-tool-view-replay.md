@@ -25,7 +25,7 @@ At that commit, `git ls-tree` must give these blobs:
 | --- | --- |
 | `services/proxy/internal/endpoint/chat.go` | `0ac40bfdf5b32ede693517942a22c1ba108eca63` |
 | `services/proxy/internal/endpoint/mask.go` | `818af10aaacde369946457469c75a6af8452bb56` |
-| `services/proxy/internal/endpoint/tool_view.go` | `776703cf4a71bd201f8e4fe0f50df9d5e3d3e4a7` |
+| `services/proxy/internal/endpoint/tool_view.go` | `7b33b0973761fab947ebe436f91ca9494d98e7dc` |
 | `services/proxy/internal/endpoint/maskingscreen/main.go` | `783a206a45201b614979a25a5bcb0db22ccf0184` |
 | `services/proxy/internal/toolmap/toolmap.go` | `5bc3c77ed4ed27859778eb94db0b1b719a49697c` |
 | `services/proxy/profiles/clients/opencode.json` | `e2ef01fda054c96c68dae7a678824d4a3dc22f19` |

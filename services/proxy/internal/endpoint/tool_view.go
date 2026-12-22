@@ -52,8 +52,9 @@ func (h ChatCompletions) withShortTools(id string, request *chatFields, body []b
 		return body
 	}
 	if request.toolView == nil {
-		request.toolView = newToolView(request.Tools, profiles.Tools)
-		h.reportToolView(id, request.toolView)
+		view := newToolView(request.Tools, profiles.Tools)
+		h.reportToolView(id, view) // Before the view is in the request: CodeQL reads each field of a decoded request as user input.
+		request.toolView = view
 	}
 	var fields map[string]json.RawMessage
 	if request.toolView.texts == 0 || json.Unmarshal(body, &fields) != nil {
