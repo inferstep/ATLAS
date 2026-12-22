@@ -23,7 +23,7 @@ type formRun struct {
 	turn       *session.Turn
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form, loop or apply.
+	repair     string                // The kind of the next repair: form, loop, apply or syntax.
 	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 

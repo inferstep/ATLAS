@@ -62,7 +62,10 @@ type ChatCompletions struct {
 	ApplyGate bool
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
-	CompiledPrompt    bool
+	CompiledPrompt bool
+	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
+	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
+	SyntaxCheck       bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.
