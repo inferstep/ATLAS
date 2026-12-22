@@ -119,10 +119,9 @@ COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/
 # version and exits with 0.
 RUN llama-server --version
 COPY --from=builder /llama.cpp/build/bin/llama-cli /usr/local/bin/
-# Ship cvector-generator alongside llama-server so the bootstrap can run
-# the ASA steering-vector build (BiasBusters #4) as a one-shot container
-# without needing a separate llama.cpp install on the host. Same as the
-# CUDA image — the ASA workflow is backend-agnostic at the file level.
+# llama-cvector-generator builds a steering vector. No part of ATLAS runs it:
+# a person runs it by hand, with the steps of scripts/research/steering/README.md.
+# It is in this image so that the host needs no llama.cpp install of its own.
 COPY --from=builder /llama.cpp/build/bin/llama-cvector-generator /usr/local/bin/
 
 RUN groupadd --gid 1001 atlas && \
