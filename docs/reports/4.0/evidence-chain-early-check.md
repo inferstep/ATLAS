@@ -40,7 +40,33 @@ ATLAS_WORK_STATE_REPLAY_RUNS="$RUNS" ATLAS_WORK_STATE_REPLAY_ENGINE="$ENGINE" AT
   go test ./internal/endpoint -run TestWorkStateReplay -v -timeout 100m
 ```
 
-REPLAY_RESULT
+| Count | 216 runs | 48 bare runs |
+| --- | ---: | ---: |
+| Requests read | 4,321 | 1,260 |
+| Requests with a block | 2,034 | 635 |
+| Blocks in a turn with no file change | 0 | 0 |
+| Requests sent with a block over the budget | 0 | 0 |
+| Blocks left out for the budget | 0 | 0 |
+| Blocks with a forbidden word | 0 | 0 |
+| Added characters | 461,433 | 161,505 |
+
+This is the first full replay, and it has no stop. So it is also the final replay, and no cause needed a repair.
+
+**The reading of 100 blocks.** The sample is the first 100 blocks of the 216 runs, in the order of the SHA-256 of `1329:<run>:<request number>`.
+Four readers, each a model session with 25 blocks, compared each block with the messages of its turn.
+They had the meaning of each line in words. They did not see the code of the rule.
+
+| Result | Blocks |
+| --- | ---: |
+| No wrong statement and no doubt | 96 |
+| A doubt, but no wrong statement | 4 |
+| A wrong statement | 0 |
+
+- Two doubts: the block names a changed file that a later shell command removed. The block lists only edits and writes of the client tools.
+- Two doubts: the block says "none recognized", but a command after the last change did check the work without an assert. The frozen rule does not count such a command.
+
+The sample has no block with a hidden exit status, and none with more than 10 files. Only the Go tests check these two lines.
+The blocks are not 100 independent cases, because some are from the same turn.
 
 ## The rules of the early check
 
