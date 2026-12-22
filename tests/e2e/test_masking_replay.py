@@ -1,4 +1,4 @@
-"""The masking replay of docs/reports/4.0/product-masking-replay.md, with synthetic records and a fake engine."""
+"""The replays of scripts/research/masking_replay.py, with synthetic records and a fake engine."""
 from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -22,7 +22,8 @@ TOOLS = [{"type": "function", "function": {"name": "read", "parameters": {
 
 def reply(text):
     return json.dumps({"choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                                    "finish_reason": "stop"}]})
+                                    "finish_reason": "stop"}],
+                       "usage": {"prompt_tokens": 100, "prompt_tokens_details": {"cached_tokens": 60}}})
 
 
 def write_jsonl(path, rows):
@@ -44,7 +45,7 @@ class FakeEngine(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        self.answer({"total_slots": 1})  # /props
+        self.answer(self.server.slots if self.path == "/slots" else {"total_slots": 1})  # or /props
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
@@ -63,6 +64,7 @@ class FakeEngine(BaseHTTPRequestHandler):
 def fake_engine():
     server = HTTPServer(("127.0.0.1", 0), FakeEngine)
     server.calls = []
+    server.slots = [{"id": 0, "id_task": 7}, {"id": 1}]  # Slot 0 did the newest task.
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield server
@@ -192,6 +194,122 @@ def test_select_finds_the_requests_that_the_short_tool_view_changes(tmp_path, la
     assert path["description"] == "File or folder"
     path["description"] = "File or directory to read"
     assert on == off
+
+
+def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher):
+    # The user types a rule. The client then summarizes the session, and its later requests do not hold the rule.
+    headers = {**HEADERS, "x-opencode-session-id": "ses_1", "Host": "recorded.invalid", "Accept-Encoding": "gzip"}
+    first = client_body("Keep the old flag.", results=1)
+    summary = {**first, "messages": first["messages"] + [{"role": "user", "content": "You MUST summarize the conversation now."}]}
+    summary_reply = ('data: {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "A flag."}, "finish_reason": null}]}\n\n'
+                     'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+    later = client_body("<conversation-checkpoint>\n<summary>\nA flag.\n</summary>\n</conversation-checkpoint>", results=6)
+    later["messages"][2]["content"] = "long task\n"  # Only this result is older than the five newest steps.
+    title = {"model": "default", "stream": True, "messages": [{"role": "user", "content": "Name this session."}]}
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [
+        {"kind": "side", "headers": headers, "body": title, "reply": summary_reply},
+        {"kind": "work", "headers": headers, "body": first, "reply": summary_reply},
+        {"kind": "engine_call", "headers": {}, "body": first, "reply": summary_reply},
+        {"kind": "work", "headers": headers, "body": None},
+        {"kind": "work", "headers": headers, "body": summary, "reply": summary_reply},
+        {"kind": "work", "headers": headers, "body": later}])
+    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "compiled-prompt", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
+                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 3\nno engine call: 0\neligible: 1\n" in result.stdout
+    assert "client requests sent: 4\nwith no recorded reply: 1\n" in result.stdout
+    assert "eligible after a compaction: 1\ncompiled_prompt outcomes: sent 1\n" in result.stdout
+    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
+    off, on = json.loads(entry["off"]), json.loads(entry["on"])
+    assert off["messages"][0] == later["messages"][0]  # Masking is on, and the switch is off.
+    assert off["messages"][2]["content"] == "[result removed: read of file1.py, 1 lines]"
+    assert "Keep the old flag." in on["messages"][0]["content"]
+    assert on["messages"][1:] == later["messages"][3:]
+    ordered, = [json.loads(line) for line in bodies.read_text().splitlines()]
+    assert ordered["run"] == "run1"
+    assert [json.loads(request["off"])["messages"][0] for request in ordered["requests"]] == [
+        first["messages"][0], first["messages"][0], later["messages"][0]]
+
+
+def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, launcher):
+    body = client_body("Repair the parser.", results=6)
+    body["messages"][2]["content"] = "long task\n"
+    record = {"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [record, record])
+    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "compiled-prompt", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
+                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
+    assert "work requests with different engine bodies, repeats included: 2\n" in result.stdout
+    assert "repeated requests with other engine bodies: 0\n" in result.stdout
+    assert len(manifest.read_text().splitlines()) == 1
+    ordered, = [json.loads(line) for line in bodies.read_text().splitlines()]
+    assert len(ordered["requests"]) == 2
+
+
+def ordered_bodies(tmp_path):
+    """Two runs with two work requests each. The compiled prompt changes only the second request."""
+    runs = []
+    for run in ("run1", "run2"):
+        first = json.dumps({"messages": [{"role": "user", "content": f"{run} first {PRIVATE}"}], "max_completion_tokens": 4096})
+        off = json.dumps({"messages": [{"role": "user", "content": f"{run} second off"}], "max_completion_tokens": 4096})
+        on = json.dumps({"messages": [{"role": "user", "content": f"{run} second on"}], "max_completion_tokens": 4096})
+        runs.append({"round": "round", "run": run, "requests": [{"request": "a", "off": first, "on": first},
+                                                                {"request": "b", "off": off, "on": on}]})
+    write_jsonl(tmp_path / "bodies.jsonl", runs)
+    return tmp_path / "bodies.jsonl"
+
+
+def test_time_sends_one_position_of_a_run_in_order_after_one_slot_erase(tmp_path):
+    bodies, rows = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
+
+    with fake_engine() as engine:
+        command = [sys.executable, SCRIPT, "time", "--bodies", bodies, "--rows", rows,
+                   "--engine", f"http://127.0.0.1:{engine.server_port}", "--minutes"]
+        stopped = subprocess.run([*command, "0"], capture_output=True, text=True, timeout=120)
+        result = subprocess.run([*command, "10"], capture_output=True, text=True, timeout=120)
+
+    assert stopped.stdout == "runs of the draw: 2\nruns still open: 2\nincomplete runs: 0\n"
+    assert result.returncode == 0, result.stderr
+    calls = [body["messages"][0]["content"].replace(f" {PRIVATE}", "") if path == "/v1/chat/completions" else path
+             for path, body in engine.calls]
+    erase = "/slots/0?action=erase"
+    assert calls == [erase, "run1 first", "run1 second off", erase, "run1 first", "run1 second on",
+                     erase, "run2 first", "run2 second on", erase, "run2 first", "run2 second off"]
+    chats = [body for path, body in engine.calls if path == "/v1/chat/completions"]
+    assert {(body["id_slot"], body["max_completion_tokens"], body["seed"]) for body in chats} == {(0, 1, 12)}
+    assert "runs still open: 0\nincomplete runs: 0\npairs with a compiled prompt: 2, from 2 runs\n" in result.stdout
+    assert PRIVATE not in result.stdout + rows.read_text()
+
+
+def test_time_table_gives_the_medians_and_counts_an_incomplete_run(tmp_path):
+    bodies, rows = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
+    first = {"elapsed_s": 1.0, "prompt_tokens": 100, "reused_tokens": 0, "slot": 0}
+    off = {"elapsed_s": 2.0, "prompt_tokens": 200, "reused_tokens": 90, "slot": 0}
+    on = {"elapsed_s": 5.5, "prompt_tokens": 150, "reused_tokens": 40, "slot": 0}
+    write_jsonl(rows, [
+        {"round": "round", "run": "run1", "compiled": [False, True], "off": [first, off], "on": [first, on]},
+        {"round": "round", "run": "run2", "compiled": [False, True], "off": [first, off], "on": [first, {**on, "slot": 1}]}])
+
+    result = subprocess.run([sys.executable, SCRIPT, "time", "--bodies", bodies, "--rows", rows,
+                             "--engine", "http://127.0.0.1:1", "--minutes", "10"], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "incomplete runs: 1\npairs with a compiled prompt: 1, from 1 runs\n" in result.stdout
+    assert "| compiled-prompt off | 2.000 | 90 | 3.0 |\n| compiled-prompt on | 5.500 | 40 | 6.5 |\n" in result.stdout
+    assert "median of the paired differences, on minus off: +3.500 seconds\n" in result.stdout
 
 
 def eligible_manifest(tmp_path, count):
