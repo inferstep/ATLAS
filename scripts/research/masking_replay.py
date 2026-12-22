@@ -1,11 +1,14 @@
-"""Replay the client requests that a masking switch changes, with the switch off and on, and score them.
+"""Replay the client requests that a switch of the endpoint changes, with the switch off and on, and score them.
 
-  masking_replay.py select [--tuned] [--client-image ID] --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
+  masking_replay.py select --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
   masking_replay.py run --manifest FILE --engine URL --rows FILE --minutes N
   masking_replay.py score --manifest FILE --rows FILE
 
-docs/reports/4.0/product-masking-replay.md registers the rules for the switch Masking.
-docs/reports/4.0/tuned-masking-replay.md registers them for the switch MaskingTuned (--tuned).
+The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, and with "--switch masking-tuned"
+it is tuned masking. For these two, masking is on in both positions. Give the same switch to all three commands.
+
+These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md and
+tuned-masking-replay.md.
 The manifest and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -38,6 +41,7 @@ MINIMUM = 40        # fewer eligible requests: no replay, INCONCLUSIVE
 DRAWS = 10_000      # bootstrap resamples of the recorded runs
 MARGIN = 0.05       # NO HARM needs an upper bound below this
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
+MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"  # the switches that a replay can test
 InputError = screen.InputError
 
 
@@ -46,8 +50,8 @@ def request_hash(body):
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
-def client_requests(folder, client_image):
-    """(run, User-Agent, body) of each client work request of the round with tools and more than 3 tool results."""
+def client_requests(folder, switch, client_image):
+    """(run, User-Agent, body) of each client work request with tools. The masking switches also need more than 3 tool results."""
     for row in screen.read_jsonl(folder / "runs.jsonl", "run rows"):
         if row["client_image"]["id"] != client_image:
             continue
@@ -56,7 +60,7 @@ def client_requests(folder, client_image):
                 continue
             body = record["body"]
             results = sum(message.get("role") == "tool" for message in body["messages"])
-            if body.get("tools") and results > 3:
+            if body.get("tools") and (results > 3 or switch == SHORT_TOOL_VIEW):
                 yield row["run"], record["headers"]["User-Agent"], body
 
 
@@ -77,9 +81,12 @@ class Door(BaseHTTPRequestHandler):
         self.wfile.write(reply)
 
 
-def start_launcher(binary, engine, door, data, switches, key, log):
+def start_launcher(binary, engine, door, data, switch, on, key, log):
     """Start the launcher in one switch position. Give the process and the URL of its endpoint."""
-    argv = [str(binary), "-listen", "127.0.0.1:0", "-door", door, "-engine", engine, "-data", str(data), *switches]
+    argv = [str(binary), "-listen", "127.0.0.1:0", "-door", door, "-engine", engine, "-data", str(data),
+            f"-{switch}={str(on).lower()}"]
+    if switch != MASKING:
+        argv.append("-masking=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
     if not launch:
@@ -115,11 +122,11 @@ def mask_outcomes(log):
     return outcomes
 
 
-def compare_positions(rounds, client_image, off_url, on_url, key, bodies):
+def compare_positions(rounds, off_url, on_url, key, bodies, switch, client_image):
     """Send each distinct request to both launchers. Give the counts and the manifest entries."""
     counts, seen, eligible = Counter(), set(), []
     for folder in rounds:
-        for run, user_agent, body in client_requests(folder, client_image):
+        for run, user_agent, body in client_requests(folder, switch, client_image):
             request = request_hash(body)
             if request in seen:
                 continue
@@ -135,13 +142,10 @@ def compare_positions(rounds, client_image, off_url, on_url, key, bodies):
     return counts, eligible
 
 
-def select(rounds, client_image, tuned, launcher, engine, manifest):
+def select(rounds, launcher, engine, manifest, switch, client_image):
     if not any(row["client_image"]["id"] == client_image
                for folder in rounds for row in screen.read_jsonl(folder / "runs.jsonl", "run rows")):
         raise InputError(f"no run of the given rounds has the client image {client_image}")
-    off_switches, on_switches = ["-masking=false"], ["-masking=true"]
-    if tuned:
-        off_switches, on_switches = on_switches, [*on_switches, "-masking-tuned=true"]
     key = secrets.token_hex(16)
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     door.bodies = []
@@ -150,10 +154,10 @@ def select(rounds, client_image, tuned, launcher, engine, manifest):
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp)
         with (logs / "off.log").open("w") as off_log, (logs / "on.log").open("w") as on_log:
-            off, off_url = start_launcher(launcher, engine, door_url, logs / "off", off_switches, key, off_log)
-            on, on_url = start_launcher(launcher, engine, door_url, logs / "on", on_switches, key, on_log)
+            off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
+            on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
-                counts, eligible = compare_positions(rounds, client_image, off_url, on_url, key, door.bodies)
+                counts, eligible = compare_positions(rounds, off_url, on_url, key, door.bodies, switch, client_image)
             finally:
                 for process in (off, on):
                     process.terminate()
@@ -177,7 +181,7 @@ def read_manifest(path):
 
 
 def registered_pairs(requests):
-    """The pairs of the draw rule in run order: (request, seed, masking first). Empty below 40 requests."""
+    """The pairs of the draw rule in run order: (request, seed, switch on first). Empty below 40 requests."""
     ordered = sorted(requests)
     if len(ordered) < MINIMUM:
         return []
@@ -202,7 +206,7 @@ def replay(engine, body, seed):
     return {"status": status, "reply": raw.decode(errors="replace"), "elapsed_s": round(time.monotonic() - started, 3)}
 
 
-def run(manifest, engine, rows, minutes):
+def run(manifest, engine, rows, minutes, switch):
     """Replay the open pairs of the draw in order. Start no pair after the given minutes."""
     entries = read_manifest(manifest)
     pairs = registered_pairs(entries)
@@ -210,16 +214,16 @@ def run(manifest, engine, rows, minutes):
     stop = time.monotonic() + minutes * 60
     replayed = 0
     with rows.open("a", encoding="utf-8") as out:
-        for request, seed, masking_first in pairs:
+        for request, seed, on_first in pairs:
             if (request, seed) in done:
                 continue
             if time.monotonic() >= stop:
                 break
             pair = []
-            for masking in (masking_first, not masking_first):
+            for on in (on_first, not on_first):
                 clear_engine(engine, "")
-                body = entries[request]["on" if masking else "off"]
-                pair.append({"request": request, "seed": seed, "masking": masking, **replay(engine, body, seed)})
+                body = entries[request]["on" if on else "off"]
+                pair.append({"request": request, "seed": seed, switch: on, **replay(engine, body, seed)})
             out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in pair))  # Both rows, or none.
             out.flush()
             replayed += 1
@@ -236,18 +240,18 @@ def invalid_reply(row, tools):
     return not finish or screen.reply_counts(row["reply"], finish, tools)[0]
 
 
-def paired_invalid(entries, pairs, rows):
-    """Check the rows against the draw. Give the invalid flag of each (request, masking, seed)."""
+def paired_invalid(entries, pairs, rows, switch):
+    """Check the rows against the draw. Give the invalid flag of each (request, switch on, seed)."""
     drawn = {(request, seed) for request, seed, _ in pairs}
     invalid = {}
     for row in rows:
-        key = (row["request"], row["masking"], row["seed"])
+        key = (row["request"], row[switch], row["seed"])
         if (row["request"], row["seed"]) not in drawn:
             raise InputError("a row for a request or a seed that the draw rule does not give")
         if key in invalid:
             raise InputError("a second row for the same request, position and seed")
         invalid[key] = invalid_reply(row, json.loads(entries[row["request"]]["off"])["tools"])
-    if any((request, not masking, seed) not in invalid for request, masking, seed in invalid):
+    if any((request, not on, seed) not in invalid for request, on, seed in invalid):
         raise InputError("a row with no pair")
     return invalid
 
@@ -267,22 +271,35 @@ def bootstrap_bounds(differences, runs):
     return means[499], means[9499]  # the 500th and the 9,500th of the 10,000 sorted means
 
 
-def score(manifest, rows):
+def cost_table(rows, switch):
+    """Information only: the prompt tokens and the elapsed time of each position. No rule reads them."""
+    lines = ["| Position | Prompt tokens | Elapsed seconds |", "| --- | ---: | ---: |"]
+    for position, on in (("off", False), ("on", True)):
+        chosen = [row for row in rows if row[switch] == on]
+        tokens = sum(read_reply(row["reply"])[0].get("prompt_tokens", 0) for row in chosen)
+        lines.append(f"| {switch} {position} | {tokens} | {sum(row['elapsed_s'] for row in chosen):.1f} |")
+    return lines
+
+
+def score(manifest, rows, switch):
     entries = read_manifest(manifest)
     pairs = registered_pairs(entries)
     if not pairs:
         return f"Eligible requests: {len(entries)}. The rule needs {MINIMUM} for a replay.\n\nINCONCLUSIVE"
-    invalid = paired_invalid(entries, pairs, screen.read_jsonl(rows, "replay rows"))
+    replayed = screen.read_jsonl(rows, "replay rows")
+    invalid = paired_invalid(entries, pairs, replayed, switch)
     lines = ["| Position | Replies | Invalid first replies |", "| --- | ---: | ---: |"]
-    for masking in (False, True):
-        flags = [flag for (_, on, _), flag in invalid.items() if on == masking]
-        lines.append(f"| masking {'on' if masking else 'off'} | {len(flags)} | {sum(flags)} |")
+    for position in (False, True):
+        flags = [flag for (_, on, _), flag in invalid.items() if on == position]
+        lines.append(f"| {switch} {'on' if position else 'off'} | {len(flags)} | {sum(flags)} |")
+    if switch == SHORT_TOOL_VIEW:
+        lines += ["", *cost_table(replayed, switch)]
     missing = len(pairs) - len(invalid) // 2
     if missing:
         return "\n".join(lines) + f"\n\n{missing} pairs of the draw have no rows. The GPU cap stopped the run.\n\nINCONCLUSIVE"
     seeds = defaultdict(list)
-    for (request, masking, seed), flag in invalid.items():
-        if masking:
+    for (request, on, seed), flag in invalid.items():
+        if on:
             seeds[request].append(flag - invalid[request, False, seed])
     differences = {request: sum(values) / len(values) for request, values in seeds.items()}
     runs = {request: (entries[request]["round"], entries[request]["run"]) for request in differences}
@@ -307,10 +324,7 @@ def main():
     selecting.add_argument("--launcher", type=Path, required=True, help="the launcher, built from the candidate")
     selecting.add_argument("--engine", required=True, help="engine URL for the token counts")
     selecting.add_argument("--manifest", type=Path, required=True, help="new file")
-    selecting.add_argument("--tuned", action="store_true",
-                           help="compare MaskingTuned off and on, with Masking on in both positions")
-    selecting.add_argument("--client-image", default=screen.CLIENT,
-                           help="ID of the client image of the runs (default: the image of the screen registration)")
+    selecting.add_argument("--client-image", default=screen.CLIENT, help="image ID of the client in the run rows")
     selecting.add_argument("rounds", type=Path, nargs="+", help="round folders of the sample rule")
     running = commands.add_parser("run", help="replay the open pairs of the draw")
     running.add_argument("--manifest", type=Path, required=True)
@@ -321,14 +335,16 @@ def main():
     scoring = commands.add_parser("score", help="print the result tables and the outcome")
     scoring.add_argument("--manifest", type=Path, required=True)
     scoring.add_argument("--rows", type=Path, required=True)
+    for command in (selecting, running, scoring):
+        command.add_argument("--switch", choices=(MASKING, SHORT_TOOL_VIEW, MASKING_TUNED), default=MASKING, help="the switch under test")
     args = parser.parse_args()
     try:
         if args.command == "select":
-            select(args.rounds, args.client_image, args.tuned, args.launcher, args.engine.rstrip("/"), args.manifest)
+            select(args.rounds, args.launcher, args.engine.rstrip("/"), args.manifest, args.switch, args.client_image)
         elif args.command == "run":
-            run(args.manifest, args.engine.rstrip("/"), args.rows, args.minutes)
+            run(args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.switch)
         else:
-            print(score(args.manifest, args.rows))
+            print(score(args.manifest, args.rows, args.switch))
     except InputError as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2

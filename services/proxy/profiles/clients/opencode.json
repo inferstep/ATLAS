@@ -31,13 +31,49 @@
     "edit": {
       "class": "edit",
       "arguments": {"path": "path", "old_text": "oldString", "new_text": "newString", "replace_all": "replaceAll"},
-      "results": ["^Edited .+ \\(\\d+ replacements?\\)$"]
+      "results": ["^Edited .+ \\(\\d+ replacements?\\)$"],
+      "short_texts": {
+        "Edit the contents of a file by finding and replacing exact text. When editing text from Read output, preserve the exact indentation (tabs or spaces) and omit the line-number prefix, such as `1: `. Never include the prefix in oldString or newString. Write line breaks as \\n; the file's existing CRLF or LF line endings are matched and preserved. To change line endings themselves, make oldString and newString differ only in \\r; that edit applies to the exact bytes. If there is no exact match, the edit retries while ignoring typographic quote, dash, and space variants, then trailing whitespace on each line. The edit fails if oldString is not found. By default, oldString must identify a UNIQUE location. Multiple matches FAIL unless replaceAll is true. Add more surrounding context to disambiguate, or set replaceAll to true to replace every occurrence. Use replaceAll when the change should apply to every occurrence, such as renaming a variable.": "Replace exact text in a file. Leave out the line-number prefix of read output. oldString must match once, unless replaceAll is true.",
+        "Exact text to find and replace": "Exact text to replace",
+        "Text to replace oldString with (must differ from oldString)": "New text",
+        "Whether to replace every occurrence of oldString. When false, oldString must match exactly once. Defaults to false.": "Replace each match"
+      }
     },
-    "execute": {"class": "other"},
+    "execute": {
+      "class": "other",
+      "short_texts": {
+        "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\n`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\nWithin `{ code }`, the only callable tools are those explicitly listed in the Code Mode catalog instructions or returned by the `search` function. Inside `{ code }`, ignore tools shown outside the Code Mode catalog. They are not available in the Code Mode runtime.\nCall tools through `tools` using only exact paths and signatures from the catalog. Do not infer or normalize tool names; preserve bracket notation such as `tools.<namespace>[\"tool-name\"](input)`.\nPrefer an explicit `return`; if omitted, the final top-level expression becomes the result.\nAwait every call whose completion matters; pending calls are interrupted when execution ends. Run independent calls concurrently with `Promise.allSettled`.": "Run JavaScript that calls the tools through `tools` and can use fetch."
+      }
+    },
     "experimental_image_generate": {"class": "other"},
-    "glob": {"class": "search"},
-    "grep": {"class": "search"},
-    "question": {"class": "other"},
+    "glob": {
+      "class": "search",
+      "short_texts": {
+        "Search file paths using a glob pattern (examples: \"**/*.ts\", \"src/**/*.tsx\").": "Find files with a glob pattern.",
+        "Glob pattern to match files against": "Glob pattern",
+        "Directory to search. Defaults to the current working directory.": "Folder to search",
+        "Include hidden files and directories (default: false).": "Include hidden files",
+        "Maximum number of matching files to return (default: 100)": "Most files to give"
+      }
+    },
+    "grep": {
+      "class": "search",
+      "short_texts": {
+        "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Returns matching file paths, line numbers, and line previews.": "Search file contents with a regular expression or exact text.",
+        "Regular expression or literal text to match in file contents.": "Regular expression or text",
+        "File or directory to search. Defaults to the current working directory.": "File or folder to search",
+        "Glob pattern to filter files (for example, \"*.js\" or \"*.{ts,tsx}\")": "Glob of the files to search",
+        "Treat `pattern` as exact text instead of a regular expression (default: false).": "Exact text, not a regular expression",
+        "Use case-sensitive matching (default: true).": "Match the case",
+        "Maximum number of matching lines to return (default: 100)": "Most lines to give"
+      }
+    },
+    "question": {
+      "class": "other",
+      "short_texts": {
+        "Use this tool when you need to ask the user questions during execution. This allows you to:\n1. Gather user preferences or requirements\n2. Clarify ambiguous instructions\n3. Get decisions on implementation choices as you work\n4. Offer choices to the user about what direction to take.\n\nUsage notes:\n- A \"Type your own answer\" option is added automatically; don't include a separate option for free form answers\n- Set `multiple: true` to allow selecting more than one option\n- If you recommend a specific option, make that the first option in the list and add \"(Recommended)\" at the end of the label": "Ask the user questions."
+      }
+    },
     "read": {
       "class": "read",
       "arguments": {"path": "path", "offset": "offset", "limit": "limit"},
@@ -51,17 +87,70 @@
         "row": "<number>: ",
         "cut_line": "... (line truncated to 2000 chars)",
         "line_limit": 2000
+      },
+      "short_texts": {
+        "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.": "Read a file or a folder. Each line starts with its number and \": \", which is not file content.",
+        "File or directory to read": "File or folder",
+        "The line or directory entry to start reading from (1-based)": "First line, from 1",
+        "The maximum number of lines or directory entries to read (defaults to and capped at 2000)": "Most lines to give"
       }
     },
-    "shell": {"class": "shell", "arguments": {"command": "command"}},
-    "skill": {"class": "other", "keeps_files": true},
-    "subagent": {"class": "other"},
-    "webfetch": {"class": "other"},
-    "websearch": {"class": "other"},
+    "shell": {
+      "class": "shell",
+      "arguments": {"command": "command"},
+      "short_texts": {
+        "Execute a shell command and return its output. Commands run on Linux using bash. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands accept an optional timeout, background commands have no timeout by default. Background commands return immediately, and you will be notified when they complete.": "Run a bash command.",
+        "Shell command string to execute": "Command",
+        "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead.": "Folder to run in",
+        "Timeout in milliseconds. Set to 0 to disable the timeout. Defaults to 120000 for foreground commands. Background commands have no timeout by default.": "Timeout in ms",
+        "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion.": "Run in the background"
+      }
+    },
+    "skill": {
+      "class": "other",
+      "keeps_files": true,
+      "short_texts": {
+        "Load a specialized skill's instructions and resources into the current conversation when the task at hand matches its description.\n\nThe skill ID must match an available skill or a skill explicitly referenced by the user.": "Load a skill by its ID.",
+        "The ID of an available skill or a skill explicitly referenced by the user": "Skill ID"
+      }
+    },
+    "subagent": {
+      "class": "other",
+      "short_texts": {
+        "Spawns an agent in a child session to work on the specified task.\nThe output includes a sessionID you can pass back later to continue that specific conversation with the subagent.\nNew child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.\nForeground (default) runs the subagent to completion and returns its final response.\nBackground mode (background=true) launches it asynchronously and returns immediately; you are notified when it finishes.\nUse background only for independent work that can run while you continue elsewhere.\n\nAvailable subagents:\n- explore: Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns (eg. \"src/components/**/*.tsx\"), search code for keywords (eg. \"API endpoints\"), or answer questions about the codebase (eg. \"how do API endpoints work?\"). When calling this agent, specify the desired thoroughness level: \"quick\" for basic searches, \"medium\" for moderate exploration, or \"very thorough\" for comprehensive analysis across multiple locations and naming conventions.\n- general: General-purpose agent for researching complex questions and executing multi-step tasks. Use this agent to execute multiple units of work in parallel.": "Start a subagent (explore or general) on a task.",
+        "The type of specialized agent to use for this task. If the user asks for a subagent by a name that is not one of the available subagents, they most likely mean a model: pick a suitable agent and pass the name through the model parameter instead.": "explore or general",
+        "A short 3-5 word label for the task, displayed to the user": "Short label",
+        "The task for the subagent to perform": "The task",
+        "NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can't run subagents. The value is written as \"providerID/modelID\", or \"providerID/modelID#variant\" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.": "Do not set",
+        "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.": "Continue this session",
+        "Run the subagent in the background and return immediately. You will be notified when it completes. DO NOT sleep, poll, or proactively check on its progress.": "Run in the background"
+      }
+    },
+    "webfetch": {
+      "class": "other",
+      "short_texts": {
+        "Fetch content from an HTTP or HTTPS URL and return it as text, markdown, or HTML. Markdown is the default.\n\nUse a more targeted tool when one is available. This tool is read-only. Large text results may be replaced with a preview while the complete output is retained in managed storage.": "Fetch a URL as text, markdown or HTML.",
+        "The HTTP or HTTPS URL to fetch content from": "URL",
+        "The format to return the content in. Defaults to markdown.": "text, markdown or html",
+        "Optional timeout in seconds (maximum: 120)": "Timeout in seconds"
+      }
+    },
+    "websearch": {
+      "class": "other",
+      "short_texts": {
+        "Search the web using the user's selected search integration. Use this for current information beyond knowledge cutoff.\n\nThe current year is 2026. Use this year when searching for recent information or current events.": "Search the web.",
+        "Websearch query": "Search query"
+      }
+    },
     "write": {
       "class": "write",
       "arguments": {"path": "path", "content": "content"},
-      "results": ["^(Wrote|Created) file successfully: .+$"]
+      "results": ["^(Wrote|Created) file successfully: .+$"],
+      "short_texts": {
+        "Writes a file to the local filesystem, overwriting if one exists.\n\nMissing parent directories are created automatically.\n\nUse this tool to create new files or overwrite existing files. For partial changes, use the edit tool instead.": "Write a file. It replaces the file contents.",
+        "Path to the file to write to": "File to write",
+        "Content to write to the file": "File contents"
+      }
     }
   },
   "connect": {

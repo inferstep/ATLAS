@@ -128,7 +128,7 @@ func (s *Store) BeginRequest(ctx context.Context, kind RequestKind, key Key, req
 
 func (s *Store) newTurn(request openai.Request) *Turn {
 	return &Turn{store: s, Messages: request.Messages, Profile: slices.Clone(s.profiles[request.Model]),
-		summary: s.compaction.isSummaryRequest(request.Messages)}
+		summary: s.compaction.IsSummaryRequest(request.Messages)}
 }
 
 // TryBeginRequest opens an agent turn or returns the current owner's release signal.

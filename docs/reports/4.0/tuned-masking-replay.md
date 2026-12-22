@@ -19,17 +19,15 @@ The two positions have the switch `Masking` on. They differ only in the switch `
 
 | Position | `Masking` | `MaskingTuned` | Name in the tables of the script |
 | --- | --- | --- | --- |
-| Current rule, the baseline | on | off | masking off |
-| Tuned rule, the candidate | on | on | masking on |
-
-The script keeps the names of the first replay in its tables. On this page, "masking on" in a table is tuned masking.
+| Current rule, the baseline | on | off | masking-tuned off |
+| Tuned rule, the candidate | on | on | masking-tuned on |
 
 | Item | Value |
 | --- | --- |
-| Git blob of `services/proxy/internal/endpoint/mask.go` | `a3601d0e4ff927b34fb8110cea97df4b2027d01d` |
-| Git blob of `services/proxy/profiles/clients/opencode.json` | `fbc8272c079a07917c12f1b30b2d3f51d7f8a9e9`. Its member `mask_kept_steps` is 5. |
-| Launcher | `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `08cd4bee8b546ad46fa520895cb77675e8d9b4efca1583f1e4791585d8bd6427` |
-| Build of the launcher | `GOTOOLCHAIN=go1.26.11 CGO_ENABLED=0 go build -trimpath` |
+| Git blob of `services/proxy/internal/endpoint/mask.go` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` |
+| Git blob of `services/proxy/profiles/clients/opencode.json` | `222dcfcc60c36487720fa7b251bc8b38ff971b0f`. Its member `mask_kept_steps` is 5. |
+| Launcher | `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `33062ea2ec3a154bfe626ed237ddc08040f02f7b9d1f4f6afb580fe62685aba4` |
+| Build of the launcher | `GOTOOLCHAIN=go1.26.11 CGO_ENABLED=0 go build -trimpath -buildvcs=false` |
 
 A commit with these two blobs is the candidate. A changed masking rule or a changed number of steps is a new candidate and needs a new registration.
 
@@ -143,7 +141,7 @@ All requests come from development tasks and from one client. The result does no
 ## Private records
 
 The manifest and the replay rows stay on the development server, because they hold private request text. This page gives only counts and SHA-256 values.
-[The first replay](product-masking-replay.md#private-records) describes their fields. In these records, the position `on` is tuned masking.
+[The first replay](product-masking-replay.md#private-records) describes their fields, with one difference: the field `masking-tuned` of a row holds the switch position.
 
 ## Commands
 
@@ -154,8 +152,8 @@ Run these commands on the development server, from a checkout of `dev` with this
 The selection ran one time, for this page:
 
 ```sh
-(cd services/proxy && GOTOOLCHAIN=go1.26.11 CGO_ENABLED=0 go build -trimpath -o "$OUT/maskingscreen" ./internal/endpoint/maskingscreen)
-python3 scripts/research/masking_replay.py select --tuned \
+(cd services/proxy && GOTOOLCHAIN=go1.26.11 CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$OUT/maskingscreen" ./internal/endpoint/maskingscreen)
+python3 scripts/research/masking_replay.py select --switch masking-tuned \
   --client-image sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d \
   --launcher "$OUT/maskingscreen" --engine "$ENGINE" --manifest "$OUT/manifest.jsonl" "$ROUND"
 ```
@@ -164,7 +162,7 @@ The replay checks the SHA-256 of the manifest first. It continues with the open 
 
 ```sh
 sha256sum "$OUT/manifest.jsonl"
-python3 scripts/research/masking_replay.py run --manifest "$OUT/manifest.jsonl" \
+python3 scripts/research/masking_replay.py run --switch masking-tuned --manifest "$OUT/manifest.jsonl" \
   --engine "$ENGINE" --rows "$OUT/rows.jsonl" --minutes "$MINUTES"
-python3 scripts/research/masking_replay.py score --manifest "$OUT/manifest.jsonl" --rows "$OUT/rows.jsonl"
+python3 scripts/research/masking_replay.py score --switch masking-tuned --manifest "$OUT/manifest.jsonl" --rows "$OUT/rows.jsonl"
 ```

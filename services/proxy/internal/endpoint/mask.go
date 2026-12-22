@@ -32,16 +32,16 @@ type maskReport struct {
 }
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule,
-// cut reasoning return, the work state block or masking applies.
+// the short tool view, cut reasoning return, the work state block or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
-// When the engine is unavailable during a count, engineBody returns the original body and true.
+// When the engine is unavailable during a count, engineBody returns the body before cut reasoning and masking, and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	if fields.passThrough {
 		return body, true
 	}
-	body = h.agentSlot(fields, body)
-	base := body
-	body, cut := h.withCutReasoning(fields.Messages, body)
+	client := h.agentSlot(fields, body)
+	base := h.withShortTools(id, fields, client)
+	body, cut := h.withCutReasoning(fields.Messages, base)
 	compaction := h.compaction(fields.Messages)
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
 		h.logCutReasoning(id, cut)
@@ -62,7 +62,7 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 	}
 	if report.outcome == "count_failed" {
 		h.levelDown(id, "mask", 1)
-		return base, false
+		return client, false // Level 0 has the tool texts of the client.
 	}
 	if report.outcome == "engine_unavailable" {
 		return base, true // The fit is not complete, so the engine gets the body without masking.

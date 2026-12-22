@@ -82,17 +82,9 @@ func (facts *WorkFacts) addChange(file string) {
 // addCommand reads one shell command and its result. message is the index of the result in the messages.
 func (facts *WorkFacts) addCommand(command, result string, message int) {
 	facts.ShellCommands++
-	command = shellcmd.WithoutVariables(command)
-	if shellcmd.TestSign(command, result) == "" {
+	run, isTest := ReadTestRun(command, result)
+	if !isTest {
 		return
-	}
-	run := TestRun{
-		StatusHidden: shellcmd.TestSign(shellcmd.LastCommand(command), result) == "",
-		ErrorLine:    firstErrorLine(result),
-		Collected:    !noCollectedTest.MatchString(result),
-	}
-	if exit := exitLine.FindStringSubmatch(result); exit != nil {
-		run.ExitLine = exit[1]
 	}
 	facts.LastTest = &run
 	facts.Tests++
@@ -102,6 +94,28 @@ func (facts *WorkFacts) addCommand(command, result string, message int) {
 	if len(facts.ChangedFiles) > 0 && run.failed() && !stoppedAtStart.MatchString(result) {
 		facts.FailedChecks = append(facts.FailedChecks, message)
 	}
+}
+
+// ReadTestRun reads one shell command and its result. It gives false for a command that is no test command.
+func ReadTestRun(command, result string) (TestRun, bool) {
+	command = shellcmd.WithoutVariables(command)
+	if shellcmd.TestSign(command, result) == "" {
+		return TestRun{}, false
+	}
+	return TestRun{
+		ExitLine:     ExitLine(result),
+		StatusHidden: shellcmd.TestSign(shellcmd.LastCommand(command), result) == "",
+		ErrorLine:    firstErrorLine(result),
+		Collected:    !noCollectedTest.MatchString(result),
+	}, true
+}
+
+// ExitLine gives the exit line that the client shows at the end of a shell result, or "" when it shows none.
+func ExitLine(result string) string {
+	if exit := exitLine.FindStringSubmatch(result); exit != nil {
+		return exit[1]
+	}
+	return ""
 }
 
 // failed reports whether the client shows that a collected test ended with a number above 0.

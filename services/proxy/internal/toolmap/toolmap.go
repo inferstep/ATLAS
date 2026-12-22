@@ -81,6 +81,9 @@ type Tool struct {
 	CompleteRead CompleteRead     `json:"complete_read"`
 	// KeepsFiles marks a tool of the class other that changes no file.
 	KeepsFiles bool `json:"keeps_files"`
+	// ShortTexts maps an exact description text of the client to its short text for the model.
+	// It holds the text of the tool and the texts of its parameters.
+	ShortTexts map[string]string `json:"short_texts"`
 }
 
 // Map holds the tools of one client by their names.
@@ -235,6 +238,15 @@ func decodeTool(raw json.RawMessage) (Tool, error) {
 	}
 	if (tool.Class == Read || tool.Class.ChangesFile()) && len(tool.Results) == 0 {
 		return Tool{}, fmt.Errorf("class %s and no results", tool.Class)
+	}
+	for client, short := range tool.ShortTexts {
+		if client == "" || short == "" {
+			return Tool{}, fmt.Errorf("short_texts: %q has the short text %q, and both must have text", client, short)
+		}
+		// The endpoint replaces the texts one after the other, so it could replace such a short text again.
+		if _, isClientText := tool.ShortTexts[short]; isClientText {
+			return Tool{}, fmt.Errorf("short_texts: the short text %q is also a client text", short)
+		}
 	}
 	return tool, nil
 }
