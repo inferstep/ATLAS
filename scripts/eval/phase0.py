@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Run a task list in one arm of the Phase 0 experiment, and write one row for each run.
 
-  phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
+  phase0.py SUITE --arm A|B|C|both --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL \\
             [--endpoint-url URL (--engine-door HOST:PORT | --no-engine-door)] \\
             [--client-label LABEL]
+
+With --arm both, the command runs arm A and arm B of each task and seed, one
+directly after the other, and writes the records of arm A into DIR/A and of
+arm B into DIR/B. The first, third and each later odd seed in --seeds starts
+with arm A. The second, fourth and each later even seed starts with arm B.
 
 One run is one task with one seed: an engine with an empty cache, a new client
 container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
@@ -70,6 +75,8 @@ def main(argv=None, docker=subprocess.run) -> int:
         problems.append("a seed or a task is two times in the command: each task and seed is one run")
     if refused(problems):
         return 2
+    if args.arm == "both":
+        return run_pairs(tasks, argv if argv is not None else sys.argv[1:], args, docker)
     out = Path(args.out).resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=True)  # the private folder of the records
     folder = os.open(out, os.O_RDONLY)
@@ -79,6 +86,27 @@ def main(argv=None, docker=subprocess.run) -> int:
     finally:
         os.close(folder)  # this ends the locks
         os.close(engine)
+
+
+def run_pairs(tasks: list, argv: list, args, docker) -> int:
+    """Run arm A and arm B of each task and seed, one directly after the other. The
+    second seed starts with arm B, the third with arm A, and so on, so that a slow
+    change of the machine meets both arms. The key is for the endpoint of arm B,
+    not for the bare engine of arm A, so each arm gets a different PHASE0_API_KEY."""
+    key = os.environ.get(KEY_ENV, "")
+    runs = [(seed, task, arm) for place, seed in enumerate(args.seeds) for task in tasks
+            for arm in ("AB", "BA")[place % 2]]
+    try:
+        for seed, task, arm in runs:
+            os.environ[KEY_ENV] = key if arm == "B" else ""
+            # The last value of an option counts.
+            code = main([*argv, "--arm", arm, "--seeds", str(seed), "--tasks", task.id,
+                         "--out", str(Path(args.out) / arm)], docker)
+            if code != 0:
+                return code
+        return 0
+    finally:
+        os.environ[KEY_ENV] = key
 
 
 def engine_lock_file(engine_url: str) -> Path:
@@ -114,7 +142,10 @@ def run_all(tasks: list, args, context: dict, out: Path, locks: tuple, docker) -
     if refused(problems):
         return 2
     # The task specification: a task whose check fails a control gets no run.
-    if refused([p for t in tasks for p in check_controls(t, context["grader_image"]["id"], docker)]):
+    # A command that continues checks the controls only of the tasks that still
+    # have a run with no row.
+    waiting = [t for t in tasks if any(f"{t.id}-{args.arm}-s{seed}" not in done for seed in args.seeds)]
+    if refused([p for t in waiting for p in check_controls(t, context["grader_image"]["id"], docker)]):
         return 2
     rows = out / "runs.jsonl"
     for seed in args.seeds:
@@ -169,10 +200,10 @@ def run_context(args, docker) -> tuple:
     grader_id = resolve_image(args.grader_image, docker)
     client_id = resolve_image(args.client_image, docker)
     problems = []
-    if args.no_engine_door and (args.arm == "A" or args.engine_door):
-        problems.append("--no-engine-door is for arm B or C, and not with --engine-door")
+    if args.no_engine_door and (args.arm in ("A", "both") or args.engine_door):
+        problems.append("--no-engine-door is for arm B or C, and not with --engine-door or for both")
     elif args.arm != "A" and not (upstream and (args.engine_door or args.no_engine_door)):
-        problems.append("arm B or C needs --endpoint-url and --engine-door, or --endpoint-url and --no-engine-door")
+        problems.append("arm B, C or both needs --endpoint-url and --engine-door, or --endpoint-url and --no-engine-door")
     if not grader_id:
         problems.append(f"docker cannot resolve the grader image {args.grader_image!r}")
     if not client_id:
@@ -265,7 +296,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
 
 
 def engine_door(args) -> bool:
-    """True when the endpoint of arm B or C makes its model calls at the engine door of the relay.
+    """True when the endpoint of arm B, C or both makes its model calls at the engine door of the relay.
     Without the door, the relay counts each client request as one model call, as in arm A."""
     return args.arm != "A" and not args.no_engine_door
 
@@ -428,7 +459,7 @@ def write_client_config(config_home: Path, args) -> None:
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("suite")
-    ap.add_argument("--arm", choices=("A", "B", "C"), required=True)
+    ap.add_argument("--arm", choices=("A", "B", "C", "both"), required=True)
     ap.add_argument("--seeds", required=True, type=lambda s: [int(x) for x in s.split(",")],
                     help="comma-separated; one run for each task and seed")
     ap.add_argument("--out", required=True, help="the folder of the rows and the private records")
@@ -436,11 +467,11 @@ def parse_args(argv):
     ap.add_argument("--client-image", required=True, help="built from scripts/eval/phase0-client")
     ap.add_argument("--engine-url", required=True,
                     help="the bare engine: the model of arm A, and the cache that each run starts empty in each arm")
-    ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
+    ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B, C or both")
     ap.add_argument("--engine-door", default="",
-                    help="arm B or C: HOST:PORT where the relay listens; the endpoint must use it as its engine")
+                    help="arm B, C or both: HOST:PORT where the relay listens; the endpoint must use it as its engine")
     ap.add_argument("--no-engine-door", action="store_true",
-                    help="arm B or C: no engine door; the relay counts each client request as one model call "
+                    help="arm B or C, not both: no engine door; the relay counts each client request as one model call "
                          "with the usage of the endpoint reply, as in arm A")
     ap.add_argument("--generated-token-budget", action="store_true",
                     help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "

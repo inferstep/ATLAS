@@ -85,7 +85,7 @@ Inferred: a plain-text body does not prevent a length cut.
 No run in this recount tested a plain-text body.
 That sentence is an inference, not a count.
 
-**Counted from the engine source.** The Gemma 4 string rule takes the text between two `<|"|>` marks ([gemma4.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/parsers/gemma4.cpp#L27-L29)).
+**Read in the engine source.** The Gemma 4 string rule takes the text between two `<|"|>` marks ([gemma4.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/parsers/gemma4.cpp#L27-L29)).
 The function `gemma4_to_json` passes that text to `escape_json_string_inner` ([chat-peg-parser.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/chat-peg-parser.cpp#L1007-L1008)).
 That function returns a JSON dump without the outer quote marks ([chat-peg-parser.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/chat-peg-parser.cpp#L70-L77)).
 The engine therefore writes the JSON escapes for that text.
