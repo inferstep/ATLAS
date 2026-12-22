@@ -55,6 +55,15 @@ updates:
       go:
         patterns: ["*"]
 
+  - package-ecosystem: gomod
+    directory: /clients/harness
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+
   # The JetBrains plugin is its own Gradle build under clients/extensions/jetbrains.
   # The IntelliJ Platform Gradle Plugin and the IntelliJ Platform version are
   # pinned in the build and stay hand-managed: bumping the platform is a

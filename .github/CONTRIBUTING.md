@@ -344,13 +344,13 @@ How code should read (size, structure, abstractions, comments) is in
 functions, lines up to 100 characters. `ruff` runs in the gate; it does not check line length.
 
 **Go.** Format with `gofmt`. `go vet` and `staticcheck` run in the gate
-for `services/proxy/` and `clients/tui/`.
+for `services/proxy/`, `clients/tui/` and `clients/harness/`.
 
 New Go code is also linted with [golangci-lint](https://golangci-lint.run)
 (settings in `.golangci.yml`):
 
 ```bash
-cd services/proxy    # or tui
+cd services/proxy    # or clients/tui, or clients/harness
 golangci-lint run ./... --new-from-merge-base=origin/dev
 ```
 

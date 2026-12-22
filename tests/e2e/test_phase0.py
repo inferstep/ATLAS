@@ -263,16 +263,25 @@ class FakeDocker:
 
 def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple:
     """One client request to the relay's socket. Gives (status, reply text)."""
+    response = open_reply(sock, path, body, session)
+    return response.status, response.read().decode()
+
+
+def open_reply(sock: Path, path: str, body: dict, session: str = "session-1") -> http.client.HTTPResponse:
+    """The reply to one client request, from its headers on. The relay sends them at once. The test reads the rest."""
     connection = http.client.HTTPConnection("localhost")
     connection.sock = socket.socket(socket.AF_UNIX)
+    connection.sock.settimeout(60)  # a relay that sends nothing fails the test and does not hang it
     connection.sock.connect(str(sock))
     connection.request("POST", path, json.dumps(body), {
         "Content-Type": "application/json", "Authorization": "Bearer phase0", "User-Agent": "opencode/latest/2.2.7/cli",
         "x-opencode-session": "session-1", "x-opencode-session-id": session})
-    response = connection.getresponse()
-    reply = response.read().decode()
-    connection.close()
-    return response.status, reply
+    return connection.getresponse()
+
+
+def wait_for_two_lines(reply: http.client.HTTPResponse) -> None:
+    """Read the two comment lines that the relay sends while the client waits. An empty line follows each one."""
+    assert [reply.readline() for _ in range(4)] == [b": the model works\n", b"\n"] * 2
 
 
 HELD_PORTS = []  # the sockets of free_address(): each one holds its port until pytest ends
@@ -1327,30 +1336,24 @@ def test_a_request_that_waits_for_its_turn_keeps_the_state_of_its_arrival_and_st
     model.release_side_call.clear()  # the title call holds the turn
     work_folder = {"outcome": "fail"}
     relay, sock = serve_relay(tmp_path, model.url, grade=lambda: Grade(work_folder["outcome"], "", ""))
-    replies = []
-    title = threading.Thread(target=post, args=(sock, "/v1/chat/completions", {"stream": True}))
-    work = threading.Thread(target=lambda: replies.append(
-        post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})))
 
-    title.start()
+    title = open_reply(sock, "/v1/chat/completions", {"stream": True})
     assert model.got_side_call.wait(30)
-    work.start()
+    work = open_reply(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
     while len(relay.records) < 2:  # the work request arrived
         time.sleep(0.01)
     work_folder["outcome"] = "pass"  # the work folder changes while the request waits
-    time.sleep(0.3)
+    wait_for_two_lines(work)
     requests_at_the_model_while_the_title_call_held_the_turn = len(model.seen)
     model.release_side_call.set()
-    title.join(30)
-    work.join(30)
+    title.read()
+    text = work.read().decode()
 
     assert requests_at_the_model_while_the_title_call_held_the_turn == 1
     assert relay.records[1]["observed"]["outcome"] == "fail"
-    # The client got lines while its request waited, and then the reply.
-    [(status, reply)] = replies
-    assert status == 200
-    assert reply.count(": the model works") >= 2
-    assert "Done." in reply
+    # The client got two lines while its request waited, and then the reply.
+    assert work.status == 200
+    assert "Done." in text
 
 
 def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_lines(tmp_path, monkeypatch):
@@ -1691,27 +1694,26 @@ def test_a_request_that_arrives_while_a_check_runs_is_in_the_line_and_keeps_the_
     relay = Relay(model.url, KEY, 1, 10, 10000, 4096, copy_workspace)
     server = RelayServer(str(tmp_path / "sock"), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    replies = []
     work = {"stream": True, "tools": [{"type": "function"}]}
-    senders = [threading.Thread(target=lambda session=session: replies.append(
-        post(tmp_path / "sock", "/v1/chat/completions", work, session=session))) for session in ("one", "two")]
 
-    senders[0].start()
+    first = open_reply(tmp_path / "sock", "/v1/chat/completions", work, session="one")
     while len(relay.records) < 1:
         time.sleep(0.01)
-    senders[1].start()  # the check of the first request still runs
+    # the check of the first request still runs
+    second = open_reply(tmp_path / "sock", "/v1/chat/completions", work, session="two")
     while len(relay.records) < 2:
         time.sleep(0.01)
     work_folder["outcome"] = "pass"  # the work folder changes after both requests arrived
-    idle_while_the_checks_run = relay.wait_until_idle(0.3)
+    wait_for_two_lines(first)
+    wait_for_two_lines(second)
+    idle_while_the_checks_run = relay.wait_until_idle(0)
     checks_can_end.set()
-    for sender in senders:
-        sender.join(30)
+    texts = [first.read().decode(), second.read().decode()]
 
     assert idle_while_the_checks_run is False
     assert [r["observed"]["outcome"] for r in relay.records] == ["fail", "fail"]
-    # Each client got lines while its check ran, and then the reply of the model.
-    assert all(reply.count(": the model works") >= 2 and "Done." in reply for _, reply in replies)
+    # Each client got two lines while its check ran, and then the reply of the model.
+    assert ["Done." in text for text in texts] == [True, True]
 
 
 def test_a_broken_client_does_not_hold_the_command_until_the_model_replies(tmp_path, monkeypatch):

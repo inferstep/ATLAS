@@ -10,9 +10,9 @@ codecov:
   require_ci_to_pass: false
   notify:
     wait_for_ci: false
-    # One upload each for go-proxy, go-tui and python. Reporting after the
+    # One upload each for go-proxy, go-tui, go-harness and python. Reporting after the
     # first one would compare a part of the code with the whole.
-    after_n_builds: 3
+    after_n_builds: 4
 
 # No comment on pull requests. The result is in the commit statuses.
 comment: false
@@ -44,6 +44,9 @@ flag_management:
     - name: go-tui
       paths:
         - clients/tui/
+    - name: go-harness
+      paths:
+        - clients/harness/
     - name: python
       paths:
         - atlas/
@@ -59,4 +62,5 @@ flag_management:
 fixes:
   - "github.com/itigges22/atlas-proxy/::services/proxy/"
   - "github.com/itigges22/atlas-tui/::clients/tui/"
+  - "github.com/itigges22/atlas-harness/::clients/harness/"
   - "src/::clients/extensions/vscode/src/"

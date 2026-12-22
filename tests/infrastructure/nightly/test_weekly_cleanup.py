@@ -93,6 +93,7 @@ ON_DEV = {
     "services/proxy/internal/turnpolicy/tools.go": "package main\n// old_any\n",
     "services/proxy/quiet.go": "package main\n",
     "clients/tui/view.go": "package main\n// old_minmax\n",
+    "clients/harness/quiet.go": "package main\n",
     "pkg/clean.py": "import os\n\nprint(os.sep)\n",
     "pkg/spaces.py": "import os   \n\nprint(os.sep)  \n",
     "docs/page.md": "a page\n",
@@ -234,7 +235,7 @@ def test_making_the_text_changes_no_file_of_the_checkout_also_not_one_with_work_
 
 def test_for_each_piece_the_files_looked_at_are_the_changed_the_unchanged_and_the_left_out(made):
     run = made(files={"pkg/unused.py": "import os\nimport sys\n\nprint(os.sep)   \n", "services/proxy/bad.go": "package main\n// breakvet_any\n"}).make()
-    looked_at = {"go/proxy": 4, "go/tui": 1, "python": 3}
+    looked_at = {"go/proxy": 4, "go/tui": 1, "go/harness": 1, "python": 3}
     for piece in run.result["pieces"]:
         part = piece["name"].rsplit("/", 1)[0]
         assert piece["looked_at"] == looked_at[part], piece["name"]
@@ -668,7 +669,8 @@ def test_the_text_starts_with_the_mark_and_says_who_applies_a_piece_and_how_to_s
     assert "The checks of a Go piece are a test result. They are no proof that the code does what it did before." in lines
     assert "python3 scripts/weekly_cleanup.py make --piece <piece> --out <folder>" in lines
     assert ("Nothing to change: `go/proxy/forvar`, `go/proxy/minmax`, `go/proxy/stringscut`, `go/tui/any`, `go/tui/forvar`, "
-            "`go/tui/rangeint`, `go/tui/stringscut`, `python/W292`, `python/W293`, `python/W391`, `python/F401`.") in lines
+            "`go/tui/rangeint`, `go/tui/stringscut`, `go/harness/any`, `go/harness/forvar`, `go/harness/minmax`, "
+            "`go/harness/rangeint`, `go/harness/stringscut`, `python/W292`, `python/W293`, `python/W391`, `python/F401`.") in lines
     # Each fixer that this Go has is on a list of the job.
     assert "on no list" not in run.text
 
@@ -820,7 +822,7 @@ def test_the_page_of_the_run_says_what_was_made_and_holds_the_text(made):
     run = made().make()
     page = run.page.read_text()
     assert page.splitlines()[0] == "### The weekly cleanup"
-    assert page.splitlines()[2] == ("**Made.** 15 piece(s): 1 offered, 3 held, 0 left out, 11 with nothing to change. The text of the issue, "
+    assert page.splitlines()[2] == ("**Made.** 20 piece(s): 1 offered, 3 held, 0 left out, 16 with nothing to change. The text of the issue, "
                                     "as the job would write it, follows.")
     assert run.text in page
 
@@ -1151,7 +1153,7 @@ def test_the_gates_page_names_each_fixer_and_what_is_left_out():
     page = (ROOT / "docs" / "project" / "gates.md").read_text(encoding="utf-8")
     section = page.split("\n## The weekly cleanup\n", 1)[1]
     row = {line.split("|")[1].strip(): line for line in section.splitlines() if line.startswith("| ")}
-    assert sorted(re.findall(r"`([a-z]+)`", row["Go: `proxy`, `tui`"].split("|")[2].replace("`go fix`", ""))) == sorted(cleanup.GO_FIXERS)
+    assert sorted(re.findall(r"`([a-z]+)`", row["Go: `proxy`, `tui`, `harness`"].split("|")[2].replace("`go fix`", ""))) == sorted(cleanup.GO_FIXERS)
     assert re.findall(r"`([A-Z]\d+)`", row["Python"]) == list(cleanup.PYTHON_RULES)
     for name in cleanup.GO_NOT_RUN:
         assert f"`{name}`" in section.split("Not run, with the reason:", 1)[1].split("\n- ", 1)[0], name

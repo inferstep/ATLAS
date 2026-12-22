@@ -63,12 +63,12 @@ jobs:
         if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          # 1.26.12 covers both modules (tui's go.mod requires 1.26.12;
+          # 1.26.12 covers each module (tui and harness require 1.26.12;
           # proxy's 1.24 floor builds fine on it). setup-go pins
           # GOTOOLCHAIN=local, so the version here must satisfy every
           # module — no auto-fetch.
           go-version: '1.26.12'
-          # The modules live in services/proxy/ and clients/tui/ (no root go.mod); without
+          # The modules with dependencies live in services/proxy/ and clients/tui/ (no root go.mod); without
           # this the default cache lookup warns and never caches.
           cache-dependency-path: |
             services/proxy/go.sum
@@ -125,7 +125,7 @@ jobs:
 
       - name: build go modules
         # CodeQL needs to observe a real compile to extract dataflow.
-        # autobuild can't handle our two-module layout (services/proxy/ + clients/tui/)
+        # autobuild can't handle our layout of three modules (services/proxy/, clients/tui/, clients/harness/)
         # so we do it manually. Each module's `go build ./...` is enough
         # for extraction of its code — we don't need the artifacts. The
         # tests are extracted only from a traced `go test` (with the option
@@ -134,6 +134,7 @@ jobs:
         run: |
           (cd services/proxy && go build ./... && go test -c -o "$RUNNER_TEMP/go-tests/proxy/" ./...)
           (cd clients/tui   && go build ./... && go test -c -o "$RUNNER_TEMP/go-tests/tui/" ./...)
+          (cd clients/harness && go build ./... && go test -c -o "$RUNNER_TEMP/go-tests/harness/" ./...)
 
       # The Kotlin plugin is a Gradle build, and CodeQL only extracts
       # Kotlin from a compile it observes. Force the plugin's compileKotlin
