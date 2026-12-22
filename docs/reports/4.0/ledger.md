@@ -136,3 +136,20 @@ The comparison removed one newline from each copy, so it removed one too many fr
 
 **The repair.** A copy is now equal when it is the same as the text of the read, with or without one newline at the end of the copy.
 The code of the ledger did not change. The replay runs again in full, and the reader gets statements 101 to 200.
+
+### The second replay: stopped
+
+The second replay ran on 2026-12-22 on the code of commit `df4a1452`. The counts of the runs, the requests, the ledgers and the messages were the same.
+There was no panic, no missing or changed user message, and no difference in the 102 copies with no mark.
+In the 48 copies with the mark, 2 were different. In both, a program had written the file again, as the mark tells.
+
+Four model sessions compared statements 101 to 200 with the messages: 99 correct, 0 wrong and 1 unclear.
+
+**The unclear statement showed a defect, so the build counted it as wrong.** In a summary request, the client can send the whole conversation as one user row.
+The ledger took this row as a typed message, and it took file names from it. The 216 runs have 6 such requests.
+The count of the user messages did not find this, because its plain rule had the same gap.
+
+**The repair.** In a request that ends with a summary prompt, a user row that starts with an entry marker of the client profile is now a row of the client.
+A new unit test failed before the repair and passes after it. The plain rule of the replay has the same new condition.
+The build then looked at the start of each different user row of the 216 runs, 70 in all. It found no other row of the client that the profile does not name.
+The replay runs again in full, and the reader gets statements 201 to 300. The conditions of the reader now also name this row.

@@ -148,15 +148,20 @@ func (r *ledgerReplay) readRequest(t *testing.T, run string, number int, message
 }
 
 // checkUserMessages compares the ledger with a plain rule: a user row that starts with no text of the client is typed.
+// In a request that ends with a summary prompt, the entry markers of a conversation row are also texts of the client.
 func (r *ledgerReplay) checkUserMessages(messages []openai.Message, ledger Ledger) {
 	rules := profiles.Compaction
 	clientTexts := slices.Concat(rules.ClientRows, rules.SummaryPrompts, []string{rules.Checkpoint})
+	startsWithAny := func(message openai.Message, starts []string) bool {
+		return slices.ContainsFunc(starts, func(start string) bool { return strings.HasPrefix(plainText(message), start) })
+	}
+	if startsWithAny(messages[len(messages)-1], rules.SummaryPrompts) {
+		clientTexts = slices.Concat(clientTexts, rules.EntryMarkers)
+	}
 	var typed []string
 	for _, message := range messages {
-		text := plainText(message)
-		fromClient := slices.ContainsFunc(clientTexts, func(start string) bool { return strings.HasPrefix(text, start) })
-		if message.Role == "user" && !fromClient {
-			typed = append(typed, text)
+		if message.Role == "user" && !startsWithAny(message, clientTexts) {
+			typed = append(typed, plainText(message))
 		}
 	}
 	r.userMessages += len(typed)
@@ -187,19 +192,12 @@ func (r *ledgerReplay) checkCopies(messages []openai.Message) {
 		}
 	}
 	for i := newest; i < len(messages); i++ {
-		text, toolCall := plainText(messages[i]), calls[messages[i].ToolCallID]
-		if messages[i].Role != "tool" || profiles.Tools.Class(toolCall.Name) != toolmap.Read ||
-			!completeRead.MatchString(text) || partOfRead.MatchString(text) {
-			continue
-		}
-		args, err := profiles.Tools.CallArguments(toolCall.Name, toolCall.Arguments)
-		path, before := filepath.Clean(args.Path), read(messages[:i])
+		path, shown, complete := completeFile(messages[i], calls[messages[i].ToolCallID])
+		before := read(messages[:i])
 		copied, known := before.Copies[path]
-		if err != nil || args.Offset != nil || args.Limit != nil || !known {
+		if !complete || !known {
 			continue
 		}
-		_, rows, _ := strings.Cut(text, "\n")
-		shown := lineNumber.ReplaceAllString(rows, "")
 		// A read does not show the last newline of a file. A copy from a write has it, a copy from a read does not.
 		different := shown != copied && shown != strings.TrimSuffix(copied, "\n")
 		compared, wrong := &r.comparedCopies, &r.wrongCopies
@@ -211,6 +209,18 @@ func (r *ledgerReplay) checkCopies(messages []openai.Message) {
 			*wrong++
 		}
 	}
+}
+
+// completeFile gives the path and the text of a file when the message is the result of a read that shows all of it.
+func completeFile(message openai.Message, call openai.FunctionCall) (path, shown string, complete bool) {
+	text := plainText(message)
+	if message.Role != "tool" || profiles.Tools.Class(call.Name) != toolmap.Read ||
+		!completeRead.MatchString(text) || partOfRead.MatchString(text) {
+		return "", "", false
+	}
+	args, err := profiles.Tools.CallArguments(call.Name, call.Arguments)
+	_, rows, _ := strings.Cut(text, "\n")
+	return filepath.Clean(args.Path), lineNumber.ReplaceAllString(rows, ""), err == nil && args.Offset == nil && args.Limit == nil
 }
 
 func canBeOld(ledger Ledger, path string) bool {

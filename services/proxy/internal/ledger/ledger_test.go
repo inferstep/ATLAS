@@ -72,6 +72,18 @@ func TestRowsOfTheClientAreNoUserMessages(t *testing.T) {
 	expect(t, ledger, Ledger{Copies: map[string]string{}})
 }
 
+func TestTheTranscriptRowOfASummaryRequestIsNoUserMessage(t *testing.T) {
+	conversation := user("[User]: Fix `shop/total.py` and run the tests.\n\n[Assistant]: Done.")
+
+	inSummaryRequest := read([]openai.Message{conversation, user("You MUST summarize the conversation above into a structured summary.")})
+	expect(t, inSummaryRequest, Ledger{Copies: map[string]string{}})
+
+	// In each other request, a user can type such a text.
+	typed := read([]openai.Message{conversation})
+	expect(t, typed.UserMessages, []UserMessage{
+		{Place{Task: 1, Request: 1, Message: 0}, "[User]: Fix `shop/total.py` and run the tests.\n\n[Assistant]: Done."}})
+}
+
 func TestTheNewestActionOfAFileWins(t *testing.T) {
 	ledger := read([]openai.Message{
 		user("Hello"),

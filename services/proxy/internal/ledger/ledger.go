@@ -93,10 +93,13 @@ type Obligation struct {
 
 // Read makes the ledger from the client messages, the tool map and the texts that the client writes itself.
 func Read(messages []openai.Message, tools toolmap.Map, clientTexts session.CompactionRules) Ledger {
+	summaryRequest := clientTexts.IsSummaryRequest(messages)
 	origins := map[int]transcript.UserOrigin{}
 	for i, message := range messages {
 		origins[i] = transcript.Typed
-		if clientTexts.WrittenByClient(message) {
+		// In a summary request, the client can send the conversation as one user row that starts with an entry marker.
+		conversation := summaryRequest && transcript.ClientWritten(message, clientTexts.EntryMarkers)
+		if conversation || clientTexts.WrittenByClient(message) {
 			origins[i] = transcript.Client
 		}
 	}

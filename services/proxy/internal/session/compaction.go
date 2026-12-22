@@ -52,7 +52,7 @@ func messageText(message openai.Message) string {
 
 // IsSummaryRequest tells if the last row is a user row that starts with a summary prompt of the client profile.
 func (s *Store) IsSummaryRequest(messages []openai.Message) bool {
-	return s.compaction.isSummaryRequest(messages)
+	return s.compaction.IsSummaryRequest(messages)
 }
 
 // ClientRows gives the starts of the user rows that the client writes itself, from the compaction rules of the store.
@@ -60,7 +60,8 @@ func (s *Store) ClientRows() []string {
 	return s.compaction.ClientRows
 }
 
-func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
+// IsSummaryRequest tells if the last row is a user row that starts with a summary prompt.
+func (r CompactionRules) IsSummaryRequest(messages []openai.Message) bool {
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		return false
 	}
@@ -72,7 +73,7 @@ func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 
 // WrittenByClient tells if the client wrote the user row: a summary prompt, a checkpoint or a row of ClientRows.
 func (r CompactionRules) WrittenByClient(message openai.Message) bool {
-	return transcript.ClientWritten(message, r.ClientRows) || r.isSummaryRequest([]openai.Message{message}) ||
+	return transcript.ClientWritten(message, r.ClientRows) || r.IsSummaryRequest([]openai.Message{message}) ||
 		(r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
 }
 
