@@ -211,7 +211,7 @@ class Relay:
             return CALL_LIMIT
         return TOKEN_LIMIT if self.budget_tokens >= self.limit_tokens else ""
 
-    def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> bool:
+    def complete(self, record: dict, status: int, reply: str, elapsed_s: float, request_id: str = "") -> bool:
         """Keep the reply of an admitted request, and count the tokens of a model
         call. Give False if the sender must not get the reply: the run stopped
         (a call passed the token limit, or the relay could not count), the run
@@ -231,6 +231,8 @@ class Relay:
                         or bool(record.get("uncounted")))
             record.update(status=status, reply=reply, finish_reason=finish,
                           elapsed_s=round(elapsed_s, 3), withheld=withheld)
+            if request_id:  # the endpoint names the request by this value in its log
+                record["request_id"] = request_id
             # With no action for the client to do, the work of this request ends here.
             ends_work = (withheld or not tool_calls) and self.ungraded.get(record.get("session")) is record
             check = self.copy_workspace() if ends_work else None
@@ -343,7 +345,7 @@ class Relay:
         return (self.engine_url if to_engine else self.upstream_url) + MODEL_ROUTE, headers, json.dumps(body).encode()
 
     def send_upstream(self, record: dict) -> tuple:
-        """(status, body) of the upstream's full reply to an admitted request.
+        """(status, body, X-Request-ID or "") of the upstream's full reply to an admitted request.
         There is no time limit: a run has none. The connection is in
         `in_flight` meanwhile, so that close() can cut it. http.client follows
         no redirect: a redirect would send the key to an address that the command did not name."""
@@ -359,7 +361,8 @@ class Relay:
                 raise OSError("the run ended before the request")
             connection.request("POST", address.path, body, headers)
             answer = connection.getresponse()
-            return answer.status, answer.read()  # an error reply has no token count, so complete() stops the run
+            # An error reply has no token count, so complete() stops the run.
+            return answer.status, answer.read(), answer.getheader("X-Request-ID", "")
         finally:
             with self.state:
                 self.in_flight.remove(connection)
@@ -493,13 +496,13 @@ class Handler(BaseHTTPRequestHandler):
         relay = self.server.relay
         started = time.monotonic()
         try:
-            status, reply = self.kept_open(lambda: relay.send_upstream(record), stream)
+            status, reply, request_id = self.kept_open(lambda: relay.send_upstream(record), stream)
         except (OSError, http.client.HTTPException) as e:  # a time limit of the upstream is an OSError
             # The count of this reply is lost, so complete() stops the run.
-            status, reply = 502, f"the upstream gave no full reply: {e}".encode()
+            status, reply, request_id = 502, f"the upstream gave no full reply: {e}".encode(), ""
         elapsed_s = time.monotonic() - started
-        passed_on = self.kept_open(lambda: relay.complete(record, status, reply.decode(errors="replace"), elapsed_s),
-                                   stream)
+        passed_on = self.kept_open(
+            lambda: relay.complete(record, status, reply.decode(errors="replace"), elapsed_s, request_id), stream)
         return reply if passed_on else b""
 
     def kept_open(self, work, stream: bool):
