@@ -70,8 +70,8 @@ func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 	})
 }
 
-// writtenByClient tells if the client wrote the user row: a summary prompt, a checkpoint or a row of ClientRows.
-func (r CompactionRules) writtenByClient(message openai.Message) bool {
+// WrittenByClient tells if the client wrote the user row: a summary prompt, a checkpoint or a row of ClientRows.
+func (r CompactionRules) WrittenByClient(message openai.Message) bool {
 	return transcript.ClientWritten(message, r.ClientRows) || r.isSummaryRequest([]openai.Message{message}) ||
 		(r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
 }
@@ -100,7 +100,7 @@ func (t *Turn) RecordUserFacts() {
 		fact := Event{Kind: kind, Text: messageText(message)}
 		kind = Correction
 		held := slices.ContainsFunc(t.Events, func(e Event) bool { return e.Kind == fact.Kind && e.Text == fact.Text })
-		if fact.Text != "" && !held && !t.store.compaction.writtenByClient(message) {
+		if fact.Text != "" && !held && !t.store.compaction.WrittenByClient(message) {
 			t.Record(fact)
 		}
 	}

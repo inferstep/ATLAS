@@ -45,7 +45,7 @@ func KnownText(messages []openai.Message, tools verifier.Tools) map[string]strin
 			}
 		case tools.Map.KeepsFiles(call.Name):
 		case class == toolmap.Shell:
-			if !keepsFiles(args.Command) {
+			if !KeepsFiles(args.Command) {
 				clear(files)
 			}
 		case class.ChangesFile() && result.Text != nil:
@@ -120,7 +120,7 @@ func (files knownFiles) remove(name string) {
 	}
 	path := filepath.Clean(name)
 	for other := range files {
-		if other == path || canNameOneFile(path, other) {
+		if other == path || CanNameOneFile(path, other) {
 			delete(files, other)
 		}
 	}
@@ -155,9 +155,9 @@ func occurrences(text, part string) int {
 	return count
 }
 
-// canNameOneFile tells if one path is absolute and ends with the other path.
+// CanNameOneFile tells if one path is absolute and ends with the other path.
 // The messages do not tell the folder of the client, so the two can be the same file.
-func canNameOneFile(a, b string) bool {
+func CanNameOneFile(a, b string) bool {
 	return (filepath.IsAbs(a) && strings.HasSuffix(a, "/"+b)) || (filepath.IsAbs(b) && strings.HasSuffix(b, "/"+a))
 }
 
@@ -183,10 +183,10 @@ var (
 		`^(wget|curl .*(-[a-zA-Z]*[oO]|--output|--remote-name)|https? .*(-[a-zA-Z]*[od]|--output|--download))\b`)
 )
 
-// keepsFiles tells if a shell command changes no file that the messages show.
+// KeepsFiles tells if a shell command changes no file that the messages show.
 // A check run keeps the files: it runs the work, and the next change of a file sets its copy again.
 // shortcut: a check run that writes source files (python3 -m autopep8 -i, npm run fix) keeps the copies. Add a rule when a recording shows a wrong copy after such a command.
-func keepsFiles(command string) bool {
+func KeepsFiles(command string) bool {
 	parts, _, _ := shellcmd.SplitTopLevelShell(command)
 	return strings.TrimSpace(command) != "" && !slices.ContainsFunc(parts, canChangeFiles)
 }
