@@ -75,6 +75,13 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
 			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
 		}
+	case "PlanElement":
+		hasPlan := func(request sentRequest) bool {
+			return strings.Contains(request.body, `The active step of this plan: \"Correct the file\"`)
+		}
+		if slices.ContainsFunc(off, hasPlan) || !slices.ContainsFunc(on, hasPlan) {
+			t.Error("the model must get a plan with PlanElement on, and no plan with PlanElement off")
+		}
 	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
@@ -97,6 +104,9 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, sentRequest{to, current.name, string(body)})
+		if strings.Contains(string(body), "Write a short plan for the work that is left") {
+			return `{"choices":[{"message":{"role":"assistant","content":"- Read the file\n> Correct the file\n- Run the tests"},"finish_reason":"stop"}]}`
+		}
 		return current.reply
 	}
 	// Each prompt has 16384 tokens, the size from which masking replaces old tool results, and it fits in the slot.
@@ -130,6 +140,10 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
+	if name == "PlanElement" {
+		// The plan is a part of the packet, so PlanElement can act only with CompiledPrompt on.
+		handler.CompiledPrompt = true
+	}
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
 	mux := http.NewServeMux()
 	handler.Register(mux)

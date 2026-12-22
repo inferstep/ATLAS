@@ -26,6 +26,16 @@ type unmaskedRequest struct {
 	budget int // Prompt tokens that fit in the window after the output allowance.
 }
 
+// packetRequest is the request of the client with the packet in the place of the messages before the index from.
+type packetRequest struct {
+	client chatBody
+	packet compiler.Packet
+	from   int
+	limit  int    // The largest number of prompt tokens of the request.
+	copies int    // File copies in the packet.
+	body   []byte // The request that fits, or nil.
+}
+
 type packetReport struct {
 	outcome string
 	sent    int // Engine prompt tokens of the request with the packet.
@@ -45,13 +55,16 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 		return masked
 	}
 	started := time.Now()
-	sent, report := h.compilePrompt(ctx, fields, request, from)
+	compiled, report := h.compilePrompt(ctx, fields, request, from)
 	h.Logger.Info("chat request", "request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut)
 	if report.outcome != "sent" {
 		return masked
 	}
-	return sent
+	if h.PlanElement {
+		return h.withPlan(ctx, id, fields, compiled)
+	}
+	return compiled.body
 }
 
 // keptFrom gives the index of the first message of the newest steps, or 0 when no step is older than them.
@@ -74,7 +87,7 @@ func keptFrom(messages []openai.Message, steps int) int {
 }
 
 // compilePrompt makes the request with the packet and with as many file copies as fit.
-func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody, from int) ([]byte, packetReport) {
+func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody, from int) (packetRequest, packetReport) {
 	packet := compiler.Packet{
 		Ledger:   ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
 		Carried:  fields.carried,
@@ -85,7 +98,7 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 			continue
 		}
 		if !onlyText(message.Content) {
-			return nil, packetReport{outcome: "not_text"}
+			return packetRequest{}, packetReport{outcome: "not_text"}
 		}
 		text := textOf(message.Content)
 		if checkpoint := profiles.Compaction.Checkpoint; checkpoint != "" && strings.HasPrefix(strings.TrimSpace(text), checkpoint) {
@@ -95,25 +108,30 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 
 	report := packetReport{outcome: "too_large"}
 	copies := len(packet.Copies())
-	limit := min(compiledPromptTokens, fields.unmasked.budget)
-	var sent []byte
+	compiled := packetRequest{client: request, packet: packet, from: from, limit: min(compiledPromptTokens, fields.unmasked.budget)}
 	// Find the most copies that fit. One more copy never gives fewer tokens.
 	for low, high := 0, copies; low <= high; {
 		shown := (low + high + 1) / 2
-		request.fields["messages"] = encodeJSON(request.replaceOldMessages(from, packet.Text(shown)))
-		body := encodeJSON(request.fields)
+		body := compiled.encode(shown)
 		count, err := h.countTokens(ctx, body)
 		if err != nil {
-			return nil, packetReport{outcome: countFault(err)}
+			return packetRequest{}, packetReport{outcome: countFault(err)}
 		}
-		if count > limit {
+		if count > compiled.limit {
 			high = shown - 1
 			continue
 		}
-		sent, report = body, packetReport{outcome: "sent", sent: count, copies: shown, leftOut: copies - shown}
+		compiled.body, compiled.copies = body, shown
+		report = packetReport{outcome: "sent", sent: count, copies: shown, leftOut: copies - shown}
 		low = shown + 1
 	}
-	return sent, report
+	return compiled, report
+}
+
+// encode gives the request with the newest file copies in the packet, as many as the parameter tells.
+func (r packetRequest) encode(copies int) []byte {
+	r.client.fields["messages"] = encodeJSON(r.client.replaceOldMessages(r.from, r.packet.Text(copies)))
+	return encodeJSON(r.client.fields)
 }
 
 // replaceOldMessages gives the messages with the packet: the system messages before the index from, the packet as one user
