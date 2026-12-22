@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/candidates"
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
@@ -269,4 +270,43 @@ func TestApplyGateKeepsTheReplyAfterAnInternalError(t *testing.T) {
 	if !strings.Contains(x.log.String(), `"msg":"apply check failed"`) || !strings.Contains(x.log.String(), `"outcome":"complete"`) {
 		t.Errorf("the log has no line of the internal error, or the request is not complete:\n%s", x.log.String())
 	}
+}
+
+// The repair request cannot be counted. The client gets the reply from before the gate,
+// and the request stays at Level 1: there is no level_down in the log, on /events or in the record.
+func TestApplyGateStaysAtLevel1WhenTheRepairCannotBeCounted(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		dataDir := t.TempDir()
+		first := replyOf(call("call_0", "edit", editOfMissingText))
+		engine := &recordingEngine{
+			replies:        []string{engineWire(t, first, "tool_calls", openai.Usage{CompletionTokens: 4}, stream)},
+			countFailsFrom: 3,
+		} // The first request counts its tokens one time with two counting requests, so the count of the repair request fails.
+		x := recordingRoute(ChatCompletions{FormChecks: true, ApplyGate: true, Masking: true, ContextTokens: 1 << 20,
+			Sessions: session.NewStore(session.Options{DataDir: dataDir})}, engine)
+		sub := events.Default.Subscribe()
+		defer events.Default.Unsubscribe(sub)
+
+		w := x.post(recordedRequest(t, 4, stream, wroteTotal(modelTotal)...))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || got.failure != "" || !sameReply(got.message, first) {
+			t.Errorf("client got %d %q %+v, want the first reply", w.Code, got.failure, got.message)
+		}
+		if len(engine.chats) != 1 {
+			t.Errorf("the engine got %d chat requests, want 1", len(engine.chats))
+		}
+		all := drainEvents(t, sub)
+		if downs := stageEvents(all, "level", "level_down"); len(downs) != 0 || strings.Contains(x.log.String(), `"msg":"level_down"`) {
+			t.Errorf("level_down events = %d, and the log holds level_down %t, want none:\n%s",
+				len(downs), strings.Contains(x.log.String(), `"msg":"level_down"`), x.log.String())
+		}
+		saved := savedOpenRequest(t, dataDir)
+		if downs, masks := stageEvents(saved.Events, "level", "level_down"), stageEvents(saved.Events, "mask", "count_failed"); len(downs) != 0 || len(masks) != 1 {
+			t.Errorf("the saved record has %d level_down and %d mask count_failed, want 0 and 1", len(downs), len(masks))
+		}
+		if decisions := checkDecisions(saved, "apply"); !reflect.DeepEqual(decisions, []string{"repair c1"}) {
+			t.Errorf("the session record has the apply decisions %q, want [repair c1]", decisions)
+		}
+	})
 }
