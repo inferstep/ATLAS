@@ -202,12 +202,16 @@ describe('failures', () => {
 
 	it('causes no unhandled error when an answer goes to a program that already ended', async () => {
 		writeScript(program, `echo '${done}'`);
+		const onUnhandledError = vi.fn();
+		process.on('uncaughtException', onUnhandledError);
 		const harness = makeHarness();
 		await collect(harness.run(task, new AbortController().signal));
 
 		harness.answer({ tool_call_id: 'permission-1', decision: 'allow', scope: 'once' });
-
-		// Vitest fails the run on an unhandled error. Give the write the time to fail.
+		// Give the write the time to fail.
 		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		process.off('uncaughtException', onUnhandledError);
+		expect(onUnhandledError).not.toHaveBeenCalled();
 	});
 });
