@@ -79,7 +79,13 @@ group = "com.inferstep.atlas"
 version = "0.1.0"
 
 repositories {
-    mavenCentral()
+    // These four groups are the editor products. JetBrains serves them, so
+    // Gradle does not ask Maven Central for them.
+    mavenCentral {
+        content {
+            listOf("idea", "python", "webstorm", "go").forEach { excludeGroup(it) }
+        }
+    }
     intellijPlatform {
         defaultRepositories()
     }
@@ -322,4 +328,12 @@ kotlin {
 // the single source for the rule settings themselves.
 ktlint {
     version.set("1.8.0")
+}
+
+// The gate job runs this task so that its Gradle cache holds the verifier files
+// that the verifier jobs then restore.
+tasks.register("downloadPluginVerifier") {
+    val verifier = configurations.named("intellijPluginVerifier")
+    inputs.files(verifier)
+    doLast { println("verifier files: " + verifier.get().files.size) }
 }

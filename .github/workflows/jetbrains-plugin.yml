@@ -57,7 +57,7 @@ jobs:
       # fails with "Resolved 'x' which is not part of the dependency lock
       # state".
       - name: gate
-        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin
+        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin downloadPluginVerifier
 
       # The lock file is held against the one command that renews it, so a
       # lock file that the build would write differently -- a hand-edited
@@ -89,7 +89,11 @@ jobs:
   # product per job keeps each runner to two IDE downloads (the 2026.1 line it
   # compiles against and the current 2026.2 line), which fits a standard
   # runner's disk. The local release check runs all four products at once.
+  # The verifier jobs wait for the gate job, restore the Gradle cache it
+  # saves, and never save a cache of their own, so only the gate job
+  # downloads from Maven Central.
   verify-plugin:
+    needs: build-and-test
     name: verifier (${{ matrix.product }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -110,6 +114,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+          cache-read-only: true
 
       - name: verify ${{ matrix.product }}
         run: ./gradlew --no-daemon verifyPlugin -PatlasVerifyProducts=${{ matrix.product }}
