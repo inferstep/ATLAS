@@ -83,23 +83,31 @@ func UnknownResult(messages []openai.Message, tools toolmap.Map) toolmap.Class {
 	return ""
 }
 
-// read sets the copy when the result shows the complete file. Another read tells nothing about the copy.
-func (files knownFiles) read(args toolmap.CallArguments, result string, complete toolmap.CompleteRead) {
+// CompleteText gives the text of a file when the result of a read shows the complete file.
+// Another read tells nothing about the copy.
+func CompleteText(args toolmap.CallArguments, result string, complete toolmap.CompleteRead) (string, bool) {
 	rows := strings.Split(result, "\n")
 	lines := rows[1:]
 	firstRow := strings.NewReplacer("<path>", args.Path, "<lines>", strconv.Itoa(len(lines))).Replace(complete.FirstRow)
 	if args.Offset != nil || args.Limit != nil || len(lines) >= complete.LineLimit || strings.Contains(result, "\r") ||
 		rows[0] != firstRow {
-		return
+		return "", false
 	}
 	for i, line := range lines {
 		text, numbered := strings.CutPrefix(line, strings.ReplaceAll(complete.Row, "<number>", strconv.Itoa(i+1)))
 		if !numbered || strings.HasSuffix(text, complete.CutLine) {
-			return
+			return "", false
 		}
 		lines[i] = text
 	}
-	files[filepath.Clean(args.Path)] = strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), true
+}
+
+// read sets the copy when the result shows the complete file. Another read tells nothing about the copy.
+func (files knownFiles) read(args toolmap.CallArguments, result string, complete toolmap.CompleteRead) {
+	if text, ok := CompleteText(args, result, complete); ok {
+		files[filepath.Clean(args.Path)] = text
+	}
 }
 
 // change follows a successful write or edit. It removes the copy when the call does not tell the new text.

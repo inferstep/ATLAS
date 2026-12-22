@@ -130,6 +130,54 @@ func TestAShellCommandCanMakeAFileOld(t *testing.T) {
 	}
 }
 
+func TestOnlyTheFullTextOfAFileEndsTheMark(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		call     openai.Message
+		result   openai.Message
+		action   toolmap.Class
+		canBeOld bool
+		copies   map[string]string
+	}{
+		{
+			"a read of a part",
+			call("3", "read", `{"path":"out.json","limit":1}`),
+			result("3", "Read file out.json, lines 1-1\n1: new"),
+			toolmap.Read, true, map[string]string{"out.json": "a\nb"},
+		},
+		{
+			"an edit of the old copy",
+			call("3", "edit", `{"path":"out.json","oldString":"a","newString":"c"}`),
+			result("3", "Edited out.json (1 replacement)"),
+			toolmap.Edit, true, map[string]string{"out.json": "c\nb"},
+		},
+		{
+			"a complete read",
+			call("3", "read", `{"path":"out.json"}`),
+			result("3", "Read file out.json, lines 1-1\n1: new"),
+			toolmap.Read, false, map[string]string{"out.json": "new"},
+		},
+		{
+			"a write",
+			call("3", "write", `{"path":"out.json","content":"new"}`),
+			result("3", "Wrote file successfully: out.json"),
+			toolmap.Write, false, map[string]string{"out.json": "new"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ledger := read([]openai.Message{
+				user("Hello"),
+				call("1", "write", `{"path":"out.json","content":"a\nb"}`), result("1", "Wrote file successfully: out.json"),
+				call("2", "shell", `{"command":"python3 -m shop.report"}`), result("2", "(no output)"),
+				tc.call, tc.result})
+
+			expect(t, ledger.Files, []File{
+				{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "out.json", Action: tc.action, CanBeOld: tc.canBeOld}})
+			expect(t, ledger.Copies, tc.copies)
+		})
+	}
+}
+
 func TestCommands(t *testing.T) {
 	ledger := read([]openai.Message{
 		user("Hello"),
