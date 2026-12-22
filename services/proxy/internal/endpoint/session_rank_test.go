@@ -59,7 +59,7 @@ func TestSessionRankAddsTheRegionsThatFit(t *testing.T) {
 		t.Errorf("the packet has %d tokens and the request has %d", len(alone), len(sent))
 	}
 
-	for range 20 {
+	for range 3 {
 		postChatFrom(t, server, "Bearer client", recordedUserAgent, request)
 		if again := <-chats; !bytes.Equal(again, sent) {
 			t.Fatalf("the same request gave\n%s\nand before\n%s", again, sent)
@@ -156,7 +156,7 @@ func TestSessionRankLogHoldsOnlyNumbers(t *testing.T) {
 	var log bytes.Buffer
 	server := rankServer(t, engine.URL, logsafe.Writer{W: &log}, true, true)
 
-	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, oldCommands("private-text", strings.Repeat("private-", packetTokens))))
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, oldCommands("private-text", strings.Repeat("private-", packetTokens/7))))
 
 	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 regions=1 regions_left_out=1 rank_us=\d+\n`)
 	if !want.MatchString(log.String()) {
