@@ -18,12 +18,13 @@ That screen used a superseded model file, and its rule had no margin for the var
 
 ## Candidate
 
-The candidate commit is the dev merge of the pull request that adds the [amendment below](#amendment-before-the-first-replay-call). The result page names its SHA.
+The candidate commit is `7276e89078fa86f8cc70ee7c9057d3781e4c8391`, the dev merge of the pull request that adds the [first amendment](#amendment-before-the-first-replay-call).
+The [second amendment](#second-amendment-before-the-first-replay-call) gives one changed blob.
 At that commit, `git ls-tree` must give these blobs:
 
 | File | Git blob |
 | --- | --- |
-| `services/proxy/internal/endpoint/chat.go` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` |
+| `services/proxy/internal/endpoint/chat.go` | `e6fe7a8f62d576c51970dfed4705e7c8a07f503d` |
 | `services/proxy/internal/endpoint/mask.go` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` |
 | `services/proxy/internal/endpoint/tool_view.go` | `7b33b0973761fab947ebe436f91ca9494d98e7dc` |
 | `services/proxy/internal/endpoint/maskingscreen/main.go` | `40ec5f630f33466e4132851ed1a132719f21a95d` |
@@ -191,3 +192,21 @@ The blob of `services/proxy/internal/endpoint/tool_view.go` does not change.
 All recorded requests have the same subagent tool.
 
 **Unchanged.** The sample, the draws, the seeds, the engine, the measure, the margin, the outcomes and the cap do not change.
+
+## Second amendment before the first replay call
+
+Added on 2026-12-22. No replay call was made before this amendment.
+
+**Candidate commit.** The candidate commit is `7276e89078fa86f8cc70ee7c9057d3781e4c8391`, the dev merge of pull request #1836.
+
+**Changed blob.** One file of the Candidate table has a different blob at this commit:
+
+| File | Old blob | New blob | Reason |
+| --- | --- | --- | --- |
+| `services/proxy/internal/endpoint/chat.go` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` | `e6fe7a8f62d576c51970dfed4705e7c8a07f503d` | Pull request #1834 adds the switch `ApplyGate`. |
+
+Pull request #1834 merged before pull request #1836, and the first amendment did not name this change.
+The launcher does not set `ApplyGate`, so the gate is off in both switch positions.
+The other six blobs of the Candidate table do not change.
+
+**Unchanged.** This amendment changes no sample, draw, seed, engine setting, measure, margin, outcome or cap.
