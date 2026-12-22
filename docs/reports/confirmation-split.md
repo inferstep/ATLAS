@@ -143,6 +143,20 @@ The selection script applies these rules to the 400 rows. The groups are short, 
 
 During the round, the session counts only the rows. It reads no grade, no task name and no output of a check.
 
+## Decision on the time stop during the round
+
+Decided on 2026-12-22, with 21 of 400 rows and 5.75 GPU hours.
+
+The registered stop is 45 GPU hours. It came from an estimate of 22 to 30 GPU hours for the round. The first rows show that this estimate was too low.
+A long run takes about 15 minutes, and 19 of the first 21 runs used their full token limit. The new estimate is 55 to 65 GPU hours or more.
+Part 7, section 7.8 of the 4.0 plan gives 65 to 80 GPU hours for this calibration.
+
+- **Options:** raise only the time stop by an amendment, or keep the stop and continue the same rows in a new work item.
+- **Choice:** the stop stays at 45 GPU hours. At the stop, this report gives the state, and a new work item continues the same rows by the same rules, with its own time limit.
+- **Reason:** the registration has the time stop among its fixed settings, and it says that no rule and no limit changes after the first run.
+  An amendment would also not be fully blind. No grade was read, but the time estimate used the number of runs that reached the token limit, and this number can hint at the results.
+- **Cost:** one more work item. No row is lost, and no run is made again.
+
 ## Candidates and limits
 
 | Size group | Candidates now | Planned candidates | Model calls per run | Total tokens per run |
