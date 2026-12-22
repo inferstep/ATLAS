@@ -138,6 +138,9 @@ func TestShortToolViewKeepsAChangedTextAndShortensTheOtherTexts(t *testing.T) {
 	if !strings.Contains(string(short.Function.Parameters), `"description":"The task"`) {
 		t.Errorf("the parameter texts did not become short: %s", short.Function.Parameters)
 	}
+	if !strings.Contains(string(short.Function.Parameters), `"description":"Name of an agent from the tool description"`) {
+		t.Errorf("the agent parameter does not name an agent from the tool description: %s", short.Function.Parameters)
+	}
 	// One changed text is no drift, because the other texts of the tool are known.
 	if strings.Contains(route.log.String(), "profile_drift") {
 		t.Errorf("the log has a profile_drift line:\n%s", route.log.String())
