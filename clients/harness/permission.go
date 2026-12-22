@@ -48,7 +48,7 @@ func (a *answers) expect() (id string, reply <-chan answer) {
 	return a.openID, a.reply
 }
 
-// read passes each answer to the open request, until the input closes or is not valid JSON.
+// read passes each answer to the open request, until the input closes or an answer is not valid.
 // It drops an answer that has a different ID.
 func (a *answers) read(input *json.Decoder) {
 	for {

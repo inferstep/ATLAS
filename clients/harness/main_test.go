@@ -314,11 +314,30 @@ func TestClosedInputEndsAnOpenPermissionRequest(t *testing.T) {
 		`{"type":"permission_request","data":{"args":{"path":"a.txt","content":"x"},"message":"Allow write_file for a.txt?","tool_call_id":"permission-1","tool_name":"write_file"}}`,
 	)
 	p.input.Close()
-	p.expect(`{"type":"done","data":{"reason":"The input closed.","status":"stopped","summary":""}}`)
+	p.expect(`{"type":"done","data":{"reason":"The input closed, or an answer line was not valid.","status":"stopped","summary":""}}`)
 	p.expectEnd()
 	expectNoFile(t, filepath.Join(workspace, "a.txt"))
 	if len(requests) != 1 {
 		t.Errorf("%d requests went out", len(requests))
+	}
+}
+
+func TestInvalidAnswerStopsTheTask(t *testing.T) {
+	for _, line := range []string{`hello`, `{"decision":true}`} {
+		t.Run(line, func(t *testing.T) {
+			workspace := t.TempDir()
+			address, _ := startEndpoint(t, callReply("write_file", `{"path":"a.txt","content":"x"}`))
+
+			p := startProgram(t, address, taskLine(workspace, "default"))
+			p.expect(
+				`{"type":"tool_call","data":{"args":{"path":"a.txt","content":"x"},"name":"write_file","turn":1}}`,
+				`{"type":"permission_request","data":{"args":{"path":"a.txt","content":"x"},"message":"Allow write_file for a.txt?","tool_call_id":"permission-1","tool_name":"write_file"}}`,
+			)
+			p.write(line)
+			p.expect(`{"type":"done","data":{"reason":"The input closed, or an answer line was not valid.","status":"stopped","summary":""}}`)
+			p.expectEnd()
+			expectNoFile(t, filepath.Join(workspace, "a.txt"))
+		})
 	}
 }
 

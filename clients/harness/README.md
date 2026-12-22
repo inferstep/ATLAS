@@ -18,7 +18,8 @@ It opens no port.
 | `ATLAS_API_KEY` | The API key of the endpoint |
 
 Both variables are necessary. The program takes no arguments, because other users of the computer can read
-the arguments of a program. No event holds the key.
+the arguments of a program. The program itself puts the key in no event.
+But when the model reads a file that holds the key, the `tool_result` event shows the key.
 
 ## Input
 
@@ -40,8 +41,10 @@ Each later line is the answer to a permission request:
 | `decision` | `allow` permits the call. Each other value denies it |
 | `scope` | `session` permits the tool for the rest of the task. Each other value permits one call |
 
-The program ignores each other field. Keep the input open while the task runs. When the input closes, the
-program stops the request, changes no more files and ends.
+The program ignores each other field. An answer line that the program cannot read, for example
+invalid JSON or a `decision` that is not text, ends the task in the same way as a closed input.
+Keep the input open while the task runs. When the input closes, the program stops the request,
+changes no more files and ends.
 
 ## Events
 
@@ -66,7 +69,7 @@ tells the result:
 | `completed` | The model gave a reply with no tool call |
 | `incomplete` | A reply reached the token limit, or the task reached the limit of requests. `reason` tells which |
 | `failed` | An `error` event came before |
-| `stopped` | The input closed |
+| `stopped` | The input closed, or the program could not read an answer line |
 
 ## Tools
 
