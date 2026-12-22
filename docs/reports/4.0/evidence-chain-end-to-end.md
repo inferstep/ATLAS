@@ -13,7 +13,7 @@ The result for users is "not measured".
 
 ## The rules of the run
 
-These rules are fixed before the first run that counts.
+These rules were fixed before the first run that counts.
 
 - **Tasks:** d01, d02, d04, d05, d07, d33, d35 and d38 of the suite `phase0-development-split-v4`.
   A replay of 216 stored runs shows a repair start in 15 runs, and all 15 are runs of these tasks. No grade was used for this choice.
@@ -40,6 +40,7 @@ These rules are fixed before the first run that counts.
 | File | SHA-256 |
 | --- | --- |
 | Model file `gemma-4-12b-it-Q4_K_M.gguf` | `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+| Endpoint program, built after the commit with go1.26.2 | `db29ac5bf06fd8b996979979d8f884d939a40fc38a3549eeb7d7fd0d22924d9d` |
 
 ## Commands
 
@@ -72,3 +73,70 @@ The sources of the numbers, in the client image, on the processor and with no ne
 python3 scripts/research/evidence_chain_round.py "$CLASSIFIER" "$SUITE" "$ROUND/off" --base-log "$ROUND/endpoint-off.log" \
   --chain-folder "$ROUND/on" --chain-log "$ROUND/endpoint-on.log" --sources
 ```
+
+## Result
+
+**Both answers are yes.** The three parts and the V3 service ran together with the real client, and the switch turned all of them off.
+Each number of the integrated round has its field in the records.
+
+The run was on 2026-12-22, with the commit [`659af10b`](https://github.com/inferstep/ATLAS/commit/659af10b8d34bacfca4188858c5cae0fbea3c580).
+That commit is from 09:42 UTC, and the first run that counts started after 10:56 UTC.
+
+- The setup check passed on the first try.
+- The first set has 16 of 16 complete runs, all with the status `ok`. Each task ran in each position with the seed 1418001.
+- No run stopped, and no run was done again.
+- The first set has replaced repairs. So, by the stop rule, there was no second set.
+
+### The switch
+
+| Count of machine events | Off | On |
+| --- | ---: | ---: |
+| Log lines with the stage `work_state` (blocks) | 0 | 67, all `added` |
+| Log lines `candidate request` (repairs) | 0 | 4, all `replaced` |
+| Log lines with the stage `completion_note` | 0 | 13 |
+| Client replies that hold a note | 0 | 13 |
+| Engine calls with the header `X-ATLAS-V3-Invocation-ID` | 0 | 16 |
+
+**A repair that replaces the reply was seen live**, four times. This page does not say if a repair was right.
+
+**The calls of V3 are in the records of the harness.** The 16 calls belong to 4 requests, with 4 calls for each request.
+Each call has the headers `X-ATLAS-Request-ID` and `X-ATLAS-V3-Invocation-ID`. The candidate capture has 5 records for each of the same 4 requests, and the log names the same 4 requests.
+
+### The source of each number
+
+The letters are those of [the table of the round](evidence-chain.md#what-the-integrated-round-reports). A cell tells how many runs or requests have the field.
+The cells of the two positions are no comparison: they count different requests.
+
+| Number | Off | On |
+| --- | --- | --- |
+| (a) Meaningful result before the first claim | 8 of 8 runs have a client request and a turn | 8 of 8 runs |
+| (b) Test results with no collected test | 19 of 23 test results have a class | 15 of 17 test results have a class |
+| (c) Generated tokens of the checks | 166 of 166 model calls have `completion_tokens`. No repair occurred. | 158 of 158 model calls. 4 of 4 repairs have `usage`. |
+| (d) Prompt tokens that the engine read | 166 of 166 model calls have `timings.prompt_n`. V3 made no call. | 158 of 158 model calls, 16 of them from V3 |
+| (e) Harmed pairs | 8 of 8 runs have a status and a grade. No block or repair occurred. | 8 of 8 runs. 67 of 67 blocks and 4 of 4 repairs belong to a run. |
+| (f) Repairs that made correct work wrong | No repair occurred. 156 of 156 client requests have a `request_id`. | 4 of 4 replaced repairs have the hidden check before and after. 134 of 134 client requests have a `request_id`. |
+| (g) Failed checks on wrong work | 8 of 8 runs have a status and a grade | 8 of 8 runs |
+| (h) Delivered work with no recognized test | 8 of 8 runs have a status and a grade. No note occurred. | 8 of 8 runs have a status and a grade. 7 of 8 runs have a note. |
+
+**Six test results have no class**, four in the position off and two in the position on. The frozen rule reads more commands as a test than the classifier does.
+In five results, the command is a program whose own output reports test cases. In one, it is a `python3 -c` command with `assert` lines.
+The script never counts such a result as meaningful, and it prints their number beside (a) and (b). [The stored runs](evidence-chain.md#a-second-look-after-the-count) show the first form too.
+
+The harness refused 1 request in the position off and 7 in the position on, because the run had used its generated tokens. These requests never reached the engine, so they have no fields.
+
+### What the integrated round must do
+
+- **Turn on the candidate capture:** set `ATLAS_V3_CAPTURE_POOL` for the V3 service. Without it, no record tells which candidates a repair had. Its limit is 64 MiB for one file, so use a new file for each set.
+- **Point V3 at the engine door of the harness**, not at the engine. Else the harness has no record of the calls of V3, and number (d) is too low.
+- **Use a harness of the tested commit or newer.** An older harness does not record the `request_id`, so number (f) has no source.
+
+### Limits
+
+- Eight tasks and one seed show that the parts run and that the fields exist. They show nothing about a gain. The result for users is not measured.
+- The tasks were chosen because a repair can start in them. So the number of repairs tells nothing about other tasks.
+- No repair had an outcome other than `replaced`. The fields of the other outcomes were tested only with made-up records.
+
+### Private records
+
+The records are in the private folder `gf1418-end-to-end` on the development server. They hold the requests, the logs, the capture and the output of the commands on this page.
+A manifest lists the SHA-256 of each file. The manifest itself has the SHA-256 `f3e5d1189d07d69e20d62dc0854705bbcaa99f6ea340727a751cd13d65344ac6`.

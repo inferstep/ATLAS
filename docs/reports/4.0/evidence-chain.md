@@ -104,6 +104,14 @@ The change is safe on the [reference rows](client-fact-rules.md#e-row-units-and-
 The import of a module of the workspace then failed. Each of the 48 runs has at least one such result.
 The model usually repaired the command itself: each run had a meaningful result before its first claim, with the variables removed.
 
+**The script of the round gives the same two numbers.** `evidence_chain_round.py` counts 143 test results in these 48 runs, and 48 of 48 runs with a meaningful result before the first claim.
+The table of the frozen rule has 118 results and 32 of 48 runs, because the frozen rule misses the 25 commands with a variable.
+Each of the 143 results has a class.
+
+**On the 36 older tasks, 16 of 303 test results have no class.** The records are the 216 stored runs of the [third output-limit round](output-limit-test-third-round-results.md).
+All 16 have one cause. The command is a program whose own output reports test cases, and only the frozen rule reads such a program as a test.
+The classifier gives a class only to a command with a test program or a test file. The script counts these results as not meaningful, and it prints their number.
+
 ### What the numbers mean for the design
 
 - **The repair part has little input in the bare arm.** Fewer than 5 of 48 runs have a failed check, by both readings.
@@ -490,17 +498,26 @@ This result shows that the note is correct for the messages that the endpoint ge
 
 ## What the integrated round reports
 
-The round reports these numbers for each arm. No log field has "token" in its name, because the log filter masks such a field.
+The round reports these numbers for each arm. [`scripts/research/evidence_chain_round.py`](../../../scripts/research/evidence_chain_round.py) reads all of them.
+It removes the variables before a program name first, so a command with the form `PYTHONPATH=. pytest` is a test. No log field has "token" in its name, because the log filter masks such a field.
+
+A **model call record** is a request record of the harness with the kind `engine_call`. An arm with no endpoint has none, so there it is a record with the kind `work`.
 
 | Number | Log field or record |
 | --- | --- |
-| Share of runs with a meaningful test result at the client before the first completion claim | The request records of the harness and the classes of the blind classifier, read by `evidence_chain_count.py`. |
-| Share of test calls that collected no test | The same records and script: "test results with no collected test" divided by "test results". |
-| Generated tokens of the checks | `completion_tokens` of the request records whose reply starts a test command. For a repair: the field `usage` of the log line `candidate request`. |
-| Prompt tokens that the engine read again | In the session record: `usage.prompt_tokens` less `reused_prompt_tokens`. |
-| Runs that the checks harmed | The pairs of task and seed that are delivered in the base arm and not with the chain, from the grades in `runs.jsonl`. Of these, the runs with a block or a repair in the log. |
-| Repairs that made correct work wrong | The hidden check before and after each `candidate request` with the outcome `replaced`. |
-| Failed checks on wrong work | The count of failed checks in the runs that were not delivered. |
+| (a) Share of runs with a meaningful test result at the client before the first completion claim | The request records of the harness and the classes of the blind classifier. |
+| (b) Share of test results with no collected test | The same records: "test results with no collected test" divided by "test results". The script also prints the test results with no class. |
+| (c) Generated tokens of the checks, in two parts | `completion_tokens` of the model call records whose reply starts a test command. For a repair: the field `usage` of the log line `candidate request`. The first part leaves out the calls of V3, so no call counts two times. |
+| (d) Prompt tokens that the engine read | `timings.prompt_n` in the reply of the model call records, with the calls of V3. The script also prints the part of the calls with no tools, such as the call for a title, because an arm with no endpoint has no model call record for them. |
+| (e) Runs that the checks harmed | The pairs of task and seed that are delivered in the base arm and not with the chain, from the status and the grade in `runs.jsonl`. Of these, the runs with a block or a repair in the log. Beside them, the opposite pairs. |
+| (f) Repairs that made correct work wrong | The log lines `candidate request` with the outcome `replaced`. The `request_id` of the line is the `request_id` of a `work` record. In this record, `observed` is the hidden check before the reply, and `grade` is the check after it. |
+| (g) Failed checks on wrong work | The turns with a failed check of the chain in the runs that were not delivered, from the request records. |
+| (h) Delivered work with no recognized test | The delivered runs whose last completion note says that no test command was recognized after the last change. Beside them, all delivered runs with a note. The note is in the reply of the `work` record. |
+
+The script stops when a record has no field that a number needs. It prints "missing" for the numbers of the log when an arm has no log.
+The relay of the harness records the `request_id` since part 5, so older records give no number (f).
+
+[The end-to-end run](evidence-chain-end-to-end.md) shows that each field is there. It also gives the setting of V3 that the round must turn on: `ATLAS_V3_CAPTURE_POOL`.
 
 Part 2 adds one log line `chat request` with the stage `work_state` and these fields:
 `outcome` (`added`, `over_budget`), `changed_files`, `checks_after_change`, `none_collected`, `asked` and `added_chars`.
@@ -539,6 +556,8 @@ Each part gets its own plan, which starts from this page.
 4. The harm replay of part 4 has no stop.
 
 **Part 5: the end-to-end run with the switch on and off.**
+
+[The end-to-end run](evidence-chain-end-to-end.md) has the rules and the result.
 
 1. One small set of runs has both positions of the switch, with no scored result.
 2. Each number of [the round](#what-the-integrated-round-reports) is found in the named field or record, in both arms.
