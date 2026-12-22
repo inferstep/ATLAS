@@ -6,8 +6,8 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 The compiled prompt replaces the old part of a long session with one message that ATLAS makes from the [ledger](ledger.md)
 (Part 3, sections 3.6 and 3.7, and Part 3b, sections 3b.5 and 3b.7). This page calls that message **the packet**.
 
-**The switch `CompiledPrompt` is off, and this page claims no gain.** The [earlier prototype](../../adr/0027-prospective-mechanism-elimination-rules.md)
-passed 27 of 72 runs, and the bare engine passed 29: NO DIFFERENCE. The packet of this page is new code with other rules.
+**The switch `CompiledPrompt` is off, and this page claims no gain.** The [earlier prototype](../p0-5-first-round.md)
+delivered 27 of 72 runs, and the bare engine delivered 29: NO DIFFERENCE. The packet of this page is new code with other rules.
 The replay below tests only the form and the facts of a request. A later part of the issue measures harm and time with a model.
 
 **Speed is an open risk.** A packet changes with each request, so the engine can use less of its saved prompt again.
