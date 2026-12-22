@@ -259,9 +259,13 @@ bash scripts/check-distribution.sh build/distributions/jetbrains-plugin-0.1.0.zi
 - a distribution-contents step after the gate, and the built ZIP uploaded as
   an artifact.
 
-The verifier jobs wait for the gate job (`build-and-test`) and restore the
-Gradle cache that the gate job saves, so only the gate job downloads from
-Maven Central.
+The gate job, the verifier jobs and the CodeQL Kotlin job share one Gradle
+cache, with one key. CodeQL runs on almost each pull request and each push
+to `dev`, so the cache stays in use. Its Kotlin build also downloads the
+files that only the gate and the verifier need, so with the cache the gate
+and verifier jobs send no request to Maven Central. The verifier jobs still
+wait for the gate job (`build-and-test`) and restore the shared cache
+without saving one of their own.
 
 ### Dependency verification
 
