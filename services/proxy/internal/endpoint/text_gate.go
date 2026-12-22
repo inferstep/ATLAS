@@ -66,10 +66,12 @@ func (run *formRun) toolRan() bool {
 // repairText asks the model for the tool call or the complete answer. It gives false when the new reply fails a check.
 // The new reply can have a tool call that the first one did not have, so the scope rule of the form repair does not apply.
 func (run *formRun) repairText(ctx context.Context, reply formCandidate) (formCandidate, bool) {
-	body, ok := run.engineBody(ctx, run.id, run.fields, run.request.repairBody(reply, []gates.Failure{{Check: textCheck}}))
+	// A failed count gives the reply from before the gate, so the request stays at Level 1.
+	body, ok := run.prepareBody(ctx, run.id, run.fields, run.request.repairBody(reply, []gates.Failure{{Check: textCheck}}))
 	if !ok {
 		return formCandidate{}, false
 	}
+	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 	number := reply.selected.Candidate + 1
 	run.repair = textCheck
 	repaired, err := run.generate(ctx, body, nil, "repairing", number)

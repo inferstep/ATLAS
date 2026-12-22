@@ -68,6 +68,13 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
 			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
 		}
+	case "CompiledPrompt":
+		hasPacket := func(request sentRequest) bool {
+			return strings.Contains(request.body, "ATLAS made this message from the earlier part of this session.")
+		}
+		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
+			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
+		}
 	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+

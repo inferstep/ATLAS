@@ -165,6 +165,12 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `d697e36526c7cd17ff17fb926ab0a981d940b75c` (a rebuild gives a different digest). Keep the local `registered-keep/` tag on the server.
 - Use: `choose` of [the first-change candidate test](first-change-candidates-results.md) ran in this image. The image gave only Python 3.13.18 and the parser packages. The V3 code came from the commit of the test.
 
+### 19. Images of the editor trial (local builds, removed)
+
+- Full digests: `sha256:69b9c3e705b18693b08bc97ee9f7a5ab4b9adf0d5ebea9d05e76e55cefc28e5a` (VS Code 1.151.1) and `sha256:e446d0fdb8c27823f6f40727f6be31abedd58da7fe59b9163d34745865131080` (IntelliJ IDEA 2026.1.3)
+- Base image: `ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09` (digest `sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09`, from Docker Hub)
+- Recovery: No registered protocol needs the two images, so they left the development server after the trial. Their build files are in the record folder `gf1405-x1` on that server. A new build gives a different digest.
+
 ### Rule for the two client images
 
 Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.

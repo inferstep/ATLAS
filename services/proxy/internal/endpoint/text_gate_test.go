@@ -308,3 +308,27 @@ func TestTextGateEndsTheRequestOfAClientThatLeft(t *testing.T) {
 		t.Errorf("%d model requests, want 2 and the outcome client_gone:\n%s", len(x.generations), x.log.String())
 	}
 }
+
+// The repair request cannot be counted. The client gets the first reply, and the request stays at Level 1.
+func TestTextGateStaysAtLevel1WhenTheRepairCannotBeCounted(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		dataDir := t.TempDir()
+		engine := &recordingEngine{
+			replies:        []string{engineWire(t, textReply(deferral), "stop", openai.Usage{CompletionTokens: 4}, stream)},
+			countFailsFrom: 3,
+		} // The first request counts its tokens one time with two counting requests, so the count of the repair request fails.
+		x := recordingRoute(ChatCompletions{FormChecks: true, TextGates: true, Masking: true, ContextTokens: 1 << 20,
+			Sessions: session.NewStore(session.Options{DataDir: dataDir})}, engine)
+
+		w := x.post(recordedRequest(t, 4, stream))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || got.failure != "" || !sameReply(got.message, textReply(deferral)) || len(engine.chats) != 1 {
+			t.Errorf("client got %d %q %+v after %d model requests, want the first reply after 1", w.Code, got.failure, got.message, len(engine.chats))
+		}
+		saved := savedTurns(t, dataDir)[0]
+		if downs, masks := stageEvents(saved.Events, "level", "level_down"), stageEvents(saved.Events, "mask", "count_failed"); len(downs) != 0 || len(masks) != 1 {
+			t.Errorf("the saved record has %d level_down and %d mask count_failed, want 0 and 1", len(downs), len(masks))
+		}
+	})
+}

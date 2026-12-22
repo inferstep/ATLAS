@@ -71,6 +71,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		if !ok {
 			return run.levelZero(ctx, number+1)
 		}
+		body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 		stage = "repairing"
 		run.repair = repairKind(f)
 	}

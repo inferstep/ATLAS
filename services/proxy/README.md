@@ -76,6 +76,13 @@ A step is one assistant message with tool calls and all its results. The member 
 When these steps do not fit the engine slot, or the profile does not know the client, the rule of the 3 newest results applies
 ([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
 
+The switch `CompiledPrompt` is off, and it has no environment variable. With it on, the endpoint can replace the old part of a long session
+with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 newest steps stay in full.
+This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
+In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
+Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
+
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
 When the client sends such pairs at the end of the messages, the endpoint appends the cut reasoning to the engine request body before masking.

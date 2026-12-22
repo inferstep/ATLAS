@@ -43,6 +43,9 @@ def post(address, body):
 
 @pytest.mark.parametrize("path, source, answer", [
     pytest.param("src/app.py", "def f():\n    return 1\n", {"status": "passed", "error": ""}, id="python that parses"),
+    pytest.param("src/app.py", "\ufeffx = 1\n", {"status": "passed", "error": ""}, id="python that starts with a byte order mark"),
+    pytest.param("src/app.py", "\ufeffx = (\n",
+                 {"status": "failed", "error": 'File "app.py", line 1\nSyntaxError: \'(\' was never closed'}, id="a byte order mark with a real syntax error"),
     pytest.param("src/app.py", "x = 1\ndef f()\n    return x\n",
                  {"status": "failed", "error": 'File "app.py", line 2\nSyntaxError: expected \':\''}, id="python that does not parse"),
     pytest.param("src/app.js", "function f( {\n", {"status": "not_checked", "error": ""}, id="another language"),

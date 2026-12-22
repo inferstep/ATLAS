@@ -24,11 +24,12 @@ const (
 
 type maskReport struct {
 	outcome  string
-	original int // Engine prompt tokens of the original request.
-	sent     int // Engine prompt tokens of the changed request, when ATLAS counted them again.
-	budget   int // Prompt tokens that fit in the window after the output allowance.
-	masked   int // Tool results replaced by one line.
-	removed  int // Lines removed from the middle of one result.
+	original int    // Engine prompt tokens of the original request.
+	sent     int    // Engine prompt tokens of the changed request, when ATLAS counted them again.
+	budget   int    // Prompt tokens that fit in the window after the output allowance.
+	masked   int    // Tool results replaced by one line.
+	removed  int    // Lines removed from the middle of one result.
+	unmasked []byte // The request before masking, with each addition. Set when original has a count.
 }
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule,
@@ -36,6 +37,16 @@ type maskReport struct {
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 // When the engine is unavailable during a count, engineBody returns the body before cut reasoning and masking, and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	sent, ok := h.prepareBody(ctx, id, fields, body)
+	if !ok {
+		h.levelDown(id, "mask", 1)
+	}
+	return sent, ok
+}
+
+// prepareBody does the work of engineBody and records no level change. When it returns false, the caller decides the level.
+func (h ChatCompletions) prepareBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	fields.unmasked = unmaskedRequest{}
 	if fields.passThrough {
 		return body, true
 	}
@@ -61,11 +72,13 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 		h.emitStage(id, "mask", started, report.outcome)
 	}
 	if report.outcome == "count_failed" {
-		h.levelDown(id, "mask", 1)
 		return client, false // Level 0 has the tool texts of the client.
 	}
 	if report.outcome == "engine_unavailable" {
 		return base, true // The fit is not complete, so the engine gets the body without masking.
+	}
+	if h.CompiledPrompt && fields.recognized && !compaction { // A title request has no tools, so it ends above.
+		fields.unmasked = unmaskedRequest{body: report.unmasked, tokens: report.original, budget: report.budget}
 	}
 	return sent, true
 }
@@ -94,6 +107,7 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 		}
 	}
 	report.budget = slotTokens - h.outputAllowance(request.fields)
+	report.unmasked = body
 	report.original, err = h.countTokens(ctx, body)
 	if err != nil {
 		report.outcome = countFault(err)
