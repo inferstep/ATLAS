@@ -16,6 +16,13 @@ const NEW_FILE = 'src/aNewFile.ts';
 
 type Limits = { lines: number; complexity: number; cognitive: number };
 
+/** The size rules in the settings that ESLint calculates for a file: the severity, then the limit. */
+type SizeRules = {
+	[LINES]: [Linter.RuleSeverity, { max: number }];
+	[COMPLEXITY]: [Linter.RuleSeverity, { max: number }];
+	[COGNITIVE]: [Linter.RuleSeverity, number];
+};
+
 /** What a file may hold when the settings do not list it. */
 const LIMITS: Limits = { lines: 100, complexity: 15, cognitive: 15 };
 
@@ -116,10 +123,11 @@ describe('size rules, in the files the settings list', { timeout: 30_000 }, () =
 		const loose: string[] = [];
 		for (const file of sourceFiles()) {
 			const config = await defaultLinter.calculateConfigForFile(join(ROOT, file));
+			const rules = config?.rules as SizeRules;
 			const own: Limits = {
-				lines: config.rules[LINES][1].max,
-				complexity: config.rules[COMPLEXITY][1].max,
-				cognitive: config.rules[COGNITIVE][1],
+				lines: rules[LINES][1].max,
+				complexity: rules[COMPLEXITY][1].max,
+				cognitive: rules[COGNITIVE][1],
 			};
 			const code = readFileSync(join(ROOT, file), 'utf8');
 			if (own.lines > LIMITS.lines && !(await broken(code, file, { ...own, lines: own.lines - 1 })).includes(LINES)) {
