@@ -31,14 +31,14 @@ def write_jsonl(path, rows):
 
 
 class FakeEngine(BaseHTTPRequestHandler):
-    """A prompt with "long task" has 20,000 tokens, other prompts 100. A chat gets a short final reply."""
+    """A prompt with "long task" has 20,000 tokens, other prompts 100. Each chat gets the same reply."""
 
     def log_message(self, format, *args):
         pass
 
-    def answer(self, value):
+    def answer(self, value, status=200):
         data = json.dumps(value).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -55,7 +55,7 @@ class FakeEngine(BaseHTTPRequestHandler):
         elif self.path == "/tokenize":
             self.answer({"tokens": [1] * (20000 if "long task" in body["content"] else 100)})
         elif self.path == "/v1/chat/completions":
-            self.answer(json.loads(reply("Done.")))
+            self.answer(json.loads(self.server.chat_reply), self.server.chat_status)
         else:
             self.answer({})  # /slots/0?action=erase
 
@@ -64,6 +64,7 @@ class FakeEngine(BaseHTTPRequestHandler):
 def fake_engine():
     server = HTTPServer(("127.0.0.1", 0), FakeEngine)
     server.calls = []
+    server.chat_reply, server.chat_status = reply("Done."), 200
     server.slots = [{"id": 0, "id_task": 7}, {"id": 1}]  # Slot 0 did the newest task.
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -263,6 +264,83 @@ def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, 
     assert len(ordered["requests"]) == 2
 
 
+def test_select_sends_the_plan_call_to_the_engine_and_the_plan_reaches_only_the_on_body(tmp_path, launcher):
+    body = client_body("Repair the parser.", results=6)
+    body["messages"][2]["content"] = "long task\n"  # The fake engine counts enough tokens for a packet.
+    recorded_reply = ('data: {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "Fine."}, "finish_reason": null}]}\n\n'
+                      'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body,
+                                           "reply": recorded_reply}])
+    manifest = tmp_path / "manifest.jsonl"
+    plan = json.loads(reply("- Read the parser\n> Correct the empty case\n- Run the tests"))
+    plan["usage"]["completion_tokens"] = 21
+
+    with fake_engine() as engine:
+        engine.chat_reply = json.dumps(plan)
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
+    assert "plan_element outcomes: made 1\nplan calls: 1\ngenerated tokens of a plan call: median 21, maximum 21\n" in result.stdout
+    assert "runs with 1 plan calls: 1\n" in result.stdout
+    assert "Correct the empty case" not in result.stdout + result.stderr
+    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
+    off_packet, on_packet = (json.loads(entry[position])["messages"][0]["content"] for position in ("off", "on"))
+    assert "Repair the parser." in off_packet
+    assert off_packet != "Repair the parser."
+    assert on_packet.startswith(off_packet.rstrip())
+    assert "Correct the empty case" in on_packet
+    assert "Correct the empty case" not in off_packet
+    # Only the plan call reached the engine. Each other model call got the recorded reply.
+    plan_call, = [sent for path, sent in engine.calls if path == "/v1/chat/completions"]
+    assert (plan_call["tool_choice"], plan_call["max_tokens"], plan_call["seed"]) == ("none", 400, 12)
+    paths = [path for path, _ in engine.calls]
+    assert paths[paths.index("/v1/chat/completions") - 1] == "/slots/0?action=erase"
+
+
+def test_select_gives_equal_bodies_after_an_invalid_plan(tmp_path, launcher):
+    body = client_body("Repair the parser.", results=6)
+    body["messages"][2]["content"] = "long task\n"
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
+    manifest = tmp_path / "manifest.jsonl"
+    no_plan = json.loads(reply("I will correct the parser."))
+    no_plan["usage"]["completion_tokens"] = 7
+
+    with fake_engine() as engine:
+        engine.chat_reply = json.dumps(no_plan)
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 1\nno engine call: 0\neligible: 0\n" in result.stdout
+    assert "compiled_prompt outcomes: sent 1\n" in result.stdout
+    assert "plan_element outcomes: invalid 1\nplan calls: 1\n" in result.stdout
+    assert manifest.read_text() == ""
+
+
+def test_select_stops_when_the_engine_refuses_a_plan_call(tmp_path, launcher):
+    body = client_body("Repair the parser.", results=6)
+    body["messages"][2]["content"] = "long task\n"
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
+    manifest = tmp_path / "manifest.jsonl"
+
+    with fake_engine() as engine:
+        engine.chat_status = 500
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 2
+    assert result.stderr == "refused: the engine failed in 1 requests that need a plan\n"
+    assert not manifest.exists()
+
+
 def ordered_bodies(tmp_path):
     """Two runs with two work requests each. The compiled prompt changes only the second request."""
     runs = []
@@ -402,6 +480,40 @@ def test_run_and_score_name_the_short_tool_view(tmp_path):
     assert "| short-tool-view off | 32000 | 320.0 |\n| short-tool-view on | 19200 | 160.0 |\n" in scored.stdout
     assert scored.stdout.splitlines()[-1] == "NO HARM"
     assert PRIVATE not in ran.stdout + scored.stdout
+
+
+def test_score_counts_the_repeated_calls_and_the_replies_without_a_call(tmp_path):
+    def call(name, arguments):
+        return {"id": "call1", "type": "function", "function": {"name": name, "arguments": arguments}}
+
+    entries = []
+    for n in range(40):
+        messages = [{"role": "user", "content": f"request{n:02}"},
+                    {"role": "assistant", "content": "", "tool_calls": [call("read", '{"path":"file1.py"}')]},
+                    {"role": "tool", "tool_call_id": "call1", "content": "text"}]
+        body = json.dumps({"messages": messages, "tools": TOOLS})
+        entries.append({"request": f"request{n:02}", "round": "round", "run": f"run{n:02}", "off": body, "on": body})
+    write_jsonl(tmp_path / "manifest.jsonl", entries)
+
+    def call_reply(path):
+        message = {"role": "assistant", "content": None, "tool_calls": [call("read", json.dumps({"path": path}))]}
+        return json.dumps({"choices": [{"index": 0, "message": message, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 100}})
+
+    # With seed 12, the reply has no call when the switch is off, and it repeats the call of the request when it is on.
+    # With each other seed, both replies read another file.
+    first_replies = {False: reply("Done."), True: call_reply("file1.py")}
+    write_jsonl(tmp_path / "rows.jsonl", [
+        {"request": f"request{n:02}", "seed": seed, "plan-element": on, "status": 200, "elapsed_s": 1.0,
+         "reply": first_replies[on] if seed == 12 else call_reply("file2.py")}
+        for n in range(40) for seed in range(12, 20) for on in (False, True)])
+
+    result = subprocess.run([sys.executable, SCRIPT, "score", "--switch", "plan-element", "--manifest", tmp_path / "manifest.jsonl",
+                             "--rows", tmp_path / "rows.jsonl"], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "| plan-element off | 32000 | 320.0 |\n| plan-element on | 32000 | 320.0 |\n" in result.stdout
+    assert "| plan-element off | 0 | 40 |\n| plan-element on | 40 | 0 |\n" in result.stdout
+    assert result.stdout.splitlines()[-1] == "NO HARM"
 
 
 @pytest.mark.parametrize("change, reason", [

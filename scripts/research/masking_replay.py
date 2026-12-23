@@ -5,8 +5,9 @@
   masking_replay.py score --manifest FILE --rows FILE
 
 The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, with "--switch masking-tuned"
-it is tuned masking, and with "--switch compiled-prompt" it is the compiled prompt. For these three, masking is on in both
-positions. Give the same switch to all three commands.
+it is tuned masking, with "--switch compiled-prompt" it is the compiled prompt, and with "--switch plan-element"
+it is the plan element. For these four, masking is on in both positions. For the plan element, the compiled prompt
+is also on in both positions. Give the same switch to all three commands.
 
 The compiled prompt uses the user messages from before a compaction, so select sends each stored request of a run in order.
 It also writes the engine bodies of these runs in their order. The time command measures them with the prompt cache:
@@ -14,8 +15,11 @@ It also writes the engine bodies of these runs in their order. The time command 
   masking_replay.py select --switch compiled-prompt --bodies FILE --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
   masking_replay.py time --bodies FILE --engine URL --rows FILE --minutes N
 
+The plan element also needs the stored requests of a run in their order. Its select sends each plan call to the engine, so it needs
+the engine of the replay. Each other model call gets the recorded reply.
+
 These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md,
-tuned-masking-replay.md and compiled-prompt-replay.md.
+tuned-masking-replay.md, compiled-prompt-replay.md and plan-element-replay.md.
 The manifest, the bodies and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -36,6 +40,7 @@ import time
 import urllib.error
 import urllib.request
 
+from client_results import reply_calls
 import masking_screen as screen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
@@ -51,10 +56,14 @@ DRAWS = 10_000      # bootstrap resamples of the recorded runs
 MARGIN = 0.05       # NO HARM needs an upper bound below this
 TIMED_RUNS = 20     # more runs with an eligible request: the time replay draws this many
 TIME_SLOT, TIME_SEED = 0, 12  # the engine slot and the seed of each call of the time replay
+PLAN_SEED = 12      # the engine seed of each plan call of select
+PLAN_TOKENS = 400   # the output limit of a plan call, planAnswerTokens in plan_element.go
+PLAN_FAULTS = ("engine_unavailable", "engine_error", "engine_rejected", "count_failed")  # outcomes that stop select
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
 MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"
-COMPILED_PROMPT = "compiled-prompt"
-SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, COMPILED_PROMPT)  # the switches that a replay can test
+COMPILED_PROMPT, PLAN_ELEMENT = "compiled-prompt", "plan-element"
+SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, COMPILED_PROMPT, PLAN_ELEMENT)  # the switches that a replay can test
+SESSION_SWITCHES = (COMPILED_PROMPT, PLAN_ELEMENT)  # select sends each stored request of a run in its order
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
 NOT_SENT = {"authorization", "host", "content-length", "content-encoding", "transfer-encoding", "accept-encoding"}
@@ -87,22 +96,36 @@ def client_requests(folder, switch, client_image):
 
 
 class Door(BaseHTTPRequestHandler):
-    """The model route of the launcher: keep each engine body and give the recorded reply, or a short final reply without one."""
+    """The model route of the launcher: keep each engine body and give the recorded reply, or a short final reply without one.
+
+    A plan call goes to the engine, and its answer goes back to the launcher."""
 
     def log_message(self, format, *args):
         pass  # The script prints counts only.
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        self.server.bodies.append(body)
-        kind, reply = refusal_reply(json.loads(body).get("stream") is True)
-        if self.server.recorded_reply:
-            kind, reply = "text/event-stream", self.server.recorded_reply.encode()
-        self.send_response(200)
+        request = json.loads(body)
+        status, (kind, reply) = 200, refusal_reply(request.get("stream") is True)
+        if is_plan_call(request):
+            clear_engine(self.server.engine, "")
+            answer = replay(self.server.engine, body, PLAN_SEED)
+            self.server.plan_calls[-1].append(answer)
+            status, kind, reply = answer["status"], "application/json", answer["reply"].encode()
+        else:
+            self.server.bodies.append(body)
+            if self.server.recorded_reply:
+                kind, reply = "text/event-stream", self.server.recorded_reply.encode()
+        self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(reply)))
         self.end_headers()
         self.wfile.write(reply)
+
+
+def is_plan_call(request):
+    """callForPlan in plan_element.go sets these fields."""
+    return request.get("tool_choice") == "none" and request.get("max_tokens") == PLAN_TOKENS and "stream" not in request
 
 
 def start_launcher(binary, engine, door, data, switch, on, key, log):
@@ -111,7 +134,9 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
             f"-{switch}={str(on).lower()}"]
     if switch != MASKING:
         argv.append("-masking=true")
-    if switch == COMPILED_PROMPT:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
+    if switch == PLAN_ELEMENT:
+        argv.append("-compiled-prompt=true")
+    if switch in SESSION_SWITCHES:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
         argv.append("-clean-history=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
@@ -138,7 +163,7 @@ def engine_body(url, key, headers, body, bodies):
 
 
 def stage_outcomes(log, stage):
-    """Count the outcomes of one stage in the JSON log of the launcher: "mask" or "compiled_prompt"."""
+    """Count the outcomes of one stage in the JSON log of the launcher: "mask", "compiled_prompt" or "plan_element"."""
     outcomes = Counter()
     for line in log.read_text(encoding="utf-8").splitlines():
         entry = json.loads(line) if line.startswith("{") else {}
@@ -201,6 +226,7 @@ def compare_sessions(rounds, off_url, on_url, key, door, client_image):
     counts, first_bodies, eligible, runs = Counter(), {}, [], []
     recorded = ((folder, run, records) for folder in rounds for run, records in run_records(folder, client_image))
     for folder, run, records in recorded:
+        door.plan_calls.append([])  # The door adds the plan calls of this run.
         ordered, eligible_before = [], len(eligible)
         for body, off, on in send_run(records, off_url, on_url, key, door, counts):
             request, changed, no_call = request_hash(body), different_bodies(off, on), None in (off, on)
@@ -240,6 +266,7 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
     key = secrets.token_hex(16)
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     door.bodies, door.recorded_reply = [], ""
+    door.engine, door.plan_calls = engine, []  # one list of plan calls for each run
     threading.Thread(target=door.serve_forever, daemon=True).start()
     door_url = f"http://127.0.0.1:{door.server_port}"
     with tempfile.TemporaryDirectory() as tmp:
@@ -249,7 +276,7 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
             off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
             on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
-                if switch == COMPILED_PROMPT:
+                if switch in SESSION_SWITCHES:
                     counts, eligible, runs = compare_sessions(rounds, off_url, on_url, key, door, client_image)
                 else:
                     counts, eligible = compare_positions(rounds, off_url, on_url, key, door.bodies, switch, client_image)
@@ -261,22 +288,42 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
                 door.server_close()
         outcomes = stage_outcomes(on_path, "mask")
         packets = stage_outcomes(on_path, "compiled_prompt")
-        all_outcomes = outcomes + packets + stage_outcomes(logs / "off.log", "mask")
+        plans = stage_outcomes(on_path, "plan_element")
+        all_outcomes = outcomes + packets + stage_outcomes(logs / "off.log", "mask") + stage_outcomes(logs / "off.log", "compiled_prompt")
     if not_counted := all_outcomes["count_failed"] + all_outcomes["engine_unavailable"]:
         raise InputError(f"the engine did not count the tokens of {not_counted} requests")
+    if faults := sum(plans[name] for name in PLAN_FAULTS):
+        raise InputError(f"the engine failed in {faults} requests that need a plan")
     manifest_hash = write_new(manifest, eligible)
     for name in (WORK_REQUESTS, NO_ENGINE_CALL, "eligible"):
         print(f"{name}: {counts[name]}")
     print("masking outcomes: " + ", ".join(f"{name} {n}" for name, n in sorted(outcomes.items())))
     print(f"manifest SHA-256: {manifest_hash}")
-    if switch == COMPILED_PROMPT:
+    if switch in SESSION_SWITCHES:
         for name in ("client requests sent", "with no recorded reply",
                      "work requests with different engine bodies, repeats included", "of these, after a compaction",
                      "repeated requests with other engine bodies", "eligible after a compaction"):
             print(f"{name}: {counts[name]}")
         print("compiled_prompt outcomes: " + ", ".join(f"{name} {n}" for name, n in sorted(packets.items())))
         print(f"runs with an eligible request: {len(runs)}")
+    if switch == COMPILED_PROMPT:
         print(f"bodies SHA-256: {write_new(bodies, runs)}")
+    if switch == PLAN_ELEMENT:
+        print("plan_element outcomes: " + ", ".join(f"{name} {n}" for name, n in sorted(plans.items())))
+        print("\n".join(plan_call_counts(door.plan_calls)))
+
+
+def plan_call_counts(plan_calls):
+    """The number, the tokens and the time of the plan calls. No line holds text of a plan."""
+    calls = [call for run_calls in plan_calls for call in run_calls]
+    lines = [f"plan calls: {len(calls)}"]
+    if calls:
+        tokens = [read_reply(call["reply"])[0]["completion_tokens"] for call in calls]
+        seconds = [call["elapsed_s"] for call in calls]
+        lines += [f"generated tokens of a plan call: median {statistics.median(tokens):g}, maximum {max(tokens)}",
+                  f"seconds of a plan call: median {statistics.median(seconds):.3f}, maximum {max(seconds):.3f}"]
+    runs = Counter(len(run_calls) for run_calls in plan_calls)
+    return lines + [f"runs with {number} plan calls: {runs[number]}" for number in sorted(runs)]
 
 
 def read_manifest(path):
@@ -384,6 +431,33 @@ def cost_table(rows, switch):
     return lines
 
 
+def call_key(function):
+    """The tool name and the arguments. Equal arguments can have different spaces, so they compare as JSON."""
+    try:
+        return function["name"], json.dumps(json.loads(function["arguments"] or "{}"), sort_keys=True)
+    except ValueError:
+        return function["name"], function["arguments"]
+
+
+def call_table(entries, rows, switch):
+    """Information only: the repeated calls and the replies without a tool call of each position. No rule reads them.
+
+    A repeated call is equal to a tool call in the "off" body of its request. An engine error is not a reply."""
+    lines = ["| Position | Repeated calls | Replies without a tool call |", "| --- | ---: | ---: |"]
+    for position, on in (("off", False), ("on", True)):
+        repeated = without_call = 0
+        for row in rows:
+            if row[switch] != on or row["status"] != 200:
+                continue
+            messages = json.loads(entries[row["request"]]["off"])["messages"]
+            earlier = {call_key(call["function"]) for message in messages for call in message.get("tool_calls") or []}
+            calls = reply_calls(row["reply"])
+            repeated += sum(call_key(call) in earlier for call in calls)
+            without_call += not calls
+        lines.append(f"| {switch} {position} | {repeated} | {without_call} |")
+    return lines
+
+
 def score(manifest, rows, switch):
     entries = read_manifest(manifest)
     pairs = registered_pairs(entries)
@@ -395,8 +469,10 @@ def score(manifest, rows, switch):
     for position in (False, True):
         flags = [flag for (_, on, _), flag in invalid.items() if on == position]
         lines.append(f"| {switch} {'on' if position else 'off'} | {len(flags)} | {sum(flags)} |")
-    if switch in (SHORT_TOOL_VIEW, COMPILED_PROMPT):
+    if switch in (SHORT_TOOL_VIEW, COMPILED_PROMPT, PLAN_ELEMENT):
         lines += ["", *cost_table(replayed, switch)]
+    if switch == PLAN_ELEMENT:
+        lines += ["", *call_table(entries, replayed, switch)]
     missing = len(pairs) - len(invalid) // 2
     if missing:
         return "\n".join(lines) + f"\n\n{missing} pairs of the draw have no rows. The GPU cap stopped the run.\n\nINCONCLUSIVE"
@@ -485,7 +561,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     selecting = commands.add_parser("select", help="find the eligible requests and write the manifest")
     selecting.add_argument("--launcher", type=Path, required=True, help="the launcher, built from the candidate")
-    selecting.add_argument("--engine", required=True, help="engine URL for the token counts")
+    selecting.add_argument("--engine", required=True, help="engine URL for the token counts and the plan calls")
     selecting.add_argument("--manifest", type=Path, required=True, help="new file")
     selecting.add_argument("--bodies", type=Path, help=f"new file for the time command, only with --switch {COMPILED_PROMPT}")
     selecting.add_argument("--client-image", default=screen.CLIENT, help="image ID of the client in the run rows")
