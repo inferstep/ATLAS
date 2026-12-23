@@ -139,7 +139,8 @@ The switch needs `FormChecks` ([rules and harm replay](../../docs/reports/4.0/te
 The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
 The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.
-A replay for harm is [registered](../../docs/reports/4.0/short-tool-view-replay.md), and it has no result yet.
+A paired replay of 600 pairs found [no harm](../../docs/reports/4.0/short-tool-view-replay-results.md): the invalid first replies were 27 with the switch off and 27 with it on.
+It does not show better replies, and the switch stays off.
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
