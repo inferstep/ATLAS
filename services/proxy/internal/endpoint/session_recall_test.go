@@ -254,6 +254,44 @@ func TestARequestWithoutANameGetsTheFileOfTheNewestTask(t *testing.T) {
 	}
 }
 
+// An ended task has a card with its last reply. That copy is not known text, but each other row of the card is.
+func TestTheCardOfTheNewestReplyDoesNotStopTheRecall(t *testing.T) {
+	const reply = "I changed cart_total."
+	const oldRegion = "shell \n./show\n\ndef cart_total(): pass\n"
+	for _, tc := range []struct {
+		name     string
+		oldSteps [][]any
+		recalled bool
+	}{
+		{"only the reply has the name", [][]any{oldTotal}, true},
+		{"a command row of the same card has the name", [][]any{oldTotal, toolStep("call_list", "shell", "command", "./list cart_total", "done")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := append(tc.oldSteps, sixSteps(bigResult)...)
+			steps = append(steps,
+				[]any{map[string]any{"role": "assistant", "content": reply}},
+				[]any{map[string]any{"role": "user", "content": "Now write the notes."}})
+			engine := startRecallEngine(t)
+			handler := recallHandler(engine, io.Discard)
+			handler.SessionScope = true
+			on, _ := engine.sentBy(t, handler, agentRequest(steps...))
+			handler.SessionRecall = false
+			off, _ := engine.sentBy(t, handler, agentRequest(steps...))
+
+			_, packet := messagesOf(t, on)
+			if !strings.Contains(packet, "it can be wrong:\n```\n"+reply+"\n```\n") {
+				t.Errorf("the card does not have the reply:\n%s", packet)
+			}
+			if strings.Contains(packet, oldRegion) != tc.recalled {
+				t.Errorf("the packet has the old region: %t, want %t:\n%s", !tc.recalled, tc.recalled, packet)
+			}
+			if bytes.Equal(on, off) == tc.recalled {
+				t.Errorf("the switch changed the request: %t, want %t", !tc.recalled, tc.recalled)
+			}
+		})
+	}
+}
+
 func TestLinkedFiles(t *testing.T) {
 	first, second := ledger.Task{Written: []string{"first.py"}}, ledger.Task{Written: []string{"second.py"}}
 	noChange := ledger.Task{OnlyRead: []string{"read.py"}}
