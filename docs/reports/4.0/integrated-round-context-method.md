@@ -1000,3 +1000,36 @@ Issue #1195 closes only when the `full` arm ran and the outcome of (a) is not No
 - **One result for the rank and the recall together.** The round does not show which of the two causes a difference between `full` and `layer1`.
 - **The missing names are a word search.** A name that the model writes from the task, and not from an earlier message, does not count. A name with fewer than 6 characters that is no file name does not count.
 - **Scope.** The numbers apply to this model file, this client, these limits and these 18 session scripts. While parts are not built, the round makes no statement about ATLAS as a whole.
+
+## Amendment of 2026-12-23: a task card no longer stops the recall
+
+**No scored run of the round started before this amendment.** No registered line, block or SHA-256 value above changes.
+
+**The repair.** The recall no longer reads the copy of the newest model reply in a task card as known text.
+So it can act for a name of that reply in the first request after a new user message. All other text of the packet stays known text.
+The model gets the same task cards as before. The [rules of the recall](session-recall.md#the-rules) have the corrected rule 3.
+
+The limit "A task card can stop the recall" in the section [Limits](#limits) no longer applies. The commit of the round must contain this repair.
+
+**The count again.** `TestContextMethodReplay` ran one time with the repaired code on the same two sets, on the processor and with no model call.
+The unchanged [count block](#count-block) made these tables. **Each number is equal to the number of the [count before the round](#count-before-the-round).**
+
+The first set, with the seeds of pass 1: 36 runs, and 11 of them are not delivered.
+
+| The method would send | Runs | Undelivered runs | Scripts with such an undelivered run |
+| --- | ---: | ---: | ---: |
+| a packet | 28 | 10 | 5 |
+| a card or a session rule | 21 | 4 | 4 |
+| an old region | 28 | 10 | 5 |
+| a recall | 0 | 0 | 0 |
+
+The second set, the arm with 4,096 output tokens: 36 runs, and 12 of them are not delivered.
+
+| The method would send | Runs | Undelivered runs | Scripts with such an undelivered run |
+| --- | ---: | ---: | ---: |
+| a packet | 20 | 7 | 4 |
+| a card or a session rule | 17 | 4 | 3 |
+| an old region | 20 | 7 | 4 |
+| a recall | 0 | 0 | 0 |
+
+The decision of the count does not change. The recall acts in no stored run, also with the repair. So this defect alone does not explain the 0 recalls.

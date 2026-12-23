@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,7 +39,7 @@ func newestOutput(messages []openai.Message, calls []relevance.Call, compiled pa
 		newest--
 	}
 	written := []string{textOf(messages[newest].Content)}
-	other := []string{compiled.packet.Text(compiled.copies)}
+	other := []string{withoutReply(compiled.packet, newest).Text(compiled.copies)}
 	for i, message := range messages {
 		stays := i >= compiled.packet.KeptFrom || message.Role == "system" || message.Role == "developer"
 		if stays && i != newest {
@@ -53,6 +54,21 @@ func newestOutput(messages []openai.Message, calls []relevance.Call, compiled pa
 		}
 	}
 	return strings.Join(written, "\n"), strings.Join(other, "\n")
+}
+
+var wordCharacter = regexp.MustCompile(`\w`)
+
+// withoutReply gives a copy of the packet in which the task card of the newest model message shows no name of its reply.
+// The reply keeps its length, so the size limit of the cards leaves out the same cards.
+func withoutReply(packet compiler.Packet, newest int) compiler.Packet {
+	packet.Ledger.Tasks = slices.Clone(packet.Ledger.Tasks)
+	for i, task := range slices.Backward(packet.Ledger.Tasks) {
+		if task.Message < newest {
+			packet.Ledger.Tasks[i].Reply = wordCharacter.ReplaceAllString(task.Reply, "-")
+			break
+		}
+	}
+	return packet
 }
 
 // linkedFiles gives the files that a request without a name, such as "fix it", can mean: the files that the newest earlier
