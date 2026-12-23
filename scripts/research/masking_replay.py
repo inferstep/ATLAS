@@ -252,8 +252,8 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
     door_url = f"http://127.0.0.1:{door.server_port}"
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp)
-        on_path = logs / "on.log"
-        with (logs / "off.log").open("w") as off_log, on_path.open("w") as on_log:
+        off_path, on_path = logs / "off.log", logs / "on.log"
+        with off_path.open("w") as off_log, on_path.open("w") as on_log:
             off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
             on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
@@ -269,8 +269,8 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
                 door.server_close()
         outcomes = stage_outcomes(on_path, "mask")
         packets = stage_outcomes(on_path, "compiled_prompt")
-        all_outcomes = (outcomes + packets + stage_outcomes(logs / "off.log", "mask")
-                        + stage_outcomes(logs / "off.log", "compiled_prompt"))
+        all_outcomes = (outcomes + packets + stage_outcomes(off_path, "mask")
+                        + stage_outcomes(off_path, "compiled_prompt"))
     if not_counted := all_outcomes["count_failed"] + all_outcomes["engine_unavailable"]:
         raise InputError(f"the engine did not count the tokens of {not_counted} requests")
     manifest_hash = write_new(manifest, eligible)

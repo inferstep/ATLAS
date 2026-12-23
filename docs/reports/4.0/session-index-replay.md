@@ -34,7 +34,7 @@ A commit with these blobs is the candidate. The files decide the engine bodies a
 
 | File | Git blob |
 | --- | --- |
-| `scripts/research/masking_replay.py` | `4d06b224c6ee48f5d0b8b74cf952e8d33304293a` |
+| `scripts/research/masking_replay.py` | `225468b02cdc287309af4c5ad68642abad11a2e9` |
 | `scripts/research/masking_screen.py` | `2c4668649bcb6b09d52545857ac5de58d85cc8c9` |
 | `services/proxy/internal/compiler/compiler.go` | `cced9642c81fd7f52b87ad77bfed90b782676ac7` |
 | `services/proxy/internal/compiler/session_scope.go` | `b76565d7add938a614188abf564282809a8344f6` |
@@ -129,7 +129,8 @@ The selection ran three times on 2026-12-23, each time into new files. These cou
 
 All three runs gave the same two SHA-256 values.
 The first two runs used the launcher before a merge of `dev`, with the SHA-256 `a757bf1d1f62ba3c6febb2cc5ba88eb3d8c33c75b16d74d63b3577563c89634f`.
-That merge changed the code that chooses the regions. So the third run used the launcher and the script of the candidate.
+That merge changed the code that chooses the regions. So the third run used the launcher of the candidate, with the script blob `4d06b224c6ee48f5d0b8b74cf952e8d33304293a`.
+The script of the candidate differs from that blob in one point only: the path of one log file has a name.
 The number of eligible requests is more than the minimum of 40, so the replay can run.
 
 The outcomes of the log stage `compiled_prompt` for the work requests, in the position "on":
