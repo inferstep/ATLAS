@@ -53,6 +53,7 @@ DRAWS = 10_000      # bootstrap resamples of the recorded runs
 MARGIN = 0.05       # NO HARM needs an upper bound below this
 TIMED_RUNS = 20     # more runs with an eligible request: the time replay draws this many
 TIME_SLOT, TIME_SEED = 0, 12  # the engine slot and the seed of each call of the time replay
+OUTPUT_LIMIT = 4096  # the output limit of the product, for each reply of a replay
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
 MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"
 COMPILED_PROMPT, SESSION_SCOPE = "compiled-prompt", "session-scope"
@@ -301,8 +302,10 @@ def registered_pairs(requests):
 
 
 def replay(engine, body, seed):
-    """Send one engine body with only the seed added. Give the status, the raw reply and the seconds."""
+    """Send one engine body with the seed and at most the registered output limit. Give the status, the raw reply and the seconds."""
     sent = dict(json.loads(body), seed=seed)
+    if "max_completion_tokens" in sent:  # The requests of one output limit round ask for 12,288 tokens.
+        sent["max_completion_tokens"] = min(sent["max_completion_tokens"], OUTPUT_LIMIT)
     request = urllib.request.Request(f"{engine}/v1/chat/completions", data=json.dumps(sent, ensure_ascii=False).encode(),
                                      headers={"Content-Type": "application/json"})
     started = time.monotonic()

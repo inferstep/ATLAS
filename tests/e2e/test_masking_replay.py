@@ -389,6 +389,20 @@ def test_run_sends_both_positions_with_one_seed_after_a_slot_erase(tmp_path):
     assert len(rows.read_text().splitlines()) == 640
 
 
+def test_run_lowers_a_larger_output_limit_to_the_limit_of_the_product(tmp_path):
+    body = json.dumps({"messages": [{"role": "user", "content": "request"}], "max_completion_tokens": 12288})
+    write_jsonl(tmp_path / "manifest.jsonl", [{"request": f"request{n:02}", "round": "round", "run": "run1", "off": body, "on": body}
+                                              for n in range(40)])
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "run", "--switch", "session-scope", "--manifest", tmp_path / "manifest.jsonl",
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--rows", tmp_path / "rows.jsonl",
+                                 "--minutes", "10"], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert {body["max_completion_tokens"] for path, body in engine.calls if path == "/v1/chat/completions"} == {4096}
+
+
 @pytest.mark.parametrize("on_invalid, off_invalid, outcome", [
     (range(0), range(0), "NO HARM"),
     (range(10), range(0), "HARM"),
