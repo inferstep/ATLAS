@@ -6,16 +6,18 @@
 
 The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, with "--switch masking-tuned"
 it is tuned masking, and with "--switch compiled-prompt" it is the compiled prompt. For these three, masking is on in both
-positions. Give the same switch to all three commands.
+positions. With "--switch session-scope" it is the task cards and the session rules. They are a part of the compiled prompt, so
+masking and the compiled prompt are on in both positions. Give the same switch to all three commands.
 
 The compiled prompt uses the user messages from before a compaction, so select sends each stored request of a run in order.
-It also writes the engine bodies of these runs in their order. The time command measures them with the prompt cache:
+It also writes the engine bodies of these runs in their order. Session-scope does the same.
+The time command measures the bodies of the compiled prompt with the prompt cache:
 
   masking_replay.py select --switch compiled-prompt --bodies FILE --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
   masking_replay.py time --bodies FILE --engine URL --rows FILE --minutes N
 
 These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md,
-tuned-masking-replay.md and compiled-prompt-replay.md.
+tuned-masking-replay.md, compiled-prompt-replay.md and session-scope-replay.md.
 The manifest, the bodies and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -53,8 +55,9 @@ TIMED_RUNS = 20     # more runs with an eligible request: the time replay draws 
 TIME_SLOT, TIME_SEED = 0, 12  # the engine slot and the seed of each call of the time replay
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
 MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"
-COMPILED_PROMPT = "compiled-prompt"
-SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, COMPILED_PROMPT)  # the switches that a replay can test
+COMPILED_PROMPT, SESSION_SCOPE = "compiled-prompt", "session-scope"
+SESSION_SWITCHES = (COMPILED_PROMPT, SESSION_SCOPE)  # these need the recorded session, so select sends each request of a run
+SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, *SESSION_SWITCHES)  # the switches that a replay can test
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
 NOT_SENT = {"authorization", "host", "content-length", "content-encoding", "transfer-encoding", "accept-encoding"}
@@ -111,8 +114,10 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
             f"-{switch}={str(on).lower()}"]
     if switch != MASKING:
         argv.append("-masking=true")
-    if switch == COMPILED_PROMPT:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
+    if switch in SESSION_SWITCHES:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
         argv.append("-clean-history=true")
+    if switch == SESSION_SCOPE:  # The cards and the rules are a part of the compiled prompt.
+        argv.append("-compiled-prompt=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
     if not launch:
@@ -232,8 +237,8 @@ def write_new(path, rows):
 
 
 def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
-    if (switch == COMPILED_PROMPT) != (bodies is not None):
-        raise InputError(f"--bodies and --switch {COMPILED_PROMPT} go together")
+    if (switch in SESSION_SWITCHES) != (bodies is not None):
+        raise InputError(f"--bodies and --switch {' or '.join(SESSION_SWITCHES)} go together")
     if not any(row["client_image"]["id"] == client_image
                for folder in rounds for row in screen.read_jsonl(folder / "runs.jsonl", "run rows")):
         raise InputError(f"no run of the given rounds has the client image {client_image}")
@@ -249,7 +254,7 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
             off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
             on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
-                if switch == COMPILED_PROMPT:
+                if switch in SESSION_SWITCHES:
                     counts, eligible, runs = compare_sessions(rounds, off_url, on_url, key, door, client_image)
                 else:
                     counts, eligible = compare_positions(rounds, off_url, on_url, key, door.bodies, switch, client_image)
@@ -269,7 +274,7 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
         print(f"{name}: {counts[name]}")
     print("masking outcomes: " + ", ".join(f"{name} {n}" for name, n in sorted(outcomes.items())))
     print(f"manifest SHA-256: {manifest_hash}")
-    if switch == COMPILED_PROMPT:
+    if switch in SESSION_SWITCHES:
         for name in ("client requests sent", "with no recorded reply",
                      "work requests with different engine bodies, repeats included", "of these, after a compaction",
                      "repeated requests with other engine bodies", "eligible after a compaction"):
@@ -395,7 +400,7 @@ def score(manifest, rows, switch):
     for position in (False, True):
         flags = [flag for (_, on, _), flag in invalid.items() if on == position]
         lines.append(f"| {switch} {'on' if position else 'off'} | {len(flags)} | {sum(flags)} |")
-    if switch in (SHORT_TOOL_VIEW, COMPILED_PROMPT):
+    if switch in (SHORT_TOOL_VIEW, *SESSION_SWITCHES):
         lines += ["", *cost_table(replayed, switch)]
     missing = len(pairs) - len(invalid) // 2
     if missing:
@@ -487,7 +492,7 @@ def main():
     selecting.add_argument("--launcher", type=Path, required=True, help="the launcher, built from the candidate")
     selecting.add_argument("--engine", required=True, help="engine URL for the token counts")
     selecting.add_argument("--manifest", type=Path, required=True, help="new file")
-    selecting.add_argument("--bodies", type=Path, help=f"new file for the time command, only with --switch {COMPILED_PROMPT}")
+    selecting.add_argument("--bodies", type=Path, help=f"new file for the ordered bodies, only with --switch {' or '.join(SESSION_SWITCHES)}")
     selecting.add_argument("--client-image", default=screen.CLIENT, help="image ID of the client in the run rows")
     selecting.add_argument("rounds", type=Path, nargs="+", help="round folders of the sample rule")
     running = commands.add_parser("run", help="replay the open pairs of the draw")

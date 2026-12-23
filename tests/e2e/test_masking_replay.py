@@ -241,6 +241,39 @@ def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher)
         first["messages"][0], first["messages"][0], later["messages"][0]]
 
 
+def test_select_adds_the_task_cards_and_the_session_rules_to_the_compiled_prompt(tmp_path, launcher):
+    # The first task ended with a reply. Its user message has the marker word "never". The second task is the current one.
+    earlier_task = [{"role": "user", "content": "Never rename a public function. Repair the parser."},
+                    {"role": "assistant", "content": "The parser accepts an empty line now."}]
+    body = client_body("Write the guide.", results=6)
+    body["messages"][2]["content"] = "long task\n"  # Only this result is older than the five newest steps.
+    body["messages"] = earlier_task + body["messages"]
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
+    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "session-scope", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
+                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
+    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
+    off, on = json.loads(entry["off"]), json.loads(entry["on"])
+    assert off["messages"][1:] == on["messages"][1:] == body["messages"][5:]  # Both have the packet and the five newest steps.
+    off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
+    assert "Never rename a public function. Repair the parser." in off_packet
+    assert "Never rename a public function. Repair the parser." in on_packet
+    card, rules = "The work for that message, as the messages of the session show it:", "# Sentences of earlier user messages"
+    assert card not in off_packet
+    assert rules not in off_packet
+    assert card in on_packet
+    assert "The parser accepts an empty line now." in on_packet
+    assert rules in on_packet
+    assert "\nNever rename a public function\n" in on_packet
+
+
 def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, launcher):
     body = client_body("Repair the parser.", results=6)
     body["messages"][2]["content"] = "long task\n"
