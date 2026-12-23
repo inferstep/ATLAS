@@ -105,17 +105,7 @@ type Obligation struct {
 
 // Read makes the ledger from the client messages, the tool map and the texts that the client writes itself.
 func Read(messages []openai.Message, tools toolmap.Map, clientTexts session.CompactionRules) Ledger {
-	summaryRequest := clientTexts.IsSummaryRequest(messages)
-	origins := map[int]transcript.UserOrigin{}
-	for i, message := range messages {
-		origins[i] = transcript.Typed
-		// In a summary request, the client can send the conversation as one user row that starts with an entry marker.
-		conversation := summaryRequest && transcript.ClientWritten(message, clientTexts.EntryMarkers)
-		if conversation || clientTexts.WrittenByClient(message) {
-			origins[i] = transcript.Client
-		}
-	}
-	history := transcript.Derive(messages, transcript.AgentTurn, origins)
+	history := History(messages, clientTexts)
 	ledger := Ledger{Copies: candidates.KnownText(messages, verifier.Tools{Map: tools})}
 	for _, fact := range history.Facts {
 		place := Place{Task: fact.Task, Request: fact.Request, Message: fact.Message}
@@ -133,6 +123,22 @@ func Read(messages []openai.Message, tools toolmap.Map, clientTexts session.Comp
 		}
 	}
 	return ledger
+}
+
+// History gives the facts of the messages with their task and request numbers.
+// A user row that the client wrote itself starts no task.
+func History(messages []openai.Message, clientTexts session.CompactionRules) transcript.Transcript {
+	summaryRequest := clientTexts.IsSummaryRequest(messages)
+	origins := map[int]transcript.UserOrigin{}
+	for i, message := range messages {
+		origins[i] = transcript.Typed
+		// In a summary request, the client can send the conversation as one user row that starts with an entry marker.
+		conversation := summaryRequest && transcript.ClientWritten(message, clientTexts.EntryMarkers)
+		if conversation || clientTexts.WrittenByClient(message) {
+			origins[i] = transcript.Client
+		}
+	}
+	return transcript.Derive(messages, transcript.AgentTurn, origins)
 }
 
 func (l *Ledger) addUserMessage(place Place, fact transcript.Fact) {
@@ -212,7 +218,7 @@ func (l *Ledger) addFile(place Place, tool string, args toolmap.CallArguments, r
 
 func (t *Task) addFile(path string, action toolmap.Class) {
 	samePath := func(other string) bool { return other == path }
-	canBeSame := func(other string) bool { return sameFile(other, path) }
+	canBeSame := func(other string) bool { return SameFile(other, path) }
 	switch {
 	case action.ChangesFile():
 		t.OnlyRead = slices.DeleteFunc(t.OnlyRead, canBeSame)
@@ -254,7 +260,7 @@ func (l *Ledger) addChange(place Place, path string) {
 	}
 	for i := range l.Obligations {
 		obligation := &l.Obligations[i]
-		if obligation.Kind == TestRequest || (path != "" && sameFile(obligation.File, path)) {
+		if obligation.Kind == TestRequest || (path != "" && SameFile(obligation.File, path)) {
 			obligation.Status, obligation.Evidence = NotVerified, &place
 		}
 	}
@@ -263,7 +269,7 @@ func (l *Ledger) addChange(place Place, path string) {
 // markFilesOld marks each file that the path can name. With no path, it can be each file.
 func (l *Ledger) markFilesOld(path string) {
 	for i := range l.Files {
-		if path == "" || sameFile(l.Files[i].Path, path) {
+		if path == "" || SameFile(l.Files[i].Path, path) {
 			l.Files[i].CanBeOld = true
 		}
 	}
@@ -302,9 +308,9 @@ func (l *Ledger) addCommand(place Place, command string, result *string) {
 	}
 }
 
-// sameFile compares two paths. The messages do not tell the folder of the client, so an absolute path is the same
+// SameFile compares two paths. The messages do not tell the folder of the client, so an absolute path is the same
 // file as each relative path that it ends with.
-func sameFile(a, b string) bool {
+func SameFile(a, b string) bool {
 	a, b = filepath.Clean(a), filepath.Clean(b)
 	return a == b || candidates.CanNameOneFile(a, b)
 }

@@ -1,0 +1,70 @@
+{
+ "request": "Fix parseXMLFile in the HTTPServer: the cart_total of getUserName is wrong.",
+ "steps": [
+  [
+   "read",
+   "{\"path\": \"shop/cart.py\", \"offset\": 1, \"limit\": 45}",
+   "Read file shop/cart.py, lines 1-45\n1: file URLPath load_config\n2: getUserName parseXMLFile price URLPath max_line2 price\n3: 42 load_config load_config load_config price price HTTPServer\n4: HTTPServer 42 name file user URLPath\n5: x parseXMLFile OrderItem URLPath 42\n6: cart_total cart_total saveOrder x OrderItem getUserName\n7: saveOrder price file max_line2 user file load_config saveOrder OrderItem\n8: user total max_line2 name max_line2 parseXMLFile\n9: price parseXMLFile OrderItem HTTPServer parseXMLFile retryCount\n10: parseXMLFile OrderItem\n11: file saveOrder 42 saveOrder\n12: total name 42 total retryCount retryCount 42\n13: HTTPServer x\n14: HTTPServer x x\n15: x OrderItem user name HTTPServer x\n16: saveOrder OrderItem price name OrderItem getUserName total\n17: name 42 user retryCount saveOrder\n18: cart_total getUserName x parseXMLFile retryCount name\n19: retryCount HTTPServer name max_line2 file saveOrder URLPath\n20: getUserName\n21: OrderItem name x user\n22: getUserName name file user name name saveOrder price file\n23: max_line2 parseXMLFile load_config\n24: file 42\n25: retryCount user\n26: cart_total file 42 HTTPServer\n27: URLPath total parseXMLFile price\n28: saveOrder price x 42 total file cart_total x\n29: 42 parseXMLFile HTTPServer saveOrder name\n30: getUserName retryCount price x URLPath\n31: URLPath total\n32: user parseXMLFile retryCount getUserName name max_line2 max_line2\n33: 42 max_line2 name\n34: parseXMLFile URLPath URLPath load_config x user x parseXMLFile\n35: 42 name cart_total\n36: price cart_total 42 total\n37: x file HTTPServer price retryCount 42\n38: max_line2\n39: parseXMLFile cart_total\n40: cart_total saveOrder user URLPath saveOrder cart_total price\n41: user getUserName cart_total total x max_line2 OrderItem saveOrder\n42: file file parseXMLFile\n43: load_config price user HTTPServer\n44: user name\n45: HTTPServer name user parseXMLFile max_line2 42 saveOrder"
+  ],
+  [
+   "shell",
+   "{\"command\": \"python -m pytest -q tests/test_cart.py\"}",
+   "1: max_line2 retryCount getUserName 42\n2: retryCount getUserName\n3: saveOrder x saveOrder file x\n4: URLPath x OrderItem\n5: file name total HTTPServer file load_config HTTPServer\n6: x price 42 HTTPServer\n7: load_config cart_total retryCount cart_total price file HTTPServer\n8: OrderItem\n9: name total x HTTPServer saveOrder retryCount URLPath name\n10: OrderItem total retryCount file price load_config HTTPServer getUserName user\n11: 42\n12: HTTPServer parseXMLFile max_line2 total URLPath\n13: saveOrder x URLPath URLPath name\n14: file price load_config\n15: max_line2 URLPath user max_line2 saveOrder user\n16: max_line2 user cart_total file\n17: x 42 price name HTTPServer load_config load_config 42 OrderItem\n18: total user user cart_total name parseXMLFile file max_line2 x\n19: 42\n20: OrderItem load_config max_line2\n21: max_line2 parseXMLFile\n22: retryCount load_config file total\n23: retryCount total price file file file\n24: user\n25: parseXMLFile getUserName max_line2 HTTPServer x 42\n26: name getUserName name parseXMLFile max_line2 URLPath HTTPServer saveOrder saveOrder\n27: cart_total 42 HTTPServer HTTPServer URLPath\n28: OrderItem user HTTPServer getUserName saveOrder getUserName name total\n29: retryCount parseXMLFile total URLPath file\n30: name x parseXMLFile\nExit code: 1"
+  ],
+  [
+   "grep",
+   "{\"pattern\": \"getUserName\"}",
+   "Found 2 matches\nshop/user.py:3: def getUserName(user):\nshop/user.py:9: getUserName(order)"
+  ],
+  [
+   "shell",
+   "{\"command\": \"make same\"}",
+   "cart_total 42"
+  ],
+  [
+   "shell",
+   "{\"command\": \"make same\"}",
+   "cart_total 42"
+  ],
+  [
+   "edit",
+   "{\"path\": \"shop/order.py\", \"oldString\": \"OrderItem(price)\", \"newString\": \"OrderItem(price, retryCount)\"}",
+   "Edited shop/order.py (1 replacement)"
+  ],
+  [
+   "glob",
+   "{\"pattern\": \"**/*.py\"}",
+   "shop/cart.py\nshop/order.py\nshop/user.py"
+  ],
+  [
+   "write",
+   "{\"path\": \"notes.md\", \"content\": \"Die Gr\\u00f6\\u00dfe der Bestellung, gr\\u00f6\\u00dfe und \\u0664\\u0662 na\\u00efve\\n1: URLPath parseXMLFile retryCount max_line2 OrderItem parseXMLFile getUserName parseXMLFile\\n2: load_config URLPath\\n3: HTTPServer URLPath x x user cart_total retryCount HTTPServer\\n4: saveOrder file 42 saveOrder file\\n5: HTTPServer user total\\n6: user retryCount\\n7: OrderItem\\n8: OrderItem cart_total getUserName parseXMLFile retryCount OrderItem\\n9: total getUserName file saveOrder HTTPServer retryCount total\\n10: cart_total URLPath file total\\n11: 42\\n12: parseXMLFile total x URLPath price name getUserName\\n13: load_config total x\\n14: HTTPServer\\n15: max_line2 total file max_line2 cart_total user HTTPServer user\\n16: name OrderItem price\\n17: cart_total URLPath cart_total\\n18: cart_total\\n19: URLPath x saveOrder price name HTTPServer URLPath HTTPServer retryCount\\n20: URLPath getUserName getUserName\\n21: URLPath HTTPServer x load_config URLPath\\n22: name URLPath load_config OrderItem URLPath HTTPServer price\\n23: saveOrder price 42 max_line2\\n24: price load_config cart_total 42 file 42 OrderItem\"}",
+   "Created file successfully: notes.md"
+  ],
+  [
+   "shell",
+   "{\"command\": \"echo saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder saveOrder URLPath\"}",
+   "Exit code: 0"
+  ],
+  [
+   "read",
+   "{\"path\": \"shop/config.py\", \"offset\": 10, \"limit\": 60}",
+   "Read file shop/config.py, lines 10-69\n1: saveOrder URLPath file file load_config\n2: max_line2 getUserName URLPath total URLPath parseXMLFile HTTPServer x\n3: x user load_config cart_total parseXMLFile saveOrder\n4: getUserName retryCount x load_config name x cart_total\n5: cart_total file retryCount total getUserName\n6: max_line2 load_config saveOrder max_line2\n7: parseXMLFile user name\n8: HTTPServer total user HTTPServer price\n9: cart_total\n10: retryCount OrderItem retryCount max_line2 max_line2 getUserName HTTPServer\n11: user price max_line2 OrderItem URLPath name\n12: parseXMLFile\n13: name x parseXMLFile\n14: price file getUserName user cart_total\n15: getUserName max_line2\n16: OrderItem parseXMLFile\n17: getUserName cart_total name HTTPServer 42\n18: max_line2 retryCount saveOrder saveOrder HTTPServer parseXMLFile 42\n19: 42 name 42 cart_total cart_total HTTPServer HTTPServer\n20: total price total OrderItem HTTPServer URLPath x\n21: OrderItem getUserName getUserName retryCount parseXMLFile cart_total price\n22: total saveOrder parseXMLFile total load_config total\n23: cart_total max_line2 HTTPServer\n24: user retryCount x x name parseXMLFile retryCount\n25: HTTPServer\n26: getUserName x\n27: saveOrder 42 name OrderItem total retryCount HTTPServer\n28: 42 getUserName name price parseXMLFile max_line2 parseXMLFile\n29: parseXMLFile load_config cart_total\n30: price\n31: HTTPServer name cart_total total URLPath file\n32: max_line2 HTTPServer total parseXMLFile\n33: retryCount\n34: retryCount max_line2\n35: price URLPath max_line2\n36: retryCount HTTPServer x x max_line2\n37: x user\n38: price load_config saveOrder file HTTPServer max_line2\n39: user name getUserName getUserName 42 name file\n40: user total\n41: cart_total name 42\n42: retryCount parseXMLFile HTTPServer name file URLPath user total\n43: retryCount parseXMLFile URLPath name parseXMLFile name\n44: load_config x retryCount name file max_line2 user file\n45: x load_config retryCount OrderItem retryCount HTTPServer price\n46: load_config saveOrder OrderItem\n47: saveOrder total user total saveOrder HTTPServer cart_total\n48: parseXMLFile name load_config cart_total parseXMLFile HTTPServer\n49: name\n50: x total retryCount name\n51: total total file file saveOrder price max_line2 42 OrderItem\n52: saveOrder\n53: load_config\n54: URLPath x user parseXMLFile retryCount name getUserName x\n55: getUserName x parseXMLFile saveOrder getUserName\n56: name cart_total\n57: name HTTPServer file file x 42 total saveOrder price\n58: name cart_total user HTTPServer\n59: file x saveOrder HTTPServer file price getUserName file cart_total\n60: HTTPServer x price x name 42 getUserName"
+  ]
+ ],
+ "order": [
+  10,
+  1,
+  0,
+  4,
+  3,
+  2,
+  11,
+  5,
+  8,
+  9,
+  12,
+  7,
+  6
+ ]
+}
