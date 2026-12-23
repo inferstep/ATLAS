@@ -135,6 +135,21 @@ describe('the lines of a running task', () => {
 });
 
 describe('stop', () => {
+	it('ends the wait for `atlas key` at once, and the program does not start', async () => {
+		vi.stubEnv('ATLAS_API_KEY', '');
+		vi.stubEnv('PATH', `${folder}:/usr/bin:/bin`);
+		writeScript(join(folder, 'atlas'), `touch ${folder}/key-command-started; exec sleep 60`);
+		writeScript(program, `touch ${folder}/started; echo '${done}'`);
+		const stop = new AbortController();
+
+		const events = collect(makeHarness().run(task, stop.signal));
+		await vi.waitFor(() => expect(existsSync(join(folder, 'key-command-started'))).toBe(true));
+		stop.abort();
+
+		expect(await events).toEqual([{ type: 'done', data: { status: 'stopped', summary: '' } }]);
+		expect(existsSync(join(folder, 'started'))).toBe(false);
+	});
+
 	it('closes the input, and the program tells that it stopped', async () => {
 		writeScript(program, `
 			read -r task

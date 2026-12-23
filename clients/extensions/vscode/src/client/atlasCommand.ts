@@ -18,6 +18,8 @@ export interface AtlasCommand {
 	input?: string;
 	/** Variables to add to the environment of the extension. */
 	env?: Record<string, string>;
+	/** An abort ends the command at once. */
+	signal?: AbortSignal;
 }
 
 /** The standard output, or the problem as text for the user. */
@@ -39,6 +41,7 @@ export async function runAtlas(command: AtlasCommand): Promise<AtlasResult> {
 			env: { ...process.env, ...command.env, PATH: searchPath },
 			timeout: command.timeLimitMs,
 			maxBuffer: Infinity,
+			signal: command.signal,
 		});
 		// A command that exits before it reads its input breaks the pipe. Its exit status tells the result.
 		running.child.stdin?.on('error', () => undefined);
