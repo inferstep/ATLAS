@@ -58,6 +58,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	contextMethod, err := contextMethodSetting(evidenceChain, candidates.on)
+	if err != nil {
+		return err
+	}
 	if evidenceChain { // The repair of the chain uses the V3 service. Candidates stays off.
 		candidates.url, candidates.limits, err = serviceSettings()
 		if err != nil {
@@ -67,6 +71,7 @@ func run() error {
 
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
 	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
+	setContextMethod(&handler, contextMethod)
 	if candidates.on || evidenceChain {
 		stagesOff, err := v3StagesOff()
 		if err != nil {
@@ -234,6 +239,29 @@ func evidenceChainSetting(candidatesOn bool) (bool, error) {
 		return false, errors.New("ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true")
 	}
 	return on, nil
+}
+
+// contextMethodSetting reads the research setting of the context method: off, layer1 or full. No measurement has the context
+// method together with the evidence chain or the V3 candidates, so the endpoint does not start with them.
+func contextMethodSetting(evidenceChain, candidatesOn bool) (string, error) {
+	method := setting("ATLAS_CONTEXT_METHOD", "off")
+	switch {
+	case method != "off" && method != "layer1" && method != "full":
+		return "", fmt.Errorf("ATLAS_CONTEXT_METHOD must be off, layer1 or full, not %q", method)
+	case method != "off" && evidenceChain:
+		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true")
+	case method != "off" && candidatesOn:
+		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_CANDIDATES is true")
+	}
+	return method, nil
+}
+
+// setContextMethod sets the four switches of the context method (#1195). They are off until their gain is measured.
+func setContextMethod(handler *endpoint.ChatCompletions, method string) {
+	handler.CompiledPrompt = method != "off"
+	handler.SessionScope = method != "off"
+	handler.SessionRank = method == "full"
+	handler.SessionRecall = method == "full"
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.

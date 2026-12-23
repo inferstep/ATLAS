@@ -16,6 +16,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 // The engine of these tests counts each byte of a request as one token.
@@ -347,6 +348,7 @@ func TestThePacketHasTheUserMessagesFromBeforeACompaction(t *testing.T) {
 				streamedReply(t, inventedSummary).body, streamedReply(t, "Ready.").body)
 			server := compactionServer(t, ChatCompletions{
 				Logger: slog.New(slog.DiscardHandler), Masking: true, ContextTokens: 32768, CompiledPrompt: true, FormChecks: tc.formChecks,
+				Sessions:  session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction}),
 				Transport: engineAt(t, engine),
 			})
 
@@ -382,6 +384,7 @@ func TestARepairCallKeepsThePacketAndItsAddedMessage(t *testing.T) {
 		badReply, engineWire(t, repairMessage(fixedArgs), "tool_calls", openai.Usage{CompletionTokens: 5}, true))
 	server := compactionServer(t, ChatCompletions{
 		Logger: slog.New(slog.DiscardHandler), Masking: true, ContextTokens: 32768, CompiledPrompt: true, FormChecks: true,
+		Sessions:  session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction}),
 		Transport: engineAt(t, engine),
 	})
 
@@ -404,6 +407,7 @@ func TestATextRepairKeepsThePacketAndItsAddedMessage(t *testing.T) {
 		streamedReply(t, contentToCome).body, streamedReply(t, fullAnswer).body)
 	server := compactionServer(t, ChatCompletions{
 		Logger: slog.New(slog.DiscardHandler), Masking: true, ContextTokens: 32768, CompiledPrompt: true, FormChecks: true, TextGates: true,
+		Sessions:  session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction}),
 		Transport: engineAt(t, engine),
 	})
 

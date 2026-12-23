@@ -245,6 +245,22 @@ class HarnessClientTest {
         }
 
     @Test
+    fun `a platform with no program gives a text that names the platforms`() {
+        val client = HarnessClient(null) { emptyMap() }
+
+        val error =
+            assertThrows(IOException::class.java) {
+                runBlocking { client.agentTurn(task).collect() }
+            }
+
+        assertEquals(
+            "The plugin has no harness program for this computer. The chat works on " +
+                "Linux, macOS and Windows with an x64 or arm64 processor.",
+            error.message,
+        )
+    }
+
+    @Test
     fun `an absent program gives a text that names the README`() {
         val client = HarnessClient(File(folder, "absent").toPath()) { emptyMap() }
 

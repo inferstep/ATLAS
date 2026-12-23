@@ -8,7 +8,7 @@ The [session index](session-index.md) splits the old calls into regions and puts
 A region can stay out, and then the model can write a name that its request does not show, such as an old function or an old file.
 The recall finds such a name in the next request, and it brings back the best old region with that name (Part 3b, section 3b.6).
 
-**The switch `SessionRecall` is off, and this page claims no gain.** It has no environment variable, and no setting turns it on.
+**The switch `SessionRecall` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those two switches are off too.
 
 ## The rules
@@ -137,6 +137,8 @@ These are the counts for changed bodies with no missing name, regions that canno
 
 The rank showed all 29 names that a packet without regions misses. So a recall has nothing left to do in these records.
 The time of the rank with the search was 8 ms at the median and 100 ms at the largest. Other work ran on the server, so the times are only a rough size.
+
+The code of these replays could count a file two times in one output, for example for `../cart.py` and `cart.py`. A later repair stops this. The replays did not run again, so the names and the missing names in this table can be a little too high.
 
 The switches `SessionScope` and `PlanElement` were off. Go tests cover the recall together with `SessionScope`.
 

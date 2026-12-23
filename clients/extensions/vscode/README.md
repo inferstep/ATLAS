@@ -4,11 +4,30 @@ A VS Code extension for [ATLAS](https://github.com/inferstep/ATLAS). In its chat
 
 **Status: Work in progress.** Tracking [issue #35](https://github.com/inferstep/ATLAS/issues/35). The chat, the status bar, the saved turns and the test message work with the 4.0 endpoint.
 
+## Packages
+
+There is one package for each platform. Choose the package of your computer:
+
+| Computer | Package |
+|---|---|
+| Linux, x64 | `atlas-vscode-linux-x64-<version>.vsix` |
+| Linux, arm64 | `atlas-vscode-linux-arm64-<version>.vsix` |
+| macOS, Intel | `atlas-vscode-darwin-x64-<version>.vsix` |
+| macOS, Apple silicon | `atlas-vscode-darwin-arm64-<version>.vsix` |
+| Windows, x64 | `atlas-vscode-win32-x64-<version>.vsix` |
+| Windows, arm64 | `atlas-vscode-win32-arm64-<version>.vsix` |
+
+**A remote window needs the package of the remote computer.** The extension runs there, for example in WSL, in a container or on a computer that you reach through SSH. VS Code can install the package of a different platform with no error, but then the chat does not work.
+
+To install a package, run **Extensions: Install from VSIX...** in VS Code. The packages are not on a marketplace. [Development](#development) tells how to build them.
+
+**The programs have no signing certificate.** macOS can block the program, or tell you that it cannot check the developer. Windows can show a SmartScreen warning, or an antivirus program can stop the program. Then the chat shows that the program did not start. Nobody has tested the packages in VS Code on macOS or Windows yet.
+
 ## Chat
 
 The chat needs three things:
 
-* **The harness program.** The extension starts `bin/atlas-harness` in its own folder, one time for each message. There is no package with this program yet; it comes in a later part of [#1180](https://github.com/inferstep/ATLAS/issues/1180). Until then, build the program as [Development](#development) shows. Without the program, the chat tells you that this build does not contain it.
+* **The harness program.** The extension starts `bin/atlas-harness` in its own folder, one time for each message. Each [package](#packages) has the program for one platform. Without the program, the chat tells you that this build does not contain it.
 * **The key of the endpoint.** The extension uses the environment variable `ATLAS_API_KEY`. When VS Code does not have this variable, the extension runs `atlas key` in the folder of the setting `atlas.installationFolder`. It gives the key only to the program and does not save it.
 * **An open folder on disk.** The first folder of the window is the workspace. The program changes no file outside it.
 
@@ -83,24 +102,26 @@ The saved turns and the test message use `atlas record` and `atlas chat --json`.
 
 ## Known limitations
 
-* There is no package with the harness program yet ([#1180](https://github.com/inferstep/ATLAS/issues/1180)).
+* There is no package for Alpine Linux or for a 32-bit computer.
 * The chat uses only the first folder of the window.
 
 ## Development
 
+The commands need Node.js 22 or later and Go 1.26.12.
+
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run compile   # type-check + lint + bundle
 npm test          # vitest unit tests
 ```
 
-Build the harness program for the chat with Go, in `clients/harness/`:
+This command builds the six packages in `build/packages/` and checks them:
 
 ```bash
-go build -o ../extensions/vscode/bin/atlas-harness .
+bash scripts/package.sh
 ```
 
-On Windows, name the file `atlas-harness.exe`. Git ignores the folder `bin/`.
+It also builds the harness program for each platform in `build/programs/<target>/`. To use the chat from the source files, copy the program of your computer into `bin/`. The command removes the folder `bin/`, so copy the program after it. Git ignores `bin/` and `build/`.
 
 Press `F5` in VS Code to launch an Extension Development Host for testing against a live endpoint (`atlas serve`).
 
@@ -113,6 +134,7 @@ src/
 ├── session/          # the running task, history, permission flow
 ├── ui/               # chat webview, status bar, debug view, diff provider
 └── util/             # error text for the log
+scripts/              # build and check of the packages
 media/                # webview assets, the Activity Bar glyph and the manifest icon
 test/                 # vitest unit tests + mock proxy fixture
 ```

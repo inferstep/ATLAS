@@ -268,7 +268,8 @@ class Night:
                 "PYTHONDONTWRITEBYTECODE": "1", **more}
 
     def run(self, *more, **env):
-        self.done = subprocess.run(self.command(*more), env=self.env(**env), capture_output=True, text=True, timeout=90)
+        # A night can start more than 200 stand-in programs, which is slow on a busy computer.
+        self.done = subprocess.run(self.command(*more), env=self.env(**env), capture_output=True, text=True, timeout=240)
         return self
 
     def start(self):

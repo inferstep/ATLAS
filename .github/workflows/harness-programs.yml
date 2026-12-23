@@ -1,0 +1,75 @@
+name: harness-programs
+
+# Runs the tests of the harness program (clients/harness/) on each platform of the
+# extension packages, and builds and starts the program there. test.yml runs the
+# same tests on Linux x64 for each pull request. These six runners start only when
+# the program changes.
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'clients/harness/**'
+      - '.github/workflows/harness-programs.yml'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'clients/harness/**'
+      - '.github/workflows/harness-programs.yml'
+
+concurrency:
+  group: harness-programs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-start:
+    name: harness program (${{ matrix.target }})
+    strategy:
+      # A failure on one platform does not hide the result of the others.
+      fail-fast: false
+      matrix:
+        target: [linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64, win32-arm64]
+        include:
+          - {target: linux-x64, runner: ubuntu-24.04}
+          - {target: linux-arm64, runner: ubuntu-24.04-arm}
+          - {target: darwin-x64, runner: macos-15-intel}
+          - {target: darwin-arm64, runner: macos-15}
+          - {target: win32-x64, runner: windows-2025}
+          - {target: win32-arm64, runner: windows-11-arm}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: clients/harness
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      # -v shows each skipped test with its reason.
+      - name: test
+        run: go test -v ./...
+
+      - name: build the six programs
+        run: bash build-programs.sh build
+
+      # The program refuses this task before it calls the endpoint, so the check needs no server.
+      - name: start the program of this platform
+        env:
+          TARGET: ${{ matrix.target }}
+          ATLAS_PROXY_URL: http://127.0.0.1:9
+          ATLAS_API_KEY: not-a-key
+        run: |
+          echo '{"message":"Hello","working_dir":"project","mode":"default"}' | "build/$TARGET/atlas-harness" > answer.txt
+          diff answer.txt - <<'EOF'
+          {"type":"error","data":{"error":"working_dir is not an absolute path: \"project\""}}
+          {"type":"done","data":{"status":"failed","summary":""}}
+          EOF

@@ -40,7 +40,7 @@ A commit with these blobs is the candidate. The files decide the engine bodies a
 | `services/proxy/internal/compiler/session_scope.go` | `b76565d7add938a614188abf564282809a8344f6` |
 | `services/proxy/internal/endpoint/chat.go` | `4796eb53fc0d59a706ec3482a772b6a9068f6d2b` |
 | `services/proxy/internal/endpoint/compaction.go` | `56e4f9704c3665c157f5f044ac710a1dc8835016` |
-| `services/proxy/internal/endpoint/compiled_prompt.go` | `7164433aebbc799da8df8d7022acb8b8d5976148` |
+| `services/proxy/internal/endpoint/compiled_prompt.go` | `eca75a9609771278e36577c2a9f18b979892cb48` |
 | `services/proxy/internal/endpoint/mask.go` | `9bd893da337bbade1b649f140e9ff84dfa8fe7a0` |
 | `services/proxy/internal/endpoint/maskingscreen/main.go` | `32bf281e49bd4c412da85167af7dd0339737bef5` |
 | `services/proxy/internal/endpoint/plan_element.go` | `99c2896927536eecd866bb3b06bb0a0fee67bfaa` |
@@ -54,7 +54,7 @@ A commit with these blobs is the candidate. The files decide the engine bodies a
 | `services/proxy/internal/ledger/user_text.go` | `3d518fa44620f805eefb0b9b8bf795aeb58f5160` |
 | `services/proxy/internal/openai/history.go` | `96b805655cf2b41187579d6320405412335832e9` |
 | `services/proxy/internal/relevance/rank.go` | `690395be71d7384577333433ac2298d43ba51d8a` |
-| `services/proxy/internal/relevance/recall.go` | `0ace582cc41563bb29fea2359f666e0e86a507a4` |
+| `services/proxy/internal/relevance/recall.go` | `2b49d385fc6b7fa41c4042f5c58519cc59796ddb` |
 | `services/proxy/internal/relevance/relevance.go` | `62f5c2a668a2f4a93bda38d8cc7d355872d49a7e` |
 | `services/proxy/internal/session/compaction.go` | `fbb284a785e78444e7727edda5d73135dc09509e` |
 | `services/proxy/internal/session/history.go` | `88d1a9ba717358507dcbe86101ad9f92be0ea2e6` |
@@ -72,7 +72,7 @@ If a blob on `dev` is different before the first scored call, do one of these tw
 - Write a dated amendment on this page with the new blob and its reason.
 - Build the launcher and run the replay script from the commit of this registration.
 
-The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `dd7e4c06d3f6a3550faa8c46ff4dfa4b426ae24a33da9eafa200660642e9cba2`. The [commands](#commands) give the build.
+The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `9bb45d381b57ed035b8ba7bd4c5941595da217ff8cba12273bf4b601d096c0c3`. The [commands](#commands) give the build.
 It runs the product chat handler with a slot of 32,768 tokens and an output of 4,096 tokens. The flag `-session-rank` gives the position.
 The flags `-masking`, `-compiled-prompt` and `-clean-history` are on in both positions.
 The flag `-clean-history` removes the progress text of ATLAS from the returned history, as the product does.
@@ -129,8 +129,14 @@ The selection ran three times on 2026-12-23, each time into new files. These cou
 
 All three runs gave the same two SHA-256 values.
 The first two runs used the launcher before a merge of `dev`, with the SHA-256 `a757bf1d1f62ba3c6febb2cc5ba88eb3d8c33c75b16d74d63b3577563c89634f`.
-That merge changed the code that chooses the regions. So the third run used the launcher of the candidate, with the script blob `4d06b224c6ee48f5d0b8b74cf952e8d33304293a`.
-The script of the candidate differs from that blob in one point only: the path of one log file has a name.
+That merge changed the code that chooses the regions. So the third run used the merged launcher, with the SHA-256 `dd7e4c06d3f6a3550faa8c46ff4dfa4b426ae24a33da9eafa200660642e9cba2`.
+
+The candidate is newer than the third run. Three files are different, and no difference can change a body of this replay:
+
+- `masking_replay.py`: the path of one log file has a name. The third run used the blob `4d06b224c6ee48f5d0b8b74cf952e8d33304293a`.
+- `compiled_prompt.go`: only a comment changed.
+- `recall.go`: the function `Names` gives a file name one time. Only `SessionRecall` calls it, and that switch is off in both positions.
+
 The number of eligible requests is more than the minimum of 40, so the replay can run.
 
 The outcomes of the log stage `compiled_prompt` for the work requests, in the position "on":
@@ -152,7 +158,7 @@ The [earlier replay](session-index.md#the-results-of-the-replay-2026-12-22) foun
 | 4,096 output tokens | yes | yes | 175 | 173 |
 | 12,288 output tokens | no | yes | 218 | 213 |
 
-To check the tool, we also ran the `select` command on the two folders of the earlier replay. This control run used the launcher before the merge. It is not a part of the sample:
+To check the tool, we also ran the `select` command on the two folders of the earlier replay. This control run used the same launcher as the first two runs. It is not a part of the sample:
 
 | Count | Earlier replay | Control run |
 | --- | ---: | ---: |

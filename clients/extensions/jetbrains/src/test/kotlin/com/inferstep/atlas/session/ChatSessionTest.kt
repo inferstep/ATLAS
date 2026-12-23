@@ -78,6 +78,8 @@ private class RecordingPoster : PermissionPoster {
 
 private const val WORKING_DIR = "/tmp"
 
+private const val EDIT_IT_MESSAGE = "edit it"
+
 /** A workspace the tests script directly: no file IO, and every read and
  * refresh is visible to the assertions. */
 private class FakeWorkspace(
@@ -564,6 +566,31 @@ class ChatSessionTest {
                         TranscriptEntry.User(1, "list the files"),
                         TranscriptEntry.Tool(2, "list_files", null, null),
                         TranscriptEntry.Tool(3, "list_files", "1 entries: app.py", true),
+                    ),
+                ),
+                Arguments.of(
+                    "a failed tool call shows its error text",
+                    EDIT_IT_MESSAGE,
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"edit_file",""" +
+                                """"args":{"path":"a.py"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"edit_file",""" +
+                                """"success":false,""" +
+                                """"error":"old_str is not in a.py, so the file did not change"}}""",
+                        ),
+                    ),
+                    listOf(
+                        TranscriptEntry.User(1, EDIT_IT_MESSAGE),
+                        TranscriptEntry.Tool(2, "edit_file", null, null),
+                        TranscriptEntry.Tool(
+                            3,
+                            "edit_file",
+                            "old_str is not in a.py, so the file did not change",
+                            false,
+                        ),
                     ),
                 ),
                 Arguments.of(
