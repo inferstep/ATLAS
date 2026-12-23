@@ -23,7 +23,7 @@ const compiledPromptTokens = 16384 // The largest complete request with a packet
 const (
 	packetTokens = 8096 // The largest packet that gets a region.
 	regionsTried = 64   // Only the best regions of the rank can enter.
-	regionCounts = 24   // The largest number of token counts for the regions of one request.
+	regionCounts = 24   // The largest number of token counts for one choice of the regions. A recall makes a second choice.
 )
 
 // unmaskedRequest is the request before masking. It has the short tool view, the cut reasoning and the work state block,

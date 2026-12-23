@@ -138,6 +138,8 @@ These are the counts for changed bodies with no missing name, regions that canno
 The rank showed all 29 names that a packet without regions misses. So a recall has nothing left to do in these records.
 The time of the rank with the search was 8 ms at the median and 100 ms at the largest. Other work ran on the server, so the times are only a rough size.
 
+The code of these replays could count a file two times in one output, for example for `../cart.py` and `cart.py`. A later repair stops this. The replays did not run again, so the names and the missing names in this table can be a little too high.
+
 The switches `SessionScope` and `PlanElement` were off. Go tests cover the recall together with `SessionScope`.
 
 ### The replays after the merge: 2026-12-23

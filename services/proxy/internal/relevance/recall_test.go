@@ -13,6 +13,7 @@ func TestNames(t *testing.T) {
 		{"I change cart_total and cartTotal in shop/cart.py.", []string{"shop/cart.py", "cart_total", "cartTotal"}},
 		{"cat /work/app.go ./tool.sh ~/notes.md", []string{"work/app.go", "tool.sh", "notes.md"}},
 		{"cart_total, then cart_total", []string{"cart_total"}},
+		{"../cart.py and cart.py", []string{"cart.py"}},
 		{"def is_ok(): return HTTP and total and __init__", nil}, // Too short, one part, and one part between underscores.
 		{"response.json() from https://example.com/a.json", nil}, // A call and a web address.
 	} {
