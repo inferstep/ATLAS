@@ -139,3 +139,14 @@ The rank showed all 29 names that a packet without regions misses. So a recall h
 The time of the rank with the search was 8 ms at the median and 100 ms at the largest. Other work ran on the server, so the times are only a rough size.
 
 The switches `SessionScope` and `PlanElement` were off. Go tests cover the recall together with `SessionScope`.
+
+### The replays after the merge: 2026-12-23
+
+The branch then took a merge of `dev` that added the [session gates](session-gates.md) to the endpoint. The replays ran again on that merge, commit `ec3c5a3a`.
+
+- **Replay 2** gave the same digest and the same counts as the tables above. Only the times were different, because more work ran on the server:
+  16 ms at the median and 333 ms at the largest.
+- `TestCompiledPromptReplay` ran beside replay 2 and was not complete. The engine gave no token count for one request in each of 3 of the 216 runs.
+  No count that must be 0 was above 0. The cause is not established.
+- **Replay 3** repeated that test with the same program. It read all 4,321 requests and passed.
+  Its digest was `328b09c46f9e4c6aec54a36a6e4ad7f5bbbad072408e9e7706bf9497af4810ca`, as on the [session index](session-index.md) page.
