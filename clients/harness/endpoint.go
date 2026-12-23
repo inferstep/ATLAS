@@ -25,7 +25,7 @@ type endpoint struct {
 	key     string
 }
 
-// withoutKey removes the API key from an error text, for example from the body of an error reply.
+// withoutKey removes the API key from an error text and from the content of a read.
 func (e endpoint) withoutKey(text string) string {
 	if e.key == "" {
 		return text
