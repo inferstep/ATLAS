@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 const chatPath = "/v1/chat/completions"
@@ -129,7 +130,10 @@ func replay(t *testing.T, recording recordedCase, frames []string) {
 func registered(t *testing.T, engineURL string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	h := endpoint.ChatCompletions{EngineURL: engineURL, ClientKey: func() string { return "fixture" }}
+	h := endpoint.ChatCompletions{
+		EngineURL: engineURL, ClientKey: func() string { return "fixture" },
+		Sessions: session.NewStore(session.Options{DataDir: t.TempDir()}),
+	}
 	h.Register(mux)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
