@@ -4,18 +4,20 @@ name: jetbrains-plugin
 # ktlint, the tool-window tests, plugin project configuration, and a
 # distributable build. Kept out of test.yml's Go/Python matrix, like
 # vscode-extension.yml: the plugin is its own Gradle ecosystem and only
-# needs to run when its files change.
+# needs to run when its files or the harness program change.
 
 on:
   push:
     branches: [main, dev]
     paths:
       - 'clients/extensions/jetbrains/**'
+      - 'clients/harness/**'
       - '.github/workflows/jetbrains-plugin.yml'
   pull_request:
     branches: [main, dev]
     paths:
       - 'clients/extensions/jetbrains/**'
+      - 'clients/harness/**'
       - '.github/workflows/jetbrains-plugin.yml'
 
 concurrency:
@@ -50,6 +52,16 @@ jobs:
             clients/extensions/jetbrains/gradle.lockfile
             clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      # Gradle packs this program and never starts Go.
+      - name: harness program
+        working-directory: clients/harness
+        run: go build -o ../extensions/jetbrains/bin/atlas-harness .
+
       # verifyPluginProjectConfiguration checks the sinceBuild/untilBuild
       # pair and the Kotlin API level against the target platform, so it
       # runs before the build rather than after a bad plugin is packaged.
@@ -75,7 +87,7 @@ jobs:
       # The ZIP is what a user installs, so the release check reads it rather
       # than the build directory: one main jar, the declared id and version,
       # the two plugin icons the IDE reads by name from META-INF, the
-      # transport jars present, and no coroutine/stdlib copy, test class or
+      # harness program present and executable, the transport jars present, and no coroutine/stdlib copy, test class or
       # checkout secret inside.
       - name: distribution contents
         run: bash scripts/check-distribution.sh

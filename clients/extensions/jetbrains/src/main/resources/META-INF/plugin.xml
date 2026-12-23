@@ -4,13 +4,14 @@
     <vendor url="https://inferstep.com">inferstep</vendor>
 
     <description><![CDATA[
-        Shows the state of your ATLAS endpoint in the status bar of your
-        JetBrains IDE: ready, starting, or not reachable. The address of the
-        endpoint is a setting of the plugin. Two actions in the Tools menu show
-        the saved turns of the endpoint and send one test message. They need an
-        installed ATLAS on the same computer. This build has no chat: a message
-        in the Chat tab of the ATLAS tool window ends at once with a notice.
-        The chat comes back with the harness of ATLAS 4.0.
+        Chat with your ATLAS endpoint in your JetBrains IDE. The model reads
+        and changes the files of the project folder, and it asks before each
+        change unless you pick another permission mode. The status bar shows
+        the state of the endpoint: ready, starting, or not reachable. Two
+        actions in the Tools menu show the saved turns of the endpoint and send
+        one test message. These actions need an installed ATLAS on the same
+        computer. The chat needs it too, unless the environment variable
+        ATLAS_API_KEY gives the key.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

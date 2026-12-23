@@ -1,20 +1,19 @@
 // ChatSession: what the panel would render, as values. Streaming text, tool
-// chips with their summaries, the done banner, live permission prompts,
-// auto-allowed tools, cancellation, the two mode controls and reset.
+// chips with their summaries, the done banner, live permission prompts, stop,
+// the permission mode and reset.
 package com.inferstep.atlas.session
 
 import com.inferstep.atlas.protocol.AgentRequest
 import com.inferstep.atlas.protocol.AtlasJson
 import com.inferstep.atlas.protocol.ChatEvent
+import com.inferstep.atlas.protocol.HistoryMessage
 import com.inferstep.atlas.protocol.PermissionDecision
 import com.inferstep.atlas.protocol.PermissionDecisionRequest
 import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.protocol.PermissionScope
-import com.inferstep.atlas.protocol.TaskContract
-import com.inferstep.atlas.protocol.TaskMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -26,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 
 private fun event(frame: String): ChatEvent =
@@ -40,9 +40,12 @@ private class RecordingClient(
     private val frames: List<ChatEvent>,
 ) : TurnClient {
     val requests = mutableListOf<AgentRequest>()
-    var hangAfter: Int? = null
 
-    /** Makes the stream fail the way a non-2xx response does. */
+    /** Makes the turn wait for a stop after this frame, as an open prompt does. */
+    var hangAfter: Int? = null
+    private val stops = Channel<Unit>(Channel.CONFLATED)
+
+    /** Makes the stream fail the way a program that does not start does. */
     var failWith: Throwable? = null
 
     override fun agentTurn(request: AgentRequest): Flow<ChatEvent> =
@@ -52,12 +55,17 @@ private class RecordingClient(
             frames.forEachIndexed { index, event ->
                 emit(event)
                 if (hangAfter == index) {
-                    awaitCancellation()
+                    stops.receive()
+                    emit(textFrame("late text"))
+                    emit(doneFrame("""{"status":"stopped","reason":"The input closed."}"""))
+                    return@flow
                 }
             }
         }
 
-    override suspend fun cancelTurn(sessionId: String): Boolean = true
+    override fun cancelTurn() {
+        stops.trySend(Unit)
+    }
 }
 
 private class RecordingPoster : PermissionPoster {
@@ -68,7 +76,7 @@ private class RecordingPoster : PermissionPoster {
     }
 }
 
-private const val WORKING_DIR = "/tmp/ws"
+private const val WORKING_DIR = "/tmp"
 
 /** A workspace the tests script directly: no file IO, and every read and
  * refresh is visible to the assertions. */
@@ -78,28 +86,7 @@ private class FakeWorkspace(
     val files = mutableMapOf<String, String>()
     val changed = mutableListOf<String>()
 
-    /** The contents successive reads return, per path; the last one repeats.
-     * This is how a test says "the proxy wrote while the call was in flight"
-     * without depending on when an event is emitted relative to its
-     * collection: the snapshot read sees entry one, the post-call read entry
-     * two. */
-    val reads = mutableMapOf<String, ArrayDeque<String?>>()
-
-    override fun readText(relativePath: String): String? {
-        val queued = reads[relativePath]
-        if (queued != null && queued.isNotEmpty()) {
-            val next = queued.removeFirst()
-            if (queued.isEmpty()) {
-                queued.addLast(next)
-            }
-            return next
-        }
-        return files[relativePath]
-    }
-
-    /** Nothing is ever on disk here, so the mismatch check finds every
-     * successful file op missing and warns. */
-    override fun stat(relativePath: String): PathStat = PathStat(exists = false)
+    override fun readText(relativePath: String): String? = files[relativePath]
 
     override fun changed(relativePath: String) {
         changed += relativePath
@@ -153,7 +140,7 @@ class ChatSessionTest {
                     ),
                     workspace,
                 )
-            // The proxy pauses the turn while a permission is pending, which
+            // The program pauses the turn while a permission is pending, which
             // is the only time a prompt is on screen.
             fixture.client.hangAfter = 0
 
@@ -170,14 +157,10 @@ class ChatSessionTest {
             fixture.session.answer(pending.id, PermissionChoice.ALLOW_SESSION)
             letTheLaunchedWorkRun()
 
-            // The decision has to go back on the turn's own session id, or the
-            // proxy has no pending request to route it to.
             val decision = fixture.poster.decisions.single()
             assertEquals("c1", decision.toolCallId)
             assertEquals(PermissionDecision.ALLOW, decision.decision)
             assertEquals(PermissionScope.SESSION, decision.scope)
-            val turn = fixture.client.requests.single()
-            assertEquals(turn.sessionId, decision.sessionId)
             // The card is gone, and its prediction with it, while the turn goes on.
             assertTrue(fixture.state.pending.isEmpty())
             assertEquals(emptyMap<Long, EditPrediction>(), fixture.state.previews)
@@ -189,7 +172,7 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `auto-answers a tool the user allowed for the session, on the next turn`() =
+    fun `a tool allowed for the session goes with the next task, and its request still asks`() =
         runBlocking {
             val fixture =
                 SessionFixture(
@@ -205,32 +188,36 @@ class ChatSessionTest {
             // Turn 1: the user allows edit_file for the session.
             val first = launch { fixture.session.send("edit it") }
             letTheLaunchedWorkRun()
-            val pending = fixture.state.pending.single()
-            fixture.session.answer(pending.id, PermissionChoice.ALLOW_SESSION)
-            letTheLaunchedWorkRun()
+            val prompt = fixture.state.pending.single()
+            fixture.session.answer(prompt.id, PermissionChoice.ALLOW_SESSION)
             fixture.session.cancel()
             first.join()
 
-            // Turn 2: the same tool is now on the allowlist, so there is no
-            // prompt and the proxy is told the answer instead.
+            // Turn 2: the program knows the tool. When it asks, only the user answers.
             val second = launch { fixture.session.send("edit it again") }
             letTheLaunchedWorkRun()
 
-            assertEquals(
-                listOf(PermissionScope.SESSION, PermissionScope.ONCE),
-                fixture.poster.decisions.map { it.scope },
-            )
-            assertTrue(fixture.state.pending.isEmpty())
-            assertTrue(
-                fixture.state.entries.any {
-                    it is TranscriptEntry.Notice &&
-                        it.text == "edit_file is allowed for this session."
-                },
-                fixture.state.entries.toString(),
-            )
+            assertEquals(listOf("edit_file"), fixture.client.requests[1].sessionAllowedTools)
+            assertEquals(1, fixture.state.pending.size)
+            assertEquals(1, fixture.poster.decisions.size)
 
             fixture.session.cancel()
             second.join()
+        }
+
+    @Test
+    fun `a project with no folder on the disk gets one clear text and starts no turn`() =
+        runBlocking {
+            val client = RecordingClient(emptyList())
+            val scope = CoroutineScope(Dispatchers.Unconfined)
+            val session = ChatSession(client, RecordingPoster(), scope, workingDir = "")
+
+            session.send("hello")
+
+            val notice = session.state.value.entries[1] as TranscriptEntry.Notice
+            assertTrue(notice.text.contains("no folder on the disk"), notice.text)
+            assertEquals(0, client.requests.size)
+            assertFalse(session.state.value.running)
         }
 
     @Test
@@ -248,18 +235,17 @@ class ChatSessionTest {
             assertFalse(fixture.state.running)
         }
 
-    @Test
-    fun `declares the mode the user picked`() =
+    @ParameterizedTest
+    @EnumSource(PermissionMode::class)
+    fun `sends the mode the user picked`(mode: PermissionMode) =
         runBlocking {
-            val fixture = SessionFixture(listOf(doneFrame("""{"summary":"answered"}""")))
+            val fixture = SessionFixture(listOf(doneFrame("""{"status":"completed"}""")))
 
-            fixture.session.setTaskMode(TaskMode.QUESTION)
-            fixture.session.setPermissionMode(PermissionMode.ACCEPT_EDITS)
+            fixture.session.setPermissionMode(mode)
             fixture.session.send("what does solve.py do?")
 
             val request = fixture.client.requests.single()
-            assertEquals(TaskContract(TaskMode.QUESTION), request.taskContract)
-            assertEquals(PermissionMode.ACCEPT_EDITS, request.mode)
+            assertEquals(mode, request.mode)
         }
 
     @Test
@@ -289,7 +275,7 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `cancel stops the turn, closes its prompts and says so`() =
+    fun `cancel stops the turn, closes its prompts and shows the stopped outcome`() =
         runBlocking {
             val fixture =
                 SessionFixture(
@@ -309,45 +295,91 @@ class ChatSessionTest {
 
             fixture.session.cancel()
             running.join()
-            letTheLaunchedWorkRun()
 
             assertFalse(fixture.state.running)
             assertEquals(emptyList<PendingPermission>(), fixture.state.pending)
-            val last = fixture.state.entries.last()
-            assertTrue(last is TranscriptEntry.Notice, fixture.state.entries.toString())
-            assertEquals("Turn cancelled.", (last as TranscriptEntry.Notice).text)
-            assertFalse(last.isError)
+            val last = fixture.state.entries.last() as TranscriptEntry.Done
+            assertEquals("stopped", last.outcome.label)
         }
 
     @Test
-    fun `reset clears the transcript and the history, and keeps the chosen modes`() =
+    fun `reset clears the transcript and the history, and keeps the permission mode`() =
         runBlocking {
             val fixture =
                 SessionFixture(listOf(textFrame("hi"), doneFrame("""{"summary":"done"}""")))
-            fixture.session.setTaskMode(TaskMode.QUESTION)
+            fixture.session.setPermissionMode(PermissionMode.ACCEPT_EDITS)
             fixture.session.send("go")
 
             fixture.session.reset()
 
             assertEquals(emptyList<TranscriptEntry>(), fixture.state.entries)
-            assertEquals(TaskMode.QUESTION, fixture.state.taskMode)
+            assertEquals(PermissionMode.ACCEPT_EDITS, fixture.state.permissionMode)
 
             // The turn after the reset is the one that shows the history is
-            // gone: it would carry turn 1's entries back to the proxy.
+            // gone: it would carry turn 1's entries.
             fixture.session.send("again")
 
             assertEquals(2, fixture.client.requests.size)
             val second = fixture.client.requests[1]
             assertEquals("again", second.message)
-            assertNull(second.history)
+            assertEquals(emptyList<HistoryMessage>(), second.history)
         }
 
     @Test
-    fun `captures the exact change a successful file op made`() =
+    fun `a reset during a turn lets no late event into the new conversation`() =
+        runBlocking {
+            val fixture = SessionFixture(listOf(textFrame("old")))
+            fixture.client.hangAfter = 0
+            val running = launch { fixture.session.send("first") }
+            letTheLaunchedWorkRun()
+
+            // The client sends "late text" and its done event after the stop.
+            fixture.session.reset()
+            running.join()
+
+            assertEquals(emptyList<TranscriptEntry>(), fixture.state.entries)
+
+            fixture.client.hangAfter = null
+            fixture.session.send("second")
+            assertEquals(emptyList<HistoryMessage>(), fixture.client.requests[1].history)
+        }
+
+    @Test
+    fun `shows the change of a write that asked first`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            // Snapshot read, then post-call read: the proxy wrote in between.
-            workspace.reads["a.py"] = ArrayDeque(listOf("old", "new"))
+            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":true,"data":{"summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertEquals(AppliedChange("a.py", "old", "new"), result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a write with no prompt refreshes the file and shows no change`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
@@ -357,55 +389,47 @@ class ChatSessionTest {
                         ),
                         event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
+                                """"success":true,"data":{"summary":"Done."}}}""",
                         ),
                     ),
                     workspace,
                 )
 
-            fixture.session.send("write it")
+            fixture.session.send("go")
 
-            // The last entry is the mismatch notice (the scripted workspace has
-            // no stats), so the change is read off the result row itself.
-            val result =
-                fixture.state.entries
-                    .filterIsInstance<TranscriptEntry.Tool>()
-                    .last()
-            assertEquals(AppliedChange("a.py", "old", "new"), result.change)
-            // And the IDE is told, so a new file shows up without waiting for
-            // its own VFS refresh.
+            // The program can write before the plugin reads the file, so the old text is not known.
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
             assertEquals(listOf("a.py"), workspace.changed)
         }
 
     @Test
-    fun `a denied call's failed result does not leave its snapshot for the next file op`() =
+    fun `a write with no prompt does not take the change of the write before it`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            workspace.files["a.py"] = "old-a"
-            workspace.reads["b.py"] = ArrayDeque(listOf("old-b", "new-b"))
+            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
                         event(
                             """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"x"},"turn":1}}""",
+                                """"args":{"path":"a.py","content":"one"},"turn":1}}""",
                         ),
                         event(
-                            """{"type":"permission_denied","data":{"tool":"write_file"}}""",
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"one"},"tool_call_id":"c1"}}""",
                         ),
-                        // The proxy answers a denied call with this failed
-                        // result, in the same block that streams the denial.
                         event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":false,"error":"denied","data":null}}""",
+                                """"success":true,"data":{"summary":"Done."}}}""",
                         ),
                         event(
                             """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"b.py","content":"y"},"turn":2}}""",
+                                """"args":{"path":"a.py","content":"two"},"turn":1}}""",
                         ),
                         event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
+                                """"success":true,"data":{"summary":"Done."}}}""",
                         ),
                     ),
                     workspace,
@@ -413,176 +437,78 @@ class ChatSessionTest {
 
             fixture.session.send("go")
 
-            // The denied a.py call's failed result consumed its snapshot, so
-            // the successful result pairs with b.py — not with a.py, which the
-            // proxy never wrote.
-            val result =
+            val results =
                 fixture.state.entries
                     .filterIsInstance<TranscriptEntry.Tool>()
-                    .last()
-            assertEquals(AppliedChange("b.py", "old-b", "new-b"), result.change)
+                    .filter { it.success != null }
+            assertEquals(AppliedChange("a.py", "old", "one"), results[0].change)
+            assertNull(results[1].change)
+            assertEquals(listOf("a.py", "a.py"), workspace.changed)
         }
 
     @Test
-    fun `warns when a successful file op is nowhere on local disk`() =
+    fun `a deletion refreshes the file in the IDE and shows no change`() =
         runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"delete_file",""" +
+                                """"args":{"path":"a.py"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"delete_file",""" +
+                                """"args":{"path":"a.py"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"delete_file",""" +
+                                """"success":true,"data":{"summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a denied write shows no change and refreshes nothing`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
                         event(
                             """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"x"},"turn":1}}""",
+                                """"args":{"path":"a.py","content":"new"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"permission_denied","data":{"tool":"write_file"}}""",
                         ),
                         event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
-                        ),
-                        doneFrame("""{"summary":"ok"}"""),
-                    ),
-                    FakeWorkspace(), // the file never appears here
-                )
-
-            fixture.session.send("write it")
-
-            val notice =
-                fixture.state.entries
-                    .filterIsInstance<TranscriptEntry.Notice>()
-                    .single()
-            assertTrue(notice.text.contains("a different directory"), notice.text)
-            assertFalse(notice.isError)
-            // The warning flag is what makes AtlasNotifier surface this as a
-            // native warning rather than a silent transcript line.
-            assertTrue(notice.isWarning, notice.text)
-        }
-
-    @Test
-    fun `the production client ends a turn at once with the no-harness text`() =
-        runBlocking {
-            val scope = CoroutineScope(Dispatchers.Unconfined)
-            val session = ChatSession(NoHarnessClient, NoHarnessClient, scope, WORKING_DIR)
-
-            session.send("hello")
-
-            assertEquals(
-                listOf(
-                    TranscriptEntry.User(1, "hello"),
-                    TranscriptEntry.Notice(
-                        2,
-                        "This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. " +
-                            "The chat comes back with the new harness.",
-                        isError = true,
-                    ),
-                ),
-                session.state.value.entries,
-            )
-            assertFalse(session.state.value.running)
-        }
-
-    @Test
-    fun `a swapped connection takes effect on the next turn and leaves the open prompt alone`() =
-        runBlocking {
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
-                                """"args":{"path":"a.py"},"tool_call_id":"c1"}}""",
+                                """"success":false,"error":"the user denied this call"}}""",
                         ),
                     ),
-                )
-            // The proxy pauses on a prompt, so the turn stays in flight while
-            // the settings change lands.
-            fixture.client.hangAfter = 0
-            val running = launch { fixture.session.send("first") }
-            letTheLaunchedWorkRun()
-            val prompt = fixture.state.pending.single()
-
-            val nextClient = RecordingClient(listOf(doneFrame("""{"summary":"second"}""")))
-            val nextPoster = RecordingPoster()
-            fixture.session.updateConnection(nextClient, nextPoster)
-
-            // The open prompt belongs to the turn that produced it: its answer
-            // must go to that turn's poster, not the one settings just built.
-            fixture.session.answer(prompt.id, PermissionChoice.ALLOW_ONCE)
-            letTheLaunchedWorkRun()
-            assertEquals(1, fixture.poster.decisions.size)
-            assertEquals(0, nextPoster.decisions.size)
-
-            fixture.session.cancel()
-            running.join()
-
-            fixture.session.send("second")
-
-            assertEquals(1, fixture.client.requests.size)
-            assertEquals(1, nextClient.requests.size)
-        }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("progress")
-    fun `shows the latest progress line and clears it when the step is done`(
-        name: String,
-        frames: List<ChatEvent>,
-        hangAfter: Int,
-        want: String?,
-    ) = runBlocking {
-        val fixture = SessionFixture(frames)
-        fixture.client.hangAfter = hangAfter
-
-        val running = launch { fixture.session.send("go") }
-        letTheLaunchedWorkRun()
-
-        assertEquals(want, fixture.state.progress, name)
-
-        fixture.session.cancel()
-        running.join()
-    }
-
-    @Test
-    fun `renders the plan and which steps the proxy satisfied`() =
-        runBlocking {
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"plan_loaded","data":{"steps":[""" +
-                                """{"id":"s1","action":"edit","target":"app.py"},""" +
-                                """{"id":"s2","action":"run","target":"pytest"}],""" +
-                                """"verify_step":"s2","revision":0}}""",
-                        ),
-                        event(
-                            """{"type":"plan_adherence","data":{"matched":true,""" +
-                                """"step_id":"s1","satisfied":1,"total":2}}""",
-                        ),
-                        event(
-                            """{"type":"plan_revise","data":{"reason":"off-plan streak",""" +
-                                """"revision":1}}""",
-                        ),
-                        doneFrame("""{"summary":"ok"}"""),
-                    ),
+                    workspace,
                 )
 
             fixture.session.send("go")
 
-            assertEquals(
-                ChatPlan(
-                    listOf(
-                        ChatPlanStep("s1", "edit app.py"),
-                        ChatPlanStep("s2", "run pytest"),
-                    ),
-                    revision = 0,
-                    satisfied = setOf("s1"),
-                ),
-                fixture.state.plan,
-            )
-            assertTrue(
-                fixture.state.entries.any {
-                    it is TranscriptEntry.Notice && it.text.contains("revising")
-                },
-                fixture.state.entries.toString(),
-            )
-
-            fixture.session.reset()
-            assertNull(fixture.state.plan)
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
+            assertEquals(emptyList<String>(), workspace.changed)
         }
 
     companion object {
@@ -611,19 +537,19 @@ class ChatSessionTest {
                     "list the files",
                     listOf(
                         event(
-                            """{"type":"tool_call","data":{"name":"list_directory",""" +
+                            """{"type":"tool_call","data":{"name":"list_files",""" +
                                 """"args":{},"turn":1}}""",
                         ),
                         event(
-                            """{"type":"tool_result","data":{"tool":"list_directory",""" +
+                            """{"type":"tool_result","data":{"tool":"list_files",""" +
                                 """"success":true,"data":{"entries":""" +
                                 """[{"name":"app.py","type":"file"}]}}}""",
                         ),
                     ),
                     listOf(
                         TranscriptEntry.User(1, "list the files"),
-                        TranscriptEntry.Tool(2, "list_directory", null, null),
-                        TranscriptEntry.Tool(3, "list_directory", "1 entries: app.py", true),
+                        TranscriptEntry.Tool(2, "list_files", null, null),
+                        TranscriptEntry.Tool(3, "list_files", "1 entries: app.py", true),
                     ),
                 ),
                 Arguments.of(
@@ -636,16 +562,10 @@ class ChatSessionTest {
                     ),
                 ),
                 Arguments.of(
-                    "progress events never reach the transcript",
+                    "an unknown event changes nothing and does not stop the task",
                     "go",
                     listOf(
-                        event("""{"type":"llm_token","data":{"text":"thinking"}}"""),
-                        event(
-                            """{"type":"v3_phase","data":{"stage":"phase2","detail":"allocating"}}""",
-                        ),
-                        event(
-                            """{"type":"plan_loaded","data":{"steps":[],"verify_step":"s1"}}""",
-                        ),
+                        event("""{"type":"something_new","data":{"text":"thinking"}}"""),
                         doneFrame("""{"summary":"done"}"""),
                     ),
                     listOf(
@@ -655,58 +575,6 @@ class ChatSessionTest {
                             DoneOutcome("done", "incomplete", "incomplete", "", "incomplete"),
                         ),
                     ),
-                ),
-            )
-
-        @JvmStatic
-        fun progress(): List<Arguments> =
-            listOf(
-                Arguments.of(
-                    "an LLM call says it is thinking",
-                    listOf(event("""{"type":"llm_call_start","data":{}}""")),
-                    0,
-                    "Thinking…",
-                ),
-                Arguments.of(
-                    "prompt evaluation shows its percentage",
-                    listOf(event("""{"type":"llm_prompt_progress","data":{"pct":0.42}}""")),
-                    0,
-                    "Processing prompt 42%…",
-                ),
-                Arguments.of(
-                    "a V3 fallback message is labelled",
-                    listOf(event("""{"type":"v3_progress","data":{"message":"planning"}}""")),
-                    0,
-                    "V3: planning",
-                ),
-                Arguments.of(
-                    "a typed V3 stage keeps its detail",
-                    listOf(
-                        event(
-                            """{"type":"v3_sandbox","data":{"stage":"sandbox_pass",""" +
-                                """"detail":"2/3"}}""",
-                        ),
-                    ),
-                    0,
-                    "V3: sandbox_pass — 2/3",
-                ),
-                Arguments.of(
-                    "the first token clears the thinking line",
-                    listOf(
-                        event("""{"type":"llm_call_start","data":{}}"""),
-                        event("""{"type":"llm_first_token","data":{}}"""),
-                    ),
-                    1,
-                    null,
-                ),
-                Arguments.of(
-                    "the end of an LLM call clears a V3 line",
-                    listOf(
-                        event("""{"type":"v3_progress","data":{"message":"planning"}}"""),
-                        event("""{"type":"llm_call_end","data":{}}"""),
-                    ),
-                    1,
-                    null,
                 ),
             )
     }
