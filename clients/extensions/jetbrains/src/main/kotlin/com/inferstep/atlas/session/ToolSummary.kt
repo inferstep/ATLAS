@@ -1,14 +1,9 @@
 // One-line human summary of a `tool_result` payload, for the tool chip.
 //
-// Ported from clients/extensions/vscode/src/session/toolSummary.ts. The failure it
-// fixes: the proxy sends the tool's real output in `data` and the client used
-// to drop it, so "list the files" produced a green check, a duration, and no
-// files. The answer to a read-only request IS the tool output.
-//
-// Shapes are per-tool and the proxy is the source of truth (tool*.go of the 3.x proxy
-// output structs). Anything unrecognised falls back to the generic keys the
-// TUI already looks for, so a new tool degrades to the old chip rather than
-// lying about what happened.
+// The answer to a read-only request IS the tool output, so a chip with only a mark
+// would hide it. The shapes are per-tool (clients/harness/README.md). Anything
+// unrecognised falls back to the generic keys, so a new tool degrades to a plain
+// chip rather than lying about what happened.
 package com.inferstep.atlas.session
 
 import kotlinx.serialization.json.JsonArray
@@ -19,7 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Entries shown before the tail is collapsed into "+N more". */
 private const val ENTRY_LIMIT = 12
 
-/** The generic keys the TUI reads when a tool has no shape of its own. */
+/** The keys to read when a tool has no shape of its own. */
 private val GENERIC_KEYS = listOf("summary", "stdout", "content", "message")
 
 /**
@@ -32,7 +27,7 @@ fun summarizeToolResult(
     data: JsonElement?,
 ): String? {
     val outer = data as? JsonObject ?: return null
-    // The proxy nests the tool's own output under `data`.
+    // A tool can nest its own output under `data`.
     val inner = outer["data"] as? JsonObject ?: outer
 
     val entries = inner["entries"] as? JsonArray
@@ -61,7 +56,7 @@ fun summarizeToolResult(
     return null
 }
 
-/** `list_directory`'s answer: how many entries, and which ones. */
+/** `list_files`'s answer: how many entries, and which ones. */
 private fun summarizeEntries(entries: JsonArray): String {
     if (entries.isEmpty()) {
         return "empty directory"
@@ -73,7 +68,7 @@ private fun summarizeEntries(entries: JsonArray): String {
     return "${entries.size} entries: $joined$tail"
 }
 
-/** A directory is marked with a trailing slash, as the reference client does. */
+/** A directory is marked with a trailing slash. */
 private fun entryName(entry: JsonElement): String {
     val obj = entry as? JsonObject ?: return ""
     val name = stringAt(obj, "name") ?: return ""
