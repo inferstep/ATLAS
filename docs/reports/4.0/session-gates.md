@@ -194,6 +194,34 @@ A review found two faults of the rules after the replay above. The replay did no
 - **The replay repeats on both complete groups**, with part A and part B. The test, its method, the counts that must be 0 and the stop rule have no change.
 - **The changed rules and the text above were committed before the repeated replay.**
 
+### The result of the repeated replay
+
+**One replay of each group, no fault.** It started at 2026-12-23T03:46:08Z, after the commit of the changed rules. Each count that must be 0 is 0 in both groups.
+
+| Count | Fit group | Fresh group |
+| --- | --- | --- |
+| Runs | 335 | 91 |
+| Tasks | 64 | 56 |
+| Part A: requests | 7,241 | 1,489 |
+| Part A: rule sentences, path form and command form | 0 and 0 | 0 and 0 |
+| Part A: rule hits, name hits and tasks with a hit | 0, 0 and 0 | 0, 0 and 0 |
+| Part A: writes and edits that add a Python name | 174 | 36 |
+| Part A: additional model calls | 0 | 0 |
+| Part B: requests | 24,422 | 5,375 |
+| Part B: expected hits, path form | 430 | 149 |
+| Part B: expected hits, command form | 358 | 85 |
+| Part B: missed hits and false hits | 0 and 0 | 0 and 0 |
+| Part B: other hits, such as a longer command that starts with the added one | 73 | 10 |
+| Part B: additional model calls | 861 | 244 |
+| Changed replies, requests with too many model calls, internal errors | 0, 0 and 0 | 0, 0 and 0 |
+
+- **Each count is equal to the count of the first replay.**
+- **Part B is valid.** It has 579 expected hits of the path form and 443 of the command form. The minimum is 100 for each one.
+- **The number of hits read is 0.** Part A had no hit, so the build session had no hit to read.
+- **The stored runs still have no typed rule in one of the two forms.** The wider end of a rule found no new rule sentence, so it also made no wrong one.
+- **The replay does not show the two changes at work.** The rule that part B adds ends with a full stop and is in the last line of its message.
+  Part B also has no plain rule for the files of `sed`. Only the table tests show the two changes.
+
 ## Limits
 
 - **No gain is measured.** No model answered a repair request for this page. The tests use a stand-in for the engine.
