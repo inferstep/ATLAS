@@ -171,6 +171,19 @@ The code at `7a5a992b` gave the same digest. It ran once, beside replay 1.
 
 Other work ran on the server at the same time, so the times are only a rough size. The complete step includes the token counts of the engine on the processor.
 
+### The replays after the merges: 2026-12-23
+
+The branch took two merges of `dev` after replay 2. The second one brought the task cards, the session rules and the plan, and it changed the code that adds the regions.
+
+- **Replay 3**, on the merge `a239e2c9`: each count that must be 0 was 0. The other counts and the digest were the same as in replay 2.
+- **Replay 4**, on the merge `2bb9736e`, was not complete. The part with the switch off passed with the same digest.
+  In the part with the switch on, the test stopped 2 of the 216 runs, because the engine gave no token count for one request in each run.
+  No count that must be 0 was above 0. The cause is not established. Other work loaded the server, and the same program passed both runs directly after the replay.
+- **Replay 5** repeated the complete part with the switch on, with the same program. Each count that must be 0 was 0.
+  The packets, the regions and the added tokens were the same as in replay 2.
+
+In these replays, the switches `SessionScope` and `PlanElement` were off. Go tests cover them together with the regions.
+
 **What this result does not show.**
 
 - It shows no gain. No model answered a request with a region.

@@ -94,6 +94,7 @@ No fixed text says that a step is done, that a test passed or that the work is c
 ## The limits
 
 - The body with the plan obeys the limits of the packet: 16,384 tokens and the slot budget. When it does not fit, the plan leaves the packet. The number of file copies does not change.
+  With the switch `SessionRank` on, the [old regions](session-index.md) leave first. The log line then also has their number, `regions_dropped`.
 - The plan can be up to four steps old, so its active step can be done already. The endpoint does not check the work against the plan.
 - Each new plan costs one model call before the reply starts. This page does not measure that time.
 
