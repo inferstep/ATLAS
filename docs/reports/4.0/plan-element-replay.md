@@ -32,7 +32,7 @@ A commit with these blobs is the candidate. The files decide the engine bodies, 
 | --- | --- |
 | `services/proxy/internal/endpoint/chat.go` | `4796eb53fc0d59a706ec3482a772b6a9068f6d2b` |
 | `services/proxy/internal/endpoint/compaction.go` | `56e4f9704c3665c157f5f044ac710a1dc8835016` |
-| `services/proxy/internal/endpoint/compiled_prompt.go` | `7164433aebbc799da8df8d7022acb8b8d5976148` |
+| `services/proxy/internal/endpoint/compiled_prompt.go` | `eca75a9609771278e36577c2a9f18b979892cb48` |
 | `services/proxy/internal/endpoint/mask.go` | `9bd893da337bbade1b649f140e9ff84dfa8fe7a0` |
 | `services/proxy/internal/endpoint/plan_element.go` | `99c2896927536eecd866bb3b06bb0a0fee67bfaa` |
 | `services/proxy/internal/endpoint/slots.go` | `ea0ebce0a2a360688fbb7b8435fa20e9a237b38d` |
@@ -56,17 +56,17 @@ A commit with these blobs is the candidate. The files decide the engine bodies, 
 | `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
 | `services/proxy/profiles/clients/opencode.json` | `628760371d1ac1ff0bdc45142b762a686e396e37` |
 | `scripts/research/client_results.py` | `159c82a0ef741c15b4e4515075ac6dfda37fe68e` |
-| `scripts/research/masking_replay.py` | `ae9a80ce4c8127c7dde7a63cb9d3e20b00d77913` |
+| `scripts/research/masking_replay.py` | `40ed5b59e515812275e3d6b79e46ed6c96ac60a0` |
 | `scripts/research/masking_screen.py` | `2c4668649bcb6b09d52545857ac5de58d85cc8c9` |
 
-The selection ran from commit `1470519711e86ecba8e06033178e8443896a6616`, which has these same blobs.
+The selection ran from commit `0bf0f0978b7e31c255f6f9063dcc8fc0d1433372`, which has these same blobs.
 
 If a blob on `dev` is different before the first scored call, do one of these two steps:
 
 - Write a dated amendment on this page with the new blob and its reason.
 - Run the replay script from the commit of this registration.
 
-The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `6f0bb337d22a56fe0b0ea71553210313c40229d71e38a6134a1fd1f198488dab`.
+The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `5217ab47bb6d0e967444a37d34ce7eb198f9f5492069d832aaa3ecb046c26df3`.
 The [commands](#commands) give its build command. It runs the product chat handler with a slot of 32,768 tokens and an output of 4,096 tokens.
 The flag `-plan-element` gives the position. The flag `-clean-history` is on in both positions.
 It removes the progress text of ATLAS from the returned history, [as the product does](compiled-prompt-replay.md#check-of-the-selection).
