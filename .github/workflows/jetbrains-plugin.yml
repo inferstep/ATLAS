@@ -57,10 +57,11 @@ jobs:
           go-version: '1.26.12'
           cache: false
 
-      # Gradle packs this program and never starts Go.
-      - name: harness program
-        working-directory: clients/harness
-        run: go build -o ../extensions/jetbrains/bin/atlas-harness .
+      # Gradle packs the files in bin/ and never starts Go.
+      - name: harness programs and licence
+        run: |
+          bash ../../harness/build-programs.sh bin
+          cp ../../../LICENSE bin/LICENSE
 
       # verifyPluginProjectConfiguration checks the sinceBuild/untilBuild
       # pair and the Kotlin API level against the target platform, so it
@@ -87,8 +88,8 @@ jobs:
       # The ZIP is what a user installs, so the release check reads it rather
       # than the build directory: one main jar, the declared id and version,
       # the two plugin icons the IDE reads by name from META-INF, the
-      # harness program present and executable, the transport jars present, and no coroutine/stdlib copy, test class or
-      # checkout secret inside.
+      # six harness programs present and executable, the licence, the transport jars present, and no
+      # coroutine/stdlib copy, test class or checkout secret inside.
       - name: distribution contents
         run: bash scripts/check-distribution.sh
 

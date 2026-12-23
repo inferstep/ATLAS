@@ -35,12 +35,13 @@ private const val DONE_EVENT = "done"
 private const val STOP_LIMIT_SECONDS = 5L
 
 /**
- * [program] is the file of the harness program. [environment] gives the variables
+ * [program] is the file of the harness program, or null when the plugin has no program
+ * for the platform of this computer. [environment] gives the variables
  * with the address and the key. They go nowhere else, because other users of the
  * computer can read the arguments of a program. It fails with the text for the user.
  */
 class HarnessClient(
-    private val program: Path,
+    private val program: Path?,
     private val environment: suspend () -> Map<String, String>,
 ) : TurnClient,
     PermissionPoster {
@@ -145,6 +146,12 @@ class HarnessClient(
         }
 
     private fun requireProgram() {
+        if (program == null) {
+            throw IOException(
+                "The plugin has no harness program for this computer. The chat works on " +
+                    "Linux, macOS and Windows with an x64 or arm64 processor.",
+            )
+        }
         if (!Files.isRegularFile(program)) {
             throw IOException(
                 "This build of the plugin does not contain the harness program. " +
