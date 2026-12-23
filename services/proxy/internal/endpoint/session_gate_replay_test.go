@@ -52,7 +52,11 @@ func TestSessionGateReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer hits.Close()
+	t.Cleanup(func() { // Not a defer: the parallel parts run after this function returns.
+		if err := hits.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	seen := map[string]bool{}
 	newRuns(t, os.Getenv("ATLAS_SESSION_REPLAY_SEEN"), seen)
 	runs := newRuns(t, folders, seen)
