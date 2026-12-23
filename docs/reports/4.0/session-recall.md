@@ -28,9 +28,20 @@ It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those
 7. Two missing names can have the same best region. The packet then shows it one time.
 8. The endpoint keeps the first choice when no recalled region fits, and when a token count of the second choice fails.
 
+**A request without a name.** A user can write "fix it" and name nothing. Then the rank has no word that leads to the file.
+A Go test on an invented session showed this gap before the first replay: the packet had the card of the task and no text of its file.
+So the rules above also apply to these files:
+
+1. The current request has no name of rule 2, and the current task changed no file.
+2. The files are the ones that the newest earlier task with a change wrote or edited.
+3. Such a file is missing when no kept call and no chosen region belongs to it, and a call of an old region names it as its file.
+4. The recalled region is the best region of a call on that file. The text of another command that only names the file does not count.
+
+The [task card](session-scope.md) of `SessionScope` tells the model which files that task changed.
+
 The endpoint saves nothing between two requests. A recalled region stays in the packet of the next request only when the rank chooses it, or when its name is missing again.
 
-The log line of the packet has two more numbers: the missing names and the recalled regions. It never has a name.
+The log line of the packet has two more numbers: the missing names, with the missing files, and the recalled regions. It never has a name.
 
 **A missing name is not a miss of the context replay test.** They look at different requests:
 
@@ -45,6 +56,7 @@ The log line of the packet has two more numbers: the missing names and the recal
 - **The recall comes one request late.** The model wrote the name before the endpoint can see it.
 - A missing name makes at most 23 more token counts. These calls only count, and they do not run the model.
 - With two recalled regions, a large one can stay out and the small one can enter. Then fewer regions of the first choice can fit.
+- A request with no name always points to the newest earlier task with a change, also when the user means an older task or starts new work.
 - A command name such as `make test` is not a name of these rules. The state table of the packet shows the last commands.
 - A file with an unknown ending, such as `Makefile`, is not a file name of these rules.
 - An old error text or an old constant value that the model does not name does not come back.
@@ -59,7 +71,8 @@ The records are private and stay on the development server. They are not new: th
 
 **Method.** `TestSessionRecallReplay` has the method of `TestSessionRankReplay`. It calls no model, and the engine image counts the tokens on the processor.
 `CompiledPrompt` and `SessionRank` are on in each position. The replay sends each request with `SessionRecall` off, with it on, and again with it on.
-A second part has `CompiledPrompt` on and `SessionRank` off. It is the control: it counts the missing names of packets with no region.
+The control has `CompiledPrompt` on and `SessionRank` off. It counts the missing names of packets with no region.
+For these counts, the test reads the known text from the request that the engine got, with code of its own.
 
 **Counts that must be 0:**
 
@@ -68,13 +81,13 @@ A second part has `CompiledPrompt` on and `SessionRank` off. It is the control: 
 | Panics | Each request gives a body for the engine. |
 | Two bodies for the same input | The second request with the switch on gives the same body. |
 | Requests with another number of model calls | The endpoint makes the same number of model calls in both positions. |
-| Changed bodies with no missing name | Each changed request has a new region with a name of the newest model output, and the request with the switch off does not show that name. |
+| Changed bodies with no missing name | Each changed request has a new region for a missing name. The newest model output has the name, and the request with the switch off does not show it. Or the current request has no name, and the region is of a file that the rules above give. |
 | Regions that cannot enter | Each region of a changed packet is an exact part of an old call. It is not from a kept message, it has no newer complete copy, and its file has no copy in the packet. |
 | Requests above a limit | A second count gives at most 16,384 tokens and at most the slot budget for the request, and at most 8,096 tokens for the packet. |
 | Packets that lose another part | Without the section of the regions, the packet is the same in both positions. So no file copy, row or user message is lost. |
 | Changed bodies with the switch off | The digest of all requests to the engine with `SessionRecall` off is the same for this code and for the code before the switch, commit `80e2dc23`. |
 
-**Counts with no rule:** the requests, the packets, the names in the newest model outputs, the missing names, the changed requests and the recalled regions.
+**Counts with no rule:** the requests, the packets, the names in the newest model outputs, the missing names, the changed requests, the recalled regions and the time of the rank with the search.
 The control gives the names and the missing names with the rank off.
 
 **Stop rule.**
