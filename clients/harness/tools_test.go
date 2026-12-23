@@ -209,6 +209,9 @@ func TestResultHoldsTheTextBeforeTheChange(t *testing.T) {
 
 // This test needs a normal user, because root can read each file.
 func TestWriteChangesAFileThatItCannotRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os.Chmod cannot take away the read permission on Windows")
+	}
 	workspace, root := openWorkspace(t, "old")
 	note := filepath.Join(workspace, "note.txt")
 	if err := os.Chmod(note, 0o200); err != nil {
