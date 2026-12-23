@@ -184,6 +184,26 @@ func TestModelDoesNotGetTheTextBeforeTheChange(t *testing.T) {
 	}
 }
 
+func TestReadResultDoesNotShowTheKey(t *testing.T) {
+	workspace := t.TempDir()
+	os.WriteFile(filepath.Join(workspace, "key.txt"), []byte(testKey), 0o600)
+	address, requests := startEndpoint(t, callReply("read_file", `{"path":"key.txt"}`), doneReply)
+
+	p := startProgram(t, address, taskLine(workspace, "default"))
+	p.expect(
+		`{"type":"tool_call","data":{"args":{"path":"key.txt"},"name":"read_file","turn":1}}`,
+		`{"type":"tool_result","data":{"data":{"content":"[key]"},"success":true,"tool":"read_file"}}`,
+		`{"type":"text","data":{"content":"Done."}}`,
+		`{"type":"done","data":{"status":"completed","summary":""}}`,
+	)
+
+	<-requests
+	second := <-requests
+	if !strings.Contains(second, `{"role":"tool","content":"test-key-1234","tool_call_id":"call-1"}`) {
+		t.Errorf("wrong result for the model: %s", second)
+	}
+}
+
 func TestReasoningGoesBackWithItsMessage(t *testing.T) {
 	workspace := t.TempDir()
 	os.WriteFile(filepath.Join(workspace, "note.txt"), []byte("violet"), 0o600)

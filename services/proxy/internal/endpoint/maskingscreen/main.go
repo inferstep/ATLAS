@@ -1,6 +1,6 @@
 // Serve the registered endpoint for the product masking screen (docs/reports/4.0/product-masking-screen.md)
 // and for the paired replays of masking, of the short tool view, of tuned masking, of the compiled prompt, of its session scope, of
-// the old regions in it and of their recall.
+// the old regions in it, of their recall and of the plan element.
 // Model calls go to the engine door of the Phase 0 harness, so that its relay records them.
 // The door serves only the chat route, so token counts and health checks go to the engine itself.
 package main
@@ -93,12 +93,13 @@ func main() {
 	sessionScope := flag.Bool("session-scope", false, "with -compiled-prompt: the task cards and the session rules")
 	sessionRank := flag.Bool("session-rank", false, "with -compiled-prompt: old regions of the session, the best text match first")
 	sessionRecall := flag.Bool("session-recall", false, "with -session-rank: the best old region with a name that the model writes again")
+	planElement := flag.Bool("plan-element", false, "with -compiled-prompt: a short plan of the model at the end of that message")
 	flag.Parse()
 	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
-		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt] [-session-scope] [-session-rank] [-session-recall] [-clean-history]")
+		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt] [-session-scope] [-session-rank] [-session-recall] [-plan-element] [-clean-history]")
 		os.Exit(2)
 	}
 	const contextTokens, outputTokens = 32768, 4096 // The registered slot size and output limit.
@@ -113,6 +114,7 @@ func main() {
 		SessionScope:      *sessionScope,
 		SessionRank:       *sessionRank,
 		SessionRecall:     *sessionRecall,
+		PlanElement:       *planElement,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
 	listener, err := net.Listen("tcp", *listen)
@@ -123,7 +125,7 @@ func main() {
 	// The launch record. The endpoint is ready when it appears.
 	launch, _ := json.Marshal(map[string]any{"listen": listener.Addr().String(), "door": *door, "engine": *engine,
 		"data": *data, "masking": *masking, "masking_tuned": *maskingTuned, "short_tool_view": *shortToolView,
-		"compiled_prompt": *compiledPrompt, "session_scope": *sessionScope, "session_rank": *sessionRank, "session_recall": *sessionRecall, "clean_history": *cleanHistory,
+		"compiled_prompt": *compiledPrompt, "session_scope": *sessionScope, "session_rank": *sessionRank, "session_recall": *sessionRecall, "plan_element": *planElement, "clean_history": *cleanHistory,
 		"context_tokens": contextTokens, "output_tokens": outputTokens})
 	fmt.Println(string(launch))
 	var handler http.Handler = mux

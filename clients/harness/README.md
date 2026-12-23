@@ -39,8 +39,10 @@ It also starts the program there.
 | `ATLAS_API_KEY` | The API key of the endpoint |
 
 Both variables are necessary. The program takes no arguments, because other users of the computer can read
-the arguments of a program. The program itself puts the key in no event.
-But when the model reads a file that holds the key, the `tool_result` event shows the key.
+the arguments of a program. The program puts the key in no event by itself.
+When the model reads a file that holds the key, the `content` of a read shows `[key]` in place of the key.
+The model gets the exact text, because a marker could get into a file that the model writes.
+The key can still show in `before`, in the arguments of a call and in the text or the thinking of the model.
 
 ## Input
 
