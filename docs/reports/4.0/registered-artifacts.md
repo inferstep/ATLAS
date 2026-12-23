@@ -171,6 +171,20 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Base image: `ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09` (digest `sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09`, from Docker Hub)
 - Recovery: No registered protocol needs the two images, so they left the development server after the trial. Their build files are in the record folder `gf1405-x1` on that server. A new build gives a different digest.
 
+### 20. ATLAS endpoint image of the extension acceptance run (`sha-8cb0cba`)
+
+- Full digest: `sha256:8c768861ed790b0b004555ddaf38a6f3128502919bd9db15e9f1ca80ba59be9c`
+- Local and registry tags: `ghcr.io/inferstep/atlas-proxy:sha-8cb0cba`
+- Repository digests: `ghcr.io/inferstep/atlas-proxy@sha256:8c768861ed790b0b004555ddaf38a6f3128502919bd9db15e9f1ca80ba59be9c`
+- Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `8cb0cba82b9faacc13080ebe1cfaa74eb7b58a42` (a rebuild gives a different digest).
+
+### 21. ATLAS engine image of the extension acceptance run (llama.cpp `b1-1579b02`)
+
+- Full digest: `sha256:b3e027af1a2b0b481e5706157d963794061ef16642819ac13fcf3fbc3e5e8f3c`
+- Local and registry tags: None is registered. Use the digest.
+- Repository digests: `ghcr.io/inferstep/atlas-llama@sha256:b3e027af1a2b0b481e5706157d963794061ef16642819ac13fcf3fbc3e5e8f3c`
+- Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `75029682d357fc2bf6bb4b9bd9cad484fb3830fb` (a rebuild gives a different digest).
+
 ### Rule for the two client images
 
 Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.
