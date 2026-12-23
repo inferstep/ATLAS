@@ -8,8 +8,28 @@ The chat of the [VS Code extension](../extensions/vscode/README.md) and of the
 [JetBrains extension](../extensions/jetbrains/README.md) uses this program.
 [ADR 0029](../../docs/adr/0029-the-harness-of-an-extension.md) gives the reasons for this form.
 
-Build it with `go build .` and test it with `go test -race ./...`. It uses only the standard library of Go.
-It opens no port.
+Test it with `go test -race ./...`. It uses only the standard library of Go. It opens no port.
+
+## Platforms
+
+This command builds the program for the six platforms and prints the SHA-256 of each program:
+
+```bash
+bash clients/harness/build-programs.sh <folder>
+```
+
+| Target | Platform | Program |
+|---|---|---|
+| `linux-x64` | Linux, x64 | `<folder>/linux-x64/atlas-harness` |
+| `linux-arm64` | Linux, arm64 | `<folder>/linux-arm64/atlas-harness` |
+| `darwin-x64` | macOS, Intel | `<folder>/darwin-x64/atlas-harness` |
+| `darwin-arm64` | macOS, Apple silicon | `<folder>/darwin-arm64/atlas-harness` |
+| `win32-x64` | Windows, x64 | `<folder>/win32-x64/atlas-harness.exe` |
+| `win32-arm64` | Windows, arm64 | `<folder>/win32-arm64/atlas-harness.exe` |
+
+The packages of both extensions use this script. The same source files give the same SHA-256 on each run.
+The workflow `harness-programs.yml` runs the tests on all six platforms when a file of this folder changes.
+It also starts the program there.
 
 ## Start
 

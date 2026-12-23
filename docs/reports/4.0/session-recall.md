@@ -8,7 +8,7 @@ The [session index](session-index.md) splits the old calls into regions and puts
 A region can stay out, and then the model can write a name that its request does not show, such as an old function or an old file.
 The recall finds such a name in the next request, and it brings back the best old region with that name (Part 3b, section 3b.6).
 
-**The switch `SessionRecall` is off, and this page claims no gain.** It has no environment variable, and no setting turns it on.
+**The switch `SessionRecall` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those two switches are off too.
 
 ## The rules
@@ -20,6 +20,8 @@ It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those
      This is the rule of the [context replay test](context-replay-test.md).
 3. **The known text** is all other text of the next request: the system messages, the packet with its regions, and the kept messages.
    The results of the newest calls are known text. The newest model output is not, because the model can write a wrong name.
+   The [task card](session-scope.md) of an ended task can repeat this output as its last reply. That copy is not known text either.
+   All other text of the cards is known text.
 4. **A missing name** is in the newest model output and not in the known text, and a region that can enter the packet has it.
    The name must be a complete word: `get_user` is not in `get_user_name`. A file name also matches the end of a longer path.
 5. The endpoint first chooses the regions as with the switch off. With no missing name, the request does not change, and there is no more token count.
@@ -138,7 +140,10 @@ These are the counts for changed bodies with no missing name, regions that canno
 The rank showed all 29 names that a packet without regions misses. So a recall has nothing left to do in these records.
 The time of the rank with the search was 8 ms at the median and 100 ms at the largest. Other work ran on the server, so the times are only a rough size.
 
+The code of these replays could count a file two times in one output, for example for `../cart.py` and `cart.py`. A later repair stops this. The replays did not run again, so the names and the missing names in this table can be a little too high.
+
 The switches `SessionScope` and `PlanElement` were off. Go tests cover the recall together with `SessionScope`.
+A later repair added the text on the task card to rule 3. It acts only with `SessionScope` on, so it does not change these results.
 
 ### The replays after the merge: 2026-12-23
 

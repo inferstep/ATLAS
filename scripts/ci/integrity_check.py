@@ -51,7 +51,8 @@ GATE_FILES = (
     ".github/codecov.yml", ".github/.codecov.yml", ".github/codecov.yaml", ".github/.codecov.yaml",
     "dev/codecov.yml", "dev/.codecov.yml", "dev/codecov.yaml", "dev/.codecov.yaml",
     ".sonarcloud.properties", "sonar-project.properties", "pyproject.toml",
-    "clients/extensions/vscode/eslint.config.mjs", "clients/extensions/jetbrains/scripts/check-distribution.sh",
+    "clients/extensions/vscode/eslint.config.mjs", "clients/extensions/vscode/scripts/",
+    "clients/extensions/jetbrains/scripts/check-distribution.sh",
     "tests/perf/budgets.json",
     "tests/infrastructure/gradle_wrapper_jar_sums.txt",
     "scripts/ci/integrity_check.py", "scripts/ci/code_health.py", "scripts/ci/production-readiness.py",
@@ -76,6 +77,7 @@ WRITE_CREDENTIAL_SCRIPTS = ("scripts/bot/", "scripts/star-history-chart.py", "sc
 # Scripts that a workflow runs and that are neither: the thing under test, in
 # a job that cannot write. Each with its reason.
 RUN_NOT_GATE = {
+    "clients/harness/build-programs.sh": "it builds the harness programs; the jobs that run it have a read-only token",
     "scripts/atlas-bootstrap.sh": "the installer that the bootstrap jobs test; those jobs have a read-only token",
 }
 # Each linter of the pipeline and the kinds of file its markers are read in

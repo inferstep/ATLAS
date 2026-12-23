@@ -73,7 +73,7 @@ sealed interface TranscriptEntry {
         val text: String,
     ) : TranscriptEntry
 
-    /** A tool call, with the one-line summary of what it returned. */
+    /** A tool call, with the one-line summary of what it returned, or the reason why it failed. */
     data class Tool(
         override val id: Long,
         val name: String,
@@ -375,7 +375,7 @@ class ChatSession(
             TranscriptEntry.Tool(
                 id = nextId++,
                 name = tool,
-                summary = summarizeToolResult(tool, result?.data),
+                summary = result?.error ?: summarizeToolResult(tool, result?.data),
                 success = result?.success,
                 change = call?.let { appliedChange(it, result?.data) },
             ),

@@ -15,6 +15,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 const liveReadResult = "../../../../tests/conformance/opencode/2.2.7-live-read-result.json"
@@ -249,6 +250,7 @@ func TestMaskingCountsTheShortTools(t *testing.T) {
 	ChatCompletions{
 		ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid", Transport: engine,
 		Masking: true, ContextTokens: 32768, ShortToolView: true,
+		Sessions: session.NewStore(session.Options{DataDir: t.TempDir()}),
 	}.Register(mux)
 	route := formExchange{handler: mux}
 

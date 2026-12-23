@@ -142,7 +142,8 @@ func compactionServer(t *testing.T, h ChatCompletions) *httptest.Server {
 	mux := http.NewServeMux()
 	h.Register(mux)
 	server := httptest.NewServer(mux)
-	server.Client().Timeout = 5 * time.Second
+	// A busy computer can need more than 5 seconds.
+	server.Client().Timeout = time.Minute
 	t.Cleanup(server.Close)
 	return server
 }

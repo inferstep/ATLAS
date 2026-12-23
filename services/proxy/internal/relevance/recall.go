@@ -19,7 +19,10 @@ var (
 func Names(text string) []string {
 	var names []string
 	for _, file := range ledger.NamedFiles(text) {
-		names = append(names, strings.TrimLeft(file, "./~@+-")) // The name starts with a word character, as HasName needs.
+		name := strings.TrimLeft(file, "./~@+-") // The name starts with a word character, as HasName needs.
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
 	}
 	for _, name := range identifier.FindAllString(text, -1) {
 		snakeCase := strings.Contains(strings.Trim(name, "_"), "_")

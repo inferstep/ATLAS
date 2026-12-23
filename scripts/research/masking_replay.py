@@ -6,22 +6,22 @@
 
 The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, with "--switch masking-tuned"
 it is tuned masking, and with "--switch compiled-prompt" it is the compiled prompt. For these three, masking is on in both
-positions. With "--switch session-scope" it is the task cards and the session rules, and with "--switch plan-element" it is the
-plan element. They are a part of the compiled prompt, so masking and the compiled prompt are on in both positions.
-Give the same switch to all three commands.
+positions. With "--switch session-scope" it is the task cards and the session rules, with "--switch session-rank" it is the
+rank of old regions, and with "--switch plan-element" it is the plan element. These three are a part of the compiled prompt, so
+masking and the compiled prompt are on in both positions. Give the same switch to all commands.
 
-The compiled prompt uses the user messages from before a compaction, so select sends each stored request of a run in order.
-It also writes the engine bodies of these runs in their order. Session-scope does the same.
-The time command measures the bodies of the compiled prompt with the prompt cache:
+The compiled prompt uses the user messages from before a compaction, so for the last four switches select sends each stored
+request of a run in order. Without the plan element, it also writes the engine bodies of these runs in their order. The time
+command measures them with the prompt cache:
 
   masking_replay.py select --switch compiled-prompt --bodies FILE --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
-  masking_replay.py time --bodies FILE --engine URL --rows FILE --minutes N
+  masking_replay.py time --switch compiled-prompt --bodies FILE --engine URL --rows FILE --minutes N
 
-The plan element also needs the stored requests of a run in their order. Its select sends each plan call to the engine, so it needs
-the engine of the replay. Each other model call gets the recorded reply.
+For the plan element, select sends each plan call to the engine, so it needs the engine of the replay.
+Each other model call gets the recorded reply.
 
 These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md,
-tuned-masking-replay.md, compiled-prompt-replay.md, session-scope-replay.md and plan-element-replay.md.
+tuned-masking-replay.md, compiled-prompt-replay.md, session-scope-replay.md, session-index-replay.md and plan-element-replay.md.
 The manifest, the bodies and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -64,9 +64,11 @@ PLAN_FAULTS = ("engine_unavailable", "engine_error", "engine_rejected", "count_f
 OUTPUT_LIMIT = 4096  # the output limit of the product, for each reply of a replay
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
 MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"
-COMPILED_PROMPT, SESSION_SCOPE, PLAN_ELEMENT = "compiled-prompt", "session-scope", "plan-element"
-BODIES_SWITCHES = (COMPILED_PROMPT, SESSION_SCOPE)  # select also writes the ordered bodies for these
-SESSION_SWITCHES = (*BODIES_SWITCHES, PLAN_ELEMENT)  # these need the recorded session, so select sends each request of a run
+COMPILED_PROMPT, SESSION_SCOPE, SESSION_RANK = "compiled-prompt", "session-scope", "session-rank"
+PLAN_ELEMENT = "plan-element"
+# For these switches, select also writes the ordered bodies. The text names what the switch adds to an engine body.
+BODIES_SWITCHES = {COMPILED_PROMPT: "a compiled prompt", SESSION_SCOPE: "a task card or a session rule", SESSION_RANK: "old regions"}
+SESSION_SWITCHES = (*BODIES_SWITCHES, PLAN_ELEMENT)  # These switches need the complete recorded session.
 SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, *SESSION_SWITCHES)  # the switches that a replay can test
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
@@ -140,7 +142,7 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
         argv.append("-masking=true")
     if switch in SESSION_SWITCHES:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
         argv.append("-clean-history=true")
-    if switch in (SESSION_SCOPE, PLAN_ELEMENT):  # The cards, the rules and the plan are a part of the compiled prompt.
+    if switch in (SESSION_SCOPE, SESSION_RANK, PLAN_ELEMENT):  # These are a part of the compiled prompt.
         argv.append("-compiled-prompt=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
@@ -275,8 +277,8 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
     door_url = f"http://127.0.0.1:{door.server_port}"
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp)
-        on_path = logs / "on.log"
-        with (logs / "off.log").open("w") as off_log, on_path.open("w") as on_log:
+        off_path, on_path = logs / "off.log", logs / "on.log"
+        with off_path.open("w") as off_log, on_path.open("w") as on_log:
             off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
             on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
@@ -293,7 +295,8 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
         outcomes = stage_outcomes(on_path, "mask")
         packets = stage_outcomes(on_path, "compiled_prompt")
         plans = stage_outcomes(on_path, "plan_element")
-        all_outcomes = outcomes + packets + stage_outcomes(logs / "off.log", "mask") + stage_outcomes(logs / "off.log", "compiled_prompt")
+        all_outcomes = (outcomes + packets + stage_outcomes(off_path, "mask")
+                        + stage_outcomes(off_path, "compiled_prompt"))
     if not_counted := all_outcomes["count_failed"] + all_outcomes["engine_unavailable"]:
         raise InputError(f"the engine did not count the tokens of {not_counted} requests")
     if faults := sum(plans[name] for name in PLAN_FAULTS):
@@ -512,7 +515,7 @@ def time_call(engine, body):
             "reused_tokens": whole_count((usage.get("prompt_tokens_details") or {}).get("cached_tokens")), "slot": newest["id"]}
 
 
-def time_runs(bodies, engine, rows, minutes):
+def time_runs(bodies, engine, rows, minutes, switch):
     """Send the work requests of each open run of the draw in their order, one position after the other.
 
     The prompt cache stays between the requests of one position. Start no run after the given minutes."""
@@ -531,6 +534,7 @@ def time_runs(bodies, engine, rows, minutes):
                 break
             requests = runs[round_name, run_name]
             row = {"round": round_name, "run": run_name,
+                   # True for each request that the switch changes. The stored rows of the first time replay have this name.
                    "compiled": [different_bodies(request["off"], request["on"]) for request in requests]}
             for position in ("off", "on") if k % 2 == 0 else ("on", "off"):
                 clear_engine(engine, "")
@@ -540,10 +544,10 @@ def time_runs(bodies, engine, rows, minutes):
             timed.append(row)
     print(f"runs of the draw: {len(drawn)}")
     print(f"runs still open: {len(drawn) - len(timed)}")
-    print("\n".join(time_table(timed)))
+    print("\n".join(time_table(timed, switch)))
 
 
-def time_table(rows):
+def time_table(rows, switch):
     """Information only. A run with a missing value or with another slot is incomplete, and only the first line counts it."""
     complete = [row for row in rows if all(None not in call.values() and call["slot"] == TIME_SLOT
                                            for call in row["off"] + row["on"])]
@@ -551,13 +555,13 @@ def time_table(rows):
     lines = [f"incomplete runs: {len(rows) - len(complete)}"]
     if not pairs:
         return lines
-    lines += [f"pairs with a compiled prompt: {len(pairs)}, from {len(complete)} runs", "",
+    lines += [f"pairs with {BODIES_SWITCHES[switch]}: {len(pairs)}, from {len(complete)} runs", "",
               "| Position | Median seconds | Median reused tokens | Total seconds of the runs |", "| --- | ---: | ---: | ---: |"]
     for position, calls in zip(("off", "on"), zip(*pairs)):
         seconds = statistics.median(call["elapsed_s"] for call in calls)
         reused = statistics.median(call["reused_tokens"] for call in calls)
         total = sum(call["elapsed_s"] for row in complete for call in row[position])
-        lines.append(f"| {COMPILED_PROMPT} {position} | {seconds:.3f} | {reused:.0f} | {total:.1f} |")
+        lines.append(f"| {switch} {position} | {seconds:.3f} | {reused:.0f} | {total:.1f} |")
     difference = statistics.median(on["elapsed_s"] - off["elapsed_s"] for off, on in pairs)
     return lines + ["", f"median of the paired differences, on minus off: {difference:+.3f} seconds"]
 
@@ -583,7 +587,8 @@ def main():
     scoring.add_argument("--rows", type=Path, required=True)
     for command in (selecting, running, scoring):
         command.add_argument("--switch", choices=SWITCHES, default=MASKING, help="the switch under test")
-    timing = commands.add_parser("time", help="measure the seconds of the compiled prompt with the prompt cache")
+    timing = commands.add_parser("time", help="measure the seconds of both positions with the prompt cache")
+    timing.add_argument("--switch", choices=BODIES_SWITCHES, default=COMPILED_PROMPT, help="the switch under test")
     timing.add_argument("--bodies", type=Path, required=True, help="the ordered bodies of select")
     timing.add_argument("--engine", required=True)
     timing.add_argument("--rows", type=Path, required=True)
@@ -595,7 +600,7 @@ def main():
         elif args.command == "run":
             run(args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.switch)
         elif args.command == "time":
-            time_runs(args.bodies, args.engine.rstrip("/"), args.rows, args.minutes)
+            time_runs(args.bodies, args.engine.rstrip("/"), args.rows, args.minutes, args.switch)
         else:
             print(score(args.manifest, args.rows, args.switch))
     except InputError as error:

@@ -219,6 +219,8 @@ The switch stays off in all three outcomes, and no code is deleted ([ADR 0027](.
 - **NO HARM**: the switch can go into an integrated round.
 - **HARM** or **INCONCLUSIVE**: the switch cannot go into an integrated round on this evidence.
 
+The [amendment](#amendment-of-2026-12-23-the-effect-of-inconclusive) replaces the effect of INCONCLUSIVE.
+
 The replay runs one time. It has no second run with other seeds or another sample.
 
 **The condition for the run.** `SessionScope` acts only in the packet. So this replay starts only after the scored [replay of the compiled prompt](compiled-prompt-replay.md) has its outcome.
@@ -271,3 +273,14 @@ The score needs no engine:
 ```sh
 python3 scripts/research/masking_replay.py score --switch session-scope --manifest "$OUT/manifest.jsonl" --rows "$OUT/rows.jsonl"
 ```
+
+## Amendment of 2026-12-23: the effect of INCONCLUSIVE
+
+Added before the first scored call of the replay. No result of the replay was known.
+
+- **INCONCLUSIVE**: the switch `SessionScope` stays eligible for an integrated round. The registration of an integrated round that contains it must name this outcome.
+- The effects of **NO HARM** and **HARM** do not change. After **HARM**, the switch cannot go into an integrated round on this evidence. The switch stays off in all three outcomes.
+
+[ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rules 1 and 3, keep an inconclusive mechanism eligible for an integrated test.
+The [replay of the compiled prompt](compiled-prompt-replay.md) and the [replay of the short tool view](short-tool-view-replay.md) use the same rule for **INCONCLUSIVE**.
+This amendment changes no request, seed, measure, margin, outcome condition or GPU cap.
