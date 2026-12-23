@@ -4,6 +4,8 @@ import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.settings.AtlasSettings
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.util.system.CpuArch
+import com.intellij.util.system.OS
 
 /**
  * The project service is the seam the panel, the status bar and the actions
@@ -12,6 +14,19 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
  * would show up here before a runPyCharm session.
  */
 class AtlasProjectServiceTest : BasePlatformTestCase() {
+    fun testEachPlatformHasItsHarnessProgram() {
+        val x64 = CpuArch.X86_64
+        val arm64 = CpuArch.ARM64
+        assertEquals("bin/linux-x64/atlas-harness", harnessProgramPath(OS.Linux, x64))
+        assertEquals("bin/linux-arm64/atlas-harness", harnessProgramPath(OS.Linux, arm64))
+        assertEquals("bin/darwin-x64/atlas-harness", harnessProgramPath(OS.macOS, x64))
+        assertEquals("bin/darwin-arm64/atlas-harness", harnessProgramPath(OS.macOS, arm64))
+        assertEquals("bin/win32-x64/atlas-harness.exe", harnessProgramPath(OS.Windows, x64))
+        assertEquals("bin/win32-arm64/atlas-harness.exe", harnessProgramPath(OS.Windows, arm64))
+        assertNull(harnessProgramPath(OS.FreeBSD, x64))
+        assertNull(harnessProgramPath(OS.Linux, CpuArch.X86))
+    }
+
     fun testOneServiceAndOneSessionPerProject() {
         val service = AtlasProjectService.getInstance(project)
 

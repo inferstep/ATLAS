@@ -24,7 +24,9 @@ The chat is in the tab **Chat** of the ATLAS tool window. For each message, the 
 
 **The key** comes from the environment variable `ATLAS_API_KEY` of the IDE. When the variable is not set, the plugin runs `atlas key` in the **Installation folder** of the settings. The plugin gives the address and the key to the program only in its environment, and it saves the key nowhere.
 
-**The program is part of the plugin package.** A package has the program for one platform, the platform of the build. A package for all platforms comes in a later part of [#1180](https://github.com/inferstep/ATLAS/issues/1180). When a build does not contain the program, the chat says so. [Building and running](#building-and-running) tells how to build it.
+**The program is part of the plugin package.** There is one package for all platforms. It has the program for Linux, macOS and Windows, each for x64 and arm64, and the plugin starts the program of your computer. On another platform, the chat tells you that there is no program for it. [Building and running](#building-and-running) tells how to build the package.
+
+**The programs have no signing certificate.** macOS can block the program, or tell you that it cannot check the developer. Windows can show a SmartScreen warning, or an antivirus program can stop the program. Then the chat shows that the program did not start. Nobody has tested the plugin in an IDE on macOS or Windows yet.
 
 ## Saved turns and test chat
 
@@ -245,8 +247,8 @@ next line removes should.
 `scripts/check-distribution.sh` reads the built ZIP the way a user installs it
 and fails when it contains the wrong id, no numeric version, a missing plugin
 icon or one that is not 40 x 40, a bundled coroutine or Kotlin stdlib jar, a
-missing transport jar, a duplicate jar name, a test class, no harness program or
-one that is not executable, or a checkout file such as `.env`, `secrets/` or a key. It is a script rather than a Gradle task so
+missing transport jar, a duplicate jar name, a test class, a harness program that
+is missing, not executable or there twice, no license text, or a checkout file such as `.env`, `secrets/` or a key. It is a script rather than a Gradle task so
 it can also be pointed at a downloaded CI artifact:
 
 ```bash
@@ -260,7 +262,7 @@ bash scripts/check-distribution.sh build/distributions/jetbrains-plugin-0.1.0.zi
 
 - a `verify-plugin` matrix of four jobs, one product each (two IDE downloads
   per runner), with the verifier report uploaded whether it passed or failed;
-- a step that builds the harness program before the gate;
+- a step that builds the six harness programs before the gate;
 - a distribution-contents step after the gate, and the built ZIP uploaded as
   an artifact.
 
@@ -321,7 +323,7 @@ The fixture (`MockProxy`) is a real server on `com.sun.net.httpserver`, so the t
 
 * JDK 21 (the Gradle toolchain pins 21; nothing else is installed for you)
 * IntelliJ Platform 2026.1 or newer (`sinceBuild = 261`)
-* Go 1.26.12, only to build the harness program
+* Go 1.26.12, only to build the harness programs
 
 The plugin is written in Kotlin 2.3.20 against the IntelliJ Platform 2026.1.3 SDK. Kotlin language and API levels are pinned to 2.3 because the IDE bundles the 2.3.x standard library; compiling against a newer level produces bytecode the platform cannot load.
 
@@ -331,13 +333,14 @@ The plugin uses the Compose runtime and Jewel modules bundled with IntelliJ Plat
 
 All commands run from `clients/extensions/jetbrains/`.
 
-Build the harness program first. Gradle puts it in the package, but does not build it. Without it, the plugin compiles and its tests pass, but the chat does not work:
+Build the harness program for the six platforms and copy the licence first. Gradle puts these files in the package, but does not make them. Without them, the plugin compiles and its tests pass, but the chat does not work:
 
 ```bash
-(cd ../../harness && go build -o ../extensions/jetbrains/bin/atlas-harness .)
+bash ../../harness/build-programs.sh bin
+cp ../../../LICENSE bin/LICENSE
 ```
 
-On Windows, name the file `atlas-harness.exe`. Then use Gradle:
+Then use Gradle:
 
 ```bash
 ./gradlew build            # compile and assemble
@@ -441,7 +444,7 @@ src/main/kotlin/        # Compose chat panel, the protocol layer, the endpoint c
 src/main/resources/     # META-INF/plugin.xml, the light/dark plugin icons and the tool window's pair
 src/test/kotlin/        # tool-window and icon tests, protocol/client suite, session and workspace suites,
                         # the atlas command and debug view tests, mock proxy
-bin/                    # the harness program that you build; git ignores it
+bin/                    # the harness programs that you build, one folder for each platform; git ignores it
 scripts/                # the release ZIP audit
 .editorconfig           # ktlint rules (single source)
 ```

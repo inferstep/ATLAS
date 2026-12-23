@@ -26,9 +26,10 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
-import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.util.EnvironmentUtil
+import com.intellij.util.system.CpuArch
+import com.intellij.util.system.OS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,12 +49,26 @@ const val ATLAS_TOOL_WINDOW_ID = "ATLAS"
 
 private const val KEY_LIMIT_SECONDS = 10
 
-/** The harness program in the folder of the installed plugin. The jar of this class is in `lib`. The program can be absent. */
-private fun harnessProgram(): Path {
+/** The harness program of a platform in the plugin folder, or null when there is none. */
+internal fun harnessProgramPath(
+    os: OS,
+    processor: CpuArch,
+): String? =
+    when (os to processor) {
+        OS.Linux to CpuArch.X86_64 -> "bin/linux-x64/atlas-harness"
+        OS.Linux to CpuArch.ARM64 -> "bin/linux-arm64/atlas-harness"
+        OS.macOS to CpuArch.X86_64 -> "bin/darwin-x64/atlas-harness"
+        OS.macOS to CpuArch.ARM64 -> "bin/darwin-arm64/atlas-harness"
+        OS.Windows to CpuArch.X86_64 -> "bin/win32-x64/atlas-harness.exe"
+        OS.Windows to CpuArch.ARM64 -> "bin/win32-arm64/atlas-harness.exe"
+        else -> null
+    }
+
+/** The harness program of this computer. The jar of this class is in `lib` of the plugin folder. */
+private fun harnessProgram(): Path? {
     val jar = checkNotNull(PathManager.getJarForClass(AtlasProjectService::class.java))
     val pluginFolder = jar.parent.parent
-    val name = if (SystemInfo.isWindows) "atlas-harness.exe" else "atlas-harness"
-    return pluginFolder.resolve("bin").resolve(name)
+    return harnessProgramPath(OS.CURRENT, CpuArch.CURRENT)?.let { pluginFolder.resolve(it) }
 }
 
 @Service(Service.Level.PROJECT)
