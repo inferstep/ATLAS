@@ -4,7 +4,8 @@
 endpoint, runs the file tools in the workspace and asks the user for permission. The extension starts the
 program, shows its events and sends the answers of the user.
 
-The extensions do not use this program yet ([#1180](https://github.com/inferstep/ATLAS/issues/1180)).
+The chat of the [VS Code extension](../extensions/vscode/README.md) and of the
+[JetBrains extension](../extensions/jetbrains/README.md) uses this program.
 [ADR 0029](../../docs/adr/0029-the-harness-of-an-extension.md) gives the reasons for this form.
 
 Build it with `go build .` and test it with `go test -race ./...`. It uses only the standard library of Go.
