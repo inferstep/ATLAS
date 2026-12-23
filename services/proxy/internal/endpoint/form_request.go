@@ -91,6 +91,16 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 			"If work is left, make the tool call now. If no work is left, give the complete answer. " +
 			"If your last reply is already a complete answer, send it again. Your last reply follows.\n")
 		feedback.WriteString(*candidate.message.Content)
+	case ruleCheck, rowCheck:
+		feedback.WriteString("Your last reply was not sent, because it goes against this session.\n")
+		for _, failure := range failures {
+			fmt.Fprintf(&feedback, "Call %d %s.\n", failure.Call, failure.Reason)
+		}
+		feedback.WriteString("Choose a different next step. If the present request of the user needs this call, send the same call again. " +
+			"Your last reply follows.\n")
+		candidate.message.ReasoningContent = ""
+		last, _ := json.Marshal(candidate.message)
+		feedback.Write(last)
 	default:
 		feedback.WriteString("Correct only the failed form. Preserve the other calls in order. Do not add a call, file or command. The failed reply follows.\n")
 		candidate.message.ReasoningContent = ""

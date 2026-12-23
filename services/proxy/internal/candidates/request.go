@@ -103,6 +103,12 @@ func (w *Walk) Deliver(call openai.ToolCall) {
 	}
 }
 
+// Text gives the known text of a file.
+func (w *Walk) Text(path string) (string, bool) {
+	text, known := w.files[filepath.Clean(path)]
+	return text, known
+}
+
 // EditCheck compares one edit with the known text of its file. The zero value means that the edit is not checked:
 // the call is no edit, the text of the file is not known, or an argument is missing. Not checked is no pass.
 type EditCheck struct {

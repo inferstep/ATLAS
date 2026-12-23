@@ -69,6 +69,14 @@ type ChatCompletions struct {
 	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
 	// which it needs (#1188). A research switch, off by default.
 	SessionScope bool
+	// SessionRuleGate asks the model one time to select the next step again when a tool call goes against a rule that the
+	// user typed, such as "Never change a.py." (#1188). It needs FormChecks, and it never blocks a call. A research switch,
+	// off by default.
+	SessionRuleGate bool
+	// SessionRowRepair asks the model one time to select the next step again when a write or an edit defines a Python name
+	// that the session already defined in another file (#1188). It needs FormChecks, and it never blocks a call.
+	// A research switch, off by default.
+	SessionRowRepair bool
 	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
 	// It needs CompiledPrompt and the session store. A research switch, off by default.
 	PlanElement bool
