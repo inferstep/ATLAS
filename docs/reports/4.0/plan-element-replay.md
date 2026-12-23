@@ -104,7 +104,71 @@ The number of eligible requests or of valid plans is never such a reason.
 
 ## Counts before the replay
 
-@@COUNTS
+The selection ran one time, on 2026-12-23. No technical fault occurred. With 392 eligible requests, the replay draws 150 of them and uses the seeds 12 to 15.
+
+| Count | Value |
+| --- | ---: |
+| Client requests sent | 4,499 |
+| Client requests with no recorded reply | 4 |
+| Work requests | 4,141 |
+| **Eligible requests** | **392** |
+| Eligible requests after a compaction | 87 |
+| Runs with the client image | 216 |
+| Runs with an eligible request | 68 |
+| Repeated requests with other engine bodies | 0 |
+
+These are the outcomes of the compiled prompt and of the plan element in the position "on":
+
+| Stage | Outcome | Requests |
+| --- | --- | ---: |
+| Compiled prompt | `sent` | 437 |
+| Compiled prompt | `too_large` | 9 |
+| Plan element | `made` | 120 |
+| Plan element | `reused` | 272 |
+| Plan element | `invalid` | 41 |
+| Plan element | `too_large` | 4 |
+
+| Plan calls | Value |
+| --- | ---: |
+| Plan calls | 163 |
+| Valid answers | 122 (75 %) |
+| Generated tokens, median and maximum | 97 and 400 |
+| Seconds, median and maximum | 8.3 and 14.5 |
+
+| Plan calls in a run | Runs |
+| ---: | ---: |
+| 0 | 145 |
+| 1 | 34 |
+| 2 | 14 |
+| 3 | 9 |
+| 4 | 6 |
+| 5 | 2 |
+| 6 | 4 |
+| 7 | 1 |
+| 9 | 1 |
+
+The valid answers are the 163 plan calls without the 41 `invalid` answers. Two of the 122 valid plans did not fit in the request, so 120 have the outcome `made`.
+The output limit of 400 tokens stopped at most 2 of the 41 invalid answers. The script does not keep an invalid answer, so this page gives no cause for the others.
+
+The manifest has the SHA-256 `45774ebcac33a72593af2de5b7d2d550502c34ab1f9d72d3ed09ee48ae6e161a`.
+
+**Comparison with the [first count of the plan element](plan-element.md#the-result-of-the-replay).** That count called no model.
+
+| Count | First count | This selection |
+| --- | ---: | ---: |
+| Client requests | 4,321 | 4,499 |
+| Requests that qualify for a packet | 407 | 446 |
+| Packets | 393 | 437 |
+| Packets with a plan | 383 | 392 |
+| Plan calls | 114 | 163 |
+| Largest number of plan calls in a run | 5 | 9 |
+
+Two differences between the methods explain these numbers:
+
+- **Other records.** Both counts have 216 runs, and both use the position with 4,096 output tokens. The first count also used the position with 12,288 output tokens. This selection uses the chance rate round in its place.
+- **Real answers.** The first count used a fixed answer that was always valid. Here, 41 answers were invalid. The endpoint stores no invalid answer, so the next request with a packet causes a new plan call. This gives more plan calls in a run and more packets without a plan.
+
+The compiled prompt sent the same 437 packets in the [selection of its own replay](compiled-prompt-replay.md), which used the same two folders.
 
 ## Draws of the replay
 
@@ -174,11 +238,11 @@ The replay runs one time. It has no second run with other seeds or another sampl
 ## GPU cap
 
 The cap is 14 hours of the graphics processing unit (GPU) for the selection and the replay together, bookings included.
-The selection used @@HOURS GPU hours. If the cap stops the replay, its outcome is INCONCLUSIVE.
+The selection used 0.59 GPU hours. If the cap stops the replay, its outcome is INCONCLUSIVE.
 
 ## Limits
 
-- Only about 57 runs of the stored records give a packet, so the bounds can be wide.
+- Only 68 runs have an eligible request, so the bounds can be wide. The first count of the plan element had 57 runs with a packet.
 - The requests come from one client and one model file, and each plan comes from one engine seed.
 - The stored sessions had no plan. In a session with the plan element on, the later requests can be different.
 - The replay reads only the first reply to a request. It measures no repair, no later turn and no correct work, and it does not grade a plan.
