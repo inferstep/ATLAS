@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,14 @@ func openWorkspace(t *testing.T, note string) (string, *os.Root) {
 	return folder, root
 }
 
+// must stops the test when a step of its setup failed.
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // call runs one tool with the arguments as the model writes them.
 func call(t *testing.T, root *os.Root, tool, arguments string) (string, error) {
 	t.Helper()
@@ -40,10 +49,10 @@ func call(t *testing.T, root *os.Root, tool, arguments string) (string, error) {
 func TestNoToolLeavesTheWorkspace(t *testing.T) {
 	workspace, root := openWorkspace(t, "")
 	outside := filepath.Join(filepath.Dir(workspace), "outside")
-	os.Mkdir(outside, 0o755)
-	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o600)
-	os.Symlink(outside, filepath.Join(workspace, "link"))
-	os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(workspace, "link.txt"))
+	must(t, os.Mkdir(outside, 0o755))
+	must(t, os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o600))
+	must(t, os.Symlink(outside, filepath.Join(workspace, "link")))
+	must(t, os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(workspace, "link.txt")))
 
 	for _, path := range []string{"../outside/secret.txt", filepath.Join(outside, "secret.txt"), "link/secret.txt", "link.txt"} {
 		for _, tool := range []string{readFile, writeFile, editFile, deleteFile} {
@@ -62,14 +71,14 @@ func TestNoToolLeavesTheWorkspace(t *testing.T) {
 
 func TestNoToolChangesAFileBehindASymlinkOrInGit(t *testing.T) {
 	workspace, root := openWorkspace(t, "old")
-	for _, folder := range []string{".git", ".GIT", "git~1", "GIT~1", ".git. ", "src/.git", "real"} {
-		os.MkdirAll(filepath.Join(workspace, folder), 0o755)
-		os.WriteFile(filepath.Join(workspace, folder, "file"), []byte("old"), 0o600)
+	for _, folder := range []string{".git", ".GIT", "git~1", "GIT~1", "src/.git", "real"} {
+		must(t, os.MkdirAll(filepath.Join(workspace, folder), 0o755))
+		must(t, os.WriteFile(filepath.Join(workspace, folder, "file"), []byte("old"), 0o600))
 	}
-	os.Symlink("real", filepath.Join(workspace, "link"))
-	os.Symlink("note.txt", filepath.Join(workspace, "link.txt"))
+	must(t, os.Symlink("real", filepath.Join(workspace, "link")))
+	must(t, os.Symlink("note.txt", filepath.Join(workspace, "link.txt")))
 
-	paths := []string{".git/file", ".GIT/file", "git~1/file", "GIT~1/file", ".git. /file", "src/.git/file", "real/../.git/file", "link/file", "link.txt"}
+	paths := []string{".git/file", ".GIT/file", "git~1/file", "GIT~1/file", "src/.git/file", "real/../.git/file", "link/file", "link.txt"}
 	for _, path := range paths {
 		for _, tool := range []string{writeFile, editFile, deleteFile} {
 			if _, err := call(t, root, tool, fmt.Sprintf(`{"path":%q,"content":"new","old_str":"old","new_str":"new"}`, path)); err == nil {
@@ -77,6 +86,14 @@ func TestNoToolChangesAFileBehindASymlinkOrInGit(t *testing.T) {
 			}
 		}
 		expectText(t, filepath.Join(workspace, path), "old")
+	}
+
+	// Windows reads this name as .git. A test cannot make such a folder there, so the message shows the refusal.
+	for _, tool := range []string{writeFile, editFile, deleteFile} {
+		_, err := call(t, root, tool, `{"path":".git. /file","content":"new","old_str":"old","new_str":"new"}`)
+		if err == nil || !strings.Contains(err.Error(), "is in the data of Git") {
+			t.Errorf("%s of a second name of .git: %v", tool, err)
+		}
 	}
 
 	// A name that only starts with .git is an ordinary name.
@@ -116,6 +133,9 @@ func TestEditFile(t *testing.T) {
 }
 
 func TestEditKeepsTheFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not have the Unix file mode")
+	}
 	workspace, root := openWorkspace(t, "old")
 	script := filepath.Join(workspace, "note.txt")
 	if err := os.Chmod(script, 0o750); err != nil {

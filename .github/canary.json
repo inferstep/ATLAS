@@ -266,7 +266,13 @@
     {
       "id": "go test (harness)",
       "red": [
-        "go test (harness)"
+        "go test (harness)",
+        "harness program (linux-x64)",
+        "harness program (linux-arm64)",
+        "harness program (darwin-x64)",
+        "harness program (darwin-arm64)",
+        "harness program (win32-x64)",
+        "harness program (win32-arm64)"
       ],
       "reports": [
         "golangci-lint (harness)"
@@ -562,7 +568,12 @@
     "promote moving tags": "It runs only for a push. On a pull request it is skipped.",
     "matrix.service.name": "The name GitHub gives the image build jobs of a push when they are skipped on a pull request.",
     "test results upload (extension)": "It sends numbers to Codecov and judges nothing. On the canary it has nothing to send and says so: the job before it, `lint + test + build`, stops at its lint step, so no test ran.",
-    "dev results lookup (sends nothing)": "It reads the merge queue's run of a commit of dev and what that run kept. No planted file changes that. It runs only on a pull request that changes the files of the push-to-dev results."
+    "dev results lookup (sends nothing)": "It reads the merge queue's run of a commit of dev and what that run kept. No planted file changes that. It runs only on a pull request that changes the files of the push-to-dev results.",
+    "ktlint + test + build": "The plant of `go test (harness)` starts it. That plant is a test file, and this job builds the harness program and runs no test of it.",
+    "verifier (idea)": "It starts with `ktlint + test + build` and reads the package of that job. No planted file changes the package.",
+    "verifier (pycharm)": "It starts with `ktlint + test + build` and reads the package of that job. No planted file changes the package.",
+    "verifier (webstorm)": "It starts with `ktlint + test + build` and reads the package of that job. No planted file changes the package.",
+    "verifier (goland)": "It starts with `ktlint + test + build` and reads the package of that job. No planted file changes the package."
   },
   "other_checks": {
     "CodeQL": "The result of the code scanning service. A finding of the planted files does not turn it red.",

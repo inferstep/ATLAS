@@ -15,10 +15,14 @@ mkdir -p "$1"
 folder=$(cd "$1" && pwd)
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
+# macOS has shasum, and Git for Windows has sha256sum.
+checksum=(sha256sum)
+command -v sha256sum >/dev/null || checksum=(shasum -a 256)
+
 # build <target> <GOOS> <GOARCH> <file name>
 build() {
   CGO_ENABLED=0 GOOS=$2 GOARCH=$3 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$folder/$1/$4" .
-  (cd "$folder" && shasum -a 256 "$1/$4")
+  (cd "$folder" && "${checksum[@]}" "$1/$4")
 }
 
 build linux-x64 linux amd64 atlas-harness
