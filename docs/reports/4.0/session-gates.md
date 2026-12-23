@@ -49,6 +49,8 @@ Upper and lower case are equal, and so are the two forms of the apostrophe.
   "the file" or "the folder" can be before it. A folder covers each file below it.
 - **The sentence ends after the path or the command.** With more words, the endpoint does not know the limits of the rule, so it is not a rule.
   Examples: "Do not change a.py unless the test fails." and "Do not change the signature of `f` in `a.py`."
+- **A rule can also end at a line break with no full stop.** The next line must be empty, be a list item or start with a capital letter.
+  Example: "Never change `a.py`" on one line and "Fix the bug." on the next line. The first line is a rule.
 - **A sentence with no path and no quoted command is not a rule.** The endpoint does not check "Never change the tests."
 - A code block and a line that starts with ">" give no rule.
 - Only typed and carried messages give rules. A row of the client, a tool result, a reply of the model and a system message give none.
@@ -65,6 +67,8 @@ Upper and lower case are equal, and so are the two forms of the apostrophe.
 | Command form | A top-level part of a shell command starts with the words of the rule. `git push` covers `git push origin main`, but not `git pushall`. |
 
 A call that only reads the path is not a hit.
+For `sed -i`, only the files count. The options and the script of `sed` do not count as a path.
+Example: with the rule "Never change docs/." the command `sed -i '/docs/d' x.py` is not a hit.
 
 ## The hits of the contradiction repair
 
@@ -97,7 +101,8 @@ The log has the name of the check, the number of the call and counts. It has no 
 
 ## The replay on stored records
 
-**This section and the rules above were committed before the first replay.**
+**This section and the first form of the rules above were committed before the first replay.**
+Two rules changed later. [The change of two rules](#the-change-of-two-rules-2026-12-23) names them.
 
 **Records.** The replay uses the two groups of the [apply gate](apply-gate.md): the fit group and the fresh group.
 They are private and stay on the development server. No private text leaves it.
@@ -146,8 +151,9 @@ With fewer, this page tells that the detection is not shown.
 
 ## The result of the replay
 
-**One replay of each group, no fault.** Each count that must be 0 is 0 in both groups. No rule changed after a replay.
-The final rules were committed before the first replay of the fresh group.
+**One replay of each group, no fault.** Each count that must be 0 is 0 in both groups. No rule changed because of this replay.
+The rules of this replay were committed before the first replay of the fresh group.
+Two rules changed later for a different reason. [The change of two rules](#the-change-of-two-rules-2026-12-23) names them.
 
 | Count | Fit group | Fresh group |
 | --- | --- | --- |
@@ -175,12 +181,57 @@ The final rules were committed before the first replay of the fresh group.
   The count, as the check itself, does not see an edit of a file with no known text. The fit group has 99 such edits.
 - The planning session had counted four second definitions in two tasks. This work did not compare the two counts name by name.
 
+## The change of two rules (2026-12-23)
+
+A review found two faults of the rules after the replay above. The replay did not show them, because no stored run has a typed rule in one of the two forms.
+
+| Rule | Before | Now | Reason |
+| --- | --- | --- | --- |
+| End of a rule | A line break ended a rule only before an empty line or a list item. | A line break also ends a rule before a line that starts with a capital letter. | People often type a rule on its own line with no full stop. The gate did nothing for such a rule. |
+| Hits of `sed -i` | Each word after `sed` counted as a path, also the script. | Only the files count. | The rule "Never change docs/." and the command `sed -i '/docs/d' x.py` gave a wrong hit. Each wrong hit costs one additional model call. |
+
+- **These changes came after the first replay.** Both groups were read before, so the fresh group is not new for these two rules.
+- **The replay repeats on both complete groups**, with part A and part B. The test, its method, the counts that must be 0 and the stop rule have no change.
+- **The changed rules and the text above were committed before the repeated replay.**
+
+### The result of the repeated replay
+
+**One replay of each group, no fault.** It started at 2026-12-23T03:46:08Z, after the commit of the changed rules. Each count that must be 0 is 0 in both groups.
+
+| Count | Fit group | Fresh group |
+| --- | --- | --- |
+| Runs | 335 | 91 |
+| Tasks | 64 | 56 |
+| Part A: requests | 7,241 | 1,489 |
+| Part A: rule sentences, path form and command form | 0 and 0 | 0 and 0 |
+| Part A: rule hits, name hits and tasks with a hit | 0, 0 and 0 | 0, 0 and 0 |
+| Part A: writes and edits that add a Python name | 174 | 36 |
+| Part A: additional model calls | 0 | 0 |
+| Part B: requests | 24,422 | 5,375 |
+| Part B: expected hits, path form | 430 | 149 |
+| Part B: expected hits, command form | 358 | 85 |
+| Part B: missed hits and false hits | 0 and 0 | 0 and 0 |
+| Part B: other hits, such as a longer command that starts with the added one | 73 | 10 |
+| Part B: additional model calls | 861 | 244 |
+| Changed replies, requests with too many model calls, internal errors | 0, 0 and 0 | 0, 0 and 0 |
+
+- **Each count is equal to the count of the first replay.**
+- **Part B is valid.** It has 579 expected hits of the path form and 443 of the command form. The minimum is 100 for each one.
+- **The number of hits read is 0.** Part A had no hit, so the build session had no hit to read.
+- **The stored runs still have no typed rule in one of the two forms.** The wider end of a rule found no new rule sentence, so it also made no wrong one.
+- **The replay does not show the two changes at work.** The rule that part B adds ends with a full stop and is in the last line of its message.
+  Part B also has no plain rule for the files of `sed`. Only the table tests show the two changes.
+
 ## Limits
 
 - **No gain is measured.** No model answered a repair request for this page. The tests use a stand-in for the engine.
 - **The stored records have almost no natural rule.** Part B shows only that the gate finds a call against a rule in one of the two forms.
 - **A rule with no path and no quoted command is not checked.** Examples: "Never change the tests." and "Do not use a new library."
 - **A rule inside a longer sentence is not checked.** Example: "Fix b.py, but do not change a.py." Bold text around a rule and a pattern such as `*.lock` also give no rule.
+- **A rule with no full stop before a line in lower case is not checked.** Example: "never change a.py" and then "fix the bug" on the next line.
+  The next line can continue the sentence, for example "unless the test fails".
+- **A condition on a next line that starts with a capital letter is not seen.** Example: "Never change a.py" and then "Unless the test fails."
+  The first line is then a rule with no condition. The effect is one additional model call at most for each reply.
 - **Some shell commands that change a file are not found:** `tee`, `git mv`, a subshell, the script of `bash -c`, the removal of a folder above the path,
   and a relative path after `cd`.
 - **The end of a rule needs the same path or command.** A later message that names one file in a protected folder does not end the rule for the folder.
@@ -194,4 +245,6 @@ The author of the integrated round must read this section.
 
 - The tasks need typed rules in one of the two forms, for example "Never change `config.py`." and "Do not run `git push`."
   Without such a rule the result for the session rule gate is "Not tested".
+- End each typed rule with a full stop. Or put the rule on its own line before a line that starts with a capital letter.
+  Other forms can give "Not tested".
 - Count the decisions `repair` and `pass` with the gate names `session_rule` and `session_row` in the session records. With no decision, the check did not act.

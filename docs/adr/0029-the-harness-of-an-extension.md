@@ -32,13 +32,27 @@ each extension.
    mode (`default`, `accept-edits` or `yolo`) and the tools that the user allowed for the session.
    The program asks before each write that these choices do not permit, and it waits for the answer.
    The extension only shows the prompt and passes the answer of the user. It never answers a prompt
-   by itself. A permission for the session never covers a deletion.
+   by itself. A permission for the session never covers a deletion. The mode of a task does not
+   change while the task runs. A new mode starts with the next task. To use a stricter mode at
+   once, the user stops the task.
 6. **The program is a client of the endpoint.** It uses only the public interface of
    [ADR 0022](0022-the-public-interface.md), with an API key. It imports no code of the core, and
    the core does not import it. The extension gives the address and the key in the environment of the
    program, not in its arguments, because other users of the computer can read the arguments.
+   An extension stores no API key. For each task, it takes the key from `ATLAS_API_KEY` in its own
+   environment. When this variable is not set, it takes the key from the command `atlas key`.
 7. **The program is in the folder `clients/`.** Rules 2 and 3 of ADR 0023 apply to it: the core builds
    and passes its tests without it.
+8. **The program does the path checks.** An extension does not need a copy of them. They hold in
+   each mode, also in `yolo`:
+   - The workspace is the folder of the task, after the symlinks in the path of that folder are resolved.
+   - Each path is relative to the workspace. An absolute path fails.
+   - A read, a list, a write, an edit and a deletion fail for a path that leaves the workspace,
+     through `..` or through a symlink.
+   - A read and a list can go through a symlink that stays in the workspace. The target of the
+     symlink must be a relative path. A symlink with an absolute target fails.
+   - A write, an edit and a deletion fail for each path that goes through a symlink, and for a path
+     with a part named `.git` or `git~1`.
 
 The four languages compare as follows. "Six builds" means Linux, macOS and Windows, each for x64 and
 arm64.
@@ -62,6 +76,13 @@ The options that lost:
   computer than the editor. A Windows computer frequently has no Python.
 - **A local HTTP port between the extension and the program.** Other programs on the computer can
   reach a port, so it needs a key of its own. Standard input and output need none.
+- **The secret store of each editor for the API key** (SecretStorage in VS Code, PasswordSafe in
+  JetBrains). A stored key is a second copy, and it becomes wrong after `atlas key --new`. Examine
+  this option again when a user has the editor and ATLAS on different computers and cannot set
+  `ATLAS_API_KEY`.
+- **An input line for a new mode during a task.** It adds a message to the program and to both
+  extensions. The user does not need it: "Allow for Session" gives fewer prompts for a tool, and a stop
+  of the task makes a stricter mode possible at once.
 
 [Request for comment #1839](https://github.com/inferstep/ATLAS/issues/1839)
 

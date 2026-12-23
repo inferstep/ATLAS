@@ -150,6 +150,63 @@ func TestWriteFile(t *testing.T) {
 	expectText(t, filepath.Join(workspace, "new/folder/a.txt"), "text")
 }
 
+func TestResultHoldsTheTextBeforeTheChange(t *testing.T) {
+	atLimit := strings.Repeat("x", maxBeforeBytes)
+	tests := []struct {
+		name, note, tool, arguments, wantText string
+		wantBefore                            any // nil when the result has no old text.
+	}{
+		{"write", "old\r\n", writeFile, `{"path":"note.txt","content":"new"}`, "new", "old\r\n"},
+		{"write of a new file", "old", writeFile, `{"path":"folder/new.txt","content":"new"}`, "new", ""},
+		{"edit", "red blue", editFile, `{"path":"note.txt","old_str":"red","new_str":"green"}`, "green blue", "red blue"},
+		{"file at the limit", atLimit, writeFile, `{"path":"note.txt","content":"new"}`, "new", atLimit},
+		{"file above the limit", atLimit + "x", writeFile, `{"path":"note.txt","content":"new"}`, "new", nil},
+		{"file that is not UTF-8", "caf\xe9", writeFile, `{"path":"note.txt","content":"new"}`, "new", nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, root := openWorkspace(t, test.note)
+			args, err := parseArguments(test.arguments)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := runTool(root, test.tool, args)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.data["before"] != test.wantBefore {
+				t.Errorf("wrong old text: %.40q, want %.40q", result.data["before"], test.wantBefore)
+			}
+			changed, err := root.ReadFile(args.Path)
+			if err != nil || string(changed) != test.wantText {
+				t.Errorf("wrong new text: %.40q, %v", changed, err)
+			}
+		})
+	}
+}
+
+// This test needs a normal user, because root can read each file.
+func TestWriteChangesAFileThatItCannotRead(t *testing.T) {
+	workspace, root := openWorkspace(t, "old")
+	note := filepath.Join(workspace, "note.txt")
+	if err := os.Chmod(note, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	content := "new"
+
+	result, err := runTool(root, writeFile, arguments{Path: "note.txt", Content: &content})
+
+	if before, isPresent := result.data["before"]; err != nil || isPresent {
+		t.Errorf("wrong result: old text %v, error %v", before, err)
+	}
+	if err := os.Chmod(note, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expectText(t, note, "new")
+}
+
 func TestDeleteFileDeletesNoFolder(t *testing.T) {
 	workspace, root := openWorkspace(t, "")
 	os.Mkdir(filepath.Join(workspace, "empty"), 0o755)

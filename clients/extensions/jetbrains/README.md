@@ -12,7 +12,7 @@ The chat is in the tab **Chat** of the ATLAS tool window. For each message, the 
 
 **The model has five tools:** `list_files`, `read_file`, `write_file`, `edit_file` and `delete_file`. It cannot run commands.
 
-**The permission mode tells when the program asks you.** Set it above the chat or in **Settings > Tools > ATLAS**.
+**The permission mode tells when the program asks you.** Set it above the chat or in **Settings > Tools > ATLAS**. A change starts with the next message.
 
 | Mode | What asks |
 |---|---|
@@ -101,32 +101,33 @@ None of `session/` imports `com.intellij` or Compose, so the whole conversation 
 
 **Only the user answers a prompt.** The program decides when to ask, and the plugin opens a prompt for each request.
 
-**Cancel closes the input of the program.** The program then changes no more files and ends with the status `stopped`. When it does not end in 5 seconds, the plugin ends the process. When the project closes, the plugin ends the process at once. A cancelled turn keeps the text that it had produced in the history.
+**Cancel closes the input of the program.** The program then changes no more files and ends with the status `stopped`. When it does not end in 5 seconds, the plugin ends the process. While the plugin still reads the key, Cancel ends `atlas key` at once and the program does not start. When the project closes, the plugin ends the process at once. A cancelled turn keeps the text that it had produced in the history.
 
 **The connection is a setting with an environment fallback.** Settings → Tools → ATLAS holds the endpoint URL, permission mode and status-bar interval. A blank URL falls back to `ATLAS_PROXY_URL`, the variable the TUI and `atlas doctor` use.
 
 ## The diffs and the workspace
 
 ```
-src/main/kotlin/com/inferstep/atlas/session/EditPreview.kt        # the change a prompt can predict
-src/main/kotlin/com/inferstep/atlas/session/Workspace.kt          # reads inside the root
+src/main/kotlin/com/inferstep/atlas/session/EditPreview.kt        # the change of a call, before and after it
+src/main/kotlin/com/inferstep/atlas/session/Workspace.kt          # reads inside the root, for a prompt
 src/main/kotlin/com/inferstep/atlas/ui/AtlasDiffViewer.kt         # the IDE's own side-by-side diff
 ```
 
 Everything that decides what to show is in `session/`, so it runs under plain
 JUnit; `ui/AtlasDiffViewer.kt` only opens the window.
 
-**A change that asks first is shown twice.** Before a write is
-approved, the card can offer the *predicted* change: `predictEdit` computes it
-from the file as it is now — `write_file` exactly, and `edit_file` exactly when
-`old_str` matches once. After the call succeeds, the tool row offers the same
-change with **View change**, when the prediction was exact. The program waits at
-the prompt, so the file still holds the old text when the plugin reads it. A
-change that the user makes in the file while the prompt is open is not in the diff.
+**A prompt offers the predicted change.** Before a write is approved, the card can
+offer the *predicted* change: `predictEdit` computes it from the file as it is
+now — `write_file` exactly, and `edit_file` exactly when `old_str` matches once.
 
-**A write with no prompt has no View change.** This is each write in the modes
-`accept-edits` and `yolo`, and each write of a tool with "Allow for Session". The
-program writes at once in these cases, so the plugin cannot know the old text.
+**View change shows the exact change, in each permission mode.** After a
+`write_file` or `edit_file` call succeeds, the tool row offers **View change**. The
+result of the program holds the text before the change, and `predictEdit` computes
+the new text from it. The plugin does not read the file for this view.
+
+**Some changes have no View change.** The program gives no old text when the old
+file is larger than 1 MiB (1,048,576 bytes), is not UTF-8 text or cannot be read. The
+change of the file itself still succeeds. A deletion also has no **View change**.
 
 **The diff itself is the platform's.** `AtlasDiffViewer` builds a
 `SimpleDiffRequest` from the two texts and hands it to `DiffManager`, so the
@@ -300,7 +301,7 @@ was checked on screen by hand in IntelliJ IDEA on Linux only
 | `HarnessClientTest` | the client with a small script in place of the program: the task line, the environment, the events, a permission answer, a stop, a program that ignores the stop, and each way in which a program can fail |
 | `TurnManagerTest` | the request shape, the 40-entry cap and the plain-text history, the allowlist on each turn, the busy guard, and cancel |
 | `PermissionFlowTest` | a prompt for each request, also for a tool allowed for the session, allow-once/session/deny, first-answer-wins, a remote deny, turn-end cleanup, one-file-at-a-time deletions, and an answer that does not arrive |
-| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, each permission mode, a project with no folder, cancellation, a reset during a turn, the change of a write that asked first, no change for a write with no prompt, a deletion, a denied write, and the prediction a prompt carries |
+| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, each permission mode, a project with no folder, cancellation, a reset during a turn, the exact change of a write and of two edits, a new file, a result without the old text, a deletion, a denied write, and the prediction a prompt carries |
 | `EditPreviewTest` | the tools that name a path, then one table per tool: write_file and edit_file (exact, approximate, replace_all as a boolean, literal `$`), and every case that is not previewable |
 | `WorkspaceTest` | reads inside the root, an absolute path or a `..` escape refused, and a missing or empty root reading nothing |
 | `AtlasSettingsTest` | the URL precedence, the trimmed installation folder, the stored permission-mode wire names, and the poll-interval bounds |

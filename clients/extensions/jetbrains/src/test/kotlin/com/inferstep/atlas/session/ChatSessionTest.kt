@@ -345,10 +345,9 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `shows the change of a write that asked first`() =
+    fun `a write with no prompt shows its exact change and refreshes the file`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
@@ -357,12 +356,8 @@ class ChatSessionTest {
                                 """"args":{"path":"a.py","content":"new"},"turn":1}}""",
                         ),
                         event(
-                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"new"},"tool_call_id":"c1"}}""",
-                        ),
-                        event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"summary":"Done."}}}""",
+                                """"success":true,"data":{"before":"old","summary":"Done."}}}""",
                         ),
                     ),
                     workspace,
@@ -376,10 +371,73 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `a write with no prompt refreshes the file and shows no change`() =
+    fun `a new file has an empty old text`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":true,"data":{"before":"","summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertEquals(AppliedChange("a.py", "", "new"), result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `two edits of one file in one reply show two changes`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"edit_file",""" +
+                                """"args":{"path":"a.py","old_str":"one","new_str":"1"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"edit_file",""" +
+                                """"success":true,"data":{"before":"one two","summary":"Done."}}}""",
+                        ),
+                        event(
+                            """{"type":"tool_call","data":{"name":"edit_file",""" +
+                                """"args":{"path":"a.py","old_str":"two","new_str":"2"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"edit_file",""" +
+                                """"success":true,"data":{"before":"1 two","summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val results =
+                fixture.state.entries
+                    .filterIsInstance<TranscriptEntry.Tool>()
+                    .filter { it.success != null }
+            assertEquals(AppliedChange("a.py", "one two", "1 two"), results[0].change)
+            assertEquals(AppliedChange("a.py", "1 two", "1 2"), results[1].change)
+            assertEquals(listOf("a.py", "a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a result without the old text refreshes the file and shows no change`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
             val fixture =
                 SessionFixture(
                     listOf(
@@ -397,53 +455,9 @@ class ChatSessionTest {
 
             fixture.session.send("go")
 
-            // The program can write before the plugin reads the file, so the old text is not known.
             val result = fixture.state.entries.last() as TranscriptEntry.Tool
             assertNull(result.change)
             assertEquals(listOf("a.py"), workspace.changed)
-        }
-
-    @Test
-    fun `a write with no prompt does not take the change of the write before it`() =
-        runBlocking {
-            val workspace = FakeWorkspace()
-            workspace.files["a.py"] = "old"
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"one"},"turn":1}}""",
-                        ),
-                        event(
-                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"one"},"tool_call_id":"c1"}}""",
-                        ),
-                        event(
-                            """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"summary":"Done."}}}""",
-                        ),
-                        event(
-                            """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"two"},"turn":1}}""",
-                        ),
-                        event(
-                            """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"summary":"Done."}}}""",
-                        ),
-                    ),
-                    workspace,
-                )
-
-            fixture.session.send("go")
-
-            val results =
-                fixture.state.entries
-                    .filterIsInstance<TranscriptEntry.Tool>()
-                    .filter { it.success != null }
-            assertEquals(AppliedChange("a.py", "old", "one"), results[0].change)
-            assertNull(results[1].change)
-            assertEquals(listOf("a.py", "a.py"), workspace.changed)
         }
 
     @Test

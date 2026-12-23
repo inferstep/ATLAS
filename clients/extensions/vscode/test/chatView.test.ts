@@ -47,7 +47,7 @@ interface ViewInternals {
 	readLocalFile(target: string): Promise<string | undefined>;
 	permissions: { handleRequest(harness: unknown, payload: unknown): void };
 	promptPrediction: unknown;
-	snapshots: Map<string, { path: string; before: string | undefined }[]>;
+	appliedDiffs: Map<number, unknown>;
 }
 
 /** A chat view whose webview is a list: each message the view posts lands in `posted`. */
@@ -190,39 +190,49 @@ describe('what the chat view posts for each event of the stream', () => {
 		expect(logged.lines[0]).toContain("unhandled event 'future_event'");
 	});
 
-	it('snapshots an edit target at its tool call, and its result offers the applied diff', async () => {
+	it('a successful call offers the exact change, also with no permission prompt', async () => {
 		const { chat, posted } = chatWithPosts();
-		const files: Record<string, string> = { 'a.py': 'before' };
-		chat.readLocalFile = async (target) => files[target];
 		const args = { path: 'a.py', content: 'after' };
 
 		await chat.dispatch('tool_call', { name: 'write_file', args }, undefined);
-		files['a.py'] = 'after';
-		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote a.py' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote a.py', before: 'before' } }, undefined);
 
 		expect(posted).toEqual([
 			{ type: 'toolCall', name: 'write_file', detail: JSON.stringify(args) },
 			{ type: 'toolResult', tool: 'write_file', success: true, error: undefined, diffId: 1, summary: 'wrote a.py' },
 		]);
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ tool: 'write_file', change: { path: 'a.py', left: 'before', right: 'after' } });
 	});
 
-	// The turn loop awaits dispatch for each event, so the next event is read
-	// only once this one is handled. A read of a local file the test holds
-	// open shows whether dispatch waits for it.
-	it('a tool call is handled only once its target has been read', async () => {
+	it('a new file has an empty old text', async () => {
 		const { chat } = chatWithPosts();
-		let finishRead: (text: string) => void = () => {};
-		chat.readLocalFile = () => new Promise((resolve) => { finishRead = resolve; });
-		let handled = false;
 
-		const dispatched = chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined)
-			.then(() => { handled = true; });
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(handled).toBe(false);
-		finishRead('before');
-		await dispatched;
+		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'new.py', content: 'text' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote new.py', before: '' } }, undefined);
 
-		expect(chat.snapshots.get('write_file')).toEqual([{ path: 'a.py', before: 'before' }]);
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ change: { path: 'new.py', left: '', right: 'text' } });
+	});
+
+	it('two edits of one file in one reply give two changes', async () => {
+		const { chat } = chatWithPosts();
+
+		await chat.dispatch('tool_call', { name: 'edit_file', args: { path: 'a.py', old_str: 'one', new_str: '1' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'edit_file', success: true, data: { summary: 'changed', before: 'one two' } }, undefined);
+		await chat.dispatch('tool_call', { name: 'edit_file', args: { path: 'a.py', old_str: 'two', new_str: '2' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'edit_file', success: true, data: { summary: 'changed', before: '1 two' } }, undefined);
+
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ change: { left: 'one two', right: '1 two' } });
+		expect(chat.appliedDiffs.get(2)).toMatchObject({ change: { left: '1 two', right: '1 2' } });
+	});
+
+	it('a result without the old text offers no change', async () => {
+		const { chat, posted } = chatWithPosts();
+
+		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote a.py' } }, undefined);
+
+		expect(posted[1]).toEqual({ type: 'toolResult', tool: 'write_file', success: true, summary: 'wrote a.py' });
+		expect(chat.appliedDiffs.size).toBe(0);
 	});
 
 	it('a permission prompt opens only once the file it would change has been read', async () => {
@@ -246,10 +256,9 @@ describe('what the chat view posts for each event of the stream', () => {
 
 	it('a failed tool result offers no diff and no summary', async () => {
 		const { chat, posted } = chatWithPosts();
-		chat.readLocalFile = async () => 'before';
 
 		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined);
-		const failed = { tool: 'write_file', success: false, error: 'refused', data: { summary: 'half written' } };
+		const failed = { tool: 'write_file', success: false, error: 'refused', data: { summary: 'half written', before: 'before' } };
 		await chat.dispatch('tool_result', failed, undefined);
 
 		expect(posted[1]).toEqual({ type: 'toolResult', tool: 'write_file', success: false, error: 'refused' });

@@ -30,7 +30,7 @@ The program reads JSON lines from the standard input. The first line is the task
 |---|---|
 | `message` | The text of the user |
 | `working_dir` | The absolute path of the workspace |
-| `mode` | `default`, `accept-edits` or `yolo`. Another value acts as `default` |
+| `mode` | `default`, `accept-edits` or `yolo`. Another value acts as `default`. The mode stays the same until the task ends |
 | `session_allowed_tools` | The names of the tools that the user allowed for the session. Optional |
 | `history` | The earlier messages, as `{"role": ..., "content": ...}` with plain text. Optional |
 
@@ -80,8 +80,8 @@ Each path is relative to the workspace. An absolute path fails.
 |---|---|---|
 | `list_files` | `path`, one folder. The default is the workspace | `entries`, each with `name` and `type` (`dir` or `file`) |
 | `read_file` | `path` | `content` |
-| `write_file` | `path`, `content` | `summary` |
-| `edit_file` | `path`, `old_str`, `new_str`, `replace_all` | `summary` |
+| `write_file` | `path`, `content` | `summary`, `before` |
+| `edit_file` | `path`, `old_str`, `new_str`, `replace_all` | `summary`, `before` |
 | `delete_file` | `path`, one file | `summary` |
 
 - No tool reads or changes a file outside the workspace.
@@ -90,6 +90,9 @@ Each path is relative to the workspace. An absolute path fails.
 - An edit fails when `old_str` is absent. It also fails when `old_str` occurs more than once and `replace_all` is
   not true.
 - A file that exists keeps its mode.
+- `before` is the exact text of the file before the change. For a new file, it is an empty text. It is absent when the
+  old file is larger than `maxBeforeBytes`, is not valid UTF-8 or cannot be read. The change still occurs then.
+  Only the event holds `before`. The model does not get it.
 
 There is no tool that runs a command. A command can change each file of the user, so the rules above cannot
 hold for it. Such a tool needs its own security decision.
@@ -101,6 +104,7 @@ hold for it. Such a tool needs its own security decision.
 | `maxRequests` | 50 requests in one task |
 | `maxReadBytes` | `read_file` gives the first 65,536 bytes of a file. The model cannot read the rest |
 | `maxListEntries` | `list_files` gives the first 500 entries of a folder |
+| `maxBeforeBytes` | `write_file` and `edit_file` give the old text of a file of at most 1,048,576 bytes |
 | `maxStreamLine` | 16 MiB for one line of a streamed reply. A longer line is an error |
 | `maxErrorBody` | The program reads the first 65,536 bytes of an error reply |
 

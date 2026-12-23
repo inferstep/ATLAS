@@ -12,9 +12,13 @@ import com.inferstep.atlas.protocol.PermissionDecisionRequest
 import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.protocol.PermissionScope
 import com.inferstep.atlas.protocol.payloadOrNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -197,6 +201,26 @@ class HarnessClientTest {
             val done = events.last().payloadOrNull<DonePayload>()
             assertEquals(DoneStatus.STOPPED, done?.resolvedStatus())
             assertProgramEnded()
+        }
+
+    @Test
+    fun `a stop during the wait for the key ends the turn as stopped, and no program starts`() =
+        runBlocking {
+            clientOf("touch started; echo '$COMPLETED'")
+            val waitStarted = CompletableDeferred<Unit>()
+            val client =
+                HarnessClient(program.toPath()) {
+                    waitStarted.complete(Unit)
+                    awaitCancellation()
+                }
+
+            val events = async { client.agentTurn(task).toList() }
+            waitStarted.await()
+            client.cancelTurn()
+
+            val done = withTimeout(5_000) { events.await() }.single()
+            assertEquals(DoneStatus.STOPPED, done.payloadOrNull<DonePayload>()?.resolvedStatus())
+            assertFalse(File(folder, "started").exists())
         }
 
     @Test

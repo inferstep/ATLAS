@@ -89,6 +89,7 @@ The log line of the packet has three more numbers: the regions sent, the regions
 - The error text of a failed command can be in the state table and also in a region.
 - **One rule of Part 3b, section 3b.4 is not followed.** That rule keeps a region until the end of the task when it entered once.
   The frozen method chooses the regions again for each request, and only that form was measured. The replay counts the regions that leave.
+- A region that the model needs can stay out. The [session recall](session-recall.md) brings one back when the model names something of it.
 
 ## The replay on stored records
 
