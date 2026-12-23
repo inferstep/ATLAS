@@ -24,6 +24,13 @@ func TestRuleSentencesOfTheNewestMessage(t *testing.T) {
 		"Rules:\n- Never edit a.py\n- Add a test":  pathRule("Never edit a.py", "a.py"),
 		"1. Never edit a.py.\n2. Add a test.":      pathRule("Never edit a.py", "a.py"),
 
+		// The next line starts with a capital letter.
+		"Never change a.py\nFix the bug.": pathRule("Never change a.py", "a.py"),
+		"Do not change a.py\nDo not change b.py\nFix it": append(
+			pathRule("Do not change a.py", "a.py"), pathRule("Do not change b.py", "b.py")...),
+		"Never run `git push`\nFix it": commandRule("Never run `git push`", "git push"),
+		"Never change a.py\r\nFix it":  pathRule("Never change a.py", "a.py"),
+
 		// The command form.
 		"Never run `git push`.":             commandRule("Never run `git push`", "git push"),
 		"Do not execute \"make a.b\". Stop": commandRule("Do not execute \"make a.b\"", "make a.b"),
@@ -36,6 +43,8 @@ func TestRuleSentencesOfTheNewestMessage(t *testing.T) {
 		"Do not change the signature of `f` in `a.py`.":  nil,
 		"Do not change a.py or the tests.":               nil,
 		"Never change a.py\nwhen the build is running.":  nil,
+		"Never change a.py\nunless the test fails":       nil,
+		"never change a.py\nfix the bug":                 nil,
 		"Do not change, edit, delete a.py.":              nil,
 		"Fix b.py, but do not change a.py.":              nil,
 		"Why do you say that I must never change a.py?":  nil,
@@ -107,6 +116,18 @@ func TestACallAgainstAPath(t *testing.T) {
 		"git rm":                        {toolmap.Shell, toolmap.CallArguments{Command: "git rm -r docs"}, true},
 		"mv":                            {toolmap.Shell, toolmap.CallArguments{Command: "mv b.py src/a.py"}, true},
 		"sed in place":                  {toolmap.Shell, toolmap.CallArguments{Command: "sed -i.bak 's/a/b/' src/a.py"}, true},
+		"sed script":                    {toolmap.Shell, toolmap.CallArguments{Command: "sed -i '/docs/d' x.py"}, false},
+		"sed script after ''":           {toolmap.Shell, toolmap.CallArguments{Command: "sed -i '' '/docs/d' x.py"}, false},
+		"sed script after a suffix":     {toolmap.Shell, toolmap.CallArguments{Command: "sed -ibefore '/docs/d' x.py"}, false},
+		"sed scripts after -e":          {toolmap.Shell, toolmap.CallArguments{Command: "sed -i -e '/docs/d' -e 's/a/b/' x.py"}, false},
+		"sed script after --expression": {toolmap.Shell, toolmap.CallArguments{Command: "sed -i --expression '/docs/d' x.py"}, false},
+		"sed script and a hit":          {toolmap.Shell, toolmap.CallArguments{Command: "sed -i '/docs/d' src/a.py"}, true},
+		"sed with two files":            {toolmap.Shell, toolmap.CallArguments{Command: "sed -i -E 's/a/b/' x.py src/a.py"}, true},
+		"sed file after -e":             {toolmap.Shell, toolmap.CallArguments{Command: "sed -i -e 's/a/b/' src/a.py"}, true},
+		"sed file, joined -e":           {toolmap.Shell, toolmap.CallArguments{Command: "sed -i -es/a/b/ src/a.py"}, true},
+		"sed file, --expression=":       {toolmap.Shell, toolmap.CallArguments{Command: "sed -i --expression=s/a/b/ src/a.py"}, true},
+		"sed file after -f":             {toolmap.Shell, toolmap.CallArguments{Command: "sed -i -f fix.sed src/a.py"}, true},
+		"sed with a late -i":            {toolmap.Shell, toolmap.CallArguments{Command: "sed 's/a/b/' -i src/a.py"}, true},
 		"output":                        {toolmap.Shell, toolmap.CallArguments{Command: "echo x>src/a.py"}, true},
 		"output with a quoted path":     {toolmap.Shell, toolmap.CallArguments{Command: `echo x >> "docs/index.md"`}, true},
 		"here-document":                 {toolmap.Shell, toolmap.CallArguments{Command: "cat > src/a.py <<'E'\nx\nE"}, true},
