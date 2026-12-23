@@ -56,6 +56,92 @@ func TestSwitchMatrix(t *testing.T) {
 	}
 }
 
+// TestContextMethodPositions starts the endpoint program in each position of ATLAS_CONTEXT_METHOD, and reads the requests that
+// the engine gets for two long sessions: one with a typed rule, and one that names an old tool result again.
+func TestContextMethodPositions(t *testing.T) {
+	cases := slices.DeleteFunc(mechanismCases(t), func(c matrixCase) bool {
+		return c.name != "earlier task with a rule" && c.name != "old name again"
+	})
+	var product []string
+	for _, request := range replayWithSwitch(t, "CompiledPrompt", false, candidates{}, cases) {
+		product = append(product, request.body)
+	}
+	if off := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=off"); !slices.Equal(off, product) {
+		t.Error("off: the engine got other requests than the product sends")
+	}
+	if unset := engineRequests(t, cases); !slices.Equal(unset, product) {
+		t.Error("no setting: the engine got other requests than the product sends")
+	}
+
+	layer1 := strings.Join(engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=layer1"), "\n")
+	full := strings.Join(engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full"), "\n")
+	for _, text := range slices.Concat(textsOfSwitch["CompiledPrompt"], textsOfSwitch["SessionScope"]) {
+		if !strings.Contains(layer1, text) || !strings.Contains(full, text) {
+			t.Errorf("layer1 and full must send this text: %s", text)
+		}
+	}
+	for _, text := range textsOfSwitch["SessionRank"] {
+		if strings.Contains(layer1, text) || !strings.Contains(full, text) {
+			t.Errorf("full must send this text, and layer1 must not: %s", text)
+		}
+	}
+}
+
+// engineRequests starts the endpoint program with the settings and sends it the cases.
+// It gives the requests that the engine gets.
+func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []string {
+	var mu sync.Mutex
+	var sent []string
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/props":
+			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
+		case "/apply-template", "/tokenize":
+			io.WriteString(w, countingReply(t, r))
+		case "/v1/chat/completions":
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+			}
+			mu.Lock()
+			sent = append(sent, string(body))
+			mu.Unlock()
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, cases[0].reply)
+		}
+	}))
+	defer engine.Close()
+	started := startEndpoint(t, engine.URL, append(settings, "ATLAS_PARALLEL_SLOTS=2")...)
+	for _, c := range cases {
+		if status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request); status != http.StatusOK {
+			t.Fatalf("%v, %s: status %d, reply %s", settings, c.name, status, reply)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return slices.Clone(sent)
+}
+
+// textsOfSwitch has the texts that the model gets only when the switch is on. The texts are as in the JSON body.
+var textsOfSwitch = map[string][]string{
+	"CompiledPrompt": {"ATLAS made this message from the earlier part of this session."},
+	"SessionRank":    {"# Old parts of this session"},
+	"SessionRecall":  {"legacy_discount: none"},
+	"SessionScope": {
+		"The work for that message, as the messages",
+		`a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`,
+	},
+	"PlanElement": {`The active step of this plan: \"Correct the file\"`},
+}
+
+// neededSwitches are on in both positions of a switch that acts only together with them.
+var neededSwitches = map[string][]string{
+	"SessionScope":  {"CompiledPrompt"},
+	"PlanElement":   {"CompiledPrompt"},
+	"SessionRank":   {"CompiledPrompt"},
+	"SessionRecall": {"CompiledPrompt", "SessionRank"},
+}
+
 // checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
 func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 	t.Helper()
@@ -69,10 +155,21 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
 		}
 	}
+	for _, text := range textsOfSwitch[name] {
+		if !onlyWithOn(off, on, text) {
+			t.Errorf("the model must get this text with %s on, and not with %s off: %s", name, name, text)
+		}
+	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
 			"Fix: add a case to mechanismCases that makes %s act.", name, name)
 	}
+}
+
+// onlyWithOn tells if a request with the switch on has the text, and no request with the switch off has it.
+func onlyWithOn(off, on []sentRequest, text string) bool {
+	hasText := func(request sentRequest) bool { return strings.Contains(request.body, text) }
+	return !slices.ContainsFunc(off, hasText) && slices.ContainsFunc(on, hasText)
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
@@ -90,19 +187,18 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, sentRequest{to, current.name, string(body)})
+		if strings.Contains(string(body), "Write a short plan for the work that is left") {
+			return `{"choices":[{"message":{"role":"assistant","content":"- Read the file\n> Correct the file\n- Run the tests"},"finish_reason":"stop"}]}`
+		}
 		return current.reply
 	}
-	// Each prompt has 16384 tokens, the size from which masking replaces old tool results, and it fits in the slot.
-	tokens := `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/health":
 		case "/props":
 			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
-		case "/apply-template":
-			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
-		case "/tokenize":
-			io.WriteString(w, tokens)
+		case "/apply-template", "/tokenize":
+			io.WriteString(w, countingReply(t, r))
 		case "/v1/chat/completions":
 			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, receive("model", r))
@@ -124,6 +220,9 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
+	for _, needed := range neededSwitches[name] {
+		reflect.ValueOf(&handler).Elem().FieldByName(needed).SetBool(true)
+	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
 	server := httptest.NewServer(mux)
@@ -150,6 +249,24 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	mu.Lock()
 	defer mu.Unlock()
 	return sent
+}
+
+// countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from
+// which masking replaces old tool results, and it fits in the slot. A packet with no other message has 1 token, so old regions fit in it.
+func countingReply(t *testing.T, r *http.Request) string {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	switch {
+	case strings.HasPrefix(string(body), `{"messages":[{"content":"ATLAS made this message`):
+		return `{"prompt":"only a packet"}`
+	case r.URL.Path == "/apply-template":
+		return `{"prompt":"the prompt of the request"}`
+	case strings.Contains(string(body), "only a packet"):
+		return `{"tokens":[0]}`
+	}
+	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 }
 
 // expectedReply gives the reply of the engine. With EvidenceChain on, the final reply after a file change also has the completion note.
@@ -207,7 +324,19 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.Unmarshal(longTask, &request); err != nil {
 		t.Fatal(err)
 	}
-	start := request["messages"].([]any)[:2] // The system message and the task.
+	messages := request["messages"].([]any)
+	start := slices.Clone(messages[:2]) // The system message and the task.
+	messages[1] = map[string]string{"role": "user", "content": "Write total.py. Never change numbers.txt."}
+	taskWithRule := encode(t, request)
+	// An old result has the name legacy_discount, and the newest model message has it again.
+	nameAgain := slices.Insert(slices.Clone(messages), 2,
+		any(json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_old","type":"function","function":{"name":"grep","arguments":"{}"}}]}`)),
+		any(map[string]string{"role": "tool", "tool_call_id": "call_old", "content": "legacy_discount: none"}))
+	newest := maps.Clone(messages[len(messages)-2].(map[string]any))
+	newest["content"] = "Now I use legacy_discount."
+	nameAgain[len(nameAgain)-2] = newest
+	request["messages"] = nameAgain
+	oldName := encode(t, request)
 	request["messages"] = start
 	newTask := encode(t, request)
 	request["messages"] = append(slices.Clone(start),
@@ -229,6 +358,15 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Read file notes.md, lines 1-1\n1: One line."})
 	fileRead := encode(t, request)
 
+	// The reply writes total.py. The user forbids it, or the session wrote the same function to another file.
+	request["messages"] = append(slices.Clone(start), map[string]string{"role": "user", "content": "Never change total.py."})
+	forbiddenWrite := encode(t, request)
+	request["messages"] = append(slices.Clone(start),
+		map[string]any{"role": "assistant", "content": "", "tool_calls": []openai.ToolCall{{ID: "call_1", Type: "function",
+			Function: openai.FunctionCall{Name: "write", Arguments: string(encode(t, map[string]string{"path": "numbers.py", "content": code}))}}}},
+		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: numbers.py"})
+	functionWritten := encode(t, request)
+
 	// The first row of the loop excerpts is an answer that counts until its end.
 	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
 	if err != nil {
@@ -242,20 +380,26 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.NewDecoder(file).Decode(&loop); err != nil || loop.Channel != "answer" {
 		t.Fatalf("read a loop in the channel %q (error %v), want an answer", loop.Channel, err)
 	}
-	loopText, done := strings.Join(loop.Tokens, ""), "Done."
+	loopText, done, promise := strings.Join(loop.Tokens, ""), "Done.", "I'll look into the total."
 
 	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
 	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
 		Name: "write", Arguments: string(encode(t, map[string]string{"path": "total.py", "content": code}))}}
 	edit := openai.ToolCallDelta{ID: "call_2", Type: "function", Function: &openai.FunctionDelta{
 		Name: "edit", Arguments: `{"path":"notes.md","oldString":"Two lines.","newString":"No line."}`}}
+	codeWrite := engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")
 	return []matrixCase{
 		{"old tool results", longTask, answer},
+		{"earlier task with a rule", taskWithRule, answer},
+		{"old name again", oldName, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
-		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
+		{"code write", newTask, codeWrite},
+		{"write against a rule", forbiddenWrite, codeWrite},
+		{"function of another file", functionWritten, codeWrite},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
+		{"promised work", newTask, engineStream(t, openai.Delta{Content: &promise}, "stop")},
 	}
 }
 

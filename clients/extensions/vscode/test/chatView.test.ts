@@ -1,17 +1,35 @@
-// The chat view: a turn with the production client, and what the view makes of
-// each event of a turn's stream.
+// The chat view: a task with a stand-in for the harness program, and what the view
+// makes of each event of a task.
 
-import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The lines the view writes to its output channel.
 const logged = vi.hoisted(() => ({ lines: [] as string[] }));
+/** The open folders of the window. */
+const workspace = vi.hoisted(() => ({ folders: undefined as unknown }));
+/** The buttons of each native notification. */
+const notifications = vi.hoisted(() => ({ buttons: [] as string[][] }));
 
 vi.mock('vscode', () => ({
-	window: { createOutputChannel: () => ({ appendLine: (line: string) => logged.lines.push(line) }) },
-	workspace: { getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }) },
+	window: {
+		createOutputChannel: () => ({ appendLine: (line: string) => logged.lines.push(line) }),
+		showInformationMessage: (_text: string, ...buttons: string[]) => {
+			notifications.buttons.push(buttons);
+			return Promise.resolve(undefined);
+		},
+	},
+	workspace: {
+		getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
+		get workspaceFolders() {
+			return workspace.folders;
+		},
+	},
 }));
 
-import type { Memento, Uri } from 'vscode';
+import type { Uri } from 'vscode';
 import { doneOutcome } from '../src/session/doneOutcome';
 import { predictEdit } from '../src/session/editPreview';
 import { ChatViewProvider } from '../src/ui/chatView';
@@ -22,30 +40,19 @@ import { DiffProvider } from '../src/ui/diffProvider';
 interface ViewInternals {
 	view: { webview: { postMessage(message: unknown): Promise<boolean> } };
 	runTurn(text: string): Promise<void>;
+	newConversation(): Promise<void>;
 	transcript: unknown[];
 	turns: { busy: boolean };
-	dispatch(type: string, data: unknown, client: unknown): Promise<void>;
+	dispatch(type: string, data: unknown, harness: unknown): Promise<void>;
 	readLocalFile(target: string): Promise<string | undefined>;
-	mismatch: {
-		recordToolCall(tool: string, args: unknown): Promise<void>;
-		recordToolResult(tool: string, success: boolean): Promise<void>;
-	};
-	permissions: {
-		handleRequest(client: unknown, sessionId: string, payload: unknown): void;
-		handleDenied(tool: string): void;
-	};
+	permissions: { handleRequest(harness: unknown, payload: unknown): void };
 	promptPrediction: unknown;
-	snapshots: Map<string, { path: string; before: string | undefined }[]>;
+	appliedDiffs: Map<number, unknown>;
 }
 
 /** A chat view whose webview is a list: each message the view posts lands in `posted`. */
-function chatWithPosts(): { chat: ViewInternals; posted: unknown[] } {
-	const workspaceState = { get: (_key: string, fallback: unknown) => fallback };
-	const chat = new ChatViewProvider(
-		undefined as unknown as Uri,
-		new DiffProvider(),
-		workspaceState as unknown as Memento,
-	) as unknown as ViewInternals;
+function chatWithPosts(extensionFolder = ''): { chat: ViewInternals; posted: unknown[] } {
+	const chat = new ChatViewProvider({ fsPath: extensionFolder } as Uri, new DiffProvider()) as unknown as ViewInternals;
 	const posted: unknown[] = [];
 	chat.view = {
 		webview: {
@@ -58,29 +65,102 @@ function chatWithPosts(): { chat: ViewInternals; posted: unknown[] } {
 	return { chat, posted };
 }
 
-describe('a turn with the production client', () => {
-	it('ends at once with the text that the chat comes back with the new harness', async () => {
-		const { chat } = chatWithPosts();
+describe('a task', () => {
+	let folder: string;
+
+	beforeEach(() => {
+		folder = mkdtempSync(join(tmpdir(), 'atlas-chat-'));
+		mkdirSync(join(folder, 'bin'));
+		vi.stubEnv('ATLAS_API_KEY', 'secret-key');
+		logged.lines = [];
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		workspace.folders = undefined;
+		rmSync(folder, { recursive: true });
+	});
+
+	it('runs the program of the extension folder in the first folder of the window', async () => {
+		workspace.folders = [{ uri: { scheme: 'file', fsPath: '/work/first' } }, { uri: { scheme: 'file', fsPath: '/work/second' } }];
+		// The program answers with the task line that it got.
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			read -r task
+			echo '{"type":"future_event","data":'"$task"'}'
+			echo '{"type":"done","data":{"status":"completed","summary":""}}'`, { mode: 0o755 });
+		const { chat } = chatWithPosts(folder);
+
+		await chat.runTurn('hello');
+
+		expect(logged.lines[0]).toContain('/work/first');
+		expect(chat.transcript).toEqual([
+			{ type: 'userMessage', text: 'hello' },
+			{ type: 'doneSummary', ...doneOutcome({ status: 'completed' }) },
+			{ type: 'turnDone' },
+		]);
+		expect(JSON.stringify([chat.transcript, logged.lines])).not.toContain('secret-key');
+		expect(chat.turns.busy).toBe(false);
+	});
+
+	it.each([
+		['no folder', undefined],
+		['a folder that is not on disk', [{ uri: { scheme: 'memfs', fsPath: '/work' } }]],
+	])('starts no program in a window with %s', async (_name, folders) => {
+		workspace.folders = folders;
+		const { chat } = chatWithPosts(folder);
 
 		await chat.runTurn('hello');
 
 		expect(chat.transcript).toEqual([
 			{ type: 'userMessage', text: 'hello' },
-			{
-				type: 'turnError',
-				message:
-					'This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. The chat comes back with the new harness.',
-			},
-			{ type: 'turnDone' },
+			{ type: 'turnError', message: 'The chat needs an open folder on disk. Open a folder, then send the message again.' },
 		]);
 		expect(chat.turns.busy).toBe(false);
 	});
+
+	it('leaves nothing in a new conversation that starts while the task runs', async () => {
+		workspace.folders = [{ uri: { scheme: 'file', fsPath: '/work/first' } }];
+		// The program sends its last text after the stop.
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			while read -r line; do :; done
+			echo '{"type":"text","data":{"content":"late text"}}'
+			echo '{"type":"done","data":{"status":"stopped","summary":""}}'`, { mode: 0o755 });
+		const { chat, posted } = chatWithPosts(folder);
+		const oldTask = chat.runTurn('old message');
+
+		await chat.newConversation();
+		await oldTask;
+
+		expect(chat.transcript).toEqual([]);
+		expect(posted.at(-1)).toEqual({ type: 'reset' });
+
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			read -r task
+			echo '{"type":"future_event","data":'"$task"'}'
+			echo '{"type":"done","data":{"status":"completed","summary":""}}'`, { mode: 0o755 });
+		await chat.runTurn('new message');
+		expect(logged.lines[0]).toContain('new message');
+		expect(logged.lines[0]).not.toContain('old message');
+		expect(logged.lines[0]).not.toContain('late text');
+	});
 });
 
-const V3_STAGES = ['v3_phase', 'v3_sandbox', 'v3_repair', 'v3_plansearch', 'v3_divsampling', 'v3_select', 'v3_probe',
-	'v3_self_test', 'v3_plan'];
-// Streams the panel drops without a word: they would only churn the DOM.
-const DROPPED = ['turn_start', 'llm_token', 'v3_token', 'v3_llm_start', 'v3_llm_end', 'v3_reasoning_token'];
+describe('the buttons of a permission prompt', () => {
+	it.each([
+		['write_file', false, ['View Diff', 'Allow Once', 'Allow for Session', 'Deny']],
+		['delete_file', true, ['Allow Once', 'Deny']],
+	])('for %s', async (tool, oneTimeOnly, buttons) => {
+		const { chat, posted } = chatWithPosts();
+		chat.readLocalFile = async () => 'old\n';
+		notifications.buttons = [];
+		const request = { tool_name: tool, args: { path: 'a.py', content: 'new\n' }, message: 'Allow it?', tool_call_id: 'permission-1' };
+
+		await chat.dispatch('permission_request', request, undefined);
+
+		expect(posted).toMatchObject([{ type: 'permissionPrompt', tool, oneTimeOnly }]);
+		expect(notifications.buttons).toEqual([buttons]);
+	});
+});
 
 /** An event's type and data, and the messages the view posts for it. */
 type EventRow = [type: string, data: unknown, messages: unknown[]];
@@ -90,29 +170,9 @@ describe('what the chat view posts for each event of the stream', () => {
 		['text', { content: 'hi' }, [{ type: 'assistantDelta', text: 'hi' }]],
 		['text', {}, []],
 		['reasoning_token', { text: 'r' }, [{ type: 'reasoningDelta', text: 'r' }]],
-		['plan_loaded', { steps: [{ id: '1', action: 'edit', target: 'a.py' }], revision: 2 },
-			[{ type: 'planLoaded', steps: [{ id: '1', label: 'edit a.py' }], revision: 2 }]],
-		['plan_loaded', { steps: [] }, [{ type: 'planLoaded', steps: [], revision: 0 }]],
-		['plan_loaded', {}, []],
-		['plan_adherence', { matched: true, step_id: '1' }, [{ type: 'planStep', stepId: '1' }]],
-		['plan_adherence', { matched: false, step_id: '1' }, []],
-		['plan_revise', { reason: 'drift' }, [{ type: 'note', text: 'Plan going off track — revising (drift).' }]],
-		['plan_revise', {}, [{ type: 'note', text: 'Plan going off track — revising (off-plan streak).' }]],
-		['llm_call_start', {}, [{ type: 'progress', text: 'Thinking…' }]],
-		['llm_prompt_progress', { pct: 0.5 }, [{ type: 'progress', text: 'Processing prompt 50%…' }]],
-		['llm_prompt_progress', { pct: 0 }, [{ type: 'progress', text: 'Processing prompt…' }]],
-		['llm_first_token', {}, [{ type: 'progress', text: '' }]],
-		['llm_call_end', {}, [{ type: 'progress', text: '' }]],
-		['v3_progress', { message: 'probing' }, [{ type: 'progress', text: 'V3: probing' }]],
-		['v3_progress', {}, []],
-		...V3_STAGES.map((type): EventRow => [type, { stage: 'plan', detail: '3 of 5' }, [{ type: 'progress', text: 'V3: plan — 3 of 5' }]]),
-		['v3_plan', { stage: 'plan' }, [{ type: 'progress', text: 'V3: plan' }]],
-		['v3_plan', {}, []],
-		['v3_structural_veto', {}, [{ type: 'badge', text: 'Candidate rejected (unresolved-call veto)' }]],
 		['error', { error: 'boom' }, [{ type: 'turnError', message: 'boom' }]],
 		['error', {}, [{ type: 'turnError', message: 'unknown stream error' }]],
 		['done', { status: 'completed' }, [{ type: 'doneSummary', ...doneOutcome({ status: 'completed' }) }]],
-		...DROPPED.map((type): EventRow => [type, { token: 'x' }, []]),
 	])('%s %j', async (type, data, messages) => {
 		const { chat, posted } = chatWithPosts();
 		logged.lines = [];
@@ -130,46 +190,49 @@ describe('what the chat view posts for each event of the stream', () => {
 		expect(logged.lines[0]).toContain("unhandled event 'future_event'");
 	});
 
-	it('snapshots an edit target at its tool call, and its result offers the applied diff', async () => {
+	it('a successful call offers the exact change, also with no permission prompt', async () => {
 		const { chat, posted } = chatWithPosts();
-		const files: Record<string, string> = { 'a.py': 'before' };
-		chat.readLocalFile = async (target) => files[target];
-		const recorded: unknown[] = [];
-		chat.mismatch = {
-			recordToolCall: async (tool, args) => { recorded.push(['call', tool, args]); },
-			recordToolResult: async (tool, success) => { recorded.push(['result', tool, success]); },
-		};
 		const args = { path: 'a.py', content: 'after' };
 
 		await chat.dispatch('tool_call', { name: 'write_file', args }, undefined);
-		files['a.py'] = 'after';
-		await chat.dispatch('tool_result', { tool: 'write_file', success: true, elapsed: '1ms', data: { summary: 'wrote a.py' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote a.py', before: 'before' } }, undefined);
 
 		expect(posted).toEqual([
 			{ type: 'toolCall', name: 'write_file', detail: JSON.stringify(args) },
-			{ type: 'toolResult', tool: 'write_file', success: true, elapsed: '1ms', error: undefined, diffId: 1, summary: 'wrote a.py' },
+			{ type: 'toolResult', tool: 'write_file', success: true, error: undefined, diffId: 1, summary: 'wrote a.py' },
 		]);
-		expect(recorded).toEqual([['call', 'write_file', args], ['result', 'write_file', true]]);
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ tool: 'write_file', change: { path: 'a.py', left: 'before', right: 'after' } });
 	});
 
-	// The turn loop awaits dispatch for each event, so the next event is read
-	// only once this one is handled. A read of a local file the test holds
-	// open shows whether dispatch waits for it.
-	it('a tool call is handled only once its target has been read', async () => {
+	it('a new file has an empty old text', async () => {
 		const { chat } = chatWithPosts();
-		let finishRead: (text: string) => void = () => {};
-		chat.readLocalFile = () => new Promise((resolve) => { finishRead = resolve; });
-		chat.mismatch = { recordToolCall: async () => {}, recordToolResult: async () => {} };
-		let handled = false;
 
-		const dispatched = chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined)
-			.then(() => { handled = true; });
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(handled).toBe(false);
-		finishRead('before');
-		await dispatched;
+		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'new.py', content: 'text' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote new.py', before: '' } }, undefined);
 
-		expect(chat.snapshots.get('write_file')).toEqual([{ path: 'a.py', before: 'before' }]);
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ change: { path: 'new.py', left: '', right: 'text' } });
+	});
+
+	it('two edits of one file in one reply give two changes', async () => {
+		const { chat } = chatWithPosts();
+
+		await chat.dispatch('tool_call', { name: 'edit_file', args: { path: 'a.py', old_str: 'one', new_str: '1' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'edit_file', success: true, data: { summary: 'changed', before: 'one two' } }, undefined);
+		await chat.dispatch('tool_call', { name: 'edit_file', args: { path: 'a.py', old_str: 'two', new_str: '2' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'edit_file', success: true, data: { summary: 'changed', before: '1 two' } }, undefined);
+
+		expect(chat.appliedDiffs.get(1)).toMatchObject({ change: { left: 'one two', right: '1 two' } });
+		expect(chat.appliedDiffs.get(2)).toMatchObject({ change: { left: '1 two', right: '1 2' } });
+	});
+
+	it('a result without the old text offers no change', async () => {
+		const { chat, posted } = chatWithPosts();
+
+		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined);
+		await chat.dispatch('tool_result', { tool: 'write_file', success: true, data: { summary: 'wrote a.py' } }, undefined);
+
+		expect(posted[1]).toEqual({ type: 'toolResult', tool: 'write_file', success: true, summary: 'wrote a.py' });
+		expect(chat.appliedDiffs.size).toBe(0);
 	});
 
 	it('a permission prompt opens only once the file it would change has been read', async () => {
@@ -177,10 +240,10 @@ describe('what the chat view posts for each event of the stream', () => {
 		let finishRead: (text: string) => void = () => {};
 		chat.readLocalFile = () => new Promise((resolve) => { finishRead = resolve; });
 		let prompted = 0;
-		chat.permissions = { handleRequest: () => { prompted += 1; }, handleDenied: () => {} };
+		chat.permissions = { handleRequest: () => { prompted += 1; } };
 		let handled = false;
 
-		const dispatched = chat.dispatch('permission_request', { tool_name: 'write_file', args: { path: 'a.py', content: 'x' } }, 'the client')
+		const dispatched = chat.dispatch('permission_request', { tool_name: 'write_file', args: { path: 'a.py', content: 'x' } }, 'the harness')
 			.then(() => { handled = true; });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(handled).toBe(false);
@@ -193,11 +256,9 @@ describe('what the chat view posts for each event of the stream', () => {
 
 	it('a failed tool result offers no diff and no summary', async () => {
 		const { chat, posted } = chatWithPosts();
-		chat.readLocalFile = async () => 'before';
-		chat.mismatch = { recordToolCall: async () => {}, recordToolResult: async () => {} };
 
 		await chat.dispatch('tool_call', { name: 'write_file', args: { path: 'a.py', content: 'x' } }, undefined);
-		const failed = { tool: 'write_file', success: false, error: 'refused', data: { summary: 'half written' } };
+		const failed = { tool: 'write_file', success: false, error: 'refused', data: { summary: 'half written', before: 'before' } };
 		await chat.dispatch('tool_result', failed, undefined);
 
 		expect(posted[1]).toEqual({ type: 'toolResult', tool: 'write_file', success: false, error: 'refused' });
@@ -208,25 +269,21 @@ describe('what the chat view posts for each event of the stream', () => {
 		chat.readLocalFile = async () => 'old\n';
 		const seen: unknown[] = [];
 		chat.permissions = {
-			handleRequest: (client, sessionId, payload) => { seen.push([client, typeof sessionId, payload, chat.promptPrediction]); },
-			handleDenied: () => {},
+			handleRequest: (harness, payload) => { seen.push([harness, payload, chat.promptPrediction]); },
 		};
 		const payload = { tool_name: 'write_file', args: { path: 'a.py', content: 'new\n' } };
 
-		await chat.dispatch('permission_request', payload, 'the client');
+		await chat.dispatch('permission_request', payload, 'the harness');
 
-		expect(seen).toEqual([['the client', 'string', payload, predictEdit('write_file', payload.args, 'old\n')]]);
+		expect(seen).toEqual([['the harness', payload, predictEdit('write_file', payload.args, 'old\n')]]);
 		expect(chat.promptPrediction).toBeUndefined();
 	});
 
-	it('a permission the proxy denied dismisses the prompt and posts a note', async () => {
+	it('a denied permission posts a note', async () => {
 		const { chat, posted } = chatWithPosts();
-		const denied: string[] = [];
-		chat.permissions = { handleRequest: () => {}, handleDenied: (tool) => { denied.push(tool); } };
 
-		await chat.dispatch('permission_denied', { tool: 'run_command' }, undefined);
+		await chat.dispatch('permission_denied', { tool: 'write_file' }, undefined);
 
-		expect(denied).toEqual(['run_command']);
-		expect(posted).toEqual([{ type: 'note', text: "Permission denied for 'run_command'." }]);
+		expect(posted).toEqual([{ type: 'note', text: "Permission denied for 'write_file'." }]);
 	});
 });

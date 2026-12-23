@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/candidates"
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
@@ -37,7 +38,13 @@ func sameReply(got, want openai.AssistantReply) bool {
 // applyRoute gives the route with the apply gate on. The model gives the next reply for each request.
 func applyRoute(t *testing.T, store *session.Store, stream bool, replies ...openai.AssistantReply) *formExchange {
 	t.Helper()
-	return switchedRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true, Sessions: store}, func(n int, _ *http.Request) (*http.Response, error) {
+	return repliesRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true, Sessions: store}, stream, replies...)
+}
+
+// repliesRoute gives the route with the given switches. The model gives the next reply for each request.
+func repliesRoute(t *testing.T, h ChatCompletions, stream bool, replies ...openai.AssistantReply) *formExchange {
+	t.Helper()
+	return switchedRoute(t, h, func(n int, _ *http.Request) (*http.Response, error) {
 		if n > len(replies) {
 			t.Fatalf("the model got request %d, want at most %d", n, len(replies))
 		}
@@ -63,7 +70,7 @@ func TestApplyGateGivesTheClientTheRepairedEdit(t *testing.T) {
 		if len(x.generations) != 2 || !strings.Contains(string(x.generations[1]), `Call 1, check apply, field \"/oldString\": the old text is not in the file.`) {
 			t.Errorf("%d model requests, want 2, and the second one must tell the call and the cause", len(x.generations))
 		}
-		if decisions := applyDecisions(savedOpenRequest(t, dataDir)); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "pass c2"}) {
+		if decisions := checkDecisions(savedOpenRequest(t, dataDir), "apply"); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "pass c2"}) {
 			t.Errorf("the session record has the apply decisions %q", decisions)
 		}
 		for _, private := range []string{"total.py", "append(", "Write total"} {
@@ -74,11 +81,11 @@ func TestApplyGateGivesTheClientTheRepairedEdit(t *testing.T) {
 	})
 }
 
-// applyDecisions gives the gate decisions and the repair of the kind apply in a session record, each with its candidate.
-func applyDecisions(saved session.SavedRequest) []string {
+// checkDecisions gives the gate decisions and the repair of one check in a session record, each with its candidate.
+func checkDecisions(saved session.SavedRequest, check string) []string {
 	var decisions []string
 	for _, event := range saved.Events {
-		if event.Payload["gate"] != "apply" {
+		if event.Payload["gate"] != check {
 			continue
 		}
 		decision, ok := event.Payload["decision"].(string)
@@ -134,7 +141,7 @@ func TestApplyGateKeepsTheReplyWhenTheRepairIsNotGood(t *testing.T) {
 				if len(x.generations) != 2 {
 					t.Errorf("%d model requests, want 2", len(x.generations))
 				}
-				if decisions := applyDecisions(savedOpenRequest(t, dataDir)); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "reject c2"}) {
+				if decisions := checkDecisions(savedOpenRequest(t, dataDir), "apply"); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "reject c2"}) {
 					t.Errorf("the session record has the apply decisions %q", decisions)
 				}
 			})
@@ -263,4 +270,43 @@ func TestApplyGateKeepsTheReplyAfterAnInternalError(t *testing.T) {
 	if !strings.Contains(x.log.String(), `"msg":"apply check failed"`) || !strings.Contains(x.log.String(), `"outcome":"complete"`) {
 		t.Errorf("the log has no line of the internal error, or the request is not complete:\n%s", x.log.String())
 	}
+}
+
+// The repair request cannot be counted. The client gets the reply from before the gate,
+// and the request stays at Level 1: there is no level_down in the log, on /events or in the record.
+func TestApplyGateStaysAtLevel1WhenTheRepairCannotBeCounted(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		dataDir := t.TempDir()
+		first := replyOf(call("call_0", "edit", editOfMissingText))
+		engine := &recordingEngine{
+			replies:        []string{engineWire(t, first, "tool_calls", openai.Usage{CompletionTokens: 4}, stream)},
+			countFailsFrom: 3,
+		} // The first request counts its tokens one time with two counting requests, so the count of the repair request fails.
+		x := recordingRoute(ChatCompletions{FormChecks: true, ApplyGate: true, Masking: true, ContextTokens: 1 << 20,
+			Sessions: session.NewStore(session.Options{DataDir: dataDir})}, engine)
+		sub := events.Default.Subscribe()
+		defer events.Default.Unsubscribe(sub)
+
+		w := x.post(recordedRequest(t, 4, stream, wroteTotal(modelTotal)...))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || got.failure != "" || !sameReply(got.message, first) {
+			t.Errorf("client got %d %q %+v, want the first reply", w.Code, got.failure, got.message)
+		}
+		if len(engine.chats) != 1 {
+			t.Errorf("the engine got %d chat requests, want 1", len(engine.chats))
+		}
+		all := drainEvents(t, sub)
+		if downs := stageEvents(all, "level", "level_down"); len(downs) != 0 || strings.Contains(x.log.String(), `"msg":"level_down"`) {
+			t.Errorf("level_down events = %d, and the log holds level_down %t, want none:\n%s",
+				len(downs), strings.Contains(x.log.String(), `"msg":"level_down"`), x.log.String())
+		}
+		saved := savedOpenRequest(t, dataDir)
+		if downs, masks := stageEvents(saved.Events, "level", "level_down"), stageEvents(saved.Events, "mask", "count_failed"); len(downs) != 0 || len(masks) != 1 {
+			t.Errorf("the saved record has %d level_down and %d mask count_failed, want 0 and 1", len(downs), len(masks))
+		}
+		if decisions := checkDecisions(saved, "apply"); !reflect.DeepEqual(decisions, []string{"repair c1"}) {
+			t.Errorf("the session record has the apply decisions %q, want [repair c1]", decisions)
+		}
+	})
 }

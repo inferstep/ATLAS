@@ -31,8 +31,10 @@ from tests.atlas.event_harness import iter_events, iter_sse_lines
 # --- making events ----------------------------------------------------------
 
 def test_event_ids_are_evt_plus_8_hex_and_unique():
-    ids = {new_event_id() for _ in range(1000)}
-    assert len(ids) == 1000
+    # 10 IDs find a constant generator. An ID has 32 random bits, so 1000 IDs
+    # repeat by chance in about 1 of 8,600 runs.
+    ids = {new_event_id() for _ in range(10)}
+    assert len(ids) == 10
     for eid in ids:
         assert re.fullmatch(r"evt_[0-9a-f]{8}", eid), eid
 

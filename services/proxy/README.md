@@ -29,10 +29,12 @@ The endpoint reads these settings from the environment:
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
 | ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. The setting does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
-| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three counts below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value then stops the start. |
+| ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true` or `ATLAS_CANDIDATES=true`. Its gain is not measured ([registration of the round](../../docs/reports/4.0/integrated-round-context-method.md)). |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting, the three counts below and `ATLAS_V3_STAGES_OFF` below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value then stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_CANDIDATES | 6 | The largest number of candidates of one V3 request: 1 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
+| ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The ten names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. The stages `probe` and `self_tests` do no work for a request of the endpoint, so to name them has no effect on the reply. |
 
 With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
 This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).
@@ -58,7 +60,7 @@ A request with `stream: false` gets no reasoning of V3 and no ATLAS line.
 The endpoint sets no time limit for V3. The three counts are the limit, and the request ends when the client leaves.
 A reply with two or more code files divides the model calls in equal parts between its V3 requests.
 With the switch on, the endpoint does not start when the address or a count is wrong.
-With the switch off, the endpoint does not read these four settings and sends V3 no request.
+With the switch off, the endpoint does not read these five settings and sends V3 no request.
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
@@ -76,6 +78,32 @@ A step is one assistant message with tool calls and all its results. The member 
 When these steps do not fit the engine slot, or the profile does not know the client, the rule of the 3 newest results applies
 ([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
 
+The switch `CompiledPrompt` is off. The research setting `ATLAS_CONTEXT_METHOD` turns it on with `layer1` or `full`. With it on, the endpoint can replace the old part of a long session
+with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 newest steps stay in full.
+This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
+In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
+Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
+The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message.
+With it on, the message also shows the old parts of the session that match the current request best, word for word.
+The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
+([rules and replay](../../docs/reports/4.0/session-index.md)).
+The switch `SessionRecall` is off too, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `SessionRank` also acts.
+With it on, the message shows an old part again when the model names something of it that the request does not show.
+For a request with no name, such as "fix it", it shows a part of the files that the last task with a change wrote.
+The flag `-session-recall` of the test program turns it on. Its gain is not measured
+([rules and replay](../../docs/reports/4.0/session-recall.md)).
+
+The switch `SessionScope` is off, and `ATLAS_CONTEXT_METHOD` turns it on with `layer1` or `full`. It acts only when `CompiledPrompt` sends its message.
+With it on, that message also has a short card with the facts of each earlier task: its files, its commands and its last reply.
+It also has the sentences of earlier user messages that can be rules for the complete session.
+When the new parts do not fit, the endpoint sends the message without them.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-session-scope`.
+Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)).
+
+The switch `PlanElement` is off, and it has no environment variable. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
+and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
+
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
 When the client sends such pairs at the end of the messages, the endpoint appends the cut reasoning to the engine request body before masking.
@@ -88,6 +116,25 @@ With it on, the endpoint compares each edit of a reply with the text of the file
 When the client cannot apply an edit, the endpoint asks the model one time to correct the old text and the new text.
 When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
 The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
+
+The switch `SyntaxCheck` is off, and it has no environment variable. With it on, the endpoint sends each code file that a reply writes to the V3 service, which parses it and runs no code.
+When a file does not parse, the endpoint asks the model one time to correct the text of that file. `ApplyGate` and `SyntaxCheck` share this one repair.
+When the repair fails, the client gets the reply unchanged. A file that V3 does not parse is not checked, and that changes nothing.
+The switch needs `FormChecks` and the V3 address (`V3URL`). `cmd/atlas-endpoint/main.go` gives that address only with the candidate step on
+([rule and harm replay](../../docs/reports/4.0/apply-gate.md#the-parse-check-of-a-written-file)).
+
+The switch `SessionRuleGate` is off, and it has no environment variable. With it on, the endpoint reads rules such as "Never change `a.py`." or "Do not run `git push`." in the messages that the user typed.
+When a reply has a tool call against such a rule, the endpoint asks the model one time to select the next step again.
+
+The switch `SessionRowRepair` is off, and it has no environment variable. With it on, the endpoint finds a write or an edit that defines a Python function or class which the session already wrote to another file.
+It then asks the model one time to select the next step again. `SessionRuleGate` and `SessionRowRepair` share this one repair.
+When the repair fails, or when the model keeps its call, the client gets the reply unchanged. The two checks never block a call.
+Each switch needs `FormChecks` and a client that the profile recognizes ([rules, limits and harm replay](../../docs/reports/4.0/session-gates.md)).
+
+The switch `TextGates` is off, and it has no environment variable. With it on, the endpoint reads each final reply that has text and no tool call.
+When the reply promises work and stops, the endpoint asks the model one time for the tool call or the complete answer.
+When the new reply fails a check, the client gets the first reply unchanged.
+The switch needs `FormChecks` ([rules and harm replay](../../docs/reports/4.0/text-gates.md)).
 
 The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).

@@ -569,6 +569,24 @@ Resolve every direct-identifier call in a Python source against its local defs, 
 
 `ok: false` means the check could not run (tree-sitter unavailable, non-UTF-8 source) and the caller fails open. Malformed Python does not produce `ok: false` — tree-sitter parses tolerantly. `unresolved` is the complete list (no cap): the caller diffs original-vs-edited lists, and a truncated list would make that comparison unsound. `wildcard_imports: true` reports that the source contains `from x import *`; unresolved reporting is suppressed in that case (the wildcard may supply any name), so it always accompanies an empty `unresolved`.
 
+### POST /internal/parse_check
+
+Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint calls this route only when its research switch `SyntaxCheck` is on ([services/proxy/README.md](../../services/proxy/README.md)).
+
+**Request:**
+```json
+{"path": "app.py", "source": "<complete text of the file>"}
+```
+
+**Response:**
+```json
+{"status": "failed", "error": "File \"app.py\", line 2\nSyntaxError: expected ':'"}
+```
+
+`status` is `passed`, `failed` or `not_checked`. The ending of `path` decides the language, and only Python (`.py`, `.pyw`, `.pyi`) has a parser. Each other file gives `not_checked`, which is not a pass. `error` is empty unless `status` is `failed`. The grammar is the one of the Python version of the service (3.13).
+
+A body that is not a JSON object, an empty `path`, or a `path` or `source` that is not a string gives status 400.
+
 ### POST /internal/embedded_script_check
 
 Syntax-check the JavaScript (and brace-balance the CSS) *embedded* in a file — what the sandbox's `/syntax-check` is blind to, because it sees the host language only. Two carriers are handled: `<script>`/`<style>` blocks in `.html`/`.htm`/`.jinja`/`.jinja2` files, and HTML held in a **Python string literal** (the `render_template_string` shape). Backs the proxy's embedded-script gate on `edit_file`, `insert_after`, `replace_lines`, `structural_edit` and the `write_file` branches.

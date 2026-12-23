@@ -8,23 +8,17 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { AtlasClient } from '../client/atlasClient';
+import { Harness } from '../client/harness';
 import type {
 	DoneEventData,
 	ErrorEventData,
-	LlmPromptProgressEventData,
 	PermissionDeniedEventData,
 	PermissionMode,
 	PermissionRequestEventData,
-	PlanAdherenceEventData,
-	PlanLoadedEventData,
-	PlanReviseEventData,
 	ReasoningTokenEventData,
-	TaskMode,
 	TextEventData,
 	ToolCallEventData,
 	ToolResultEventData,
-	V3ProgressEventData,
-	V3StageEventData,
 } from '../client/types';
 import { editTargetPath, predictEdit, type EditPrediction } from '../session/editPreview';
 import { doneOutcome, type DoneOutcome } from '../session/doneOutcome';
@@ -32,23 +26,13 @@ import { summarizeToolResult } from '../session/toolSummary';
 import {
 	PendingPermission,
 	PermissionFlow,
-	type DismissReason,
 	type PermissionChoice,
-	type PermissionPoster,
-	commandOf,
 	isOneTimeOnly,
 } from '../session/permissionFlow';
-import { NO_HARNESS_CLIENT, TurnManager } from '../session/turnManager';
-import { describeForLog, renderError } from '../util/errors';
-import { MismatchDetector } from '../workspace/mismatch';
+import { TurnManager } from '../session/turnManager';
+import { describeForLog } from '../util/errors';
 import { DiffProvider } from './diffProvider';
 import type { StatusBar } from './statusBar';
-
-/** workspaceState key for the mismatch warning's "Don't show again". */
-export const MISMATCH_DISMISSED_KEY = 'atlas.mismatchWarningDismissed';
-
-/** workspaceState key for the Work/Question selection. */
-export const TASK_MODE_KEY = 'atlas.taskMode';
 
 /** Messages the extension posts INTO the webview (media/chat.js). */
 type OutboundMessage =
@@ -56,19 +40,14 @@ type OutboundMessage =
 	| { type: 'assistantDelta'; text: string }
 	| { type: 'reasoningDelta'; text: string }
 	| { type: 'toolCall'; name: string; detail: string }
-	| { type: 'toolResult'; tool: string; success: boolean; elapsed?: string; error?: string; diffId?: number; summary?: string }
+	| { type: 'toolResult'; tool: string; success: boolean; error?: string; diffId?: number; summary?: string }
 	| ({ type: 'doneSummary' } & DoneOutcome)
 	| { type: 'note'; text: string }
-	| { type: 'badge'; text: string }
 	| { type: 'permissionPrompt'; id: number; tool: string; detail: string; message: string; canDiff: boolean; note?: string; oneTimeOnly: boolean }
 	| { type: 'permissionResolved'; id: number; outcome: string }
-	| { type: 'planLoaded'; steps: { id: string; label: string }[]; revision: number }
-	| { type: 'planStep'; stepId: string }
-	| { type: 'progress'; text: string }
 	| { type: 'turnDone' }
 	| { type: 'turnError'; message: string }
 	| { type: 'reset' }
-	| { type: 'taskMode'; value: TaskMode }
 	| { type: 'busy'; value: boolean };
 
 /** Messages the webview posts back to the extension. */
@@ -76,29 +55,9 @@ type InboundMessage =
 	| { type: 'ready' }
 	| { type: 'submit'; text: string }
 	| { type: 'cancel' }
-	| { type: 'setTaskMode'; mode: TaskMode }
 	| { type: 'permissionAnswer'; id: number; choice: PermissionChoice }
 	| { type: 'viewPermissionDiff'; id: number }
 	| { type: 'viewAppliedDiff'; id: number };
-
-/** File state captured when a file-edit tool_call streams past, keyed by
- * tool name FIFO (tool_result carries only the tool name — same matching
- * scheme the webview uses for its chips). */
-interface EditSnapshot {
-	path: string;
-	before: string | undefined;
-}
-
-/** What a resolved "View change" chip button opens: the exact applied
- * change (snapshot vs on-disk), falling back to edit_file's server-computed
- * diff_preview when the file is not readable in this workspace. */
-interface AppliedDiff {
-	tool: string;
-	path: string;
-	before: string | undefined;
-	after: string | undefined;
-	preview?: string;
-}
 
 /** Condense tool args to a single short line for the tool chip. */
 function condenseArgs(args: unknown): string {
@@ -122,15 +81,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	 * excluded. */
 	private transcript: OutboundMessage[] = [];
 	private readonly turns = new TurnManager();
-	/** The declaration the next turn sends as `task_contract.task_mode`. */
-	private taskMode: TaskMode;
+	/** Ends when the last started task has ended. */
+	private task: Promise<void> = Promise.resolve();
 	private readonly permissions: PermissionFlow;
 	private readonly output: vscode.OutputChannel;
 
-	/** Pre-edit file states awaiting their tool_result, FIFO per tool name. */
-	private snapshots = new Map<string, EditSnapshot[]>();
+	/** The last tool call. The program runs one call at a time, so the next tool_result belongs to it. */
+	private runningCall: ToolCallEventData | undefined;
 	/** Applied changes viewable from resolved tool chips, by diff id. */
-	private appliedDiffs = new Map<number, AppliedDiff>();
+	private appliedDiffs = new Map<number, { tool: string; change: EditPrediction }>();
 	/** Permission-time predictions viewable while the prompt is open. */
 	private permissionDiffs = new Map<number, { tool: string; prediction: EditPrediction }>();
 	private nextDiffId = 1;
@@ -138,35 +97,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	 * synchronously calls back into showPermissionPrompt which claims it. */
 	private promptPrediction: EditPrediction | undefined;
 
-	/** Passive workspace-mismatch heuristic (see workspace/mismatch.ts). */
-	private readonly mismatch: MismatchDetector;
 	/** Optional status bar — polling pauses while a turn streams. */
 	private statusBar: StatusBar | undefined;
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
 		private readonly diffs: DiffProvider,
-		private readonly workspaceState: vscode.Memento,
 	) {
 		this.output = vscode.window.createOutputChannel('ATLAS');
-		// Work is the default for the same reason the TUI's ordinary message
-		// is work: an unselected owned caller has declared nothing, and work
-		// is what a chat box most often asks for. The selection outlives a
-		// sidebar reload (a per-folder memento) rather than silently flipping
-		// back and declaring the next question as work.
-		// Fail closed to work on a value this version does not know: the proxy
-		// refuses an unknown mode with 400, which would be a silent dead end.
-		const stored = workspaceState.get<TaskMode>(TASK_MODE_KEY, 'work');
-		this.taskMode = stored === 'question' ? 'question' : 'work';
 		this.permissions = new PermissionFlow(this.turns.sessionAllowedTools, {
 			onPrompt: (pending) => this.showPermissionPrompt(pending),
-			onDismiss: (pending, reason) => this.resolvePermissionPrompt(pending, reason),
-			onAutoAllow: (toolName) => this.post({ type: 'note', text: `'${toolName}' auto-allowed (approved for this session).` }),
-			onPostError: (toolName, error) => this.log(`permission decision POST failed for '${toolName}'`, error),
-		});
-		this.mismatch = new MismatchDetector({
-			stat: (relative) => this.statLocalFile(relative),
-			onMismatch: () => this.warnMismatch(),
+			onDismiss: (pending) => this.resolvePermissionPrompt(pending),
 		});
 	}
 
@@ -177,13 +118,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
 	/** Build a client from the current settings, for the status bar poller. */
 	makeClient(): AtlasClient {
-		const config = vscode.workspace.getConfiguration('atlas');
-		// 127.0.0.1, not localhost: the proxy binds IPv4 only, and a
-		// resolver that returns ::1 first makes every request hang for the
-		// full connect timeout instead of failing fast. Observed as
-		// UND_ERR_CONNECT_TIMEOUT against localhost:8090 on a healthy proxy.
-		const baseUrl = config.get<string>('proxyUrl', 'http://127.0.0.1:8090');
-		return new AtlasClient({ baseUrl });
+		return new AtlasClient({ baseUrl: this.endpointAddress() });
+	}
+
+	private endpointAddress(): string {
+		// 127.0.0.1, not localhost: the endpoint binds IPv4 only, and a
+		// resolver that returns ::1 first makes every request hang.
+		return vscode.workspace.getConfiguration('atlas').get<string>('proxyUrl', 'http://127.0.0.1:8090');
+	}
+
+	/** The harness program that the build puts in the folder of the extension. */
+	private makeHarness(): Harness {
+		const file = process.platform === 'win32' ? 'atlas-harness.exe' : 'atlas-harness';
+		return new Harness({
+			program: path.join(this.extensionUri.fsPath, 'bin', file),
+			address: this.endpointAddress(),
+			installationFolder: vscode.workspace.getConfiguration('atlas').get<string>('installationFolder', ''),
+		});
 	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
@@ -209,9 +160,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 				case 'submit':
 					void this.runTurn(message.text);
 					break;
-				case 'setTaskMode':
-					this.setTaskMode(message.mode);
-					break;
 				case 'cancel':
 					this.cancelTurn();
 					break;
@@ -233,24 +181,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		this.turns.cancel();
 	}
 
-	/** Declare the next turn as work or as a question. Only the two wire values
-	 * are accepted — the webview is a renderer, and an unknown one changes
-	 * nothing. Kept in workspaceState, so a reopened sidebar starts on the
-	 * last choice instead of declaring the next question as work. */
-	private setTaskMode(mode: TaskMode): void {
-		if (mode !== 'work' && mode !== 'question') {
-			return;
-		}
-		this.taskMode = mode;
-		void this.workspaceState.update(TASK_MODE_KEY, mode);
-		this.postTransient({ type: 'taskMode', value: mode });
-	}
-
-	newConversation(): void {
+	async newConversation(): Promise<void> {
 		this.turns.cancel();
+		// The stopped task can still send events. Clear the chat after the last one.
+		await this.task;
 		this.turns.reset();
 		this.transcript = [];
-		this.snapshots.clear();
 		this.appliedDiffs.clear();
 		this.permissionDiffs.clear();
 		this.postTransient({ type: 'reset' });
@@ -265,37 +201,38 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			this.post({ type: 'note', text: 'A turn is already in progress — cancel it first.' });
 			return;
 		}
-
-		const config = vscode.workspace.getConfiguration('atlas');
-		const mode = config.get<PermissionMode>('permissionMode', 'default');
-		// Host workspace root — the proxy uses it for host-to-container path
-		// translation on Docker and resolves file ops against it on bare
-		// metal. "." only when there is no folder open (a chat-only session).
-		const workingDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '.';
-
 		this.post({ type: 'userMessage', text: message });
+
+		const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+		if (folder?.scheme !== 'file') {
+			this.post({ type: 'turnError', message: 'The chat needs an open folder on disk. Open a folder, then send the message again.' });
+			return;
+		}
+		this.task = this.runTask(message, folder.fsPath);
+		await this.task;
+	}
+
+	private async runTask(message: string, workingDir: string): Promise<void> {
+		const mode = vscode.workspace.getConfiguration('atlas').get<PermissionMode>('permissionMode', 'default');
+		const harness = this.makeHarness();
 		this.postTransient({ type: 'busy', value: true });
 		this.statusBar?.setStreaming(true);
 		try {
-			for await (const event of this.turns.runTurn(NO_HARNESS_CLIENT, message, mode, this.taskMode, workingDir)) {
-				await this.dispatch(event.type, event.data, NO_HARNESS_CLIENT);
+			for await (const event of this.turns.runTurn(harness, message, mode, workingDir)) {
+				await this.dispatch(event.type, event.data, harness);
 			}
 			this.post({ type: 'turnDone' });
 		} catch (error) {
 			this.handleTurnFailure(error);
 		} finally {
-			// Any prompt still open has nothing left to answer — the proxy
-			// resolves pending requests when the turn ends.
+			// The program has ended, so nothing waits for an open prompt.
 			this.permissions.endTurn();
-			this.snapshots.clear();
-			this.mismatch.reset();
-			this.postTransient({ type: 'progress', text: '' });
 			this.postTransient({ type: 'busy', value: false });
 			this.statusBar?.setStreaming(false);
 		}
 	}
 
-	private async dispatch(type: string, data: unknown, client: PermissionPoster): Promise<void> {
+	private async dispatch(type: string, data: unknown, harness: Harness): Promise<void> {
 		switch (type) {
 			case 'text':
 				this.onText(data as TextEventData);
@@ -304,75 +241,24 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 				this.onReasoningToken(data as ReasoningTokenEventData);
 				break;
 			case 'tool_call':
-				await this.onToolCall(data as ToolCallEventData);
+				this.onToolCall(data as ToolCallEventData);
 				break;
 			case 'tool_result':
-				await this.onToolResult(data as ToolResultEventData);
+				this.onToolResult(data as ToolResultEventData);
 				break;
 			case 'permission_request':
-				await this.onPermissionRequest(data as PermissionRequestEventData, client);
+				await this.onPermissionRequest(data as PermissionRequestEventData, harness);
 				break;
 			case 'permission_denied':
 				this.onPermissionDenied(data as PermissionDeniedEventData);
-				break;
-			case 'plan_loaded':
-				this.onPlanLoaded(data as PlanLoadedEventData);
-				break;
-			case 'plan_adherence':
-				this.onPlanAdherence(data as PlanAdherenceEventData);
-				break;
-			case 'plan_revise':
-				this.onPlanRevise(data as PlanReviseEventData);
-				break;
-			case 'llm_call_start':
-				this.postProgress('Thinking…');
-				break;
-			case 'llm_prompt_progress':
-				this.onPromptProgress(data as LlmPromptProgressEventData);
-				break;
-			case 'llm_first_token':
-			case 'llm_call_end':
-				this.postProgress('');
-				break;
-			case 'v3_progress':
-				this.onV3Progress(data as V3ProgressEventData);
-				break;
-			case 'v3_phase':
-			case 'v3_sandbox':
-			case 'v3_repair':
-			// The long V3 stages (v3StageToEvent in tools.go of the 3.x proxy) share the same
-			// {stage, detail} shape — without these the progress line goes
-			// stale exactly where V3 is slowest.
-			case 'v3_plansearch':
-			case 'v3_divsampling':
-			case 'v3_select':
-			case 'v3_probe':
-			case 'v3_self_test':
-			case 'v3_plan':
-				this.onV3Stage(data as V3StageEventData);
-				break;
-			case 'v3_structural_veto':
-				this.onV3Veto(data as V3StageEventData);
 				break;
 			case 'error':
 				this.onStreamError(data as ErrorEventData);
 				break;
 			case 'done':
-				// The run's outcome (status and reason) and, on a tool-shaped
-				// turn, the model's final answer, which arrives ONLY in this
-				// summary (loop_turn.go of the 3.x proxy). Posted even with no summary: whether
-				// the run completed, stopped or failed is the point (#236).
+				// Posted even with no summary: whether the run completed, stopped
+				// or failed is the point (#236).
 				this.post({ type: 'doneSummary', ...doneOutcome(data as DoneEventData) });
-				break;
-			// High-volume / TUI-internal streams the panel deliberately drops:
-			// llm_token duplicates the JSON tool-call content, v3 token streams
-			// churn the DOM for no user signal, turn_start is loop bookkeeping.
-			case 'turn_start':
-			case 'llm_token':
-			case 'v3_token':
-			case 'v3_llm_start':
-			case 'v3_llm_end':
-			case 'v3_reasoning_token':
 				break;
 			default:
 				// Forward compatibility: unknown event types are logged, never fatal.
@@ -392,139 +278,61 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async onToolCall(payload: ToolCallEventData): Promise<void> {
+	private onToolCall(payload: ToolCallEventData): void {
 		this.post({ type: 'toolCall', name: payload.name, detail: condenseArgs(payload.args) });
-		// Snapshot the target now (before permission/execution) so a
-		// successful result can show the exact applied change. At
-		// tool_call time rather than permission time: accept-edits
-		// and yolo turns never raise a permission_request.
-		const target = editTargetPath(payload.name, payload.args);
-		if (target !== undefined) {
-			const before = await this.readLocalFile(target);
-			const queue = this.snapshots.get(payload.name) ?? [];
-			queue.push({ path: target, before });
-			this.snapshots.set(payload.name, queue);
-		}
-		await this.mismatch.recordToolCall(payload.name, payload.args);
+		this.runningCall = payload;
 	}
 
-	private async onToolResult(payload: ToolResultEventData): Promise<void> {
-		const diffId = await this.recordAppliedDiff(payload);
+	private onToolResult(payload: ToolResultEventData): void {
+		const diffId = this.recordAppliedDiff(payload);
 		this.post({
 			type: 'toolResult',
 			tool: payload.tool,
 			success: payload.success,
-			elapsed: payload.elapsed,
 			error: payload.error,
 			diffId,
-			// The proxy ships the tool's real output here; without it a
+			// The result holds the tool's real output; without it a
 			// read-only ask ("list the files") renders as a green check
 			// and nothing else.
 			summary: payload.success ? summarizeToolResult(payload.tool, payload) : undefined,
 		});
-		// Fire-and-forget: the check sleeps its settle delay before
-		// stat-ing, and the stream must not wait on it.
-		void this.mismatch.recordToolResult(payload.tool, payload.success);
 	}
 
-	private async onPermissionRequest(payload: PermissionRequestEventData, client: PermissionPoster): Promise<void> {
-		// Predict the edit from the CURRENT local file so the prompt
-		// can offer "View Diff" before the user decides. structural_edit has
-		// no post-content in its result, so this is the only pre-view.
+	private async onPermissionRequest(payload: PermissionRequestEventData, harness: Harness): Promise<void> {
+		// Predict the edit from the current local file so the prompt can
+		// offer "View Diff" before the user decides.
 		const target = editTargetPath(payload.tool_name, payload.args);
 		const current = target === undefined ? undefined : await this.readLocalFile(target);
 		this.promptPrediction = predictEdit(payload.tool_name, payload.args, current);
 		try {
-			this.permissions.handleRequest(client, this.turns.sessionId, payload);
+			this.permissions.handleRequest(harness, payload);
 		} finally {
 			this.promptPrediction = undefined;
 		}
 	}
 
 	private onPermissionDenied(payload: PermissionDeniedEventData): void {
-		// Proxy-side resolution (timeout/cancel) — may arrive while our
-		// prompt is still up; the flow dismisses it by tool name. The
-		// denied row itself renders here (TUI convention: the local deny
-		// path renders NO row to avoid duplicating this event).
-		this.permissions.handleDenied(payload.tool);
-		// The proxy answers a denial with permission_denied and then a
-		// tool_result whose success is false (loop_checks.go of the 3.x proxy), so that
-		// result consumes the snapshot, the pre-op state and the chip,
-		// as for any failed call. A stream that ends before it leaves
-		// nothing behind: the turn's end clears all three.
 		this.post({ type: 'note', text: `Permission denied for '${payload.tool}'.` });
-	}
-
-	private onPlanLoaded(payload: PlanLoadedEventData): void {
-		if (Array.isArray(payload?.steps)) {
-			this.post({
-				type: 'planLoaded',
-				steps: payload.steps.map((step) => ({ id: step.id, label: `${step.action} ${step.target}`.trim() })),
-				revision: payload.revision ?? 0,
-			});
-		}
-	}
-
-	private onPlanAdherence(payload: PlanAdherenceEventData): void {
-		if (payload?.matched && typeof payload.step_id === 'string') {
-			this.post({ type: 'planStep', stepId: payload.step_id });
-		}
-	}
-
-	private onPlanRevise(payload: PlanReviseEventData): void {
-		this.post({ type: 'note', text: `Plan going off track — revising (${payload?.reason || 'off-plan streak'}).` });
-	}
-
-	private onPromptProgress(payload: LlmPromptProgressEventData): void {
-		const pct = typeof payload?.pct === 'number' && payload.pct > 0 ? ` ${Math.round(payload.pct * 100)}%` : '';
-		this.postProgress(`Processing prompt${pct}…`);
-	}
-
-	private onV3Progress(payload: V3ProgressEventData): void {
-		if (typeof payload?.message === 'string') {
-			this.postProgress(`V3: ${payload.message}`);
-		}
-	}
-
-	private onV3Stage(payload: V3StageEventData): void {
-		if (typeof payload?.stage === 'string') {
-			this.postProgress(`V3: ${payload.stage}${payload.detail ? ` — ${payload.detail}` : ''}`);
-		}
-	}
-
-	private onV3Veto(payload: V3StageEventData): void {
-		this.post({ type: 'badge', text: `Candidate rejected (unresolved-call veto)${payload?.detail ? `: ${payload.detail}` : ''}` });
 	}
 
 	private onStreamError(payload: ErrorEventData): void {
 		this.post({ type: 'turnError', message: payload.error || 'unknown stream error' });
 	}
 
-	/** Single-line progress indicator under the newest message. Transient:
-	 * replay after a reload would show a stale spinner. */
-	private postProgress(text: string): void {
-		this.postTransient({ type: 'progress', text });
-	}
-
-	/** Consume the pending snapshot for a tool_result and, when there is
-	 * something to show, capture the on-disk "after" state and register a
-	 * viewable applied diff. Returns its id, or undefined. */
-	private async recordAppliedDiff(payload: ToolResultEventData): Promise<number | undefined> {
-		const queue = this.snapshots.get(payload.tool);
-		const snapshot = queue && queue.length > 0 ? queue.shift() : undefined;
-		if (!snapshot || !payload.success) {
+	/** Register the change of a successful file call and return its diff id.
+	 * undefined when the result does not hold the old text. The file on disk is
+	 * not read: it can already hold the next change. */
+	private recordAppliedDiff(payload: ToolResultEventData): number | undefined {
+		const before = (payload.data as { before?: unknown } | undefined)?.before;
+		if (!this.runningCall || !payload.success || typeof before !== 'string') {
 			return undefined;
 		}
-		// Read immediately: the proxy writes before emitting the result, and
-		// a later read could already include the NEXT edit to the same file.
-		const after = await this.readLocalFile(snapshot.path);
-		const preview =
-			payload.tool === 'edit_file' ? (payload.data as { diff_preview?: string } | undefined)?.diff_preview : undefined;
-		if (after === undefined && !preview) {
-			return undefined; // nothing viewable (likely a workspace mismatch)
+		const change = predictEdit(this.runningCall.name, this.runningCall.args, before);
+		if (!change || change.approximate) {
+			return undefined;
 		}
 		const diffId = this.nextDiffId++;
-		this.appliedDiffs.set(diffId, { tool: payload.tool, path: snapshot.path, before: snapshot.before, after, preview });
+		this.appliedDiffs.set(diffId, { tool: payload.tool, change });
 		return diffId;
 	}
 
@@ -533,16 +341,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		if (!applied) {
 			return;
 		}
-		if (applied.after !== undefined) {
-			await this.diffs.openDiff(
-				`ATLAS: ${applied.tool} ${applied.path} (applied)`,
-				applied.path,
-				applied.before ?? '',
-				applied.after,
-			);
-		} else if (applied.preview) {
-			await this.diffs.openPreview(applied.path, applied.preview);
-		}
+		const { tool, change } = applied;
+		await this.diffs.openDiff(`ATLAS: ${tool} ${change.path} (applied)`, change.path, change.left, change.right);
 	}
 
 	private async openPermissionDiff(id: number): Promise<void> {
@@ -561,19 +361,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	}
 
 	private handleTurnFailure(error: unknown): void {
-		// Log before rendering: renderError collapses every non-API failure
-		// to "Could not reach the ATLAS proxy", which is the same sentence
-		// for a refused connection, a DNS miss and a bug in this extension.
 		this.log('turn failed', error);
-		if (error instanceof Error && error.name === 'AbortError') {
-			this.post({ type: 'note', text: 'Turn cancelled.' });
-			return;
-		}
-		const rendered = renderError(error);
-		this.post({ type: 'turnError', message: rendered.message });
-		if (rendered.prominent) {
-			void vscode.window.showErrorMessage(rendered.message);
-		}
+		this.post({ type: 'turnError', message: `The task failed: ${describeForLog(error)}` });
 	}
 
 	/** Show a permission prompt on both surfaces: an inline webview card
@@ -588,7 +377,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			type: 'permissionPrompt',
 			id: pending.id,
 			tool: pending.request.tool_name,
-			detail: commandOf(pending.request.args) ?? condenseArgs(pending.request.args),
+			detail: condenseArgs(pending.request.args),
 			message: pending.request.message || '',
 			canDiff: prediction !== undefined,
 			note: prediction?.note,
@@ -601,18 +390,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	 * re-raises the notification (a notification consumes itself on any
 	 * click) so the user can still answer from it. */
 	private showPermissionNotification(pending: PendingPermission, canDiff: boolean): void {
-		let label = pending.request.message || `ATLAS wants to run '${pending.request.tool_name}'.`;
-		if (commandOf(pending.request.args) !== undefined) {
-			// A notification may cut a long message; the card never does.
-			label += ' (The full command is in the ATLAS chat view.)';
-		}
+		const label = pending.request.message || `ATLAS wants to run '${pending.request.tool_name}'.`;
 		const answers = isOneTimeOnly(pending.request)
 			? ['Allow Once', 'Deny'] // a deletion is approved one file at a time
 			: ['Allow Once', 'Allow for Session', 'Deny'];
 		const buttons = canDiff ? ['View Diff', ...answers] : answers;
 		void vscode.window.showInformationMessage(label, ...buttons).then((choice) => {
 			if (choice === undefined) {
-				return; // dismissed — the card (or the timeout) decides
+				return; // dismissed — the card decides
 			}
 			if (choice === 'View Diff') {
 				void this.openPermissionDiff(pending.id);
@@ -630,32 +415,19 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		});
 	}
 
-	/** Collapse the prompt card into its outcome line. A user deny renders no
-	 * extra row — the proxy's permission_denied event carries that (TUI
-	 * convention, avoids the duplicate). */
-	private resolvePermissionPrompt(pending: PendingPermission, reason: DismissReason): void {
+	/** Replace the buttons of the prompt card with its outcome. */
+	private resolvePermissionPrompt(pending: PendingPermission): void {
 		this.permissionDiffs.delete(pending.id);
-		let outcome: string;
-		switch (reason) {
-			case 'answered':
-				outcome =
-					pending.choice === 'allow-session'
-						? 'allowed for session'
-						: pending.choice === 'allow-once'
-							? 'allowed once'
-							: 'denied';
-				break;
-			case 'denied-remote':
-				outcome = 'resolved by proxy';
-				break;
-			case 'turn-ended':
-				outcome = 'turn ended';
-				break;
-		}
+		const outcomes: Record<PermissionChoice, string> = {
+			'allow-once': 'allowed once',
+			'allow-session': 'allowed for session',
+			deny: 'denied',
+		};
+		const outcome = pending.choice ? outcomes[pending.choice] : 'turn ended';
 		this.post({ type: 'permissionResolved', id: pending.id, outcome });
 	}
 
-	/** Read a proxy-workspace-relative path from the local workspace folder.
+	/** Read a path that is relative to the workspace folder.
 	 * undefined when there is no folder, the file does not exist, or it is
 	 * not readable as UTF-8 text. */
 	private async readLocalFile(target: string): Promise<string | undefined> {
@@ -689,40 +461,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		return absolute;
 	}
 
-	/** Stat arm of the mismatch heuristic. Unresolvable (no folder) maps to
-	 * absent — the detector's verdicts treat that conservatively. */
-	private async statLocalFile(target: string): Promise<{ exists: boolean; mtimeMs?: number }> {
-		const absolute = this.resolveLocalPath(target);
-		if (absolute === undefined) {
-			return { exists: false };
-		}
-		try {
-			const stat = await fs.stat(absolute);
-			return { exists: true, mtimeMs: stat.mtimeMs };
-		} catch {
-			return { exists: false };
-		}
-	}
-
-	/** One-time warning when local disk state contradicts a successful file
-	 * op — the proxy is likely mounted on a different directory. */
-	private warnMismatch(): void {
-		if (this.workspaceState.get<boolean>(MISMATCH_DISMISSED_KEY, false)) {
-			return;
-		}
-		const message =
-			'ATLAS applied a file change, but this workspace does not reflect it. ' +
-			'The proxy is mounted on a different directory, so edits are landing outside this folder.';
-		this.post({ type: 'note', text: message });
-		void vscode.window
-			.showWarningMessage(message, "Don't Show Again")
-			.then((choice) => {
-				if (choice === "Don't Show Again") {
-					void this.workspaceState.update(MISMATCH_DISMISSED_KEY, true);
-				}
-			});
-	}
-
 	private post(message: OutboundMessage): void {
 		this.transcript.push(message);
 		void this.view?.webview.postMessage(message);
@@ -737,9 +475,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		for (const message of this.transcript) {
 			void this.view?.webview.postMessage(message);
 		}
-		// The transcript carries turn output only; the composer's own state
-		// (which declaration the next turn will send) is restored here.
-		this.postTransient({ type: 'taskMode', value: this.taskMode });
 		this.postTransient({ type: 'busy', value: this.turns.busy });
 	}
 
@@ -768,13 +503,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 </head>
 <body>
 	<main id="messages" aria-live="polite"></main>
-	<div id="progress" hidden></div>
 	<footer id="composer">
-		<div id="task-mode" role="group" aria-label="Task mode">
-			<span id="task-label">Task:</span>
-			<button id="task-work" type="button" aria-pressed="true">Work</button>
-			<button id="task-question" type="button" aria-pressed="false">Question</button>
-		</div>
 		<textarea id="input" rows="2" placeholder="Ask ATLAS..."></textarea>
 		<div id="actions">
 			<button id="send" type="button">Send</button>

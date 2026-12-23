@@ -1,7 +1,7 @@
 // The ATLAS status bar item: /ready at a configurable interval and on an
 // explicit refresh, and a click menu for the common actions.
 //
-// Polling pauses while a turn streams: the live SSE connection is stronger
+// Polling pauses while a turn streams: the live task is stronger
 // evidence of connectivity than a probe, and /ready makes the endpoint ask
 // its engine. The item refreshes immediately when the turn ends and when
 // settings change.

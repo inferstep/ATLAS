@@ -89,6 +89,7 @@ areas:
   services/inference/: area/inference
   services/sandbox/: area/sandbox
   clients/extensions/: area/extensions
+  clients/harness/: area/extensions
   scripts/: area/install
   docker-compose: area/install
   deploy/: area/install

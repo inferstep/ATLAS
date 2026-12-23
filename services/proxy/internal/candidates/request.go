@@ -72,7 +72,7 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 		UserMessage:    taskText(w.messages, w.tools),
 		Tier:           int(turnpolicy.Tier2Medium),
 		Limits:         limits,
-		Stages:         map[string]bool{}, // No stage is off. The object makes the service send its stage events.
+		Stages:         map[string]bool{}, // The endpoint adds each off stage to it. The object makes the service send its stage events.
 	}
 	if failures := failedAttempts(w.messages, w.tools, path, w.position.Failed); len(failures) > 0 {
 		request.Turn = &wire.V3Turn{StartStage: w.position.Stage, Failures: failures}
@@ -101,6 +101,12 @@ func (w *Walk) Deliver(call openai.ToolCall) {
 	default:
 		clear(w.files)
 	}
+}
+
+// Text gives the known text of a file.
+func (w *Walk) Text(path string) (string, bool) {
+	text, known := w.files[filepath.Clean(path)]
+	return text, known
 }
 
 // EditCheck compares one edit with the known text of its file. The zero value means that the edit is not checked:

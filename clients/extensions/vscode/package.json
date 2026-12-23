@@ -1,7 +1,7 @@
 {
   "name": "atlas-vscode",
   "displayName": "ATLAS",
-  "description": "Shows the state of the ATLAS endpoint in the VS Code status bar, shows its saved turns and sends a test message. The chat comes back with the harness of ATLAS 4.0.",
+  "description": "A chat that reads and changes the files of your workspace through the ATLAS endpoint. The extension also shows the state of the endpoint, shows its saved turns and sends a test message.",
   "version": "0.0.1",
   "publisher": "atlas",
   "license": "AGPL-3.0-only",
@@ -83,7 +83,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path of the folder where ATLAS is installed. 'ATLAS: Show Saved Turns' and 'ATLAS: Send Test Message' run the atlas command in this folder. When it is empty, they run it in your home folder."
+          "description": "Absolute path of the folder where ATLAS is installed. The chat, 'ATLAS: Show Saved Turns' and 'ATLAS: Send Test Message' run the atlas command in this folder. When it is empty, the command runs in your home folder."
         },
         "atlas.permissionMode": {
           "type": "string",
@@ -95,11 +95,11 @@
           "default": "default",
           "scope": "machine",
           "enumDescriptions": [
-            "Pause and prompt for every file-write tool call.",
-            "Auto-allow edit/write tools, still prompt for other sensitive actions.",
-            "Auto-allow everything. Use with caution."
+            "Ask before each write, edit and deletion.",
+            "Write and edit without a question. Each deletion still asks.",
+            "Nothing asks, also not a deletion. Use with caution."
           ],
-          "description": "Controls how ATLAS permission requests are handled."
+          "description": "When the chat asks before a tool changes a file. Reading never asks. A change starts with the next message."
         },
         "atlas.statusBar.enabled": {
           "type": "boolean",
@@ -129,15 +129,16 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@types/node": "^18.19.0",
-    "@types/vscode": "^1.100.0",
-    "@vitest/coverage-v8": "^3.2.7",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "~1.100.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "^0.28.1",
     "eslint": "^10.5.0",
     "eslint-plugin-sonarjs": "^4.2.2",
     "npm-run-all": "^4.1.5",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.61.1",
-    "vitest": "^3.2.0"
+    "vitest": "^4.1.12"
   }
 }

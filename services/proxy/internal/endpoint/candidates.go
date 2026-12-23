@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"slices"
 	"time"
@@ -70,6 +71,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		// that this call leaves, so a replacement here could make that call fail at the client.
 		request, ok := walk.Request(call, gate, &limits)
 		if ok && !changesPath(calls[i+1:], request.FilePath) {
+			maps.Copy(request.Stages, run.V3StagesOff)
 			replaced, answered := run.askService(ctx, chosen, i, request, relay)
 			if ctx.Err() != nil {
 				return formCandidate{}, ctx.Err()

@@ -97,9 +97,21 @@ func TestTheNewestActionOfAFileWins(t *testing.T) {
 
 	expect(t, ledger.Files, []File{
 		{Place: Place{Task: 1, Request: 3, Message: 4}, Path: "b.py", Action: toolmap.Read},
-		{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "a.py", Action: toolmap.Edit},
+		{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "a.py", Action: toolmap.Edit, Changed: true},
 	})
 	expect(t, ledger.Copies, map[string]string{"a.py": "x = 2", "b.py": "y = 1"})
+}
+
+func TestAReadKeepsTheSignOfAChange(t *testing.T) {
+	ledger := read([]openai.Message{
+		user("Hello"),
+		call("1", "write", `{"path":"a.py","content":"x = 1"}`), result("1", "Wrote file successfully: a.py"),
+		user("Now read it."),
+		call("2", "read", `{"path":"a.py"}`), result("2", "Read file a.py, lines 1-1\n1: x = 1"),
+	})
+
+	expect(t, ledger.Files, []File{
+		{Place: Place{Task: 2, Request: 2, Message: 5}, Path: "a.py", Action: toolmap.Read, Changed: true}})
 }
 
 func TestAShellCommandCanMakeAFileOld(t *testing.T) {
@@ -124,7 +136,7 @@ func TestAShellCommandCanMakeAFileOld(t *testing.T) {
 				call("2", "shell", string(arguments)), result("2", "(no output)")})
 
 			expect(t, ledger.Files, []File{
-				{Place: Place{Task: 1, Request: 2, Message: 2}, Path: "a.json", Action: toolmap.Write, CanBeOld: tc.canBeOld}})
+				{Place: Place{Task: 1, Request: 2, Message: 2}, Path: "a.json", Action: toolmap.Write, Changed: true, CanBeOld: tc.canBeOld}})
 			expect(t, ledger.Copies, tc.copies)
 		})
 	}
@@ -172,7 +184,7 @@ func TestOnlyTheFullTextOfAFileEndsTheMark(t *testing.T) {
 				tc.call, tc.result})
 
 			expect(t, ledger.Files, []File{
-				{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "out.json", Action: tc.action, CanBeOld: tc.canBeOld}})
+				{Place: Place{Task: 1, Request: 4, Message: 6}, Path: "out.json", Action: tc.action, Changed: true, CanBeOld: tc.canBeOld}})
 			expect(t, ledger.Copies, tc.copies)
 		})
 	}
@@ -315,7 +327,7 @@ func TestAnUnknownResultOrCallGivesNoFact(t *testing.T) {
 				call("2", "shell", `{"command":"pytest"}`), result("2", "3 passed"),
 				tc.call, tc.result})
 
-			expect(t, ledger.Files, []File{{Place: written, Path: "a.py", Action: toolmap.Write, CanBeOld: tc.fileCanBeOld}})
+			expect(t, ledger.Files, []File{{Place: written, Path: "a.py", Action: toolmap.Write, Changed: true, CanBeOld: tc.fileCanBeOld}})
 			expect(t, ledger.Commands, []Command{{Place: tested, Text: "pytest", WriteAfter: tc.writeAfter}})
 			expect(t, ledger.Failures, []Failure(nil))
 			expect(t, ledger.Obligations, []Obligation{
@@ -361,7 +373,7 @@ func TestNamedFiles(t *testing.T) {
 		"Change each *_test.py and <name>.csv":                    nil,
 		"Use response.json() and os.path":                         nil,
 	} {
-		expect(t, namedFiles(text), want)
+		expect(t, NamedFiles(text), want)
 	}
 }
 
@@ -380,6 +392,44 @@ func TestAsksForTest(t *testing.T) {
 	} {
 		if got := asksForTest(text); got != want {
 			t.Errorf("asksForTest(%q) = %t, want %t", text, got, want)
+		}
+	}
+}
+
+func TestEachTaskHasItsOwnFilesAndReply(t *testing.T) {
+	reply := func(text string) openai.Message {
+		content, _ := json.Marshal(text)
+		return openai.Message{Role: "assistant", Content: content}
+	}
+	textWithCall := call("5", "read", `{"path":"a.py"}`)
+	textWithCall.Content = json.RawMessage(`"I read the file first."`)
+
+	ledger := read([]openai.Message{
+		reply("Hello."), // No task has it.
+		user("Fix a.py."),
+		call("1", "read", `{"path":"a.py"}`), result("1", "Read file a.py, lines 1-1\n1: x = 1"),
+		call("2", "read", `{"path":"b.py"}`), result("2", "Read file b.py, lines 1-1\n1: y = 1"),
+		call("3", "edit", `{"path":"/work/a.py"}`), result("3", "Edited /work/a.py (1 replacement)"),
+		call("4", "write", `{"path":"c.py","content":"z"}`), result("4", `{"error":{"type":"unknown","message":"Unable to write c.py"}}`),
+		reply("I fixed a.py."),
+		user("Explain a.py."),
+		textWithCall, result("5", "Read file a.py, lines 1-1\n1: x = 2"),
+	})
+
+	expect(t, ledger.Tasks, []Task{
+		{Place: Place{Task: 1, Request: 1, Message: 1}, Written: []string{"/work/a.py"}, OnlyRead: []string{"b.py"},
+			LastChange: 7, Reply: "I fixed a.py."},
+		{Place: Place{Task: 2, Request: 1, Message: 11}, OnlyRead: []string{"a.py"}},
+	})
+}
+
+func TestMarkedSentences(t *testing.T) {
+	text := "Fix total.py. NEVER change the tests! Use Go\n- Don’t add a file\n- Run it each time\n- Nevertheless, whenever you can"
+
+	expect(t, MarkedSentences(text), []string{"NEVER change the tests", "Don’t add a file", "Run it each time"})
+	for _, marker := range []string{"always", "never", "from now on", "do not", "don't", "each time", "every time"} {
+		if len(MarkedSentences("Please "+marker+" stop.")) != 1 {
+			t.Errorf("%q marks no sentence", marker)
 		}
 	}
 }

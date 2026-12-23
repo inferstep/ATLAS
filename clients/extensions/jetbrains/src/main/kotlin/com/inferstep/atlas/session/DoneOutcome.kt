@@ -1,18 +1,13 @@
 // A run's outcome, from the `done` event (#236).
 //
-// Both clients showed only the summary, so a stopped or failed run looked like
-// a finished one until its text was read. docs/reference/API.md: a missing status reads
-// as incomplete.
-//
-// Ported from clients/extensions/vscode/src/session/doneOutcome.ts. The `cls` field is
-// the reference client's CSS class; here it names the banner style, and the
-// rule that matters is the same — an unrecognised status from the wire never
-// becomes a style name of its own.
+// A summary alone would make a stopped or failed run look like a finished one. A
+// missing status reads as incomplete, and an unrecognised status never becomes a
+// style name of its own.
 package com.inferstep.atlas.session
 
 import com.inferstep.atlas.protocol.DonePayload
 
-/** The terminal statuses the proxy sends (services/proxy/internal/wire/messages.go, TerminalStatus). */
+/** The terminal statuses that have a banner style. */
 private val KNOWN_STATUSES = setOf("completed", "incomplete", "stopped", "timed_out", "failed")
 
 private const val MISSING_STATUS = "incomplete"

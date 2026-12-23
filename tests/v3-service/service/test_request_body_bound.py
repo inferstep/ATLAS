@@ -52,6 +52,7 @@ def test_the_request_body_length_is_checked_before_any_route(monkeypatch, length
     "/internal/structural_check",
     "/internal/embedded_script_check",
     "/internal/orphaned_symbols",
+    "/internal/parse_check",
 ])
 @pytest.mark.parametrize("raw_body", [
     b'{"x": ' + b'9' * 5000 + b'}',

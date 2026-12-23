@@ -1,6 +1,5 @@
 // Native notifications for the two moments the user may not be looking at the
-// tool window: a permission request, and a turn that ended with an error or a
-// workspace warning.
+// tool window: a permission request, and a turn that ended with an error.
 //
 // The session state is the source, not the panel, so closing the tool window
 // does not silence a prompt. The inline card and the notification answer the
@@ -15,9 +14,8 @@ import com.inferstep.atlas.session.EditPrediction
 import com.inferstep.atlas.session.PendingPermission
 import com.inferstep.atlas.session.PermissionChoice
 import com.inferstep.atlas.session.TranscriptEntry
-import com.inferstep.atlas.session.commandOf
+import com.inferstep.atlas.session.changedFilePath
 import com.inferstep.atlas.session.diffTitle
-import com.inferstep.atlas.session.editTargetPath
 import com.inferstep.atlas.session.isOneTimeOnly
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.intellij.notification.Notification
@@ -40,9 +38,8 @@ private const val NOTIFICATION_GROUP = "ATLAS"
 
 /**
  * Notification content is HTML, and the platform does not escape it. The
- * request text and the error text come from the proxy, so a command containing
- * `<` or `&` must be escaped to read as the command that will run rather than
- * as markup.
+ * request text and the error text come from outside the plugin, so a path
+ * containing `<` or `&` must be escaped to read as that path and not as markup.
  */
 internal fun notificationContent(text: String): String = XmlStringUtil.escapeString(text)
 
@@ -88,30 +85,27 @@ class AtlasNotifier(
     }
 
     private fun notifyNotice(entry: TranscriptEntry.Notice) {
-        val type =
-            when {
-                entry.isError -> NotificationType.ERROR
-                entry.isWarning -> NotificationType.WARNING
-                else -> return
-            }
-        val title = if (entry.isError) "ATLAS turn failed" else "ATLAS workspace warning"
+        if (!entry.isError) {
+            return
+        }
         ApplicationManager.getApplication().invokeLater {
             val notification =
                 group
-                    ?.createNotification(title, notificationContent(entry.text), type)
-                    ?: return@invokeLater
+                    ?.createNotification(
+                        "ATLAS turn failed",
+                        notificationContent(entry.text),
+                        NotificationType.ERROR,
+                    ) ?: return@invokeLater
             notification.addAction(
                 NotificationAction.createSimpleExpiring("Open Chat") { openChat() },
             )
-            if (entry.isError) {
-                notification.addAction(
-                    NotificationAction.createSimpleExpiring("Settings") {
-                        ShowSettingsUtil
-                            .getInstance()
-                            .showSettingsDialog(project, AtlasConfigurable::class.java)
-                    },
-                )
-            }
+            notification.addAction(
+                NotificationAction.createSimpleExpiring("Settings") {
+                    ShowSettingsUtil
+                        .getInstance()
+                        .showSettingsDialog(project, AtlasConfigurable::class.java)
+                },
+            )
             notification.notify(project)
         }
     }
@@ -163,13 +157,12 @@ class AtlasNotifier(
         notification.notify(project)
     }
 
-    /** The request line plus the whole command or path, which a notification
+    /** The request line plus the whole path, which a notification
      * may wrap but never cuts without saying so. */
     private fun requestContent(request: PermissionRequestPayload): String {
         val detail =
-            commandOf(request.args)
-                ?: request.canonicalPath
-                ?: editTargetPath(request.toolName, request.args)
+            request.canonicalPath
+                ?: changedFilePath(request.toolName, request.args)
         val message = request.message.ifEmpty { "ATLAS wants to run '${request.toolName}'." }
         return if (detail.isNullOrBlank()) message else "$message\n$detail"
     }

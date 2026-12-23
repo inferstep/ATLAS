@@ -1,10 +1,8 @@
-// PermissionFlow: auto-allow for session-approved tools, prompt/settle round
-// trips (once/session/deny), first-answer-wins, remote permission_denied
-// dismissal, turn-end cleanup and advisory POST error reporting.
-//
-// The cases of clients/extensions/vscode/test/permissionFlow.test.ts. The one-time
-// case also names a tool other than delete_file, so that the one_time_only
-// flag is checked on its own.
+// PermissionFlow: each request opens a prompt, prompt/settle round trips
+// (once/session/deny), first-answer-wins, permission_denied dismissal, turn-end
+// cleanup and the report of an answer that did not arrive. The one-time case also
+// names a tool other than delete_file, so that the one_time_only flag is checked on
+// its own.
 package com.inferstep.atlas.session
 
 import com.inferstep.atlas.protocol.PermissionDecision
@@ -16,7 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -57,10 +54,6 @@ private sealed interface UiEvent {
         val reason: DismissReason,
     ) : UiEvent
 
-    data class AutoAllow(
-        val toolName: String,
-    ) : UiEvent
-
     data class PostError(
         val toolName: String,
         val error: Throwable,
@@ -81,10 +74,6 @@ private class FakeUi : PermissionUi {
         events += UiEvent.Dismiss(pending, reason)
     }
 
-    override fun onAutoAllow(toolName: String) {
-        events += UiEvent.AutoAllow(toolName)
-    }
-
     override fun onPostError(
         toolName: String,
         error: Throwable,
@@ -98,30 +87,18 @@ private class FakeUi : PermissionUi {
 
 class PermissionFlowTest {
     @Test
-    fun `auto-answers allow-once for a session-allowed tool, with no prompt`() =
+    fun `a tool that the user allowed for the session still opens a prompt`() =
         runBlocking {
             val poster = FakePoster()
             val ui = FakeUi()
-            val allowed = linkedSetOf("edit_file")
-            val flow = PermissionFlow(allowed, ui, this)
-            val session = "sess-1"
+            val flow = PermissionFlow(linkedSetOf("edit_file"), ui, this)
 
-            flow.handleRequest(poster, session, request("edit_file"))
+            flow.handleRequest(poster, request("edit_file"))
             letTheLaunchedWorkRun()
 
-            // TUI convention: auto-allow posts scope "once", not "session".
-            assertEquals(
-                listOf(
-                    PermissionDecisionRequest(
-                        session,
-                        "call-edit_file",
-                        PermissionDecision.ALLOW,
-                        PermissionScope.ONCE,
-                    ),
-                ),
-                poster.decisions,
-            )
-            assertEquals(listOf(UiEvent.AutoAllow("edit_file")), ui.events)
+            val prompt = ui.prompts.single()
+            assertEquals("edit_file", prompt.request.toolName)
+            assertEquals(emptyList<PermissionDecisionRequest>(), poster.decisions)
         }
 
     @ParameterizedTest(name = "{0}")
@@ -138,9 +115,8 @@ class PermissionFlowTest {
         val ui = FakeUi()
         val allowed = linkedSetOf<String>()
         val flow = PermissionFlow(allowed, ui, this)
-        val session = "sess-1"
 
-        flow.handleRequest(poster, session, request(tool))
+        flow.handleRequest(poster, request(tool))
         val pending = ui.prompts.single()
         assertEquals(tool, pending.request.toolName, name)
 
@@ -148,7 +124,7 @@ class PermissionFlowTest {
         letTheLaunchedWorkRun()
 
         assertEquals(
-            listOf(PermissionDecisionRequest(session, "call-$tool", decision, scope)),
+            listOf(PermissionDecisionRequest("call-$tool", decision, scope)),
             poster.decisions,
             name,
         )
@@ -164,7 +140,7 @@ class PermissionFlowTest {
             val ui = FakeUi()
             val flow = PermissionFlow(linkedSetOf(), ui, this)
 
-            flow.handleRequest(poster, "sess-4", request("write_file"))
+            flow.handleRequest(poster, request("write_file"))
             val pending = ui.prompts.single()
 
             assertTrue(pending.settle(PermissionChoice.ALLOW_ONCE))
@@ -183,7 +159,7 @@ class PermissionFlowTest {
             val ui = FakeUi()
             val flow = PermissionFlow(linkedSetOf(), ui, this)
 
-            flow.handleRequest(poster, "sess-5", request("write_file"))
+            flow.handleRequest(poster, request("write_file"))
             val pending = ui.prompts.single()
 
             flow.handleDenied("write_file")
@@ -212,8 +188,8 @@ class PermissionFlowTest {
             val ui = FakeUi()
             val flow = PermissionFlow(linkedSetOf(), ui, this)
 
-            flow.handleRequest(poster, "sess-6", request("write_file", "call-1"))
-            flow.handleRequest(poster, "sess-6", request("edit_file", "call-2"))
+            flow.handleRequest(poster, request("write_file", "call-1"))
+            flow.handleRequest(poster, request("edit_file", "call-2"))
             val first = ui.prompts.first()
 
             flow.endTurn()
@@ -233,11 +209,10 @@ class PermissionFlowTest {
             val poster = FakePoster()
             val ui = FakeUi()
             val flow = PermissionFlow(linkedSetOf(), ui, this)
-            val session = "sess-7"
             val editCall = "call-2"
 
-            flow.handleRequest(poster, session, request("write_file", "call-1"))
-            flow.handleRequest(poster, session, request("edit_file", editCall))
+            flow.handleRequest(poster, request("write_file", "call-1"))
+            flow.handleRequest(poster, request("edit_file", editCall))
             val second = ui.prompts[1]
 
             assertFalse(flow.settleById(9999, PermissionChoice.DENY))
@@ -247,7 +222,6 @@ class PermissionFlowTest {
             assertEquals(
                 listOf(
                     PermissionDecisionRequest(
-                        session,
                         editCall,
                         PermissionDecision.ALLOW,
                         PermissionScope.ONCE,
@@ -260,20 +234,17 @@ class PermissionFlowTest {
     @Test
     fun `reports a POST failure through onPostError instead of throwing`() =
         runBlocking {
-            val boom = IllegalStateException("proxy 500")
+            val boom = IllegalStateException("the program ended")
             val poster = FakePoster(boom)
             val ui = FakeUi()
-            val flow = PermissionFlow(linkedSetOf("edit_file"), ui, this)
+            val flow = PermissionFlow(linkedSetOf(), ui, this)
 
-            // Both ways a decision is posted: write_file answered by the user,
-            // edit_file by the session allowlist.
-            flow.handleRequest(poster, "sess-8", request("write_file"))
+            flow.handleRequest(poster, request("write_file"))
             ui.prompts.single().settle(PermissionChoice.ALLOW_ONCE)
-            flow.handleRequest(poster, "sess-8", request("edit_file"))
             letTheLaunchedWorkRun()
 
             assertEquals(
-                listOf(UiEvent.PostError("write_file", boom), UiEvent.PostError("edit_file", boom)),
+                listOf(UiEvent.PostError("write_file", boom)),
                 ui.events.filterIsInstance<UiEvent.PostError>(),
             )
         }
@@ -290,30 +261,13 @@ class PermissionFlowTest {
         val poster = FakePoster()
         val flow = PermissionFlow(allowed, ui, this)
 
-        flow.handleRequest(poster, "s", request(tool, "c1", oneTimeOnly = marked))
+        flow.handleRequest(poster, request(tool, "c1", oneTimeOnly = marked))
         ui.prompts.single().settle(PermissionChoice.ALLOW_SESSION)
         letTheLaunchedWorkRun()
 
         assertEquals(PermissionDecision.ALLOW, poster.decisions[0].decision, name)
         assertEquals(PermissionScope.ONCE, poster.decisions[0].scope, name)
         assertFalse(allowed.contains(tool), name)
-
-        // Even an allowlist entry from elsewhere answers nothing.
-        allowed += tool
-        flow.handleRequest(poster, "s", request(tool, "c2", oneTimeOnly = marked))
-        assertEquals(2, ui.prompts.size, name)
-        assertTrue(ui.events.none { it is UiEvent.AutoAllow }, name)
-    }
-
-    @Test
-    fun `commandOf returns the whole command and nothing for a call that runs none`() {
-        val long =
-            "cd tests && python3 -m pytest -q test_api.py test_models.py test_views.py " +
-                "2>&1 | tail -n 40 && cd .. && rm -rf src/legacy data/ && git checkout -- ."
-
-        assertEquals(long, commandOf(JsonObject(mapOf("command" to JsonPrimitive(long)))))
-        assertNull(commandOf(JsonObject(mapOf("path" to JsonPrimitive("a.py")))))
-        assertNull(commandOf(null))
     }
 
     companion object {
@@ -330,7 +284,7 @@ class PermissionFlowTest {
                 ),
                 Arguments.of(
                     "allow for session adds the tool to the session list",
-                    "structural_edit",
+                    "edit_file",
                     PermissionChoice.ALLOW_SESSION,
                     PermissionDecision.ALLOW,
                     PermissionScope.SESSION,
@@ -338,7 +292,7 @@ class PermissionFlowTest {
                 ),
                 Arguments.of(
                     "deny answers with a deny and leaves the list alone",
-                    "run_command",
+                    "write_file",
                     PermissionChoice.DENY,
                     PermissionDecision.DENY,
                     PermissionScope.ONCE,
@@ -350,11 +304,11 @@ class PermissionFlowTest {
         fun oneTimeRequests(): List<Arguments> =
             listOf(
                 Arguments.of(
-                    "a delete_file, even one the proxy did not mark",
+                    "a delete_file, even one the program did not mark",
                     "delete_file",
                     false,
                 ),
-                Arguments.of("any call the proxy marks one_time_only", "run_command", true),
+                Arguments.of("any call the program marks one_time_only", "write_file", true),
             )
     }
 }

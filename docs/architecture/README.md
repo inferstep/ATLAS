@@ -96,6 +96,7 @@ see the [experiment One report](../reports/4.0/verifier-step-screen.md).
 The project owner accepted ADR 0026 on 2026-12-12.
 The project owner accepted ADR 0027 on 2026-12-20.
 ADR 0028 was accepted on 2026-12-21, after the project owner ended its comment period early.
+ADR 0029 was accepted on 2026-12-22, without a comment period, by an order of the project owner.
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|
@@ -115,3 +116,4 @@ ADR 0028 was accepted on 2026-12-21, after the project owner ended its comment p
 | [ADR 0026](../adr/0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Release 4.0 keeps no scratch sandbox and removes the self-tests and the sandbox test. A parse check that runs no code takes their place, and the client runs the code and the tests. | [#1488](https://github.com/inferstep/ATLAS/issues/1488) |
 | [ADR 0027](../adr/0027-prospective-mechanism-elimination-rules.md) | Prospective mechanism elimination and integrated testing rules | For tests registered after merge, `No difference` keeps a mechanism off and eligible for integrated testing. Removal requires measured Harm or 95 % task-level bootstrap upper bounds below +3.0 percentage points on delivery rate and +5.0 % on delivered runs per GPU hour. A proxy number stops a mechanism only by a rule that can also admit it. | [#1758](https://github.com/inferstep/ATLAS/issues/1758) |
 | [ADR 0028](../adr/0028-runtime-token-scores.md) | The runtime asks for no token scores | ATLAS adds no request for token scores and uses no score for a decision. Tests hold this and replace row 13 of the failure table. The first runtime change that asks for scores brings back the row, its event and its test. | [#1794](https://github.com/inferstep/ATLAS/issues/1794) |
+| [ADR 0029](../adr/0029-the-harness-of-an-extension.md) | Both editor extensions use one harness program, in Go | Each extension starts the same program and exchanges JSON lines with it. The program has the loop and the file tools, holds the permission rule, and uses only the public interface of ADR 0022. | [#1839](https://github.com/inferstep/ATLAS/issues/1839) |

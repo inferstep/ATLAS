@@ -1,82 +1,9 @@
-// User-facing rendering of proxy failures. Switches on the stable error
-// envelope `code` (docs/reference/API.md "Versioning and error codes" — closed set),
-// never on the human `detail`, which may change between proxy versions.
-//
-// Deliberately vscode-free so it runs under plain vitest; the caller
-// (chatView) decides which surface shows the message.
-
-import { AtlasApiError } from '../client/atlasClient';
-
-export interface RenderedError {
-	/** One-line, user-facing. Always includes the proxy detail when present. */
-	message: string;
-	/** True for failures worth a native notification, not just a chat card
-	 * (auth and availability problems the user must fix outside the chat). */
-	prominent: boolean;
-}
-
-/** Per-code message prefixes. Codes absent here fall through to the raw
- * `code: detail` rendering — forward-compatible with new proxy codes. */
-const CODE_MESSAGES: Record<string, { prefix: string; prominent: boolean }> = {
-	unauthorized: { prefix: 'The ATLAS proxy rejected the request (unauthorized)', prominent: true },
-	invalid_input: { prefix: 'The proxy rejected the request as invalid', prominent: false },
-	unsupported_operation: { prefix: 'The proxy does not support this operation', prominent: false },
-	permission_denied: { prefix: 'The proxy denied the operation', prominent: false },
-	timeout: { prefix: 'The operation timed out on the proxy', prominent: false },
-	cancelled: { prefix: 'The operation was cancelled', prominent: false },
-	dependency_unavailable: {
-		prefix: 'A proxy dependency is unavailable (model, sandbox, or v3 service)',
-		prominent: true,
-	},
-	resource_limit: { prefix: 'The proxy hit a resource limit', prominent: false },
-	sandbox_policy_rejected: { prefix: 'The sandbox policy rejected the operation', prominent: false },
-	model_failure: { prefix: 'The model failed to produce a usable response', prominent: false },
-	internal_error: { prefix: 'The proxy hit an internal error', prominent: false },
-};
-
-/** Render any turn/request failure to a user-facing message. */
-export function renderError(error: unknown): RenderedError {
-	if (error instanceof AtlasApiError) {
-		const known = CODE_MESSAGES[error.code];
-		if (known) {
-			const detail = error.detail && error.detail !== error.code ? `: ${error.detail}` : '.';
-			return { message: `${known.prefix}${detail}`, prominent: known.prominent };
-		}
-		// Unknown code (newer proxy) — show it verbatim so it is reportable.
-		const label = error.code || `HTTP ${error.status}`;
-		return { message: `${label}: ${error.detail || 'request failed'}`, prominent: false };
-	}
-	if (error instanceof Error) {
-		// A connect TIMEOUT against a loopback name is almost always the IPv6
-		// trap: the proxy binds 127.0.0.1 only, and a resolver that returns ::1
-		// first leaves the request hanging on an address nothing listens on
-		// until undici gives up. A refused connection means the proxy is down;
-		// a timeout on localhost usually means it is up and unreachable by that
-		// name, which is a completely different fix.
-		const code = (error as { cause?: { code?: string } }).cause?.code;
-		if (code === 'UND_ERR_CONNECT_TIMEOUT' && /\/\/localhost[:/]/.test(baseUrlOf(error))) {
-			return {
-				message:
-					'Could not reach the ATLAS proxy: the connection to localhost timed out. ' +
-					'The proxy listens on 127.0.0.1 only, so on hosts that resolve localhost to ::1 ' +
-					'first the request hangs. Set atlas.proxyUrl to http://127.0.0.1:8090.',
-				prominent: true,
-			};
-		}
-		return { message: `Could not reach the ATLAS proxy: ${error.message}`, prominent: true };
-	}
-	return { message: `Could not reach the ATLAS proxy: ${String(error)}`, prominent: true };
-}
+// Text of a thrown value for the output channel.
 
 /** Flatten anything throwable into one readable line for the output channel.
  *
  * Errors do not serialize: JSON.stringify(new Error('fetch failed')) is '{}'.
- * And "fetch failed" on its own says nothing — undici puts the reason on
- * `cause`, so a refused connection reads as `fetch failed (ECONNREFUSED)`
- * and a bad hostname as `fetch failed (ENOTFOUND)`. Without this the user
- * gets a message that cannot distinguish "proxy is down" from "wrong URL"
- * from "TLS rejected".
- */
+ * And "fetch failed" on its own says nothing: the reason is on `cause`. */
 export function describeForLog(detail: unknown): string {
 	if (detail instanceof Error) {
 		const parts = [`${detail.name}: ${detail.message}`];
@@ -97,15 +24,4 @@ export function describeForLog(detail: unknown): string {
 	} catch {
 		return String(detail);
 	}
-}
-
-/** Best-effort URL out of an undici error, for the localhost/IPv6 hint. undici
- * puts the attempted address in the cause message ("attempted address:
- * localhost:8090"), which is the only place it survives. */
-function baseUrlOf(error: unknown): string {
-	const cause = (error as { cause?: unknown }).cause;
-	if (cause instanceof Error) {
-		return `//${cause.message.split('attempted address:').pop()?.trim() ?? ''}`;
-	}
-	return '';
 }

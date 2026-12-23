@@ -1,10 +1,49 @@
 # ATLAS VS Code Extension
 
-A VS Code extension for [ATLAS](https://github.com/inferstep/ATLAS). It shows the state of the ATLAS endpoint in the status bar. It can also show the saved turns of the endpoint and send one test message.
+A VS Code extension for [ATLAS](https://github.com/inferstep/ATLAS). In its chat, the model reads and changes the files of your workspace through the ATLAS endpoint. The extension also shows the state of the endpoint in the status bar, shows its saved turns and sends a test message.
 
-**Status: Work in progress.** Tracking [issue #35](https://github.com/inferstep/ATLAS/issues/35). The status bar, the saved turns and the test chat work with the 4.0 endpoint. The chat view, the permission flow, the diff review and the workspace-mismatch warning are in the code and wait for the harness.
+**Status: Work in progress.** Tracking [issue #35](https://github.com/inferstep/ATLAS/issues/35). The chat, the status bar, the saved turns and the test message work with the 4.0 endpoint.
 
-> **This build has no chat.** ATLAS 4.0 removed the 3.x agent loop, so a message ends at once with a notice. The chat comes back with the harness of ATLAS 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)). If you use ATLAS 3.x, keep the extension of 3.x.
+## Packages
+
+There is one package for each platform. Choose the package of your computer:
+
+| Computer | Package |
+|---|---|
+| Linux, x64 | `atlas-vscode-linux-x64-<version>.vsix` |
+| Linux, arm64 | `atlas-vscode-linux-arm64-<version>.vsix` |
+| macOS, Intel | `atlas-vscode-darwin-x64-<version>.vsix` |
+| macOS, Apple silicon | `atlas-vscode-darwin-arm64-<version>.vsix` |
+| Windows, x64 | `atlas-vscode-win32-x64-<version>.vsix` |
+| Windows, arm64 | `atlas-vscode-win32-arm64-<version>.vsix` |
+
+**A remote window needs the package of the remote computer.** The extension runs there, for example in WSL, in a container or on a computer that you reach through SSH. VS Code can install the package of a different platform with no error, but then the chat does not work.
+
+To install a package, run **Extensions: Install from VSIX...** in VS Code. The packages are not on a marketplace. [Development](#development) tells how to build them.
+
+**The programs have no signing certificate.** macOS can block the program, or tell you that it cannot check the developer. Windows can show a SmartScreen warning, or an antivirus program can stop the program. Then the chat shows that the program did not start. Nobody has tested the packages in VS Code on macOS or Windows yet.
+
+## Chat
+
+The chat needs three things:
+
+* **The harness program.** The extension starts `bin/atlas-harness` in its own folder, one time for each message. Each [package](#packages) has the program for one platform. Without the program, the chat tells you that this build does not contain it.
+* **The key of the endpoint.** The extension uses the environment variable `ATLAS_API_KEY`. When VS Code does not have this variable, the extension runs `atlas key` in the folder of the setting `atlas.installationFolder`. It gives the key only to the program and does not save it.
+* **An open folder on disk.** The first folder of the window is the workspace. The program changes no file outside it.
+
+The model has five tools: `list_files`, `read_file`, `write_file`, `edit_file` and `delete_file`. There is no tool that runs a command.
+
+The setting `atlas.permissionMode` tells when a tool asks you first:
+
+| Tool | `default` | `accept-edits` | `yolo` |
+|---|---|---|---|
+| `list_files`, `read_file` | No | No | No |
+| `write_file`, `edit_file` | Yes | No | No |
+| `delete_file` | Yes, each time | Yes, each time | No |
+
+**Allow for Session** permits the tool until you start a new conversation. A deletion does not offer it.
+
+**Stop** ends the task. A change that a tool made before the stop stays.
 
 ## Status bar
 
@@ -14,9 +53,9 @@ The extension asks the endpoint for its state at a set interval, and at once aft
 * **starting** — the endpoint answers, but the engine does not answer yet.
 * **not reachable** — no answer in 10 seconds, or an answer that the endpoint does not give.
 
-The endpoint asks for no key on this route, so the extension has no key setting.
+The endpoint asks for no key on this route.
 
-## Saved turns and test chat
+## Saved turns and test message
 
 Two commands show their result in the output channel **ATLAS Debug**. They run the installed `atlas` command, so [install ATLAS](https://github.com/inferstep/ATLAS#readme) on the same computer first. In a remote window, that is the remote computer.
 
@@ -29,25 +68,24 @@ The commands do not work in a window on native Windows, because `atlas chat` use
 
 ## Diff review
 
-This part has no effect until the chat comes back.
-
-* Permission prompts for `write_file` / `edit_file` / `structural_edit` / `insert_after` offer **View Diff** — a side-by-side preview predicted client-side from the local file (`structural_edit` results carry no content, so its predictions use a best-effort selector splice and are labeled approximate; `insert_after` names a line number rather than text to match, so its preview is exact).
-* After a successful edit, the tool chip offers **View change** — the exact applied diff (pre-call snapshot vs on-disk), which also compensates for approximate `structural_edit` predictions. Falls back to `edit_file`'s server-computed `diff_preview` when the file is not readable in this workspace.
-* `move_file` / `delete_file` / `run_command` prompt without a diff.
+* A permission prompt for `write_file` or `edit_file` offers **View Diff**. It shows the change that the extension expects from the file on disk.
+* After a successful change, the tool chip offers **View change**. It shows the exact text of the file before the call and after it, in each permission mode.
+* There is no **View change** when the old file is larger than 1 MiB (1,048,576 bytes), is not UTF-8 text or cannot be read. The change of the file itself still succeeds. A deletion also has no **View change**.
+* A prompt for `delete_file` has no diff.
 
 ## How it works
 
 The status bar uses one route of the endpoint: `GET /ready`. It reads only the status code: 200 is ready, 503 is starting, and each other result is not reachable.
 
-The saved turns and the test chat use no route from the extension. The extension starts `atlas record` and `atlas chat --json` and shows their output. It looks for `atlas` on `PATH` and then in `~/.local/bin`. It reads no file of the endpoint and holds no key: the `atlas` command does that work.
+The chat sends no request itself. The harness program sends the requests to the endpoint and runs the tools. The extension gives it the task and your answers, and shows its events. The two exchange JSON lines on the standard input and output. [The README of the program](https://github.com/inferstep/ATLAS/blob/main/clients/harness/README.md) describes them. The address and the key go to the program in its environment, because other users of the computer can read the arguments of a program.
 
-The chat view, the turn manager, the permission flow and the SSE parser stay for the harness of ATLAS 4.0. Until then, the chat uses a client that ends each turn with a notice and sends nothing. A deletion (`one_time_only`) is never answered automatically and offers no "Allow for Session"; a command is shown whole in the chat card.
+The saved turns and the test message use `atlas record` and `atlas chat --json`. The extension looks for `atlas` on `PATH` and then in `~/.local/bin`.
 
 ## Settings
 
 * `atlas.proxyUrl` — base URL of the ATLAS endpoint (default `http://127.0.0.1:8090`). IPv4 on purpose: the endpoint binds `127.0.0.1` only, so `localhost` hangs on hosts whose resolver returns `::1` first.
-* `atlas.installationFolder` — absolute path of the folder where ATLAS is installed. The two commands above run `atlas` in this folder. When it is empty, they run it in your home folder.
-* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`
+* `atlas.installationFolder` — absolute path of the folder where ATLAS is installed. The chat and the two commands above run `atlas` in this folder. When it is empty, `atlas` runs in your home folder.
+* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`, see [Chat](#chat). A change starts with the next message.
 * `atlas.statusBar.enabled`, `atlas.statusBar.pollIntervalSec` — the status bar and its poll interval
 
 `atlas.proxyUrl`, `atlas.installationFolder` and `atlas.permissionMode` are machine-wide: a workspace or folder setting cannot change them. The JetBrains plugin also keeps the address, the installation folder and the permission mode at the application level. So every folder uses the same endpoint address.
@@ -64,15 +102,26 @@ The chat view, the turn manager, the permission flow and the SSE parser stay for
 
 ## Known limitations
 
-* There is no chat until the harness of ATLAS 4.0 is in the extension ([#1180](https://github.com/inferstep/ATLAS/issues/1180)).
+* There is no package for Alpine Linux or for a 32-bit computer.
+* The chat uses only the first folder of the window.
 
 ## Development
 
+The commands need Node.js 22 or later and Go 1.26.12.
+
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run compile   # type-check + lint + bundle
 npm test          # vitest unit tests
 ```
+
+This command builds the six packages in `build/packages/` and checks them:
+
+```bash
+bash scripts/package.sh
+```
+
+It also builds the harness program for each platform in `build/programs/<target>/`. To use the chat from the source files, copy the program of your computer into `bin/`. The command removes the folder `bin/`, so copy the program after it. Git ignores `bin/` and `build/`.
 
 Press `F5` in VS Code to launch an Extension Development Host for testing against a live endpoint (`atlas serve`).
 
@@ -81,11 +130,11 @@ Press `F5` in VS Code to launch an Extension Development Host for testing agains
 ```
 src/
 ├── extension.ts      # activate(), command registration
-├── client/           # client of the status route, start of the atlas command, sse parser, event types
-├── session/          # turn lifecycle (session_id, history, permission flow)
+├── client/           # client of the status route, start of the atlas command and the harness program, line types
+├── session/          # the running task, history, permission flow
 ├── ui/               # chat webview, status bar, debug view, diff provider
-├── workspace/        # workspace-mismatch heuristic
-└── util/             # error texts
+└── util/             # error text for the log
+scripts/              # build and check of the packages
 media/                # webview assets, the Activity Bar glyph and the manifest icon
 test/                 # vitest unit tests + mock proxy fixture
 ```

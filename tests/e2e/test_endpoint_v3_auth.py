@@ -183,7 +183,7 @@ def _running_v3_service(log_path, engine_port: int, token_file):
 
 
 @contextmanager
-def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_port: int, token_file):
+def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_port: int, token_file, stages_off: str = ""):
     port = free_port()
     env = {
         "HOME": str(install),
@@ -198,6 +198,8 @@ def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_p
         "ATLAS_V3_MODEL_CALLS": "10",
         "ATLAS_V3_REPAIRS": "0",
     }
+    if stages_off:
+        env["ATLAS_V3_STAGES_OFF"] = stages_off
     with open(log_path, "wb") as log:
         proc = subprocess.Popen([endpoint_binary], env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
@@ -271,6 +273,37 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(endpoint_bin
     for secret in (SERVICE_TOKEN, client_key):
         assert secret not in ep_log_text
         assert secret not in v3_log_text
+        assert secret not in body
+
+
+def test_a_stage_off_still_gets_a_complete_reply_from_the_real_v3_service(endpoint_binary, tmp_path, service_token_file):
+    write_key(key_path(tmp_path))
+    client_key = read_key(key_path(tmp_path))
+    endpoint_log = tmp_path / "endpoint.log"
+    v3_log = tmp_path / "v3.log"
+
+    with (
+        _running_http_server(_FakeEngineHandler) as engine,
+        _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
+        _running_endpoint(endpoint_binary, tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file,
+                          stages_off="plansearch") as ep_port,
+    ):
+        status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
+
+    assert status == 200, body
+    reply = json.loads(body)
+    tool_calls = reply["choices"][0]["message"]["tool_calls"]
+    assert len(tool_calls) == 1
+    args = json.loads(tool_calls[0]["function"]["arguments"])
+    assert args["path"] == "total.py"
+    assert args["content"] == V3_CODE
+
+    assert len(engine.v3_calls) >= 1, "expected real v3-service to call the fake engine"
+    assert "stage_skipped: plansearch: switched off" in v3_log.read_text()
+    assert "outcome=replaced" in endpoint_log.read_text()
+    for secret in (SERVICE_TOKEN, client_key):
+        assert secret not in endpoint_log.read_text()
+        assert secret not in v3_log.read_text()
         assert secret not in body
 
 

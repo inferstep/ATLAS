@@ -1,12 +1,17 @@
-"""The parse check of a request with first_reply or turn.
+"""The parse check of POST /internal/parse_check and of a request with first_reply or turn.
 
 V3 runs no code of such a request and sends nothing to the sandbox. It
 parses a Python candidate in its own process with the built-in compile,
 which runs nothing. It has no parser for another language, so a candidate in
 another language is not checked.
 """
+import warnings
 from pathlib import Path
 from typing import Tuple
+
+# compile prints a warning with the file name and a source line, for example for the escape "\d". The log must hold neither.
+# The filter is for the whole process, because warnings.catch_warnings is not safe for threads.
+warnings.filterwarnings("ignore", category=SyntaxWarning)
 
 PASSED = "passed"
 FAILED = "failed"
@@ -27,7 +32,8 @@ def parse_check(file_path: str, code: str) -> Tuple[str, str]:
         return NOT_CHECKED, ""
     name = Path(file_path).name if file_path else "<candidate>"
     try:
-        compile(code, name, "exec")
+        # Python skips a byte order mark at the start of a file, but not in a string.
+        compile(code.removeprefix("\ufeff"), name, "exec")
     except SyntaxError as error:
         return FAILED, f'File "{name}", line {error.lineno}\n{type(error).__name__}: {error.msg}'
     except (ValueError, RecursionError, MemoryError) as error:

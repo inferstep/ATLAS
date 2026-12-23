@@ -1,6 +1,7 @@
 # The apply gate: rule and harm replay
 
-Date 2026-12-22. [Issue #1187](https://github.com/inferstep/ATLAS/issues/1187), part 1 of 2.
+Date 2026-12-22. [Issue #1187](https://github.com/inferstep/ATLAS/issues/1187).
+The first sections are about edits. [The parse check of a written file](#the-parse-check-of-a-written-file) is the second part of the gate.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The apply gate looks at each edit of a reply before the client gets the reply (Part 3, section 3.10).
@@ -118,4 +119,77 @@ No stored edit has this case. The rows of `TestCheckEditFollowsTheEditRuleOfTheC
 - **The rule follows one version of one client.** A new version can change how the client looks for the old text.
 - **The earlier 98 % rule does not decide here.** An [earlier replay](client-fact-rules.md#fact-3-dropped) stopped the gate at 96.8 %. 7 of its 8 errors were edits of a file with no known copy, and this gate does not check such edits. No replay number removes a mechanism now ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md)).
 
-Part 2 of the issue is the parse check of a whole-file body. It is not built.
+## The parse check of a written file
+
+This check looks at each code file that a reply writes as a whole. When a file does not parse, the endpoint asks the model one time to correct it.
+The switch is `SyntaxCheck`. It is off, and it has no environment variable. It works with the switch `ApplyGate` off or on.
+
+**The answer in short.** On 426 stored runs, V3 failed 24 of 855 files. No later command ran one of the 24 files without a syntax error.
+The check changed no reply of the replay. This is a check for harm. It does not show that the check delivers more tasks.
+
+### The rule of the parse check
+
+- The check looks at a call only when it writes a complete file, and only when the file has code and 10 lines or more. The function `ClassifyFileTier` decides this.
+- The V3 service parses the file at `POST /internal/parse_check`. It runs no code of the file. Its answer is passed, failed or not checked.
+- V3 decides the language from the ending of the path. It has a parser for Python only. A file in another language is not checked.
+- One time limit of 10 seconds covers all files of one reply.
+- With no V3 address, a V3 error or no answer in time, the file is not checked. This causes no repair, no error for the client and no change of the recorded level.
+
+The session record has one decision of the kind `syntax` for a reply that writes a code file:
+
+| Decision | Meaning |
+| --- | --- |
+| `repair` | A file does not parse, and the endpoint asks for a repair. |
+| `reject` | A file does not parse, and the client gets the reply unchanged. |
+| `pass` | One or more files parsed, and no file failed. |
+| `not_checked` | No file was parsed. This is not a pass. |
+
+### The repair of a written file
+
+- The check needs `FormChecks` and a client that the profile recognizes.
+- The edit check and the parse check share one repair. The repair request names each failure of both checks. For a file, it gives the error of the parser with its line.
+- The repair uses the token budget of the request and counts in the limit of two repairs.
+- The repair can change only the text of the file that failed.
+- The repaired reply must pass the form check, the loop check and each check that is on. Each file that was parsed before must be parsed again.
+- In each other case, the client gets the reply from before the check.
+- The log has the check name, the call number and counts. It has no path, no text of a file and no error of the parser.
+
+### The harm replay of the parse check
+
+`TestSyntaxCheckReplay` in `services/proxy/internal/endpoint/syntax_check_replay_test.go` sends the stored client requests through the real route, with only `FormChecks` and `SyntaxCheck` on.
+The real V3 route parses the files, on Python 3.13. No model runs. A stand-in for the engine gives the stored reply each time, so each repair fails again.
+The test runs only when `ATLAS_SYNTAX_REPLAY_FIT` and `ATLAS_SYNTAX_REPLAY_FRESH` name the record folders and `ATLAS_SYNTAX_REPLAY_V3` gives the address of the service.
+
+The groups are the same as in [the records](#the-records). The branch commit `d7359b15` has the final rule. The build read the fresh records for this check only after that commit.
+
+| Count | Fit | Fresh |
+| --- | ---: | ---: |
+| Runs | 335 | 91 |
+| Requests with a reply | 7,241 | 1,489 |
+| Whole-file writes | 789 | 232 |
+| Writes that V3 parsed | 718 | 137 |
+| Writes that were not checked | 71 | 95 |
+| Bodies that failed | 14 | 10 |
+| Failed bodies that a later result confirms | 8 | 4 |
+| Failed bodies that are not confirmed | 6 | 6 |
+| Wrong failures | 0 | 0 |
+| Additional model calls | 14 | 10 |
+| Replies that the client got with a change | 0 | 0 |
+
+**Not checked.** All 71 fit writes and 11 fresh writes are not code or have fewer than 10 lines. The other 84 fresh writes are Go files, and V3 has no parser for Go.
+
+**Confirmed** means that a later result of the client names a syntax error in that file, before the next change of the file.
+
+**Not confirmed** does not mean that the file was good. For 11 of the 12 files, the model wrote the file again before a command used it. For one file, the run ended.
+
+**A wrong failure** is a failed body that a later Python command named and ran with no syntax error, before the next change of the file.
+
+### Limits of the parse check
+
+- **Python only.** No other language has a parser here.
+- **The grammar is the one of Python 3.13.** A project for another Python version can get a wrong failure or a wrong pass.
+- **An edit is not parsed.** The check looks only at a complete file in one call.
+- **The replay shows no repair of a real model.** It does not show how often the model corrects the file, or what the additional model call costs.
+- **There is no claim of a gain.** Only an integrated round can measure the delivery.
+- **The proof of a wrong failure is limited.** The test sees a use of a file only when a Python command names it. An import by another program is not seen.
+- **The fresh runs are not a new situation.** The [limits of the edit check](#limits) apply here too.

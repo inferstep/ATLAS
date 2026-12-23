@@ -159,6 +159,7 @@ func TestTheShippedProfileHasTheSessionTextsOfTheClient(t *testing.T) {
 			"Your last response hit the output token limit",
 			"The previous response was interrupted",
 			"<system-update>",
+			"The working directory has been changed to ",
 		},
 	}
 	if got := loaded[0].Compaction; !reflect.DeepEqual(got, want) {

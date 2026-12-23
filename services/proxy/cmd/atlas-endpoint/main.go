@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -57,6 +58,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	contextMethod, err := contextMethodSetting(evidenceChain, candidates.on)
+	if err != nil {
+		return err
+	}
 	if evidenceChain { // The repair of the chain uses the V3 service. Candidates stays off.
 		candidates.url, candidates.limits, err = serviceSettings()
 		if err != nil {
@@ -66,6 +71,14 @@ func run() error {
 
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
 	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
+	setContextMethod(&handler, contextMethod)
+	if candidates.on || evidenceChain {
+		stagesOff, err := v3StagesOff()
+		if err != nil {
+			return err
+		}
+		handler.V3StagesOff = stagesOff
+	}
 
 	// Routes.
 	mux := http.NewServeMux()
@@ -183,6 +196,38 @@ func serviceSettings() (string, wire.V3Limits, error) {
 	return strings.TrimSuffix(address, "/"), limits, nil
 }
 
+// v3Stages is the list of the V3 stage names that a request can switch off.
+// It must hold the same names as STAGES in services/v3-service/stage_telemetry.py.
+// The test tests/contracts/test_v3_stage_names.py checks the two lists.
+var v3Stages = []string{
+	"probe", "budget_forcing", "self_tests", "early_exit", "allocation",
+	"plansearch", "divsampling", "sandbox_selection", "pr_cot", "refinement",
+}
+
+// v3StagesOff reads ATLAS_V3_STAGES_OFF: a comma-separated list of V3 stage names.
+// It gives false for each name. An empty setting gives an empty map, so each stage stays on.
+// An unknown or empty name is an error that names the setting and the known stages.
+func v3StagesOff() (map[string]bool, error) {
+	value := setting("ATLAS_V3_STAGES_OFF", "")
+	off := map[string]bool{}
+	if strings.TrimSpace(value) == "" {
+		return off, nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			return nil, fmt.Errorf("ATLAS_V3_STAGES_OFF has an empty stage name; known stages are %s",
+				strings.Join(v3Stages, ","))
+		}
+		if !slices.Contains(v3Stages, name) {
+			return nil, fmt.Errorf("ATLAS_V3_STAGES_OFF has the unknown stage %q; known stages are %s",
+				name, strings.Join(v3Stages, ","))
+		}
+		off[name] = false
+	}
+	return off, nil
+}
+
 // evidenceChainSetting reads the research switch of the evidence chain. No measurement has the evidence chain
 // and the V3 candidates together, so the endpoint does not start with both.
 func evidenceChainSetting(candidatesOn bool) (bool, error) {
@@ -194,6 +239,29 @@ func evidenceChainSetting(candidatesOn bool) (bool, error) {
 		return false, errors.New("ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true")
 	}
 	return on, nil
+}
+
+// contextMethodSetting reads the research setting of the context method: off, layer1 or full. No measurement has the context
+// method together with the evidence chain or the V3 candidates, so the endpoint does not start with them.
+func contextMethodSetting(evidenceChain, candidatesOn bool) (string, error) {
+	method := setting("ATLAS_CONTEXT_METHOD", "off")
+	switch {
+	case method != "off" && method != "layer1" && method != "full":
+		return "", fmt.Errorf("ATLAS_CONTEXT_METHOD must be off, layer1 or full, not %q", method)
+	case method != "off" && evidenceChain:
+		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true")
+	case method != "off" && candidatesOn:
+		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_CANDIDATES is true")
+	}
+	return method, nil
+}
+
+// setContextMethod sets the four switches of the context method (#1195). They are off until their gain is measured.
+func setContextMethod(handler *endpoint.ChatCompletions, method string) {
+	handler.CompiledPrompt = method != "off"
+	handler.SessionScope = method != "off"
+	handler.SessionRank = method == "full"
+	handler.SessionRecall = method == "full"
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.
