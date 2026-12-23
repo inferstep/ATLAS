@@ -109,7 +109,8 @@ describe('size rules, in a file the settings do not list', () => {
 	});
 });
 
-describe('size rules, in the files the settings list', () => {
+// Each test here runs ESLint on the extension's source files, which can take more than the default 5 seconds on a busy computer.
+describe('size rules, in the files the settings list', { timeout: 30_000 }, () => {
 	it('gives a listed file no more room than its largest function needs', async () => {
 		// A listed limit is loose when the file's code passes one below it.
 		const loose: string[] = [];
