@@ -38,7 +38,7 @@ type readerCard struct {
 // TestSessionScopeReplay is the replay of docs/reports/4.0/session-scope.md. It has the settings of TestCompiledPromptReplay.
 // It also writes each different card of each run to the private file with the ending ".cards" beside the findings.
 func TestSessionScopeReplay(t *testing.T) {
-	replay := replayRuns(t, &promptReplay{sessionScope: true})
+	replay := replayRuns(t, &promptReplay{sessionScope: true}, sendPromptRun)
 
 	slices.SortFunc(replay.cards, func(a, b readerCard) int {
 		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Request, b.Request), cmp.Compare(a.Task, b.Task))

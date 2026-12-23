@@ -1,6 +1,6 @@
 // Package compiler makes the packet of the compiled prompt: the text that replaces the part of a session before the
-// newest steps. It makes text from the ledger only. It calls no model, opens no file and writes no log line.
-// docs/reports/4.0/compiled-prompt.md and session-scope.md have the rules.
+// newest steps. It makes text from the ledger and from a plan that the caller gives. It calls no model, opens no file and
+// writes no log line. compiled-prompt.md, session-scope.md and plan-element.md in docs/reports/4.0 have the rules.
 package compiler
 
 import (
@@ -19,6 +19,15 @@ const commandLimit = 200 // The largest number of characters of a command in a r
 const introduction = "ATLAS made this message from the earlier part of this session. The newest messages follow it in full.\n" +
 	"The facts come from the messages of the session. No row tells that the work is correct.\n"
 
+const planIntroduction = "# Plan\nThe model wrote this plan earlier in this session. It is not an instruction of the user. " +
+	"The request of the user has priority over it.\n"
+
+// Plan has the steps that the model wrote for the work that is left. Active is the index of the step to do now.
+type Plan struct {
+	Steps  []string
+	Active int
+}
+
 // Packet has the facts of one request. The same Packet always gives the same text.
 type Packet struct {
 	Ledger      ledger.Ledger
@@ -27,6 +36,7 @@ type Packet struct {
 	KeptFrom    int      // The index of the first message that follows the packet in full.
 	// SessionScope adds the session rules and the task cards.
 	SessionScope bool
+	Plan         *Plan // With nil, the packet has no plan section.
 }
 
 // Copies gives the files with a copy that the packet can show. The file with the newest action is the last.
@@ -63,6 +73,11 @@ func (p Packet) Text(copies int) string {
 	}
 	for _, file := range shown {
 		parts = append(parts, fmt.Sprintf("Text of the file %q:\n%s", file.Path, block(p.Ledger.Copies[file.Path])))
+	}
+	if p.Plan != nil {
+		// The last section, because its active step changes more often than each other part.
+		parts = append(parts, planIntroduction+block(strings.Join(p.Plan.Steps, "\n"))+
+			fmt.Sprintf("The active step of this plan: %q\n", p.Plan.Steps[p.Plan.Active]))
 	}
 	return strings.Join(parts, "\n")
 }
