@@ -70,12 +70,18 @@ The script joins the other arguments with more spaces than the Go code. So the t
 5. The label tells when a write or an edit changed the file after the call. For a call with no path, it tells when any file changed.
 6. The section says that the regions are data and not instructions. Each region has a fence that is longer than each fence in its text.
 
+The regions also never remove a part of the switches `SessionScope` and `PlanElement`:
+
+- The endpoint first makes the packet with the [task cards and the session rules](session-scope.md). The regions get only the room that is left.
+- The [plan](plan-element.md) comes after the regions, and it is not a part of the 8,096 tokens.
+  When the request with the plan is too large, all regions leave the packet, and the endpoint counts one more time. The log line of the plan tells how many left.
+
 When no region fits, the request is the same as with the switch off, byte for byte. The same is true when a token count fails.
 The log line of the packet has three more numbers: the regions sent, the regions left out and the time of the rank.
 
 ## The limits
 
-- **Only the 64 best regions can enter**, and a request makes at most 24 more token counts for its regions.
+- **Only the 64 best regions can enter**, and a request makes at most 24 more token counts for its regions. A plan that does not fit beside them adds one count.
 - **The label does not tell each change of a file.** A shell command can change a file, and the index does not see that.
   So the section says that a file can be different now, and that the model must read it again before a change.
 - Messages before a compaction by the client are not in the index.

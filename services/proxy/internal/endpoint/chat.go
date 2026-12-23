@@ -66,6 +66,12 @@ type ChatCompletions struct {
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
 	CompiledPrompt bool
+	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
+	// which it needs (#1188). A research switch, off by default.
+	SessionScope bool
+	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
+	// It needs CompiledPrompt and the session store. A research switch, off by default.
+	PlanElement bool
 	// SessionRank adds old regions of the session to a compiled prompt, the best text match with the current request
 	// first (#1195). With no compiled prompt it does nothing. A research switch, off by default.
 	SessionRank bool
@@ -145,6 +151,8 @@ type chatFields struct {
 	toolView *toolView
 	unmasked unmaskedRequest // engineBody sets it when a packet can replace the old messages.
 	carried  []string        // The typed user messages from before a compaction, when the request has its session.
+	turn     *session.Turn   // The turn of the session that holds the plan, when the request has its session.
+	planned  bool            // The request made its one plan call.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +236,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	turn.RecordUserFacts()
-	fields.carried = carriedMessages(turn)
+	fields.carried, fields.turn = carriedMessages(turn), turn
 	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
@@ -251,7 +259,7 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 			started = time.Now()
 			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
 			turn.RecordUserFacts()
-			fields.carried = carriedMessages(turn)
+			fields.carried, fields.turn = carriedMessages(turn), turn
 			summary = h.summaryReply(turn, request)
 		}
 		return err

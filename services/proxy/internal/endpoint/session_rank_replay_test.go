@@ -53,10 +53,14 @@ type packetRegion struct {
 
 // TestSessionRankReplay is the replay of docs/reports/4.0/session-index.md. It has the settings of TestCompiledPromptReplay.
 func TestSessionRankReplay(t *testing.T) {
-	replay := &rankReplay{promptReplay: openReplay(t)}
-	replay.eachRun(t, func(t *testing.T, records [][]byte) {
-		run := &rankRun{promptRun: newPromptRun(t, replay.promptReplay, true), replay: replay}
-		run.send(t, records, run.compare)
+	replay := &rankReplay{promptReplay: &promptReplay{}}
+	off, on := switches{compiledPrompt: true}, switches{compiledPrompt: true, sessionRank: true}
+	replayRuns(t, replay.promptReplay, func(t *testing.T, prompts *promptReplay, _ int, records [][]byte) {
+		run := &rankRun{promptRun: &promptRun{promptReplay: prompts, name: t.Name()}, replay: replay}
+		run.off, run.on, run.again = run.newPosition(t, off), run.newPosition(t, on), run.newPosition(t, on)
+		for _, request := range storedRequests(t, records) {
+			run.compare(t, request)
+		}
 	})
 
 	for _, name := range slices.Sorted(maps.Keys(replay.counts)) {

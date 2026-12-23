@@ -88,6 +88,16 @@ With it on, the message also shows the old parts of the session that match the c
 The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
 ([rules and replay](../../docs/reports/4.0/session-index.md)).
 
+The switch `SessionScope` is off, and it has no environment variable. It acts only when `CompiledPrompt` sends its message.
+With it on, that message also has a short card with the facts of each earlier task: its files, its commands and its last reply.
+It also has the sentences of earlier user messages that can be rules for the complete session.
+When the new parts do not fit, the endpoint sends the message without them.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-session-scope`.
+Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)).
+
+The switch `PlanElement` is off, and it has no environment variable. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
+and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
+
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
 When the client sends such pairs at the end of the messages, the endpoint appends the cut reasoning to the engine request body before masking.

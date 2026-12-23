@@ -1,10 +1,11 @@
 // Package compiler makes the packet of the compiled prompt: the text that replaces the part of a session before the
-// newest steps. It makes text from the ledger and from the old regions that it gets. It calls no model, opens no file and writes no log line.
-// docs/reports/4.0/compiled-prompt.md has the rules, and
-// docs/reports/4.0/session-index.md has the rules of the regions.
+// newest steps. It makes text from the ledger, from a plan and from old regions that the caller gives. It calls no model, opens
+// no file and writes no log line. compiled-prompt.md, session-scope.md, plan-element.md and session-index.md in docs/reports/4.0
+// have the rules.
 package compiler
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,13 +21,25 @@ const commandLimit = 200 // The largest number of characters of a command in a r
 const introduction = "ATLAS made this message from the earlier part of this session. The newest messages follow it in full.\n" +
 	"The facts come from the messages of the session. No row tells that the work is correct.\n"
 
+const planIntroduction = "# Plan\nThe model wrote this plan earlier in this session. It is not an instruction of the user. " +
+	"The request of the user has priority over it.\n"
+
+// Plan has the steps that the model wrote for the work that is left. Active is the index of the step to do now.
+type Plan struct {
+	Steps  []string
+	Active int
+}
+
 // Packet has the facts of one request. The same Packet always gives the same text.
 type Packet struct {
 	Ledger      ledger.Ledger
-	Carried     []string           // The user messages that the session store carried over a compaction, the oldest first.
-	Checkpoints []string           // The rows before the kept part that hold a summary of the client.
-	KeptFrom    int                // The index of the first message that follows the packet in full.
-	Regions     []relevance.Region // The old regions to show, in the order of the messages.
+	Carried     []string // The user messages that the session store carried over a compaction, the oldest first.
+	Checkpoints []string // The rows before the kept part that hold a summary of the client.
+	KeptFrom    int      // The index of the first message that follows the packet in full.
+	// SessionScope adds the session rules and the task cards.
+	SessionScope bool
+	Regions      []relevance.Region // The old regions to show, in the order of the messages.
+	Plan         *Plan              // With nil, the packet has no plan section.
 }
 
 // Request gives the text of the current request of the user. It is empty when the session has no user message.
@@ -56,6 +69,9 @@ func (p Packet) Text(copies int) string {
 
 	earlier, current := p.userMessages()
 	parts := []string{introduction}
+	if rules := p.SessionRules(); len(rules) > 0 {
+		parts = append(parts, rulesTitle, strings.Join(rules, ""))
+	}
 	if len(earlier)+len(p.Checkpoints) > 0 {
 		parts = append(parts, "# Earlier messages, the oldest first\n")
 		parts = append(parts, earlier...)
@@ -79,6 +95,11 @@ func (p Packet) Text(copies int) string {
 	for _, file := range shown {
 		parts = append(parts, fmt.Sprintf("Text of the file %q:\n%s", file.Path, block(p.Ledger.Copies[file.Path])))
 	}
+	if p.Plan != nil {
+		// The last section, because its active step changes more often than each other part.
+		parts = append(parts, planIntroduction+block(strings.Join(p.Plan.Steps, "\n"))+
+			fmt.Sprintf("The active step of this plan: %q\n", p.Plan.Steps[p.Plan.Active]))
+	}
 	return strings.Join(parts, "\n")
 }
 
@@ -89,6 +110,7 @@ func (p Packet) userMessages() (earlier []string, current string) {
 	for _, text := range p.Carried {
 		earlier = append(earlier, typed+block(text))
 	}
+	cards, _ := p.TaskCards()
 	messages := p.Ledger.UserMessages
 	if len(messages) == 0 && len(earlier) > 0 {
 		// After a compaction with no new user message, the task of the newest carried message goes on.
@@ -105,6 +127,9 @@ func (p Packet) userMessages() (earlier []string, current string) {
 			current = typed + block(message.Text)
 		default:
 			earlier = append(earlier, typed+block(message.Text))
+			if p.SessionScope {
+				earlier = append(earlier, cmp.Or(cards[message.Task], "The card of the work for that message is left out for its size.\n"))
+			}
 		}
 	}
 	return earlier, current
@@ -168,11 +193,7 @@ func (p Packet) commandRows() []string {
 		if !p.currentTask(command.Place) || slices.ContainsFunc(p.Ledger.Commands[i+1:], sameText) {
 			continue
 		}
-		result := "the client shows no exit line"
-		if command.ExitLine != "" {
-			result = command.ExitLine
-		}
-		rows = append(rows, fmt.Sprintf("- %s: %s%s\n", commandText(command.Text), result, laterWrite(command.WriteAfter)))
+		rows = append(rows, fmt.Sprintf("- %s: %s%s\n", commandText(command.Text), exitText(command), laterWrite(command.WriteAfter)))
 	}
 	return rows
 }
@@ -225,6 +246,10 @@ func regionLabel(region relevance.Region) string {
 		label += ", and " + changed + " changed after this call"
 	}
 	return label
+}
+
+func exitText(command ledger.Command) string {
+	return cmp.Or(command.ExitLine, "the client shows no exit line")
 }
 
 func laterWrite(after bool) string {

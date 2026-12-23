@@ -56,6 +56,17 @@ func TestSwitchMatrix(t *testing.T) {
 	}
 }
 
+// textsOfSwitch has the texts that the model gets only when the switch is on. The texts are as in the JSON body.
+var textsOfSwitch = map[string][]string{
+	"CompiledPrompt": {"ATLAS made this message from the earlier part of this session."},
+	"SessionRank":    {"# Old parts of this session"},
+	"SessionScope": {
+		"The work for that message, as the messages",
+		`a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`,
+	},
+	"PlanElement": {`The active step of this plan: \"Correct the file\"`},
+}
+
 // checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
 func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 	t.Helper()
@@ -68,23 +79,22 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
 			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
 		}
-	case "CompiledPrompt":
-		hasPacket := func(request sentRequest) bool {
-			return strings.Contains(request.body, "ATLAS made this message from the earlier part of this session.")
-		}
-		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
-			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
-		}
-	case "SessionRank":
-		hasRegions := func(request sentRequest) bool { return strings.Contains(request.body, "# Old parts of this session") }
-		if slices.ContainsFunc(off, hasRegions) || !slices.ContainsFunc(on, hasRegions) {
-			t.Error("the model must get old regions with SessionRank on, and no old region with SessionRank off")
+	}
+	for _, text := range textsOfSwitch[name] {
+		if !onlyWithOn(off, on, text) {
+			t.Errorf("the model must get this text with %s on, and not with %s off: %s", name, name, text)
 		}
 	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
 			"Fix: add a case to mechanismCases that makes %s act.", name, name)
 	}
+}
+
+// onlyWithOn tells if a request with the switch on has the text, and no request with the switch off has it.
+func onlyWithOn(off, on []sentRequest, text string) bool {
+	hasText := func(request sentRequest) bool { return strings.Contains(request.body, text) }
+	return !slices.ContainsFunc(off, hasText) && slices.ContainsFunc(on, hasText)
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
@@ -102,6 +112,9 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, sentRequest{to, current.name, string(body)})
+		if strings.Contains(string(body), "Write a short plan for the work that is left") {
+			return `{"choices":[{"message":{"role":"assistant","content":"- Read the file\n> Correct the file\n- Run the tests"},"finish_reason":"stop"}]}`
+		}
 		return current.reply
 	}
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -132,8 +145,8 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
-	if name == "SessionRank" {
-		handler.CompiledPrompt = true // In both positions: the switch acts only in a compiled prompt.
+	if slices.Contains([]string{"SessionScope", "PlanElement", "SessionRank"}, name) {
+		handler.CompiledPrompt = true // Each of these switches changes only the packet of CompiledPrompt.
 	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
@@ -236,7 +249,10 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.Unmarshal(longTask, &request); err != nil {
 		t.Fatal(err)
 	}
-	start := request["messages"].([]any)[:2] // The system message and the task.
+	messages := request["messages"].([]any)
+	start := slices.Clone(messages[:2]) // The system message and the task.
+	messages[1] = map[string]string{"role": "user", "content": "Write total.py. Never change numbers.txt."}
+	taskWithRule := encode(t, request)
 	request["messages"] = start
 	newTask := encode(t, request)
 	request["messages"] = append(slices.Clone(start),
@@ -280,6 +296,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 		Name: "edit", Arguments: `{"path":"notes.md","oldString":"Two lines.","newString":"No line."}`}}
 	return []matrixCase{
 		{"old tool results", longTask, answer},
+		{"earlier task with a rule", taskWithRule, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},

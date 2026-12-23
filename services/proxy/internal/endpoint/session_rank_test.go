@@ -158,11 +158,63 @@ func TestSessionRankLogHoldsOnlyNumbers(t *testing.T) {
 
 	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, oldCommands("private-text", strings.Repeat("private-", packetTokens/7))))
 
-	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 regions=1 regions_left_out=1 rank_us=\d+\n`)
+	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false regions=1 regions_left_out=1 rank_us=\d+\n`)
 	if !want.MatchString(log.String()) {
 		t.Errorf("the log does not hold the counts of the regions:\n%s", log.String())
 	}
 	if strings.Contains(log.String(), "private-") {
 		t.Errorf("the log holds a private text:\n%s", log.String())
+	}
+}
+
+// The old regions stand between the earlier messages and the current request. The cards, the rules and the plan stay as without them.
+func TestTheRegionsKeepTheTaskCardsAndThePlan(t *testing.T) {
+	request := marshal(t, agentRequest(secondTask(toolStep("call_a", "shell", "command", "list other files", "a.txt"))...))
+	const plan = "- a\n> b\n- c"
+	var packets []string
+	for _, sessionRank := range []bool{false, true} {
+		engine, chats := startEngineWithReplies(t, engineText(t, plan, "stop", false), engineText(t, "Ready.", "stop", false))
+		h := planHandler(engine, nil)
+		h.SessionScope, h.SessionRank = true, sessionRank
+
+		postChatFrom(t, newChatServer(t, h), "Bearer client", recordedUserAgent, request)
+
+		<-chats // The plan call.
+		_, packet := messagesOf(t, <-chats)
+		packets = append(packets, packet)
+	}
+
+	_, section := regionsOf(t, packets[1])
+	if section == "" || strings.Replace(packets[1], section, "", 1) != packets[0] {
+		t.Errorf("want the same packet and the old regions in it:\n%s\nwithout the regions:\n%s", packets[1], packets[0])
+	}
+	if !strings.Contains(packets[0], "The work for that message, as the messages") || !strings.Contains(packets[0], planHeading) {
+		t.Errorf("want a task card and a plan:\n%s", packets[0])
+	}
+}
+
+// The request has room for the old region or for the plan, and not for both.
+func TestThePlanHasPriorityOverTheRegions(t *testing.T) {
+	request := marshal(t, oldCommands("first"))
+	reply := engineText(t, "Ready.", "stop", false)
+	engine, chats := startEngineWithReplies(t, reply, engineText(t, "- a\n> b\n- c", "stop", false), reply)
+	h := planHandler(engine, nil)
+	h.SessionRank, h.PlanElement = true, false
+	postChatFrom(t, newChatServer(t, h), "Bearer client", recordedUserAgent, request)
+	withRegion := <-chats
+
+	var log bytes.Buffer
+	h.PlanElement, h.Logger = true, slog.New(slog.NewTextHandler(&log, nil))
+	h.ContextTokens = len(withRegion) + 4096 + 10 // 4096 is the output allowance of the request, and 10 tokens stay free.
+	postChatFrom(t, newChatServer(t, h), "Bearer client", recordedUserAgent, request)
+
+	if planCall := <-chats; !bytes.Contains(planCall, []byte(regionsTitle)) {
+		t.Fatalf("the packet has no region before the plan:\n%s", planCall)
+	}
+	if _, packet := messagesOf(t, <-chats); !strings.Contains(packet, planHeading) || strings.Contains(packet, regionsTitle) {
+		t.Errorf("want the plan and no old region:\n%s", packet)
+	}
+	if !strings.Contains(log.String(), "outcome=made") || !strings.Contains(log.String(), "regions_dropped=1") {
+		t.Errorf("the log:\n%s", log.String())
 	}
 }

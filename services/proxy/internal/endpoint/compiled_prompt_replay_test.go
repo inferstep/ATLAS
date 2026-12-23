@@ -39,27 +39,27 @@ var packetLine = regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outco
 type promptReplay struct {
 	mu        sync.Mutex
 	counts    map[string]int
-	tokensOff []int             // Tokens of the masked body, for each request with a packet.
-	tokensOn  []int             // Tokens of the body with the packet.
-	bodies    map[string]string // For each run, the SHA-256 of all model calls with the switch SessionRank off.
+	tokensOff []int             // Tokens of the body with the switch off, for each request with a packet.
+	tokensOn  []int             // Tokens of the body of the same request with the switch on.
+	bodies    map[string]string // For each run, the SHA-256 of all model calls that compare checks.
 	findings  io.Writer
 	engineURL string
+
+	sessionScope bool // Compare the positions of SessionScope, with CompiledPrompt on in both.
+	cards        []readerCard
 }
 
 // TestCompiledPromptReplay is the replay of docs/reports/4.0/compiled-prompt.md on private records.
-// ATLAS_COMPILED_PROMPT_REPLAY_RUNS names the folders of the runs, and each folder has a runs.jsonl.
-// The test writes the place of each fault to the private file ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS and prints only counts.
 func TestCompiledPromptReplay(t *testing.T) {
-	replay := openReplay(t)
-	replay.eachRun(t, func(t *testing.T, records [][]byte) {
-		run := newPromptRun(t, replay, false)
-		run.send(t, records, run.compare)
-	})
-	replay.report(t)
+	replayRuns(t, &promptReplay{}, sendPromptRun).report(t, zeroCounts)
 }
 
-func openReplay(t *testing.T) *promptReplay {
-	if os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS") == "" {
+// replayRuns gives the records of each run to the function send, with the place of the run in the records.
+// ATLAS_COMPILED_PROMPT_REPLAY_RUNS names the folders of the runs, and each folder has a runs.jsonl.
+// The replay writes the place of each fault to the private file ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS and prints only counts.
+func replayRuns(t *testing.T, replay *promptReplay, send func(t *testing.T, replay *promptReplay, order int, records [][]byte)) *promptReplay {
+	folders := os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS")
+	if folders == "" {
 		t.Skip("ATLAS_COMPILED_PROMPT_REPLAY_RUNS names no folder")
 	}
 	findings, err := os.OpenFile(os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -71,14 +71,12 @@ func openReplay(t *testing.T) *promptReplay {
 			t.Errorf("the findings file is not complete: %v", err)
 		}
 	})
-	return &promptReplay{counts: map[string]int{}, bodies: map[string]string{}, findings: findings,
-		engineURL: os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")}
-}
+	replay.counts, replay.bodies, replay.findings = map[string]int{}, map[string]string{}, findings
+	replay.engineURL = os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")
 
-// eachRun gives the records of each run to send. The runs are parallel, and eachRun waits for all of them.
-func (r *promptReplay) eachRun(t *testing.T, send func(t *testing.T, records [][]byte)) {
 	t.Run("runs", func(t *testing.T) {
-		for _, folder := range filepath.SplitList(os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS")) {
+		order := 0
+		for _, folder := range filepath.SplitList(folders) {
 			for i, line := range readLines(t, filepath.Join(folder, "runs.jsonl")) {
 				var run struct {
 					RequestsFile string `json:"requests_file"`
@@ -86,21 +84,24 @@ func (r *promptReplay) eachRun(t *testing.T, send func(t *testing.T, records [][
 				if err := json.Unmarshal(line, &run); err != nil || run.RequestsFile == "" {
 					t.Fatalf("row %d names no requests file: %v", i, err)
 				}
+				order++
+				place := order // The parallel runs start after this loop.
 				t.Run(fmt.Sprintf("%s-%d", filepath.Base(folder), i), func(t *testing.T) {
 					t.Parallel()
-					send(t, readLines(t, filepath.Join(folder, run.RequestsFile)))
+					send(t, replay, place, readLines(t, filepath.Join(folder, run.RequestsFile)))
 				})
 			}
 		}
 	})
+	return replay
 }
 
 // report prints only counts.
-func (r *promptReplay) report(t *testing.T) {
+func (r *promptReplay) report(t *testing.T, mustBeZero []string) {
 	for _, name := range slices.Sorted(maps.Keys(r.counts)) {
 		t.Logf("%s: %d", name, r.counts[name])
 	}
-	for _, name := range zeroCounts {
+	for _, name := range mustBeZero {
 		t.Logf("must be 0: %s: %d", name, r.counts[name])
 		if r.counts[name] != 0 {
 			t.Errorf("%s: %d, want 0", name, r.counts[name])
@@ -109,6 +110,12 @@ func (r *promptReplay) report(t *testing.T) {
 	if len(r.tokensOn) == 0 {
 		t.Fatal("the replay sent no packet")
 	}
+	added := make([]int, len(r.tokensOn))
+	for i := range added {
+		added[i] = r.tokensOn[i] - r.tokensOff[i]
+	}
+	slices.Sort(added)
+	t.Logf("tokens that the switch adds to a request with a packet: median %d, maximum %d", added[len(added)/2], added[len(added)-1])
 	slices.Sort(r.tokensOff)
 	slices.Sort(r.tokensOn)
 	t.Logf("median tokens of the requests with a packet: switch off %d, switch on %d",
@@ -126,12 +133,17 @@ func (r *promptReplay) add(name string, number int) {
 type promptRun struct {
 	*promptReplay
 	name           string
+	order          int // The place of the run in the records.
 	off, on, again position
 	number         int    // The number of the client request in the run.
 	reply          string // The recorded reply of the current request.
 	sent           [][]byte
 	counted        map[string][]byte // The answers of the engine to the counting calls of the current request.
 	hadPacket      bool
+	hadCard        bool
+	seenCards      map[string]bool
+	planAnswer     string // The answer of the model to a plan call.
+	planCalls      int    // The plan calls of the current request.
 }
 
 type position struct {
@@ -141,27 +153,33 @@ type position struct {
 	log     *bytes.Buffer
 }
 
-// newPromptRun compares the two positions of CompiledPrompt. With sessionRank, it compares the two positions of SessionRank,
-// and CompiledPrompt is on in both.
-func newPromptRun(t *testing.T, replay *promptReplay, sessionRank bool) *promptRun {
-	run := &promptRun{promptReplay: replay, name: t.Name()}
-	// The values of productHandler in cmd/atlas-endpoint, with the slot size of the records.
-	newPosition := func(compiledPrompt, sessionRank bool) position {
-		p := position{server: http.NewServeMux(), dataDir: t.TempDir(), log: &bytes.Buffer{}}
-		p.handler = ChatCompletions{
-			ClientKey: func() string { return "client" }, EngineURL: replay.engineURL, Transport: transportFunc(run.engine),
-			Logger:     slog.New(slog.NewTextHandler(p.log, nil)),
-			Sessions:   session.NewStore(session.Options{DataDir: p.dataDir, Compaction: profiles.Compaction}),
-			FormChecks: true, Masking: true, ReturnCutReasoning: true, ContextTokens: 32768, OutputTokens: 4096,
-			CompactionPrompts: profiles.Compaction.SummaryPrompts, TitleSystemPrompt: profiles.TitlePrompt,
-			EngineSlots: 2, AgentSlot: true, SessionSlots: true, CompiledPrompt: compiledPrompt,
-			SessionRank: sessionRank,
-		}
-		p.handler.Register(p.server)
-		return p
+// switches are the switches that the positions of a replay change.
+type switches struct{ compiledPrompt, sessionScope, planElement, sessionRank bool }
+
+func newPromptRun(t *testing.T, replay *promptReplay, order int) *promptRun {
+	run := &promptRun{promptReplay: replay, name: t.Name(), order: order, seenCards: map[string]bool{}}
+	off, on := switches{}, switches{compiledPrompt: true}
+	if replay.sessionScope {
+		off, on = switches{compiledPrompt: true}, switches{compiledPrompt: true, sessionScope: true}
 	}
-	run.off, run.on, run.again = newPosition(sessionRank, false), newPosition(true, sessionRank), newPosition(true, sessionRank)
+	run.off, run.on, run.again = run.newPosition(t, off), run.newPosition(t, on), run.newPosition(t, on)
 	return run
+}
+
+// newPosition has the values of productHandler in cmd/atlas-endpoint, with the slot size of the records.
+func (r *promptRun) newPosition(t *testing.T, set switches) position {
+	p := position{server: http.NewServeMux(), dataDir: t.TempDir(), log: &bytes.Buffer{}}
+	p.handler = ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: r.engineURL, Transport: transportFunc(r.engine),
+		Logger:     slog.New(slog.NewTextHandler(p.log, nil)),
+		Sessions:   session.NewStore(session.Options{DataDir: p.dataDir, Compaction: profiles.Compaction}),
+		FormChecks: true, Masking: true, ReturnCutReasoning: true, ContextTokens: 32768, OutputTokens: 4096,
+		CompactionPrompts: profiles.Compaction.SummaryPrompts, TitleSystemPrompt: profiles.TitlePrompt,
+		EngineSlots: 2, AgentSlot: true, SessionSlots: true,
+		CompiledPrompt: set.compiledPrompt, SessionScope: set.sessionScope, PlanElement: set.planElement, SessionRank: set.sessionRank,
+	}
+	p.handler.Register(p.server)
+	return p
 }
 
 // engine keeps a model call and gives the recorded reply. The real engine only counts tokens, one time for each text.
@@ -172,6 +190,10 @@ func (r *promptRun) engine(req *http.Request) (*http.Response, error) {
 	}
 	switch req.URL.Path {
 	case chatPath:
+		if bytes.Contains(body, []byte("Write a short plan for the work that is left")) {
+			r.planCalls++
+			return wireResponse(http.StatusOK, fmt.Sprintf(`{"choices":[{"message":{"role":"assistant","content":%q},"finish_reason":"stop"}]}`, r.planAnswer)), nil
+		}
 		r.sent = append(r.sent, body)
 		response := wireResponse(http.StatusOK, r.reply)
 		response.Header.Set("Content-Type", "text/event-stream")
@@ -203,20 +225,30 @@ type storedRequest struct {
 	Reply   string
 }
 
-// send sends the client requests of the run in their order. The records with the kind engine_call are requests of the endpoint itself.
-func (r *promptRun) send(t *testing.T, records [][]byte, compare func(*testing.T, storedRequest)) {
+// storedRequests gives the client requests of the run in their order. The records with the kind engine_call are requests of the endpoint itself.
+func storedRequests(t *testing.T, records [][]byte) []storedRequest {
+	var requests []storedRequest
 	for _, line := range records {
 		var record storedRequest
 		if err := json.Unmarshal(line, &record); err != nil {
 			t.Fatalf("a record cannot be read: %v", err)
 		}
 		if record.Kind != "engine_call" && len(record.Body) > 0 && string(record.Body) != "null" {
-			compare(t, record)
+			requests = append(requests, record)
 		}
+	}
+	return requests
+}
+
+// sendPromptRun compares each client request of one run.
+func sendPromptRun(t *testing.T, replay *promptReplay, order int, records [][]byte) {
+	run := newPromptRun(t, replay, order)
+	for _, request := range storedRequests(t, records) {
+		run.compare(t, request)
 	}
 }
 
-// compare checks each model call of one client request with the switch CompiledPrompt off and on.
+// compare checks each model call of one client request with the switch off and on.
 func (r *promptRun) compare(t *testing.T, request storedRequest) {
 	off, on, ok := r.exchangeAll(t, request)
 	r.mu.Lock()
@@ -263,7 +295,7 @@ func (r *promptRun) exchange(p position, headers map[string]string, body []byte)
 		}
 	}()
 	p.log.Reset()
-	r.sent = nil
+	r.sent, r.planCalls = nil, 0
 	request := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(body))
 	for name, value := range headers {
 		request.Header.Set(name, value)
@@ -305,9 +337,7 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 		return m.Role == "user" && strings.HasPrefix(textOf(m.Content), packetStart)
 	})
 	if place < 0 {
-		if !bytes.Equal(off, on) {
-			r.fault("changed bodies with no packet")
-		}
+		r.checkNoPacket(off, on)
 		return
 	}
 	if call > 0 {
@@ -327,8 +357,26 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 	}
 	older := clientMessages[:len(clientMessages)-len(kept)]
 	r.checkKept(clientMessages[len(older):], kept)
-	r.checkUserMessages(t, older, packet)
-	for _, file := range ledger.Read(clientMessages, profiles.Tools, profiles.Compaction).Files {
+	carried, typed := r.userTexts(t, older)
+	r.checkUserMessages(append(slices.Clone(carried), typed...), packet)
+	if r.sessionScope {
+		r.checkScope(clientMessages, len(older), carried, packet, bytes.Equal(off, on), call)
+	}
+	r.checkCopies(clientMessages, packet)
+	r.countTokens(t, off, on, packet, call)
+}
+
+func (r *promptRun) checkNoPacket(off, on []byte) {
+	if !bytes.Equal(off, on) {
+		r.fault("changed bodies with no packet")
+	}
+	if bytes.Contains(off, []byte(packetStart)) {
+		r.fault("packets that only the off position sends")
+	}
+}
+
+func (r *promptRun) checkCopies(client []openai.Message, packet string) {
+	for _, file := range ledger.Read(client, profiles.Tools, profiles.Compaction).Files {
 		if !strings.Contains(packet, fmt.Sprintf("\nText of the file %q:\n", file.Path)) {
 			continue
 		}
@@ -337,7 +385,6 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 			r.fault("copies that can be old")
 		}
 	}
-	r.countTokens(t, off, on, packet, call)
 }
 
 // readBody gives the messages of a request and its other fields.
@@ -385,24 +432,30 @@ func (r *promptRun) checkKept(client, kept []openai.Message) {
 	}
 }
 
-// checkUserMessages finds the user messages with a plain rule of its own: the carried messages in the file of the session
-// store, and each older user row that does not start with a text of the client. The packet must have only these, in this order.
-func (r *promptRun) checkUserMessages(t *testing.T, older []openai.Message, packet string) {
-	var want []string
-	client := append([]string{profiles.Compaction.Checkpoint}, profiles.Compaction.ClientRows...)
-	client = append(client, profiles.Compaction.SummaryPrompts...)
+// userTexts finds the user messages with a plain rule of its own: the carried messages in the file of the session
+// store, and each typed row.
+func (r *promptRun) userTexts(t *testing.T, older []openai.Message) (carried, typed []string) {
 	for _, message := range older {
-		text := textOf(message.Content)
-		if message.Role != "user" {
-			continue
+		if message.Role == "user" && strings.HasPrefix(strings.TrimSpace(textOf(message.Content)), profiles.Compaction.Checkpoint) {
+			carried = r.carriedTexts(t)
 		}
-		if strings.HasPrefix(strings.TrimSpace(text), profiles.Compaction.Checkpoint) {
-			want = append(r.carriedTexts(t), want...)
-		}
-		if !slices.ContainsFunc(client, func(start string) bool { return strings.HasPrefix(strings.TrimSpace(text), start) }) {
-			want = append(want, text)
+		if typedRow(message) {
+			typed = append(typed, textOf(message.Content))
 		}
 	}
+	return carried, typed
+}
+
+// typedRow tells if a message is a user row that does not start with a text of the client.
+func typedRow(message openai.Message) bool {
+	client := append([]string{profiles.Compaction.Checkpoint}, profiles.Compaction.ClientRows...)
+	client = append(client, profiles.Compaction.SummaryPrompts...)
+	text := strings.TrimSpace(textOf(message.Content))
+	return message.Role == "user" && !slices.ContainsFunc(client, func(start string) bool { return strings.HasPrefix(text, start) })
+}
+
+// checkUserMessages expects only these user messages in the packet, in this order.
+func (r *promptRun) checkUserMessages(want []string, packet string) {
 	rest := packet
 	for _, text := range want {
 		_, after, found := strings.Cut(rest, "\n"+text+"\n")

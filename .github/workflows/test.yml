@@ -115,12 +115,14 @@ jobs:
       fail-fast: false
       matrix:
         # The module's name labels its checks; dir is the folder it is in.
-        module: [proxy, tui]
+        module: [proxy, tui, harness]
         include:
           - module: proxy
             dir: services/proxy
           - module: tui
             dir: clients/tui
+          - module: harness
+            dir: clients/harness
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -129,7 +131,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         id: go
         with:
-          # 1.26.12 covers both modules (tui's go.mod requires 1.26.12;
+          # 1.26.12 covers each module (tui and harness require 1.26.12;
           # proxy's 1.24 floor builds fine on it). setup-go pins
           # GOTOOLCHAIN=local, so the version here must satisfy every
           # module — no auto-fetch.
