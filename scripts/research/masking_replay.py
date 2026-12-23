@@ -6,10 +6,11 @@
 
 The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, with "--switch masking-tuned"
 it is tuned masking, and with "--switch compiled-prompt" it is the compiled prompt. For these three, masking is on in both
-positions. With "--switch session-rank" it is the rank of old regions, and the compiled prompt is also on in both positions.
+positions. With "--switch session-scope" it is the task cards and the session rules, and with "--switch session-rank" it is the
+rank of old regions. Both are a part of the compiled prompt, so masking and the compiled prompt are on in both positions.
 Give the same switch to all commands.
 
-The compiled prompt uses the user messages from before a compaction, so for the last two switches select sends each stored
+The compiled prompt uses the user messages from before a compaction, so for the last three switches select sends each stored
 request of a run in order. It also writes the engine bodies of these runs in their order. The time command measures them
 with the prompt cache:
 
@@ -17,7 +18,7 @@ with the prompt cache:
   masking_replay.py time --switch compiled-prompt --bodies FILE --engine URL --rows FILE --minutes N
 
 These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md,
-tuned-masking-replay.md, compiled-prompt-replay.md and session-index-replay.md.
+tuned-masking-replay.md, compiled-prompt-replay.md, session-scope-replay.md and session-index-replay.md.
 The manifest, the bodies and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -53,11 +54,12 @@ DRAWS = 10_000      # bootstrap resamples of the recorded runs
 MARGIN = 0.05       # NO HARM needs an upper bound below this
 TIMED_RUNS = 20     # more runs with an eligible request: the time replay draws this many
 TIME_SLOT, TIME_SEED = 0, 12  # the engine slot and the seed of each call of the time replay
+OUTPUT_LIMIT = 4096  # the output limit of the product, for each reply of a replay
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
 MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"
-COMPILED_PROMPT, SESSION_RANK = "compiled-prompt", "session-rank"
+COMPILED_PROMPT, SESSION_SCOPE, SESSION_RANK = "compiled-prompt", "session-scope", "session-rank"
 # These switches need the complete recorded session. The text names what the switch adds to an engine body.
-SESSION_SWITCHES = {COMPILED_PROMPT: "a compiled prompt", SESSION_RANK: "old regions"}
+SESSION_SWITCHES = {COMPILED_PROMPT: "a compiled prompt", SESSION_SCOPE: "a task card or a session rule", SESSION_RANK: "old regions"}
 SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, *SESSION_SWITCHES)  # the switches that a replay can test
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
@@ -117,7 +119,7 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
         argv.append("-masking=true")
     if switch in SESSION_SWITCHES:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
         argv.append("-clean-history=true")
-    if switch == SESSION_RANK:
+    if switch in (SESSION_SCOPE, SESSION_RANK):  # Both are a part of the compiled prompt.
         argv.append("-compiled-prompt=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
@@ -303,8 +305,10 @@ def registered_pairs(requests):
 
 
 def replay(engine, body, seed):
-    """Send one engine body with only the seed added. Give the status, the raw reply and the seconds."""
+    """Send one engine body with the seed and at most the registered output limit. Give the status, the raw reply and the seconds."""
     sent = dict(json.loads(body), seed=seed)
+    if "max_completion_tokens" in sent:  # The requests of one output limit round ask for 12,288 tokens.
+        sent["max_completion_tokens"] = min(sent["max_completion_tokens"], OUTPUT_LIMIT)
     request = urllib.request.Request(f"{engine}/v1/chat/completions", data=json.dumps(sent, ensure_ascii=False).encode(),
                                      headers={"Content-Type": "application/json"})
     started = time.monotonic()
@@ -495,7 +499,7 @@ def main():
     selecting.add_argument("--launcher", type=Path, required=True, help="the launcher, built from the candidate")
     selecting.add_argument("--engine", required=True, help="engine URL for the token counts")
     selecting.add_argument("--manifest", type=Path, required=True, help="new file")
-    selecting.add_argument("--bodies", type=Path, help=f"new file for the time command, only with --switch {' or '.join(SESSION_SWITCHES)}")
+    selecting.add_argument("--bodies", type=Path, help=f"new file for the ordered bodies, only with --switch {' or '.join(SESSION_SWITCHES)}")
     selecting.add_argument("--client-image", default=screen.CLIENT, help="image ID of the client in the run rows")
     selecting.add_argument("rounds", type=Path, nargs="+", help="round folders of the sample rule")
     running = commands.add_parser("run", help="replay the open pairs of the draw")

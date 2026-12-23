@@ -50,7 +50,8 @@ The commands do not work in a window on native Windows, because `atlas chat` use
 ## Diff review
 
 * A permission prompt for `write_file` or `edit_file` offers **View Diff**. It shows the change that the extension expects from the file on disk.
-* After a successful change, the tool chip offers **View change**. It shows the file before the call and after it.
+* After a successful change, the tool chip offers **View change**. It shows the exact text of the file before the call and after it, in each permission mode.
+* There is no **View change** when the old file is larger than 1 MiB (1,048,576 bytes), is not UTF-8 text or cannot be read. The change of the file itself still succeeds. A deletion also has no **View change**.
 * A prompt for `delete_file` has no diff.
 
 ## How it works
@@ -65,7 +66,7 @@ The saved turns and the test message use `atlas record` and `atlas chat --json`.
 
 * `atlas.proxyUrl` — base URL of the ATLAS endpoint (default `http://127.0.0.1:8090`). IPv4 on purpose: the endpoint binds `127.0.0.1` only, so `localhost` hangs on hosts whose resolver returns `::1` first.
 * `atlas.installationFolder` — absolute path of the folder where ATLAS is installed. The chat and the two commands above run `atlas` in this folder. When it is empty, `atlas` runs in your home folder.
-* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`, see [Chat](#chat)
+* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`, see [Chat](#chat). A change starts with the next message.
 * `atlas.statusBar.enabled`, `atlas.statusBar.pollIntervalSec` — the status bar and its poll interval
 
 `atlas.proxyUrl`, `atlas.installationFolder` and `atlas.permissionMode` are machine-wide: a workspace or folder setting cannot change them. The JetBrains plugin also keeps the address, the installation folder and the permission mode at the application level. So every folder uses the same endpoint address.

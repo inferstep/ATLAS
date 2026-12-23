@@ -1,7 +1,7 @@
 // The chat, as state: the transcript, the open permission prompts, the
 // permission mode, and the send/cancel/reset actions over [TurnManager] and
 // [PermissionFlow]. It also holds what the diff view needs: the predicted change
-// of a permission prompt, and the change that a finished file tool made after a prompt.
+// of a permission prompt, and the exact change that a finished file tool made.
 //
 // Free of com.intellij and of Compose, so the whole conversation — streaming
 // text, tool chips, the done banner, answered prompts, applied diffs — is
@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonElement
 import java.io.File
 
 private const val TEXT_EVENT = "text"
@@ -41,10 +42,7 @@ private const val NO_FOLDER_TEXT =
     "This project has no folder on the disk, so ATLAS has no files to work with. " +
         "Open a folder as a project, then try again."
 
-/**
- * The change that a successful call made after a permission prompt. [before] is
- * empty for a new file.
- */
+/** The exact change that a successful call made. [before] is empty for a new file. */
 data class AppliedChange(
     val path: String,
     val before: String,
@@ -82,7 +80,8 @@ sealed interface TranscriptEntry {
         val summary: String?,
         /** Null while the call is still running. */
         val success: Boolean?,
-        /** The change to offer as a diff. Null for a call with no prompt, and for a deletion. */
+        /** The change to offer as a diff. Null for a deletion, and when the program does not
+         * give the old text. */
         val change: AppliedChange? = null,
     ) : TranscriptEntry
 
@@ -138,13 +137,9 @@ class ChatSession(
     /** The transcript and controls, as the panel renders them. */
     val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
 
-    // The program runs one tool call at a time, so each tool_call replaces these two.
-
-    /** The file that the running call changes. */
-    private var changingPath: String? = null
-
-    /** The change that the running call makes when it succeeds. Only a prompt sets it. */
-    private var promptedChange: AppliedChange? = null
+    /** The last tool call. The program runs one call at a time, so the next tool_result
+     * belongs to it. */
+    private var runningCall: ToolCallPayload? = null
 
     private var nextId = 1L
 
@@ -248,12 +243,6 @@ class ChatSession(
         val target = changedFilePath(request.toolName, request.args)
         val current = target?.let { workspace.readText(it) }
         val preview = target?.let { predictEdit(request.toolName, request.args, current) }
-        // The program waits for the answer, so this is the text before the change. A read
-        // at any other time can come after this write, or after the next one.
-        promptedChange =
-            preview
-                ?.takeIf { !it.approximate }
-                ?.let { AppliedChange(it.path, it.left, it.right) }
         mutableState.update { state ->
             state.copy(
                 pending = state.pending + pending,
@@ -361,8 +350,7 @@ class ChatSession(
         }
     }
 
-    /** A tool call: its chip and the file that it changes. The program can write at
-     * once after this event, so the text of the file is not read here. */
+    /** A tool call: its chip. Its result needs the arguments for the change. */
     private fun appendToolCall(event: ChatEvent) {
         val call = event.payloadOrNull<ToolCallPayload>()
         val name = call?.name.orEmpty()
@@ -374,8 +362,7 @@ class ChatSession(
                 success = null,
             ),
         )
-        changingPath = changedFilePath(name, call?.args)
-        promptedChange = null
+        runningCall = call
     }
 
     /** A tool result: the chip's outcome, and for a success the change and the VFS
@@ -383,19 +370,28 @@ class ChatSession(
     private fun appendToolResult(event: ChatEvent) {
         val result = event.payloadOrNull<ToolResultPayload>()
         val tool = result?.tool.orEmpty()
-        val succeeded = result?.success == true
+        val call = runningCall.takeIf { result?.success == true }
         append(
             TranscriptEntry.Tool(
                 id = nextId++,
                 name = tool,
                 summary = summarizeToolResult(tool, result?.data),
                 success = result?.success,
-                change = promptedChange.takeIf { succeeded },
+                change = call?.let { appliedChange(it, result?.data) },
             ),
         )
-        if (succeeded) {
-            changingPath?.let { workspace.changed(it) }
-        }
+        call?.let { changedFilePath(it.name, it.args) }?.let { workspace.changed(it) }
+    }
+
+    /** The change of a successful call, or null when its result does not hold the old
+     * text. The file on the disk can already hold the next change, so it is not read. */
+    private fun appliedChange(
+        call: ToolCallPayload,
+        resultData: JsonElement?,
+    ): AppliedChange? {
+        val before = stringField(resultData, "before") ?: return null
+        val change = predictEdit(call.name, call.args, before)?.takeIf { !it.approximate }
+        return change?.let { AppliedChange(it.path, it.left, it.right) }
     }
 
     /** Trail a delta onto the streaming assistant entry, or start one. */

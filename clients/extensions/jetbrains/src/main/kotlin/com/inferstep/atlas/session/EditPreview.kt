@@ -1,5 +1,7 @@
-// The predicted result of a file change, computed from the current local file when
-// the permission prompt opens, because the user sees the diff before the answer.
+// The result of a file change, computed from the old text of the file and the arguments
+// of the call. When the permission prompt opens, the old text comes from the local file,
+// because the user sees the diff before the answer. After the call, it comes from the
+// result of the harness program.
 //
 //   - write_file: exact.
 //   - edit_file: exact when old_str occurs once, or with replace_all. Else the diff
@@ -61,7 +63,7 @@ fun changedFilePath(
     return stringField(args, "path")
 }
 
-/** Predict the post-edit file state. `current` is the local file content, or
+/** Predict the post-edit file state. `current` is the old text of the file, or
  * null when the file does not exist in this workspace. Returns null for
  * non-edit tools or args missing required fields. */
 fun predictEdit(
@@ -168,7 +170,8 @@ private fun predictEditFile(
     )
 }
 
-private fun stringField(
+/** Text field of a JSON object, or null when it is absent or not a text. */
+internal fun stringField(
     args: JsonElement?,
     key: String,
 ): String? {

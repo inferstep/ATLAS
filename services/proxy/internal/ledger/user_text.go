@@ -28,10 +28,10 @@ var (
 	negation   = regexp.MustCompile(`(?i)\b(?:not|never|without|cannot)\b|n't\b`)
 )
 
-// namedFiles gives each file name in a text of the user one time, in the order of the text.
+// NamedFiles gives each file name in a text one time, in the order of the text.
 // shortcut: a file with another ending, such as Makefile, gives nothing, and a product such as Node.js is a file.
 // Change the rule when a recorded request shows that this matters.
-func namedFiles(text string) []string {
+func NamedFiles(text string) []string {
 	var files []string
 	for _, match := range pathWord.FindAllStringSubmatchIndex(text, -1) {
 		word := strings.TrimRight(text[match[4]:match[5]], ".")

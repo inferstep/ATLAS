@@ -27,7 +27,8 @@ func TestPermissionRule(t *testing.T) {
 const (
 	writeCall    = `{"type":"tool_call","data":{"args":{"path":"a.txt","content":"new"},"name":"write_file","turn":%d}}`
 	writeRequest = `{"type":"permission_request","data":{"args":{"path":"a.txt","content":"new"},"message":"Allow write_file for a.txt?","tool_call_id":"permission-%d","tool_name":"write_file"}}`
-	writeResult  = `{"type":"tool_result","data":{"data":{"summary":"Wrote a.txt (3 bytes)."},"success":true,"tool":"write_file"}}`
+	newResult    = `{"type":"tool_result","data":{"data":{"before":"","summary":"Wrote a.txt (3 bytes)."},"success":true,"tool":"write_file"}}`
+	secondResult = `{"type":"tool_result","data":{"data":{"before":"new","summary":"Wrote a.txt (3 bytes)."},"success":true,"tool":"write_file"}}`
 	deniedEvent  = `{"type":"permission_denied","data":{"tool":"write_file"}}`
 	deniedResult = `{"type":"tool_result","data":{"error":"the user denied this call","success":false,"tool":"write_file"}}`
 	doneText     = `{"type":"text","data":{"content":"Done."}}`
@@ -43,10 +44,10 @@ func TestAnswerForOneCallPermitsOneCall(t *testing.T) {
 	p.expect(fmt.Sprintf(writeCall, 1), fmt.Sprintf(writeRequest, 1))
 	expectNoFile(t, filepath.Join(workspace, "a.txt"))
 	p.write(`{"tool_call_id":"permission-1","decision":"allow","scope":"once"}`)
-	p.expect(writeResult, fmt.Sprintf(writeCall, 2), fmt.Sprintf(writeRequest, 2))
+	p.expect(newResult, fmt.Sprintf(writeCall, 2), fmt.Sprintf(writeRequest, 2))
 	expectText(t, filepath.Join(workspace, "a.txt"), "new")
 	p.write(`{"tool_call_id":"permission-2","decision":"allow","scope":"once"}`)
-	p.expect(writeResult, doneText, doneEvent)
+	p.expect(secondResult, doneText, doneEvent)
 }
 
 func TestAnswerForTheSessionPermitsTheToolUntilTheEnd(t *testing.T) {
@@ -56,7 +57,7 @@ func TestAnswerForTheSessionPermitsTheToolUntilTheEnd(t *testing.T) {
 	p := startProgram(t, address, taskLine(t.TempDir(), "default"))
 	p.expect(fmt.Sprintf(writeCall, 1), fmt.Sprintf(writeRequest, 1))
 	p.write(`{"tool_call_id":"permission-1","decision":"allow","scope":"session"}`)
-	p.expect(writeResult, fmt.Sprintf(writeCall, 2), writeResult, doneText, doneEvent)
+	p.expect(newResult, fmt.Sprintf(writeCall, 2), secondResult, doneText, doneEvent)
 }
 
 func TestToolOfTheSessionDoesNotAsk(t *testing.T) {
@@ -64,7 +65,7 @@ func TestToolOfTheSessionDoesNotAsk(t *testing.T) {
 
 	p := startProgram(t, address, fmt.Sprintf(
 		`{"message":"Go.","working_dir":%q,"mode":"default","session_allowed_tools":["write_file"]}`, t.TempDir()))
-	p.expect(fmt.Sprintf(writeCall, 1), writeResult, doneText, doneEvent)
+	p.expect(fmt.Sprintf(writeCall, 1), newResult, doneText, doneEvent)
 }
 
 func TestDeletionAsksEachTime(t *testing.T) {

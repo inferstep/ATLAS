@@ -22,7 +22,7 @@ type RuleSentence struct {
 const (
 	quoted       = "(?:`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'|“[^”\n]+”)"
 	ruleStart    = `(?i)^(?:please,?\s+)?(from now on,?\s+)?(?:please,?\s+)?(never|do not|don['’]t)\s+`
-	ruleEnd      = `(?:[.!]+(?:\s|$)|\s*$|\s*\n\s*\n|\s*\n\s*(?:[-*]|\d+\.)\s)`
+	ruleEnd      = `(?:[.!]+(?:\s|$)|\s*$|\s*\n\s*\n|\s*\n\s*(?:(?:[-*]|\d+\.)\s|(?-i:\p{Lu})))`
 	ruleVerb     = `(?:change|modify|edit|touch|delete|remove|overwrite)`
 	conjunction  = `(?:\s*[,/]\s*(?:(?:and|or|nor)\s+)?|\s+(?:and|or|nor)\s+)`
 	rulePathItem = `(?:the\s+(?:files?|folders?)\s+)?(?:` + quoted + `|[\pL\pN_./~@+-]+)`
@@ -44,6 +44,8 @@ var (
 	// redirection skips a quoted text, or finds the file that a part of a shell command writes.
 	redirection = regexp.MustCompile(`\\.|'[^']*'|"(?:\\.|[^"\\])*"|>[>|]?\s*('[^']*'|"[^"]*"|[^\s;&|<>()]+)`)
 	inPlace     = regexp.MustCompile(`^(?:-[a-zA-Z]*i|--in-place)`)
+	// sedScript finds an option of sed that gives a script. The text after -i is a suffix, so -ie is not such an option.
+	sedScript = regexp.MustCompile(`^(?:-[a-hj-zA-Z]*?[ef]|--expression|--file)`)
 )
 
 // RuleSentences gives the rules that count for the newest typed message, the oldest first.
@@ -103,8 +105,8 @@ func listedPaths(list string) []string {
 			paths = append(paths, filepath.Clean(unquoted(word)))
 		case strings.HasSuffix(word, "/"):
 			paths = append(paths, filepath.Clean(word))
-		case len(namedFiles(word)) == 1:
-			paths = append(paths, namedFiles(word)[0])
+		case len(NamedFiles(word)) == 1:
+			paths = append(paths, NamedFiles(word)[0])
 		default:
 			return nil
 		}
@@ -118,7 +120,7 @@ func unquoted(text string) string {
 
 // withoutNamed gives the rules without each path and each command that the text names.
 func withoutNamed(rules []RuleSentence, text string) []RuleSentence {
-	named := namedFiles(text)
+	named := NamedFiles(text)
 	for _, word := range quotedText.FindAllString(text, -1) {
 		named = append(named, unquoted(word))
 	}
@@ -218,10 +220,37 @@ func shellTargets(command string) []string {
 		words := shellcmd.ShellFields(part)
 		words = words[shellcmd.CommandPosition(words):]
 		if len(words) > 1 && changesArguments(filepath.Base(words[0]), words[1:]) {
-			targets = append(targets, words[1:]...)
+			arguments := words[1:]
+			if filepath.Base(words[0]) == "sed" {
+				arguments = sedFiles(arguments)
+			}
+			targets = append(targets, arguments...)
 		}
 	}
 	return targets
+}
+
+// sedFiles gives the files of a sed command, without its options and scripts.
+// With no option that gives a script, the first word that is not an option is the script.
+func sedFiles(arguments []string) []string {
+	var files []string
+	hasScriptOption, scriptIsNext := false, false
+	for _, word := range arguments {
+		option := sedScript.FindString(word)
+		switch {
+		case scriptIsNext:
+			scriptIsNext = false
+		case option != "":
+			hasScriptOption = true
+			scriptIsNext = option == word // Else the rest of the word is the script.
+		case word != "" && !strings.HasPrefix(word, "-"):
+			files = append(files, word)
+		}
+	}
+	if !hasScriptOption && len(files) > 0 {
+		return files[1:]
+	}
+	return files
 }
 
 func changesArguments(program string, arguments []string) bool {
