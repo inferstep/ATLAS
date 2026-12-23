@@ -99,7 +99,7 @@
             "Write and edit without a question. Each deletion still asks.",
             "Nothing asks, also not a deletion. Use with caution."
           ],
-          "description": "When the chat asks before a tool changes a file. Reading never asks."
+          "description": "When the chat asks before a tool changes a file. Reading never asks. A change starts with the next message."
         },
         "atlas.statusBar.enabled": {
           "type": "boolean",

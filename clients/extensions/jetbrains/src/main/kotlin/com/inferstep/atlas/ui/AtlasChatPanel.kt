@@ -101,7 +101,7 @@ private fun modeControls(
     service: AtlasProjectService,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Permissions:")
+        Text(if (state.running) "Permissions for the next message:" else "Permissions:")
         PermissionMode.entries.forEach { mode ->
             choiceChip(mode.wireName(), state.permissionMode == mode) {
                 service.setPermissionMode(mode)
