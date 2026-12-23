@@ -86,24 +86,7 @@ private class FakeWorkspace(
     val files = mutableMapOf<String, String>()
     val changed = mutableListOf<String>()
 
-    /** The contents successive reads return, per path; the last one repeats.
-     * This is how a test says "the program wrote while the call was in flight"
-     * without depending on when an event is emitted relative to its
-     * collection: the snapshot read sees entry one, the post-call read entry
-     * two. */
-    val reads = mutableMapOf<String, ArrayDeque<String?>>()
-
-    override fun readText(relativePath: String): String? {
-        val queued = reads[relativePath]
-        if (queued != null && queued.isNotEmpty()) {
-            val next = queued.removeFirst()
-            if (queued.isEmpty()) {
-                queued.addLast(next)
-            }
-            return next
-        }
-        return files[relativePath]
-    }
+    override fun readText(relativePath: String): String? = files[relativePath]
 
     override fun changed(relativePath: String) {
         changed += relativePath
@@ -362,11 +345,41 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `captures the exact change a successful file op made`() =
+    fun `shows the change of a write that asked first`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            // Snapshot read, then post-call read: the program wrote in between.
-            workspace.reads["a.py"] = ArrayDeque(listOf("old", "new"))
+            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":true,"data":{"summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertEquals(AppliedChange("a.py", "old", "new"), result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a write with no prompt refreshes the file and shows no change`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
@@ -376,29 +389,68 @@ class ChatSessionTest {
                         ),
                         event(
                             """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
+                                """"success":true,"data":{"summary":"Done."}}}""",
                         ),
                     ),
                     workspace,
                 )
 
-            fixture.session.send("write it")
+            fixture.session.send("go")
 
-            val result =
+            // The program can write before the plugin reads the file, so the old text is not known.
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a write with no prompt does not take the change of the write before it`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"one"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"one"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":true,"data":{"summary":"Done."}}}""",
+                        ),
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"two"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":true,"data":{"summary":"Done."}}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val results =
                 fixture.state.entries
                     .filterIsInstance<TranscriptEntry.Tool>()
-                    .last()
-            assertEquals(AppliedChange("a.py", "old", "new"), result.change)
-            // And the IDE is told, so a new file shows up without waiting for
-            // its own VFS refresh.
-            assertEquals(listOf("a.py"), workspace.changed)
+                    .filter { it.success != null }
+            assertEquals(AppliedChange("a.py", "old", "one"), results[0].change)
+            assertNull(results[1].change)
+            assertEquals(listOf("a.py", "a.py"), workspace.changed)
         }
 
     @Test
     fun `a deletion refreshes the file in the IDE and shows no change`() =
         runBlocking {
             val workspace = FakeWorkspace()
-            workspace.reads["a.py"] = ArrayDeque(listOf("old", null))
+            workspace.files["a.py"] = "old"
             val fixture =
                 SessionFixture(
                     listOf(
@@ -407,49 +459,12 @@ class ChatSessionTest {
                                 """"args":{"path":"a.py"},"turn":1}}""",
                         ),
                         event(
+                            """{"type":"permission_request","data":{"tool_name":"delete_file",""" +
+                                """"args":{"path":"a.py"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
                             """{"type":"tool_result","data":{"tool":"delete_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
-                        ),
-                    ),
-                    workspace,
-                )
-
-            fixture.session.send("delete it")
-
-            assertEquals(listOf("a.py"), workspace.changed)
-            val result = fixture.state.entries.last() as TranscriptEntry.Tool
-            assertNull(result.change)
-        }
-
-    @Test
-    fun `a denied call's failed result does not leave its snapshot for the next file op`() =
-        runBlocking {
-            val workspace = FakeWorkspace()
-            workspace.files["a.py"] = "old-a"
-            workspace.reads["b.py"] = ArrayDeque(listOf("old-b", "new-b"))
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"x"},"turn":1}}""",
-                        ),
-                        event(
-                            """{"type":"permission_denied","data":{"tool":"write_file"}}""",
-                        ),
-                        // The program answers a denied call with this failed
-                        // result, in the same block that streams the denial.
-                        event(
-                            """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":false,"error":"denied","data":null}}""",
-                        ),
-                        event(
-                            """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"b.py","content":"y"},"turn":2}}""",
-                        ),
-                        event(
-                            """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
+                                """"success":true,"data":{"summary":"Done."}}}""",
                         ),
                     ),
                     workspace,
@@ -457,14 +472,43 @@ class ChatSessionTest {
 
             fixture.session.send("go")
 
-            // The denied a.py call's failed result consumed its snapshot, so
-            // the successful result pairs with b.py — not with a.py, which the
-            // program never wrote.
-            val result =
-                fixture.state.entries
-                    .filterIsInstance<TranscriptEntry.Tool>()
-                    .last()
-            assertEquals(AppliedChange("b.py", "old-b", "new-b"), result.change)
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
+            assertEquals(listOf("a.py"), workspace.changed)
+        }
+
+    @Test
+    fun `a denied write shows no change and refreshes nothing`() =
+        runBlocking {
+            val workspace = FakeWorkspace()
+            workspace.files["a.py"] = "old"
+            val fixture =
+                SessionFixture(
+                    listOf(
+                        event(
+                            """{"type":"tool_call","data":{"name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"turn":1}}""",
+                        ),
+                        event(
+                            """{"type":"permission_request","data":{"tool_name":"write_file",""" +
+                                """"args":{"path":"a.py","content":"new"},"tool_call_id":"c1"}}""",
+                        ),
+                        event(
+                            """{"type":"permission_denied","data":{"tool":"write_file"}}""",
+                        ),
+                        event(
+                            """{"type":"tool_result","data":{"tool":"write_file",""" +
+                                """"success":false,"error":"the user denied this call"}}""",
+                        ),
+                    ),
+                    workspace,
+                )
+
+            fixture.session.send("go")
+
+            val result = fixture.state.entries.last() as TranscriptEntry.Tool
+            assertNull(result.change)
+            assertEquals(emptyList<String>(), workspace.changed)
         }
 
     companion object {

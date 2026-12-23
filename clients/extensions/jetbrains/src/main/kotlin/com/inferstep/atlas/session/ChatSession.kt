@@ -1,7 +1,7 @@
 // The chat, as state: the transcript, the open permission prompts, the
 // permission mode, and the send/cancel/reset actions over [TurnManager] and
 // [PermissionFlow]. It also holds what the diff view needs: the predicted change
-// of a permission prompt, and the exact change that a finished file tool made.
+// of a permission prompt, and the change that a finished file tool made after a prompt.
 //
 // Free of com.intellij and of Compose, so the whole conversation — streaming
 // text, tool chips, the done banner, answered prompts, applied diffs — is
@@ -42,14 +42,12 @@ private const val NO_FOLDER_TEXT =
         "Open a folder as a project, then try again."
 
 /**
- * The exact change a successful file-write tool call made.
- *
- * [before] is the file's text captured at tool_call time (null when it did not
- * exist here), [after] the text on disk once the call returned.
+ * The change that a successful call made after a permission prompt. [before] is
+ * empty for a new file.
  */
 data class AppliedChange(
     val path: String,
-    val before: String?,
+    val before: String,
     val after: String,
 ) {
     /** What the IDE's diff tab is called. */
@@ -84,7 +82,7 @@ sealed interface TranscriptEntry {
         val summary: String?,
         /** Null while the call is still running. */
         val success: Boolean?,
-        /** The exact change to offer as a diff, when there is one to show. */
+        /** The change to offer as a diff. Null for a call with no prompt, and for a deletion. */
         val change: AppliedChange? = null,
     ) : TranscriptEntry
 
@@ -140,10 +138,13 @@ class ChatSession(
     /** The transcript and controls, as the panel renders them. */
     val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
 
-    /** Pre-edit file states awaiting their tool_result, FIFO per tool name —
-     * tool_result carries only the tool name, the same matching scheme the
-     * reference clients use. */
-    private val snapshots = mutableMapOf<String, ArrayDeque<EditSnapshot>>()
+    // The program runs one tool call at a time, so each tool_call replaces these two.
+
+    /** The file that the running call changes. */
+    private var changingPath: String? = null
+
+    /** The change that the running call makes when it succeeds. Only a prompt sets it. */
+    private var promptedChange: AppliedChange? = null
 
     private var nextId = 1L
 
@@ -203,7 +204,6 @@ class ChatSession(
             )
         } finally {
             permissions.endTurn()
-            snapshots.clear()
             mutableState.update {
                 it.copy(
                     running = false,
@@ -221,14 +221,13 @@ class ChatSession(
 
     /**
      * Stop the turn, if any, and start a fresh conversation: drop the transcript,
-     * the history, the session-approved tools and every captured diff. It waits for
-     * the end of the turn, so that no late event enters the new conversation.
+     * the history and the session-approved tools. It waits for the end of the turn,
+     * so that no late event enters the new conversation.
      */
     suspend fun reset() {
         cancel()
         state.first { !it.running }
         turns.reset()
-        snapshots.clear()
         mutableState.update {
             it.copy(
                 entries = emptyList(),
@@ -249,6 +248,12 @@ class ChatSession(
         val target = changedFilePath(request.toolName, request.args)
         val current = target?.let { workspace.readText(it) }
         val preview = target?.let { predictEdit(request.toolName, request.args, current) }
+        // The program waits for the answer, so this is the text before the change. A read
+        // at any other time can come after this write, or after the next one.
+        promptedChange =
+            preview
+                ?.takeIf { !it.approximate }
+                ?.let { AppliedChange(it.path, it.left, it.right) }
         mutableState.update { state ->
             state.copy(
                 pending = state.pending + pending,
@@ -356,7 +361,8 @@ class ChatSession(
         }
     }
 
-    /** A tool call: its chip and the snapshot of the file before the call. */
+    /** A tool call: its chip and the file that it changes. The program can write at
+     * once after this event, so the text of the file is not read here. */
     private fun appendToolCall(event: ChatEvent) {
         val call = event.payloadOrNull<ToolCallPayload>()
         val name = call?.name.orEmpty()
@@ -368,46 +374,29 @@ class ChatSession(
                 success = null,
             ),
         )
-        // Snapshot the target now (before permission/execution) so a successful
-        // result can show the exact applied change. At tool_call time rather
-        // than permission time: accept-edits and yolo turns never raise a
-        // permission_request.
-        changedFilePath(name, call?.args)?.let { target ->
-            snapshots
-                .getOrPut(name) { ArrayDeque() }
-                .addLast(EditSnapshot(target, workspace.readText(target)))
-        }
+        changingPath = changedFilePath(name, call?.args)
+        promptedChange = null
     }
 
-    /** A tool result: the chip's outcome, the applied change and the VFS
-     * refresh. A failed result takes its snapshot and shows no change. */
+    /** A tool result: the chip's outcome, and for a success the change and the VFS
+     * refresh. */
     private fun appendToolResult(event: ChatEvent) {
         val result = event.payloadOrNull<ToolResultPayload>()
         val tool = result?.tool.orEmpty()
-        val snapshot = snapshots[tool]?.removeFirstOrNull()
-        val changed = snapshot?.takeIf { result?.success == true }
+        val succeeded = result?.success == true
         append(
             TranscriptEntry.Tool(
                 id = nextId++,
                 name = tool,
                 summary = summarizeToolResult(tool, result?.data),
                 success = result?.success,
-                change = changed?.let { appliedChange(it) },
+                change = promptedChange.takeIf { succeeded },
             ),
         )
-        changed?.let { workspace.changed(it.path) }
-    }
-
-    /**
-     * The change that is now on the disk, or null when the file is gone.
-     *
-     * Read immediately: the program writes before it gives the result, and a
-     * later read could already include the NEXT edit to the same file.
-     */
-    private fun appliedChange(snapshot: EditSnapshot): AppliedChange? =
-        workspace.readText(snapshot.path)?.let { after ->
-            AppliedChange(snapshot.path, snapshot.before, after)
+        if (succeeded) {
+            changingPath?.let { workspace.changed(it) }
         }
+    }
 
     /** Trail a delta onto the streaming assistant entry, or start one. */
     private fun appendText(delta: String) {
@@ -429,10 +418,4 @@ class ChatSession(
     private fun append(entry: TranscriptEntry) {
         mutableState.update { it.copy(entries = it.entries + entry) }
     }
-
-    /** The file state captured at tool_call time. */
-    private data class EditSnapshot(
-        val path: String,
-        val before: String?,
-    )
 }

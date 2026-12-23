@@ -116,12 +116,17 @@ src/main/kotlin/com/inferstep/atlas/ui/AtlasDiffViewer.kt         # the IDE's ow
 Everything that decides what to show is in `session/`, so it runs under plain
 JUnit; `ui/AtlasDiffViewer.kt` only opens the window.
 
-**A change is shown twice, from two different sources.** Before a write is
+**A change that asks first is shown twice.** Before a write is
 approved, the card can offer the *predicted* change: `predictEdit` computes it
 from the file as it is now — `write_file` exactly, and `edit_file` exactly when
-`old_str` matches once. After the call returns, the tool row offers the *exact*
-change instead: `ChatSession` snapshots the target at `tool_call` time and diffs
-that snapshot against the file on disk.
+`old_str` matches once. After the call succeeds, the tool row offers the same
+change with **View change**, when the prediction was exact. The program waits at
+the prompt, so the file still holds the old text when the plugin reads it. A
+change that the user makes in the file while the prompt is open is not in the diff.
+
+**A write with no prompt has no View change.** This is each write in the modes
+`accept-edits` and `yolo`, and each write of a tool with "Allow for Session". The
+program writes at once in these cases, so the plugin cannot know the old text.
 
 **The diff itself is the platform's.** `AtlasDiffViewer` builds a
 `SimpleDiffRequest` from the two texts and hands it to `DiffManager`, so the
@@ -135,7 +140,7 @@ path after every successful write, edit and deletion, so the project view and an
 open editor show the new state without a manual refresh.
 
 **The diff window has no test.** The session suites cover the predictions and
-the snapshots, and `AtlasWorkspaceRefreshTest` covers the VFS refresh. The
+the changes, and `AtlasWorkspaceRefreshTest` covers the VFS refresh. The
 diff window (`AtlasDiffViewer`) was checked by hand
 ([Smoke-test status](#smoke-test-status)).
 
@@ -295,7 +300,7 @@ was checked on screen by hand in IntelliJ IDEA on Linux only
 | `HarnessClientTest` | the client with a small script in place of the program: the task line, the environment, the events, a permission answer, a stop, a program that ignores the stop, and each way in which a program can fail |
 | `TurnManagerTest` | the request shape, the 40-entry cap and the plain-text history, the allowlist on each turn, the busy guard, and cancel |
 | `PermissionFlowTest` | a prompt for each request, also for a tool allowed for the session, allow-once/session/deny, first-answer-wins, a remote deny, turn-end cleanup, one-file-at-a-time deletions, and an answer that does not arrive |
-| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, each permission mode, a project with no folder, cancellation, a reset during a turn, the change a successful file op made, a deletion, and the prediction a prompt carries |
+| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, each permission mode, a project with no folder, cancellation, a reset during a turn, the change of a write that asked first, no change for a write with no prompt, a deletion, a denied write, and the prediction a prompt carries |
 | `EditPreviewTest` | the tools that name a path, then one table per tool: write_file and edit_file (exact, approximate, replace_all as a boolean, literal `$`), and every case that is not previewable |
 | `WorkspaceTest` | reads inside the root, an absolute path or a `..` escape refused, and a missing or empty root reading nothing |
 | `AtlasSettingsTest` | the URL precedence, the trimmed installation folder, the stored permission-mode wire names, and the poll-interval bounds |

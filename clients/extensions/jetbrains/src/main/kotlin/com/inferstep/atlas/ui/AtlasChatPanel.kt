@@ -155,15 +155,14 @@ private fun transcriptRow(
 
         is TranscriptEntry.Tool -> {
             Text(toolLine(entry))
-            // The exact change the call made, when the snapshot and the disk
-            // state could both be read here. A read-only tool has none.
+            // Only a write that asked first has a change to show.
             entry.change?.let { change ->
                 actionText("View change") {
                     AtlasDiffViewer.show(
                         project,
                         change.title(),
                         change.path,
-                        change.before.orEmpty(),
+                        change.before,
                         change.after,
                     )
                 }
