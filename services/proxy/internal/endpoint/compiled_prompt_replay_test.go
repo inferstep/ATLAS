@@ -154,7 +154,7 @@ type position struct {
 }
 
 // switches are the switches that the positions of a replay change.
-type switches struct{ compiledPrompt, sessionScope, planElement, sessionRank bool }
+type switches struct{ compiledPrompt, sessionScope, planElement, sessionRank, sessionRecall bool }
 
 func newPromptRun(t *testing.T, replay *promptReplay, order int) *promptRun {
 	run := &promptRun{promptReplay: replay, name: t.Name(), order: order, seenCards: map[string]bool{}}
@@ -177,6 +177,7 @@ func (r *promptRun) newPosition(t *testing.T, set switches) position {
 		CompactionPrompts: profiles.Compaction.SummaryPrompts, TitleSystemPrompt: profiles.TitlePrompt,
 		EngineSlots: 2, AgentSlot: true, SessionSlots: true,
 		CompiledPrompt: set.compiledPrompt, SessionScope: set.sessionScope, PlanElement: set.planElement, SessionRank: set.sessionRank,
+		SessionRecall: set.sessionRecall,
 	}
 	p.handler.Register(p.server)
 	return p

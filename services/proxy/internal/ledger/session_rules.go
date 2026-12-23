@@ -105,8 +105,8 @@ func listedPaths(list string) []string {
 			paths = append(paths, filepath.Clean(unquoted(word)))
 		case strings.HasSuffix(word, "/"):
 			paths = append(paths, filepath.Clean(word))
-		case len(namedFiles(word)) == 1:
-			paths = append(paths, namedFiles(word)[0])
+		case len(NamedFiles(word)) == 1:
+			paths = append(paths, NamedFiles(word)[0])
 		default:
 			return nil
 		}
@@ -120,7 +120,7 @@ func unquoted(text string) string {
 
 // withoutNamed gives the rules without each path and each command that the text names.
 func withoutNamed(rules []RuleSentence, text string) []RuleSentence {
-	named := namedFiles(text)
+	named := NamedFiles(text)
 	for _, word := range quotedText.FindAllString(text, -1) {
 		named = append(named, unquoted(word))
 	}

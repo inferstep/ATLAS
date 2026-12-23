@@ -62,6 +62,16 @@ type regionReport struct {
 	sent     int
 	leftOut  int // Regions with a word of the query that are not in the packet.
 	rankTime time.Duration
+	missing  int // Names that the first choice of the regions does not show. Only SessionRecall looks for them.
+	recalled int // Regions in the packet for these names.
+}
+
+// regionChoice is a request with old regions in its packet.
+type regionChoice struct {
+	request packetRequest
+	regions []int // The indexes of the regions in the packet, the best first. It is empty when no region fits.
+	leftOut int   // Regions of the order that are not in the packet.
+	sent    int   // The tokens of the request.
 }
 
 // withCompiledPrompt gives the request with the packet, or masked unchanged when the request gets no packet.
@@ -83,6 +93,9 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 	if h.SessionRank {
 		counts = append(counts, "regions", report.regions.sent, "regions_left_out", report.regions.leftOut,
 			"rank_us", report.regions.rankTime.Microseconds())
+	}
+	if h.SessionRank && h.SessionRecall {
+		counts = append(counts, "names_missing", report.regions.missing, "regions_recalled", report.regions.recalled)
 	}
 	h.Logger.Info("chat request", counts...)
 	if report.outcome != "sent" {
@@ -186,49 +199,82 @@ func (h ChatCompletions) addRegions(ctx context.Context, fields *chatFields, com
 	calls := relevance.Calls(fields.Messages, profiles.Tools, profiles.Compaction)
 	copies := compiled.packet.Copies()
 	regions := relevance.Regions(calls, compiled.packet.KeptFrom, copies[len(copies)-compiled.copies:])
-	order := relevance.Rank(regions, relevance.Query(compiled.packet.Request(), calls))
+	query := relevance.Query(compiled.packet.Request(), calls)
+	order := relevance.Rank(regions, query)
 	report.regions = regionReport{leftOut: len(order), rankTime: time.Since(started)}
 
-	full := compiled
-	choose := func(chosen []int) {
-		full.packet.Regions = nil
-		for _, i := range slices.Sorted(slices.Values(chosen)) {
-			full.packet.Regions = append(full.packet.Regions, regions[i])
-		}
-	}
-	countPacket := func(chosen []int) (int, error) {
-		choose(chosen)
-		messages := []map[string]string{{"role": "user", "content": full.packet.Text(full.copies)}}
-		return h.countTokens(ctx, encodeJSON(map[string]any{"messages": messages}))
-	}
-	alone, err := countPacket(nil)
+	alone, err := h.countTokens(ctx, compiled.packetAlone())
 	if err != nil {
 		return compiled, report
 	}
 	room := min(packetTokens, alone+compiled.limit-report.sent)
+	choice, err := h.chooseRegions(ctx, compiled, regions, order, room)
+	if err != nil {
+		return compiled, report
+	}
+
+	if h.SessionRecall {
+		started = time.Now()
+		missing := missingFrom(choice, regions, fields.Messages, calls)
+		recalled := relevance.Recall(regions, query, missing)
+		report.regions.missing = len(missing.Names) + len(missing.Files)
+		report.regions.rankTime += time.Since(started)
+		if len(recalled) > 0 {
+			rest := slices.DeleteFunc(order, func(region int) bool { return slices.Contains(recalled, region) })
+			// After an error, the second choice has no region, and the first one stays.
+			second, _ := h.chooseRegions(ctx, compiled, regions, slices.Concat(recalled, rest), room)
+			for _, region := range recalled {
+				if slices.Contains(second.regions, region) {
+					choice = second
+					report.regions.recalled++
+				}
+			}
+		}
+	}
+	if len(choice.regions) == 0 {
+		return compiled, report
+	}
+	report.sent, report.regions.sent, report.regions.leftOut = choice.sent, len(choice.regions), choice.leftOut
+	return choice.request, report
+}
+
+// chooseRegions puts the regions in the packet in the given order, while the packet fits in the room and the request in its limit.
+func (h ChatCompletions) chooseRegions(ctx context.Context, compiled packetRequest, regions []relevance.Region, order []int, room int) (regionChoice, error) {
 	chosen, err := fittingRegions(order[:min(len(order), regionsTried)], func(chosen []int) (bool, error) {
-		count, err := countPacket(chosen)
+		count, err := h.countTokens(ctx, compiled.withRegions(regions, chosen).packetAlone())
 		return count <= room, err
 	})
 	if err != nil || len(chosen) == 0 {
-		return compiled, report
+		return regionChoice{request: compiled}, err
 	}
-
-	choose(chosen)
+	full := compiled.withRegions(regions, chosen)
 	full.body = full.encode(full.copies)
 	count, err := h.countTokens(ctx, full.body)
 	if err != nil || count > compiled.limit {
-		return compiled, report
+		return regionChoice{request: compiled}, err
 	}
-	report.sent = count
-	report.regions.sent, report.regions.leftOut = len(chosen), len(order)-len(chosen)
-	return full, report
+	return regionChoice{request: full, regions: chosen, leftOut: len(order) - len(chosen), sent: count}, nil
+}
+
+// withRegions gives the request with the chosen regions in its packet, in the order of the session. It does not make the body.
+func (r packetRequest) withRegions(regions []relevance.Region, chosen []int) packetRequest {
+	r.packet.Regions = nil
+	for _, i := range slices.Sorted(slices.Values(chosen)) {
+		r.packet.Regions = append(r.packet.Regions, regions[i])
+	}
+	return r
+}
+
+// packetAlone gives a request that has only the packet, to count its tokens.
+func (r packetRequest) packetAlone() []byte {
+	messages := []map[string]string{{"role": "user", "content": r.packet.Text(r.copies)}}
+	return encodeJSON(map[string]any{"messages": messages})
 }
 
 // fittingRegions takes the regions in the given order. It leaves out a region that does not fit and tries the next one.
-// It stops when the token counts of the request are used up.
+// It stops when the token counts of one choice are used up.
 func fittingRegions(order []int, fits func(chosen []int) (bool, error)) ([]int, error) {
-	counts := regionCounts - 2 // addRegions counts the packet alone and the complete request.
+	counts := regionCounts - 2 // addRegions counts the packet alone, and chooseRegions counts the complete request.
 	// Find the longest start of the order that fits. One more region never gives fewer tokens.
 	first, firstOut := 0, len(order)+1
 	for firstOut-first > 1 {
