@@ -32,6 +32,9 @@ class HarnessClientTest {
     @TempDir
     lateinit var folder: File
 
+    private val program: File
+        get() = File(folder, "atlas-harness")
+
     private val task =
         AgentRequest(
             message = "fix it",
@@ -42,9 +45,8 @@ class HarnessClientTest {
 
     /** A client of the shell script [script], which runs in place of the program. */
     private fun clientOf(script: String): HarnessClient {
-        val program = File(folder, "atlas-harness")
         program.writeText("#!/bin/sh\ncd '$folder'\n$script\n")
-        program.setExecutable(true)
+        assertTrue(program.setExecutable(true))
         return HarnessClient(program.toPath()) {
             mapOf("ATLAS_PROXY_URL" to "http://127.0.0.1:1", "ATLAS_API_KEY" to "test-key")
         }
@@ -233,7 +235,6 @@ class HarnessClientTest {
 
     @Test
     fun `a program that does not start gives a text`() {
-        val program = File(folder, "atlas-harness")
         program.writeText("not a program")
         val client = HarnessClient(program.toPath()) { emptyMap() }
 
@@ -248,8 +249,8 @@ class HarnessClientTest {
     @Test
     fun `no program starts when the key is not available`() {
         clientOf("touch started; echo '$COMPLETED'")
-        val program = File(folder, "atlas-harness").toPath()
-        val client = HarnessClient(program) { throw IOException("atlas is not installed") }
+        val client =
+            HarnessClient(program.toPath()) { throw IOException("atlas is not installed") }
 
         val error =
             assertThrows(IOException::class.java) {

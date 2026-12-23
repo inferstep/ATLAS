@@ -44,7 +44,7 @@ class AtlasWorkspaceRefreshTest : BasePlatformTestCase() {
         val root = Files.createTempDirectory("atlas-vfs-refresh").toFile()
         try {
             val file = root.resolve("old.py")
-            file.writeText("print(1)\n")
+            file.writeText("")
             assertNotNull("the VFS must know the file", fs.refreshAndFindFileByPath(file.path))
             assertTrue(file.delete())
 
