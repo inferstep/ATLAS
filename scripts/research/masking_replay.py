@@ -70,6 +70,8 @@ PLAN_ELEMENT = "plan-element"
 BODIES_SWITCHES = {COMPILED_PROMPT: "a compiled prompt", SESSION_SCOPE: "a task card or a session rule", SESSION_RANK: "old regions"}
 SESSION_SWITCHES = (*BODIES_SWITCHES, PLAN_ELEMENT)  # These switches need the complete recorded session.
 SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, *SESSION_SWITCHES)  # the switches that a replay can test
+JSON_TYPE = "application/json"
+COUNT_COLUMNS = "| --- | ---: | ---: |"  # the second line of a table with a name and two counts
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
 NOT_SENT = {"authorization", "host", "content-length", "content-encoding", "transfer-encoding", "accept-encoding"}
@@ -117,7 +119,7 @@ class Door(BaseHTTPRequestHandler):
             clear_engine(self.server.engine, "")
             answer = replay(self.server.engine, body, PLAN_SEED)
             self.server.plan_calls[-1].append(answer)
-            status, kind, reply = answer["status"], "application/json", answer["reply"].encode()
+            status, kind, reply = answer["status"], JSON_TYPE, answer["reply"].encode()
         else:
             self.server.bodies.append(body)
             if self.server.recorded_reply:
@@ -157,7 +159,7 @@ def engine_body(url, key, headers, body, bodies):
     """Send one client body to the launcher. Give the body that it sent to the model, or None."""
     bodies.clear()
     request = urllib.request.Request(f"{url}/v1/chat/completions", data=json.dumps(body, ensure_ascii=False).encode(),
-                                     headers={**headers, "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                                     headers={**headers, "Authorization": f"Bearer {key}", "Content-Type": JSON_TYPE})
     try:
         with OPEN(request, timeout=600) as reply:
             reply.read()
@@ -355,7 +357,7 @@ def replay(engine, body, seed):
     if "max_completion_tokens" in sent:  # The requests of one output limit round ask for 12,288 tokens.
         sent["max_completion_tokens"] = min(sent["max_completion_tokens"], OUTPUT_LIMIT)
     request = urllib.request.Request(f"{engine}/v1/chat/completions", data=json.dumps(sent, ensure_ascii=False).encode(),
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": JSON_TYPE})
     started = time.monotonic()
     try:
         with OPEN(request, timeout=1800) as reply:
@@ -432,7 +434,7 @@ def bootstrap_bounds(differences, runs):
 
 def cost_table(rows, switch):
     """Information only: the prompt tokens and the elapsed time of each position. No rule reads them."""
-    lines = ["| Position | Prompt tokens | Elapsed seconds |", "| --- | ---: | ---: |"]
+    lines = ["| Position | Prompt tokens | Elapsed seconds |", COUNT_COLUMNS]
     for position, on in (("off", False), ("on", True)):
         chosen = [row for row in rows if row[switch] == on]
         tokens = sum(read_reply(row["reply"])[0].get("prompt_tokens", 0) for row in chosen)
@@ -452,7 +454,7 @@ def call_table(entries, rows, switch):
     """Information only: the repeated calls and the replies without a tool call of each position. No rule reads them.
 
     A repeated call is equal to a tool call in the "off" body of its request. An engine error is not a reply."""
-    lines = ["| Position | Repeated calls | Replies without a tool call |", "| --- | ---: | ---: |"]
+    lines = ["| Position | Repeated calls | Replies without a tool call |", COUNT_COLUMNS]
     for position, on in (("off", False), ("on", True)):
         repeated = without_call = 0
         for row in rows:
@@ -474,7 +476,7 @@ def score(manifest, rows, switch):
         return f"Eligible requests: {len(entries)}. The rule needs {MINIMUM} for a replay.\n\nINCONCLUSIVE"
     replayed = screen.read_jsonl(rows, "replay rows")
     invalid = paired_invalid(entries, pairs, replayed, switch)
-    lines = ["| Position | Replies | Invalid first replies |", "| --- | ---: | ---: |"]
+    lines = ["| Position | Replies | Invalid first replies |", COUNT_COLUMNS]
     for position in (False, True):
         flags = [flag for (_, on, _), flag in invalid.items() if on == position]
         lines.append(f"| {switch} {'on' if position else 'off'} | {len(flags)} | {sum(flags)} |")

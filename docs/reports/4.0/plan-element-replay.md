@@ -56,10 +56,12 @@ A commit with these blobs is the candidate. The files decide the engine bodies, 
 | `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
 | `services/proxy/profiles/clients/opencode.json` | `628760371d1ac1ff0bdc45142b762a686e396e37` |
 | `scripts/research/client_results.py` | `159c82a0ef741c15b4e4515075ac6dfda37fe68e` |
-| `scripts/research/masking_replay.py` | `40ed5b59e515812275e3d6b79e46ed6c96ac60a0` |
+| `scripts/research/masking_replay.py` | `157adbff7c26b979f8928b0246ae60aa20c22967` |
 | `scripts/research/masking_screen.py` | `2c4668649bcb6b09d52545857ac5de58d85cc8c9` |
 
-The selection ran from commit `0bf0f0978b7e31c255f6f9063dcc8fc0d1433372`, which has these same blobs.
+The selection ran from commit `0bf0f0978b7e31c255f6f9063dcc8fc0d1433372`. That commit has these same blobs, except the blob of `masking_replay.py`.
+The selection used its blob `40ed5b59e515812275e3d6b79e46ed6c96ac60a0`. The newer blob only gives names to two texts that the script repeated: a content type and a line of the result tables.
+A comparison of the two parsed scripts, with the texts put back in the place of the names, found no difference. So the selection stays valid, and the build did not repeat it.
 
 If a blob on `dev` is different before the first scored call, do one of these two steps:
 
