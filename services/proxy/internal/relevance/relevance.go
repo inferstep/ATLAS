@@ -1,7 +1,7 @@
 // Package relevance is the session index: it splits the earlier calls of a session and their results into regions,
 // and it ranks the regions by a text match with the current request.
 // It keeps nothing between two requests. It calls no model, opens no file and writes no log line.
-// docs/reports/4.0/session-index.md has the rules.
+// docs/reports/4.0/session-index.md has the rules, and docs/reports/4.0/session-recall.md has the rules of the recall.
 package relevance
 
 import (

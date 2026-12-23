@@ -87,6 +87,11 @@ The switch `SessionRank` is also off, and it has no environment variable. It act
 With it on, the message also shows the old parts of the session that match the current request best, word for word.
 The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
 ([rules and replay](../../docs/reports/4.0/session-index.md)).
+The switch `SessionRecall` is off too, and it has no environment variable. It acts only when `SessionRank` also acts.
+With it on, the message shows an old part again when the model names something of it that the request does not show.
+For a request with no name, such as "fix it", it shows a part of the files that the last task with a change wrote.
+The flag `-session-recall` of the test program turns it on. Its gain is not measured
+([rules and replay](../../docs/reports/4.0/session-recall.md)).
 
 The switch `SessionScope` is off, and it has no environment variable. It acts only when `CompiledPrompt` sends its message.
 With it on, that message also has a short card with the facts of each earlier task: its files, its commands and its last reply.

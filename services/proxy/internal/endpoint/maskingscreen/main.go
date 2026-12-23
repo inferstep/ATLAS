@@ -1,6 +1,6 @@
 // Serve the registered endpoint for the product masking screen (docs/reports/4.0/product-masking-screen.md)
-// and for the paired replays of masking, of the short tool view, of tuned masking, of the compiled prompt, of its session scope and of
-// the old regions in it.
+// and for the paired replays of masking, of the short tool view, of tuned masking, of the compiled prompt, of its session scope, of
+// the old regions in it and of their recall.
 // Model calls go to the engine door of the Phase 0 harness, so that its relay records them.
 // The door serves only the chat route, so token counts and health checks go to the engine itself.
 package main
