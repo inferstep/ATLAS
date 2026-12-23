@@ -31,29 +31,30 @@ A commit with these blobs is the candidate. The files decide the engine bodies a
 
 | File | Git blob |
 | --- | --- |
-| `services/proxy/internal/endpoint/chat.go` | `6350c42083923755f43b2084d0049ea61c913041` |
+| `services/proxy/internal/endpoint/chat.go` | `3d72f0342fc710c50e5f55c13f702a56ea6cc9b6` |
 | `services/proxy/internal/endpoint/compaction.go` | `56e4f9704c3665c157f5f044ac710a1dc8835016` |
-| `services/proxy/internal/endpoint/compiled_prompt.go` | `55a58e8be5173e2df5d5fd2b79d751abaac7a013` |
+| `services/proxy/internal/endpoint/compiled_prompt.go` | `7867bc6e18e715bcfef74b1f2a180acc148baeba` |
 | `services/proxy/internal/endpoint/mask.go` | `9bd893da337bbade1b649f140e9ff84dfa8fe7a0` |
+| `services/proxy/internal/endpoint/plan_element.go` | `61735607c132397f9222c532901efe78e873afec` |
 | `services/proxy/internal/endpoint/slots.go` | `ea0ebce0a2a360688fbb7b8435fa20e9a237b38d` |
 | `services/proxy/internal/endpoint/title.go` | `f85cff4a080858786508ee6f893355c30a4fe021` |
 | `services/proxy/internal/endpoint/maskingscreen/main.go` | `e901dadcadb41883b36a448cf361d5eeea47c75d` |
 | `services/proxy/internal/endpoint/profiles/profiles.go` | `01b3d169ad1f87462effc8e9e0f1b82ce81d0e6e` |
-| `services/proxy/internal/compiler/compiler.go` | `3fc1a09f76d56d53ed7625da90e61d87b86a1b2b` |
+| `services/proxy/internal/compiler/compiler.go` | `823749f50299ec737725087dfc98d08dd7ab22f6` |
 | `services/proxy/internal/ledger/ledger.go` | `aceb2f0dd61f9e6a00930e139892b22ca17fe3e9` |
 | `services/proxy/internal/ledger/user_text.go` | `e2f12eb8811aa71ef93fc451e34fb178a11d4411` |
 | `services/proxy/internal/openai/history.go` | `96b805655cf2b41187579d6320405412335832e9` |
 | `services/proxy/internal/session/compaction.go` | `fbb284a785e78444e7727edda5d73135dc09509e` |
-| `services/proxy/internal/session/history.go` | `a8e450b698b382eba139d577d67dbd0980e584ab` |
+| `services/proxy/internal/session/history.go` | `88d1a9ba717358507dcbe86101ad9f92be0ea2e6` |
 | `services/proxy/internal/session/identity.go` | `6362771de84212038c73956f10245dd985ff6624` |
 | `services/proxy/internal/session/results.go` | `c7cae50a63e05a86bd91096a1626778325e46aac` |
 | `services/proxy/internal/session/store.go` | `d29087972635c6516706478173f5f91d01a30a29` |
-| `services/proxy/internal/session/turn.go` | `ef8735cd7664817af96c3e1dd76b0b3aa4a4b738` |
+| `services/proxy/internal/session/turn.go` | `6a04b97d03f007285d5f5b9452506c0a2d1e4e3e` |
 | `services/proxy/internal/transcript/calls.go` | `b1bfdc77fc70ca710daa26ecee33cd078c1b8ccd` |
 | `services/proxy/internal/transcript/transcript.go` | `dc03c447985b8cae2af79347f5538a2e6cec4d41` |
 | `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
 | `services/proxy/profiles/clients/opencode.json` | `628760371d1ac1ff0bdc45142b762a686e396e37` |
-| `scripts/research/masking_replay.py` | `1f715fbbeb2cdeea0af08778fb0e9ea38b20926d` |
+| `scripts/research/masking_replay.py` | `4edb739dab19bba514c1992b4a50d19887f11943` |
 | `scripts/research/masking_screen.py` | `2c4668649bcb6b09d52545857ac5de58d85cc8c9` |
 
 If a blob on `dev` is different before the first scored call, do one of these two steps:
@@ -61,7 +62,7 @@ If a blob on `dev` is different before the first scored call, do one of these tw
 - Write a dated amendment on this page with the new blob and its reason.
 - Build the launcher and run the replay script from the commit of this registration.
 
-The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `fa4d6ce584f7e74ff9bee6730097b17c41030d82a8bed01fa9ad093244cb15cb`.
+The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `6aa706092a694e8d53825cc28902cb7ebba96ed6a3df2654ae36421bf14441d8`.
 It runs the product chat handler with a slot of 32,768 tokens and an output of 4,096 tokens. The flag `-compiled-prompt` gives the position.
 The flag `-clean-history` is on in both positions. It removes the progress text of ATLAS from the returned history, as the product does (see [the check](#check-of-the-selection)).
 
@@ -119,12 +120,12 @@ The launcher still has no form checks. They answer an invalid recorded reply wit
 On 12 runs, the engine bodies with this flag and with the form checks were equal as JSON: 648 of 648.
 After the repair, no difference is left.
 
-The check used a launcher from before two merges of `dev`. The merges added the switches `TextGates` and `SessionScope`, and both are off in this replay.
-The selection with the registered launcher shows that the second merge changed no engine body (see [the counts](#counts-before-the-replay)).
+The check used a launcher from before three merges of `dev`. The merges added the switches `TextGates`, `SessionScope` and `PlanElement`, and all three are off in this replay.
+The selection with the registered launcher shows that the last two merges changed no engine body (see [the counts](#counts-before-the-replay)).
 
 ## Counts before the replay
 
-The selection ran on 2026-12-22. These counts use no reply of the model:
+The selection ran on 2026-12-22, and again on 2026-12-23 with the registered files. These counts use no reply of the model:
 
 | Count | Value |
 | --- | --- |
@@ -140,8 +141,8 @@ The selection ran on 2026-12-22. These counts use no reply of the model:
 | SHA-256 of the file of ordered bodies | `a6fe0167819c0cadc4bfd5e41b6503f0eaeefaa2fc5776a14b14b68dfac229a4` |
 
 The number of eligible requests is more than the minimum of 40, so the replay can run.
-The selection ran three times. The first two runs used the launcher from before the switch `SessionScope`. The third run used the registered launcher.
-All three runs gave the same two SHA-256 values.
+The selection ran four times. The first two runs used the launcher from before the switch `SessionScope`, and the third run used the launcher from before the switch `PlanElement`.
+The fourth run used the registered launcher and script. All four runs gave the same two SHA-256 values.
 
 The outcomes of the log stage `compiled_prompt` for the work requests:
 
