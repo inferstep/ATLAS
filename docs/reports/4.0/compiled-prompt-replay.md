@@ -62,6 +62,8 @@ If a blob on `dev` is different before the first scored call, do one of these tw
 - Write a dated amendment on this page with the new blob and its reason.
 - Build the launcher and run the replay script from the commit of this registration.
 
+On 2026-12-23, a merge of `dev` changed some of these files after the registration. The replay uses the second step: it builds from commit `bdeb0aca7b6b805adb28557f58cdb2396245e44f`.
+
 The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `6aa706092a694e8d53825cc28902cb7ebba96ed6a3df2654ae36421bf14441d8`.
 It runs the product chat handler with a slot of 32,768 tokens and an output of 4,096 tokens. The flag `-compiled-prompt` gives the position.
 The flag `-clean-history` is on in both positions. It removes the progress text of ATLAS from the returned history, as the product does (see [the check](#check-of-the-selection)).

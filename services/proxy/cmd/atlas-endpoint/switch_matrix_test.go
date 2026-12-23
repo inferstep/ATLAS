@@ -56,6 +56,17 @@ func TestSwitchMatrix(t *testing.T) {
 	}
 }
 
+// textsOfSwitch has the texts that the model gets only when the switch is on. The texts are as in the JSON body.
+var textsOfSwitch = map[string][]string{
+	"CompiledPrompt": {"ATLAS made this message from the earlier part of this session."},
+	"SessionRank":    {"# Old parts of this session"},
+	"SessionScope": {
+		"The work for that message, as the messages",
+		`a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`,
+	},
+	"PlanElement": {`The active step of this plan: \"Correct the file\"`},
+}
+
 // checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
 func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 	t.Helper()
@@ -68,18 +79,10 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
 			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
 		}
-	case "CompiledPrompt":
-		if !onlyWithOn(off, on, "ATLAS made this message from the earlier part of this session.") {
-			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
-		}
-	case "SessionScope":
-		const card, rule = "The work for that message, as the messages", `a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`
-		if !onlyWithOn(off, on, card) || !onlyWithOn(off, on, rule) {
-			t.Error("the packet must have a task card and a session rule with SessionScope on, and neither with SessionScope off")
-		}
-	case "PlanElement":
-		if !onlyWithOn(off, on, `The active step of this plan: \"Correct the file\"`) {
-			t.Error("the model must get a plan with PlanElement on, and no plan with PlanElement off")
+	}
+	for _, text := range textsOfSwitch[name] {
+		if !onlyWithOn(off, on, text) {
+			t.Errorf("the model must get this text with %s on, and not with %s off: %s", name, name, text)
 		}
 	}
 	if slices.Equal(off, on) {
@@ -114,17 +117,13 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 		}
 		return current.reply
 	}
-	// Each prompt has 16384 tokens, the size from which masking replaces old tool results, and it fits in the slot.
-	tokens := `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/health":
 		case "/props":
 			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
-		case "/apply-template":
-			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
-		case "/tokenize":
-			io.WriteString(w, tokens)
+		case "/apply-template", "/tokenize":
+			io.WriteString(w, countingReply(t, r))
 		case "/v1/chat/completions":
 			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, receive("model", r))
@@ -146,8 +145,8 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
-	if slices.Contains([]string{"SessionScope", "PlanElement"}, name) {
-		handler.CompiledPrompt = true // Each of the two switches changes only the packet of CompiledPrompt.
+	if slices.Contains([]string{"SessionScope", "PlanElement", "SessionRank"}, name) {
+		handler.CompiledPrompt = true // Each of these switches changes only the packet of CompiledPrompt.
 	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
@@ -175,6 +174,24 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	mu.Lock()
 	defer mu.Unlock()
 	return sent
+}
+
+// countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from
+// which masking replaces old tool results, and it fits in the slot. A packet with no other message has 1 token, so old regions fit in it.
+func countingReply(t *testing.T, r *http.Request) string {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	switch {
+	case strings.HasPrefix(string(body), `{"messages":[{"content":"ATLAS made this message`):
+		return `{"prompt":"only a packet"}`
+	case r.URL.Path == "/apply-template":
+		return `{"prompt":"the prompt of the request"}`
+	case strings.Contains(string(body), "only a packet"):
+		return `{"tokens":[0]}`
+	}
+	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 }
 
 // expectedReply gives the reply of the engine. With EvidenceChain on, the final reply after a file change also has the completion note.

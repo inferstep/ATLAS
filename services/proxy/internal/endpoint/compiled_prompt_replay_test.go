@@ -3,6 +3,7 @@ package endpoint
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,8 +39,9 @@ var packetLine = regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outco
 type promptReplay struct {
 	mu        sync.Mutex
 	counts    map[string]int
-	tokensOff []int // Tokens of the body with the switch off, for each request with a packet.
-	tokensOn  []int // Tokens of the body of the same request with the switch on.
+	tokensOff []int             // Tokens of the body with the switch off, for each request with a packet.
+	tokensOn  []int             // Tokens of the body of the same request with the switch on.
+	bodies    map[string]string // For each run, the SHA-256 of all model calls that compare checks.
 	findings  io.Writer
 	engineURL string
 
@@ -69,7 +71,8 @@ func replayRuns(t *testing.T, replay *promptReplay, send func(t *testing.T, repl
 			t.Errorf("the findings file is not complete: %v", err)
 		}
 	})
-	replay.counts, replay.findings, replay.engineURL = map[string]int{}, findings, os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")
+	replay.counts, replay.bodies, replay.findings = map[string]int{}, map[string]string{}, findings
+	replay.engineURL = os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")
 
 	t.Run("runs", func(t *testing.T) {
 		order := 0
@@ -117,6 +120,7 @@ func (r *promptReplay) report(t *testing.T, mustBeZero []string) {
 	slices.Sort(r.tokensOn)
 	t.Logf("median tokens of the requests with a packet: switch off %d, switch on %d",
 		r.tokensOff[len(r.tokensOff)/2], r.tokensOn[len(r.tokensOn)/2])
+	t.Logf("SHA-256 of all model calls: %x", sha256.Sum256(encodeJSON(r.bodies)))
 }
 
 func (r *promptReplay) add(name string, number int) {
@@ -150,7 +154,7 @@ type position struct {
 }
 
 // switches are the switches that the positions of a replay change.
-type switches struct{ compiledPrompt, sessionScope, planElement bool }
+type switches struct{ compiledPrompt, sessionScope, planElement, sessionRank bool }
 
 func newPromptRun(t *testing.T, replay *promptReplay, order int) *promptRun {
 	run := &promptRun{promptReplay: replay, name: t.Name(), order: order, seenCards: map[string]bool{}}
@@ -172,7 +176,7 @@ func (r *promptRun) newPosition(t *testing.T, set switches) position {
 		FormChecks: true, Masking: true, ReturnCutReasoning: true, ContextTokens: 32768, OutputTokens: 4096,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts, TitleSystemPrompt: profiles.TitlePrompt,
 		EngineSlots: 2, AgentSlot: true, SessionSlots: true,
-		CompiledPrompt: set.compiledPrompt, SessionScope: set.sessionScope, PlanElement: set.planElement,
+		CompiledPrompt: set.compiledPrompt, SessionScope: set.sessionScope, PlanElement: set.planElement, SessionRank: set.sessionRank,
 	}
 	p.handler.Register(p.server)
 	return p
@@ -244,13 +248,29 @@ func sendPromptRun(t *testing.T, replay *promptReplay, order int, records [][]by
 	}
 }
 
-// compare sends one client request with the switch off, on, and on again.
+// compare checks each model call of one client request with the switch off and on.
 func (r *promptRun) compare(t *testing.T, request storedRequest) {
+	off, on, ok := r.exchangeAll(t, request)
+	r.mu.Lock()
+	r.bodies[r.name] = fmt.Sprintf("%x", sha256.Sum256(encodeJSON([]any{r.bodies[r.name], off, on})))
+	r.mu.Unlock()
+	if !ok {
+		return
+	}
+	r.countOutcome()
+	for call := range on {
+		r.checkBody(t, request.Body, off[call], on[call], call)
+	}
+}
+
+// exchangeAll sends one client request with the switch off, on, and on again. It gives the model calls with the switch off and on.
+// The two lists have the same length when ok is true.
+func (r *promptRun) exchangeAll(t *testing.T, request storedRequest) (off, on [][]byte, ok bool) {
 	r.number++
 	r.add("requests read", 1)
 	r.reply, r.counted = request.Reply, map[string][]byte{}
-	off := r.exchange(r.off, request.Headers, request.Body)
-	on := r.exchange(r.on, request.Headers, request.Body)
+	off = r.exchange(r.off, request.Headers, request.Body)
+	on = r.exchange(r.on, request.Headers, request.Body)
 	again := r.exchange(r.again, request.Headers, request.Body)
 
 	logs := r.off.log.String() + r.on.log.String() + r.again.log.String()
@@ -262,12 +282,9 @@ func (r *promptRun) compare(t *testing.T, request storedRequest) {
 	}
 	if len(off) != len(on) || len(on) == 0 {
 		r.fault("requests with another number of model calls")
-		return
+		return off, on, false
 	}
-	r.countOutcome()
-	for call := range on {
-		r.checkBody(t, request.Body, off[call], on[call], call)
-	}
+	return off, on, true
 }
 
 // exchange sends one client request to one endpoint and gives the bodies of its model calls.
@@ -473,25 +490,30 @@ func (r *promptRun) carriedTexts(t *testing.T) []string {
 // countTokens asks the engine again for the size of the body, and not the answers of the endpoint.
 func (r *promptRun) countTokens(t *testing.T, off, on []byte, packet string, call int) {
 	r.counted = map[string][]byte{}
-	count := func(body []byte) int {
-		tokens, err := r.on.handler.countTokens(context.Background(), body)
-		if err != nil {
-			t.Fatalf("request %d: %v", r.number, err)
-		}
-		return tokens
-	}
-	tokensOn := count(on)
+	tokensOn := r.tokensOf(t, on)
 	if tokensOn > 16384 || tokensOn > r.on.handler.ContextTokens-r.on.handler.OutputTokens {
 		r.fault("packets above the limit")
 	}
 	if call > 0 {
 		return
 	}
-	if count(marshal(t, map[string]any{"messages": []chatRow{{"user", packet}}})) > 8096 {
+	if r.packetTokens(t, packet) > 8096 {
 		r.add("packets with more than 8,096 tokens", 1)
 	}
-	tokensOff := count(off)
+	tokensOff := r.tokensOf(t, off)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tokensOff, r.tokensOn = append(r.tokensOff, tokensOff), append(r.tokensOn, tokensOn)
+}
+
+func (r *promptRun) tokensOf(t *testing.T, body []byte) int {
+	tokens, err := r.on.handler.countTokens(context.Background(), body)
+	if err != nil {
+		t.Fatalf("request %d: %v", r.number, err)
+	}
+	return tokens
+}
+
+func (r *promptRun) packetTokens(t *testing.T, packet string) int {
+	return r.tokensOf(t, marshal(t, map[string]any{"messages": []chatRow{{"user", packet}}}))
 }

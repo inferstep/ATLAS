@@ -1,8 +1,8 @@
 // Virtual documents for diff rendering. Registers the `atlas-diff:` scheme
 // (TextDocumentContentProvider — read-only by construction) and opens native
 // side-by-side diffs via the built-in `vscode.diff` command. Used for
-// permission-time predictions (editPreview.ts), post-result applied-change
-// views, and edit_file's server-computed diff_preview text.
+// permission-time predictions (editPreview.ts) and post-result applied-change
+// views.
 
 import * as vscode from 'vscode';
 
@@ -29,14 +29,6 @@ export class DiffProvider implements vscode.TextDocumentContentProvider {
 		const leftUri = this.stash(`before/${name}`, left);
 		const rightUri = this.stash(`after/${name}`, right);
 		await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title);
-	}
-
-	/** Open a unified-diff text blob (edit_file's diff_preview) as a
-	 * read-only virtual doc; the .diff suffix gets diff highlighting. */
-	async openPreview(filePath: string, content: string): Promise<void> {
-		const uri = this.stash(`preview/${basename(filePath)}.diff`, content);
-		const doc = await vscode.workspace.openTextDocument(uri);
-		await vscode.window.showTextDocument(doc, { preview: true });
 	}
 
 	private stash(name: string, content: string): vscode.Uri {

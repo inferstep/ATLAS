@@ -11,12 +11,20 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/ledger"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/relevance"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 // The compiled prompt replaces the messages before the newest steps with one message, the packet.
 // The rules are in docs/reports/4.0/compiled-prompt.md, and in session-scope.md for the task cards and the session rules.
 const compiledPromptTokens = 16384 // The largest complete request with a packet.
+
+// The limits of the old regions in the packet. The rules are in docs/reports/4.0/session-index.md.
+const (
+	packetTokens = 8096 // The largest packet that gets a region.
+	regionsTried = 64   // Only the best regions of the rank can enter.
+	regionCounts = 24   // The largest number of token counts for the regions of one request.
+)
 
 // unmaskedRequest is the request before masking. It has the short tool view, the cut reasoning and the work state block,
 // also when masking left one of them out for its budget.
@@ -41,12 +49,19 @@ type packetReport struct {
 	copies  int // File copies in the packet.
 	leftOut int // File copies that did not fit.
 	scope   scopeReport
+	regions regionReport
 }
 
 // scopeReport has the parts that SessionScope added.
 type scopeReport struct {
 	cards, cardsLeftOut, rules int
 	leftOut                    bool // The packet has none of these parts, because it did not fit with them.
+}
+
+type regionReport struct {
+	sent     int
+	leftOut  int // Regions with a word of the query that are not in the packet.
+	rankTime time.Duration
 }
 
 // withCompiledPrompt gives the request with the packet, or masked unchanged when the request gets no packet.
@@ -62,9 +77,14 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 	}
 	started := time.Now()
 	compiled, report := h.compilePrompt(ctx, fields, request, from)
-	h.Logger.Info("chat request", "request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
+	counts := []any{"request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut,
-		"cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut)
+		"cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut}
+	if h.SessionRank {
+		counts = append(counts, "regions", report.regions.sent, "regions_left_out", report.regions.leftOut,
+			"rank_us", report.regions.rankTime.Microseconds())
+	}
+	h.Logger.Info("chat request", counts...)
 	if report.outcome != "sent" {
 		return masked
 	}
@@ -123,6 +143,9 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 		compiled, report = h.fitCopies(ctx, request, packet, limit)
 	}
 	report.scope = scope
+	if h.SessionRank && report.outcome == "sent" {
+		return h.addRegions(ctx, fields, compiled, report)
+	}
 	return compiled, report
 }
 
@@ -154,6 +177,89 @@ func (h ChatCompletions) fitCopies(ctx context.Context, request chatBody, packet
 func (r packetRequest) encode(copies int) []byte {
 	r.client.fields["messages"] = encodeJSON(r.client.replaceOldMessages(r.packet.KeptFrom, r.packet.Text(copies)))
 	return encodeJSON(r.client.fields)
+}
+
+// addRegions puts old regions of the session in the packet, the best of the rank first, while they fit.
+// It gives the request unchanged when no region fits and when a token count fails.
+func (h ChatCompletions) addRegions(ctx context.Context, fields *chatFields, compiled packetRequest, report packetReport) (packetRequest, packetReport) {
+	started := time.Now()
+	calls := relevance.Calls(fields.Messages, profiles.Tools, profiles.Compaction)
+	copies := compiled.packet.Copies()
+	regions := relevance.Regions(calls, compiled.packet.KeptFrom, copies[len(copies)-compiled.copies:])
+	order := relevance.Rank(regions, relevance.Query(compiled.packet.Request(), calls))
+	report.regions = regionReport{leftOut: len(order), rankTime: time.Since(started)}
+
+	full := compiled
+	choose := func(chosen []int) {
+		full.packet.Regions = nil
+		for _, i := range slices.Sorted(slices.Values(chosen)) {
+			full.packet.Regions = append(full.packet.Regions, regions[i])
+		}
+	}
+	countPacket := func(chosen []int) (int, error) {
+		choose(chosen)
+		messages := []map[string]string{{"role": "user", "content": full.packet.Text(full.copies)}}
+		return h.countTokens(ctx, encodeJSON(map[string]any{"messages": messages}))
+	}
+	alone, err := countPacket(nil)
+	if err != nil {
+		return compiled, report
+	}
+	room := min(packetTokens, alone+compiled.limit-report.sent)
+	chosen, err := fittingRegions(order[:min(len(order), regionsTried)], func(chosen []int) (bool, error) {
+		count, err := countPacket(chosen)
+		return count <= room, err
+	})
+	if err != nil || len(chosen) == 0 {
+		return compiled, report
+	}
+
+	choose(chosen)
+	full.body = full.encode(full.copies)
+	count, err := h.countTokens(ctx, full.body)
+	if err != nil || count > compiled.limit {
+		return compiled, report
+	}
+	report.sent = count
+	report.regions.sent, report.regions.leftOut = len(chosen), len(order)-len(chosen)
+	return full, report
+}
+
+// fittingRegions takes the regions in the given order. It leaves out a region that does not fit and tries the next one.
+// It stops when the token counts of the request are used up.
+func fittingRegions(order []int, fits func(chosen []int) (bool, error)) ([]int, error) {
+	counts := regionCounts - 2 // addRegions counts the packet alone and the complete request.
+	// Find the longest start of the order that fits. One more region never gives fewer tokens.
+	first, firstOut := 0, len(order)+1
+	for firstOut-first > 1 {
+		middle := (first + firstOut) / 2
+		ok, err := fits(order[:middle])
+		if err != nil {
+			return nil, err
+		}
+		counts--
+		if ok {
+			first = middle
+		} else {
+			firstOut = middle
+		}
+	}
+	// The region at the index first does not fit. Try each region after it alone.
+	chosen := slices.Clone(order[:first])
+	for _, region := range order[min(first+1, len(order)):] {
+		if counts == 0 {
+			break
+		}
+		ok, err := fits(append(chosen, region))
+		if err != nil {
+			return nil, err
+		}
+		counts--
+		if ok {
+			chosen = append(chosen, region)
+		}
+	}
+	return chosen, nil
 }
 
 // replaceOldMessages gives the messages with the packet: the system messages before the index from, the packet as one user
