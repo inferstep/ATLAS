@@ -62,6 +62,8 @@ A part with no content is left out. The parts have this order:
    - the obligations of the current task, with the status of the ledger.
 4. **The file copies**, each with the text that the ledger knows. The copy with the newest action is the last.
 
+The switch `PlanElement` can add a plan of the model as the last part ([rules](plan-element.md)). It is off, and the rest of this page describes the packet without it.
+
 These rules apply to the content:
 
 - **User messages are word for word.** The packet never cuts one, also not a long one.

@@ -42,6 +42,9 @@ const (
 	Correction    EventKind = "correction"
 	LedgerFact    EventKind = "ledger_fact"
 	Compacted     EventKind = "compacted"
+	// Plan has a plan of the model in Text. Task counts the typed messages and Request counts the steps before the plan.
+	// It belongs to the messages and not to a reply, so each attempt from the same messages has it.
+	Plan EventKind = "plan"
 )
 
 // The caller supplies task and turn boundaries. A tool result can continue the same turn.
@@ -57,7 +60,7 @@ type Event struct {
 	Model         string        `json:"model,omitempty"`
 	PreviousModel string        `json:"previous_model,omitempty"`
 	Usage         *openai.Usage `json:"usage,omitempty"`
-	Text          string        `json:"text,omitempty"` // A pinned request, a correction or a ledger fact.
+	Text          string        `json:"text,omitempty"` // A pinned request, a correction, a ledger fact or a plan.
 	Carried       []PathFact    `json:"carried,omitempty"`
 }
 
@@ -222,15 +225,22 @@ func (t *Turn) restoreEvents(history *history, events []Event) {
 		if event.Kind == ModelSelected || event.Kind == ModelChanged {
 			t.previousModel = event.Model
 		}
-		if event.Head == t.head && t.Retry == AnsweredRetry {
+		if t.isAnswered(event) {
 			t.attempt = max(t.attempt, event.Attempt+1)
-			continue
+			if event.Kind != Plan {
+				continue
+			}
 		}
 		t.Events = append(t.Events, event)
 		if t.Retry == UnansweredRetry && event.Head == t.head {
 			t.observeRepair(event)
 		}
 	}
+}
+
+// isAnswered tells that the event belongs to an earlier attempt of this request, and that the client got a reply.
+func (t *Turn) isAnswered(event Event) bool {
+	return event.Head == t.head && t.Retry == AnsweredRetry
 }
 
 // RecordReply stores the completed assistant message as delivered to the client, after any output changes.
