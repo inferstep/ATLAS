@@ -21,7 +21,7 @@ The replay below tests only the form and the facts of a request. A later part of
 
 ## The switch
 
-`SessionScope` acts only when `CompiledPrompt` sends a packet. The product does not set it, and it has no environment variable.
+`SessionScope` acts only when `CompiledPrompt` sends a packet. It is off in the product. The research setting `ATLAS_CONTEXT_METHOD` turns it on with `layer1` or `full`.
 With the switch off, the packet has the same bytes as before this change.
 With the switch on, a session with no earlier task and no session rule also gets the same bytes.
 The switch adds no model call, and the endpoint refuses no request because of it.

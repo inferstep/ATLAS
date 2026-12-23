@@ -56,6 +56,72 @@ func TestSwitchMatrix(t *testing.T) {
 	}
 }
 
+// TestContextMethodPositions starts the endpoint program in each position of ATLAS_CONTEXT_METHOD, and reads the requests that
+// the engine gets for two long sessions: one with a typed rule, and one that names an old tool result again.
+func TestContextMethodPositions(t *testing.T) {
+	cases := slices.DeleteFunc(mechanismCases(t), func(c matrixCase) bool {
+		return c.name != "earlier task with a rule" && c.name != "old name again"
+	})
+	var product []string
+	for _, request := range replayWithSwitch(t, "CompiledPrompt", false, candidates{}, cases) {
+		product = append(product, request.body)
+	}
+	if off := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=off"); !slices.Equal(off, product) {
+		t.Error("off: the engine got other requests than the product sends")
+	}
+	if unset := engineRequests(t, cases); !slices.Equal(unset, product) {
+		t.Error("no setting: the engine got other requests than the product sends")
+	}
+
+	layer1 := strings.Join(engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=layer1"), "\n")
+	full := strings.Join(engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full"), "\n")
+	for _, text := range slices.Concat(textsOfSwitch["CompiledPrompt"], textsOfSwitch["SessionScope"]) {
+		if !strings.Contains(layer1, text) || !strings.Contains(full, text) {
+			t.Errorf("layer1 and full must send this text: %s", text)
+		}
+	}
+	for _, text := range textsOfSwitch["SessionRank"] {
+		if strings.Contains(layer1, text) || !strings.Contains(full, text) {
+			t.Errorf("full must send this text, and layer1 must not: %s", text)
+		}
+	}
+}
+
+// engineRequests starts the endpoint program with the settings and sends it the cases.
+// It gives the requests that the engine gets.
+func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []string {
+	var mu sync.Mutex
+	var sent []string
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/props":
+			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
+		case "/apply-template", "/tokenize":
+			io.WriteString(w, countingReply(t, r))
+		case "/v1/chat/completions":
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+			}
+			mu.Lock()
+			sent = append(sent, string(body))
+			mu.Unlock()
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, cases[0].reply)
+		}
+	}))
+	defer engine.Close()
+	started := startEndpoint(t, engine.URL, append(settings, "ATLAS_PARALLEL_SLOTS=2")...)
+	for _, c := range cases {
+		if status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request); status != http.StatusOK {
+			t.Fatalf("%v, %s: status %d, reply %s", settings, c.name, status, reply)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return slices.Clone(sent)
+}
+
 // textsOfSwitch has the texts that the model gets only when the switch is on. The texts are as in the JSON body.
 var textsOfSwitch = map[string][]string{
 	"CompiledPrompt": {"ATLAS made this message from the earlier part of this session."},

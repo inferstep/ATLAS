@@ -30,12 +30,23 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
     assert len(defaults) == 2, f"only the defaults {defaults} were read from {COMMAND}. Fix: change this test to its new form."
     by_setting = {"candidates.on": defaults["ATLAS_CANDIDATES"], "evidenceChain": defaults["ATLAS_EVIDENCE_CHAIN"]}
 
+    method = re.search(r'setting\("ATLAS_CONTEXT_METHOD", "(off|layer1|full)"\)', command)
+    assert method, f"no default of ATLAS_CONTEXT_METHOD was read from {COMMAND}. Fix: change this test to its new form."
+    in_layer1 = re.findall(r'^\thandler\.(\w+) = method != "off"$', command, re.M)
+    only_in_full = re.findall(r'^\thandler\.(\w+) = method == "full"$', command, re.M)
+    assert in_layer1, f"no switch of layer1 was read from {COMMAND}. Fix: change this test to its new form."
+    assert only_in_full, f"no switch of full alone was read from {COMMAND}. Fix: change this test to its new form."
+
     position = dict.fromkeys(switches, "off")  # A field that the handler does not set is false in Go.
     for name, value in re.findall(r"^\t\t(\w+): +(.+?),", handler.group(1), re.M):
         if name in position:
             value = by_setting.get(value, value)
             assert value in ("true", "false"), f"{COMMAND} sets {name} to `{value}`. Fix: teach this test to read that position."
             position[name] = "on" if value == "true" else "off"
+    for name in in_layer1:
+        position[name] = "off" if method[1] == "off" else "on"
+    for name in only_in_full:
+        position[name] = "on" if method[1] == "full" else "off"
 
     named = [(mechanism, switch, state) for mechanism, switch, state, _by_adr_0027, _alone, _combined in rows() if switch != "none"]
     missing = sorted(set(switches) - {switch for _mechanism, switch, _state in named})
