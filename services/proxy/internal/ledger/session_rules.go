@@ -130,7 +130,7 @@ func withoutNamed(rules []RuleSentence, text string) []RuleSentence {
 	var kept []RuleSentence
 	for _, rule := range rules {
 		rule.Paths = slices.DeleteFunc(slices.Clone(rule.Paths), func(path string) bool {
-			return slices.ContainsFunc(named, func(other string) bool { return sameFile(path, other) })
+			return slices.ContainsFunc(named, func(other string) bool { return SameFile(path, other) })
 		})
 		if len(rule.Paths) > 0 || (rule.Command != "" && !namesCommand(text, rule.Command)) {
 			kept = append(kept, rule)
@@ -175,7 +175,7 @@ func (r RuleSentence) forbids(class toolmap.Class, args toolmap.CallArguments) b
 // covers tells if the rule has the path, or a folder that the path is in.
 func (r RuleSentence) covers(path string) bool {
 	for path = filepath.Clean(path); ; path = filepath.Dir(path) {
-		if slices.ContainsFunc(r.Paths, func(rulePath string) bool { return sameFile(rulePath, path) }) {
+		if slices.ContainsFunc(r.Paths, func(rulePath string) bool { return SameFile(rulePath, path) }) {
 			return true
 		}
 		if path == filepath.Dir(path) {

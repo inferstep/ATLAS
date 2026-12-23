@@ -83,6 +83,10 @@ This happens only for a request of a known client with tools and at least 16,384
 In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
 Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
+The switch `SessionRank` is also off, and it has no environment variable. It acts only when `CompiledPrompt` sends that message.
+With it on, the message also shows the old parts of the session that match the current request best, word for word.
+The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
+([rules and replay](../../docs/reports/4.0/session-index.md)).
 
 The switch `SessionScope` is off, and it has no environment variable. It acts only when `CompiledPrompt` sends its message.
 With it on, that message also has a short card with the facts of each earlier task: its files, its commands and its last reply.

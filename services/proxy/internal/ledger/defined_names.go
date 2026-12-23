@@ -46,7 +46,7 @@ func AddedNames(path, before, after string) []string {
 // text gives the known text of a file.
 func (l Ledger) DefinedElsewhere(name, path string, text func(path string) (string, bool)) (string, bool) {
 	for _, file := range l.Files {
-		if !file.Changed || file.CanBeOld || sameFile(file.Path, path) || isPythonTest(file.Path) {
+		if !file.Changed || file.CanBeOld || SameFile(file.Path, path) || isPythonTest(file.Path) {
 			continue
 		}
 		if known, ok := text(file.Path); ok && slices.Contains(DefinedNames(file.Path, known), name) {

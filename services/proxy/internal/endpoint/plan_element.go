@@ -35,14 +35,20 @@ type planReport struct {
 	age       int    // Steps after the plan.
 	sent      int    // Engine prompt tokens of the request with the plan.
 	generated int    // Generated tokens of the plan call.
+	// regionsDropped counts the old regions of SessionRank that left the packet, because the plan did not fit with them.
+	regionsDropped int
 }
 
 // withPlan gives the request with the plan at the end of its packet, or the request without a plan when there is none.
 func (h ChatCompletions) withPlan(ctx context.Context, id string, fields *chatFields, compiled packetRequest) []byte {
 	started := time.Now()
 	body, report := h.addPlan(ctx, fields, compiled)
-	h.Logger.Info("chat request", "request_id", id, "stage", "plan_element", "duration_ms", time.Since(started).Milliseconds(),
-		"outcome", report.outcome, "calls", report.calls, "age", report.age, "sent", report.sent, "generated", report.generated)
+	counts := []any{"request_id", id, "stage", "plan_element", "duration_ms", time.Since(started).Milliseconds(),
+		"outcome", report.outcome, "calls", report.calls, "age", report.age, "sent", report.sent, "generated", report.generated}
+	if h.SessionRank {
+		counts = append(counts, "regions_dropped", report.regionsDropped)
+	}
+	h.Logger.Info("chat request", counts...)
 	return body
 }
 
@@ -58,6 +64,13 @@ func (h ChatCompletions) addPlan(ctx context.Context, fields *chatFields, compil
 	compiled.packet.Plan = plan
 	body := compiled.encode(compiled.copies)
 	count, err := h.countTokens(ctx, body)
+	regions := len(compiled.packet.Regions)
+	if err == nil && count > compiled.limit && regions > 0 {
+		// The plan has priority over the old regions.
+		compiled.packet.Regions = nil
+		body = compiled.encode(compiled.copies)
+		count, err = h.countTokens(ctx, body)
+	}
 	if err != nil {
 		report.outcome = countFault(err)
 		return compiled.body, report
@@ -66,7 +79,7 @@ func (h ChatCompletions) addPlan(ctx context.Context, fields *chatFields, compil
 		report.outcome = "too_large"
 		return compiled.body, report
 	}
-	report.sent = count
+	report.sent, report.regionsDropped = count, regions-len(compiled.packet.Regions)
 	return body, report
 }
 
