@@ -58,6 +58,7 @@ SWITCHES = (MASKING, SHORT_TOOL_VIEW, MASKING_TUNED, COMPILED_PROMPT)  # the swi
 CHECKPOINT = "<conversation-checkpoint>"  # the client starts the user message with the summary of a compaction with it
 # select sets its own key, and these headers belong to the recorded connection.
 NOT_SENT = {"authorization", "host", "content-length", "content-encoding", "transfer-encoding", "accept-encoding"}
+WORK_REQUESTS, NO_ENGINE_CALL = "client work requests", "no engine call"  # Names of the printed counts.
 InputError = screen.InputError
 
 
@@ -155,12 +156,12 @@ def compare_positions(rounds, off_url, on_url, key, bodies, switch, client_image
             if request in seen:
                 continue
             seen.add(request)
-            counts["client work requests"] += 1
+            counts[WORK_REQUESTS] += 1
             headers = {"User-Agent": user_agent}  # The launcher recognizes the client by it.
             off = engine_body(off_url, key, headers, body, bodies)
             on = engine_body(on_url, key, headers, body, bodies)
             if off is None or on is None:
-                counts["no engine call"] += 1
+                counts[NO_ENGINE_CALL] += 1
             elif different_bodies(off, on):
                 counts["eligible"] += 1
                 eligible.append({"request": request, "round": str(folder), "run": run, "off": off, "on": on})
@@ -212,8 +213,8 @@ def compare_sessions(rounds, off_url, on_url, key, door, client_image):
                 counts["repeated requests with other engine bodies"] += first_bodies[request] != request_hash([off, on])
                 continue
             first_bodies[request] = request_hash([off, on])
-            counts["client work requests"] += 1
-            counts["no engine call"] += no_call
+            counts[WORK_REQUESTS] += 1
+            counts[NO_ENGINE_CALL] += no_call
             counts["eligible"] += changed
             counts["eligible after a compaction"] += compacted
             if changed:
@@ -243,7 +244,8 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
     door_url = f"http://127.0.0.1:{door.server_port}"
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp)
-        with (logs / "off.log").open("w") as off_log, (logs / "on.log").open("w") as on_log:
+        on_path = logs / "on.log"
+        with (logs / "off.log").open("w") as off_log, on_path.open("w") as on_log:
             off, off_url = start_launcher(launcher, engine, door_url, logs / "off", switch, False, key, off_log)
             on, on_url = start_launcher(launcher, engine, door_url, logs / "on", switch, True, key, on_log)
             try:
@@ -257,13 +259,13 @@ def select(rounds, launcher, engine, manifest, switch, client_image, bodies):
                     process.wait()
                 door.shutdown()
                 door.server_close()
-        outcomes = stage_outcomes(logs / "on.log", "mask")
-        packets = stage_outcomes(logs / "on.log", "compiled_prompt")
+        outcomes = stage_outcomes(on_path, "mask")
+        packets = stage_outcomes(on_path, "compiled_prompt")
         all_outcomes = outcomes + packets + stage_outcomes(logs / "off.log", "mask")
     if not_counted := all_outcomes["count_failed"] + all_outcomes["engine_unavailable"]:
         raise InputError(f"the engine did not count the tokens of {not_counted} requests")
     manifest_hash = write_new(manifest, eligible)
-    for name in ("client work requests", "no engine call", "eligible"):
+    for name in (WORK_REQUESTS, NO_ENGINE_CALL, "eligible"):
         print(f"{name}: {counts[name]}")
     print("masking outcomes: " + ", ".join(f"{name} {n}" for name, n in sorted(outcomes.items())))
     print(f"manifest SHA-256: {manifest_hash}")
