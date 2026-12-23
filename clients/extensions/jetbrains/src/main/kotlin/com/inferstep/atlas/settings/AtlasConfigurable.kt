@@ -61,6 +61,7 @@ class AtlasConfigurable : Configurable {
                 .addTooltip("default: each write, edit and deletion asks.")
                 .addTooltip("accept-edits: writes and edits do not ask. Each deletion still asks.")
                 .addTooltip("yolo: nothing asks.")
+                .addTooltip("A change starts with the next message.")
                 .addLabeledComponent("Status bar poll interval (seconds):", pollSpinner)
                 .addComponentFillVertically(JPanel(), 0)
                 .panel

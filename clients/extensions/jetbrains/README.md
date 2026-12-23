@@ -12,7 +12,7 @@ The chat is in the tab **Chat** of the ATLAS tool window. For each message, the 
 
 **The model has five tools:** `list_files`, `read_file`, `write_file`, `edit_file` and `delete_file`. It cannot run commands.
 
-**The permission mode tells when the program asks you.** Set it above the chat or in **Settings > Tools > ATLAS**.
+**The permission mode tells when the program asks you.** Set it above the chat or in **Settings > Tools > ATLAS**. A change starts with the next message.
 
 | Mode | What asks |
 |---|---|

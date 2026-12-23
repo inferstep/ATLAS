@@ -29,7 +29,7 @@ The program reads JSON lines from the standard input. The first line is the task
 |---|---|
 | `message` | The text of the user |
 | `working_dir` | The absolute path of the workspace |
-| `mode` | `default`, `accept-edits` or `yolo`. Another value acts as `default` |
+| `mode` | `default`, `accept-edits` or `yolo`. Another value acts as `default`. The mode stays the same until the task ends |
 | `session_allowed_tools` | The names of the tools that the user allowed for the session. Optional |
 | `history` | The earlier messages, as `{"role": ..., "content": ...}` with plain text. Optional |
 

@@ -65,7 +65,7 @@ The saved turns and the test message use `atlas record` and `atlas chat --json`.
 
 * `atlas.proxyUrl` — base URL of the ATLAS endpoint (default `http://127.0.0.1:8090`). IPv4 on purpose: the endpoint binds `127.0.0.1` only, so `localhost` hangs on hosts whose resolver returns `::1` first.
 * `atlas.installationFolder` — absolute path of the folder where ATLAS is installed. The chat and the two commands above run `atlas` in this folder. When it is empty, `atlas` runs in your home folder.
-* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`, see [Chat](#chat)
+* `atlas.permissionMode` — `default` / `accept-edits` / `yolo`, see [Chat](#chat). A change starts with the next message.
 * `atlas.statusBar.enabled`, `atlas.statusBar.pollIntervalSec` — the status bar and its poll interval
 
 `atlas.proxyUrl`, `atlas.installationFolder` and `atlas.permissionMode` are machine-wide: a workspace or folder setting cannot change them. The JetBrains plugin also keeps the address, the installation folder and the permission mode at the application level. So every folder uses the same endpoint address.
