@@ -1,0 +1,88 @@
+# The recall of an old part that the model names again
+
+Date 2026-12-23. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188).
+The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
+
+The [compiled prompt](compiled-prompt.md) replaces the old part of a long session with one message, **the packet**.
+The [session index](session-index.md) splits the old calls into regions and puts the best ones in the packet.
+A region can stay out, and then the model can write a name that its request does not show, such as an old function or an old file.
+The recall finds such a name in the next request, and it brings back the best old region with that name (Part 3b, section 3b.6).
+
+**The switch `SessionRecall` is off, and this page claims no gain.** It has no environment variable, and no setting turns it on.
+It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those two switches are off too.
+
+## The rules
+
+1. **The newest model output** is the text of the last assistant message, with the text arguments of its calls.
+2. **A name** is one of these two things:
+   - A file name with a known ending, such as `shop/cart.py`. The characters `/`, `./` and `~/` at its start do not count.
+   - An identifier of 6 characters or more in snake_case or camelCase, such as `cart_total` or `cartTotal`.
+     This is the rule of the [context replay test](context-replay-test.md).
+3. **The known text** is all other text of the next request: the system messages, the packet with its regions, and the kept messages.
+   The results of the newest calls are known text. The newest model output is not, because the model can write a wrong name.
+4. **A missing name** is in the newest model output and not in the known text, and a region that can enter the packet has it.
+   The name must be a complete word: `get_user` is not in `get_user_name`. A file name also matches the end of a longer path.
+5. The endpoint first chooses the regions as with the switch off. With no missing name, the request does not change, and there is no more token count.
+6. With a missing name, the endpoint ranks the regions one more time. The query also has the missing names.
+   For each missing name, the first region with that name goes to the start of the order. Then the endpoint chooses one more time with the same limits.
+7. Two missing names can have the same best region. The packet then shows it one time.
+8. The endpoint keeps the first choice when no recalled region fits, and when a token count of the second choice fails.
+
+The endpoint saves nothing between two requests. A recalled region stays in the packet of the next request only when the rank chooses it, or when its name is missing again.
+
+The log line of the packet has two more numbers: the missing names and the recalled regions. It never has a name.
+
+**A missing name is not a miss of the context replay test.** They look at different requests:
+
+| | A miss of the context replay test | A missing name of the endpoint |
+| --- | --- | --- |
+| Request | The request **before** the model output | The request **after** the model output and its tool results |
+| Meaning | The model used a name that it did not see in its request. | The next request still does not show the name. |
+| Result of the newest call | It does not exist yet. | It can show the name. Then the name is not missing. |
+
+## The limits
+
+- **The recall comes one request late.** The model wrote the name before the endpoint can see it.
+- A missing name makes at most 23 more token counts. These calls only count, and they do not run the model.
+- With two recalled regions, a large one can stay out and the small one can enter. Then fewer regions of the first choice can fit.
+- A command name such as `make test` is not a name of these rules. The state table of the packet shows the last commands.
+- A file with an unknown ending, such as `Makefile`, is not a file name of these rules.
+- An old error text or an old constant value that the model does not name does not come back.
+
+## The replay on stored records
+
+**This section and the rules above were committed before the first replay.**
+
+**Records.** The replay reads the same 216 runs as the [replay of the session index](session-index.md#the-replay-on-stored-records).
+The SHA-256 digest of their manifest is `6be17cbfa3ba46dad30b0b9a8b3f067f229bcd6123ae3cfb49167d1b909e869b`.
+The records are private and stay on the development server. They are not new: the replays of the ledger, the compiled prompt and the session index used them.
+
+**Method.** `TestSessionRecallReplay` has the method of `TestSessionRankReplay`. It calls no model, and the engine image counts the tokens on the processor.
+`CompiledPrompt` and `SessionRank` are on in each position. The replay sends each request with `SessionRecall` off, with it on, and again with it on.
+A second part has `CompiledPrompt` on and `SessionRank` off. It is the control: it counts the missing names of packets with no region.
+
+**Counts that must be 0:**
+
+| Count | Rule |
+| --- | --- |
+| Panics | Each request gives a body for the engine. |
+| Two bodies for the same input | The second request with the switch on gives the same body. |
+| Requests with another number of model calls | The endpoint makes the same number of model calls in both positions. |
+| Changed bodies with no missing name | Each changed request has a new region with a name of the newest model output, and the request with the switch off does not show that name. |
+| Regions that cannot enter | Each region of a changed packet is an exact part of an old call. It is not from a kept message, it has no newer complete copy, and its file has no copy in the packet. |
+| Requests above a limit | A second count gives at most 16,384 tokens and at most the slot budget for the request, and at most 8,096 tokens for the packet. |
+| Packets that lose another part | Without the section of the regions, the packet is the same in both positions. So no file copy, row or user message is lost. |
+| Changed bodies with the switch off | The digest of all requests to the engine with `SessionRecall` off is the same for this code and for the code before the switch, commit `80e2dc23`. |
+
+**Counts with no rule:** the requests, the packets, the names in the newest model outputs, the missing names, the changed requests and the recalled regions.
+The control gives the names and the missing names with the rank off.
+
+**Stop rule.**
+
+1. When a count of the table is not 0, the build repairs the cause, commits the repair and repeats the full replay. This page reports each replay.
+2. After two repairs that do not work, the build stops. The goal is then not reached.
+3. When no request changes, the page says that the records show no harm and also no value.
+
+**What the records cannot show.** The model of the records wrote with the full history in its request.
+So its names are often names of the newest messages, and the packet shows them. A model that sees only the packet can write other names.
+A test with a model must measure the effect.
