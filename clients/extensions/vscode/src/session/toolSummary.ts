@@ -1,15 +1,8 @@
-// One-line human summary of a tool_result payload, for the tool chip.
-//
-// The proxy sends the tool's real output in `data`, and the extension used to
-// drop it: asking "list the files" produced a green check, a duration, and no
-// files. The answer to a read-only request IS the tool output, so a chip that
-// shows only that the call succeeded answers nothing.
-//
-// Shapes are per-tool and the proxy is the source of truth (tool*.go of the 3.x proxy
-// output structs). Anything unrecognised falls back to the generic keys the
-// TUI already looks for, so a new tool degrades to "ran" rather than lying.
+// One-line summary of a tool_result payload, for the tool chip. The answer to
+// a read-only request IS the tool output, so a chip that shows only that the
+// call succeeded answers nothing. A result with no known field has no summary.
 
-/** Entry as list_directory returns it. */
+/** Entry as list_files returns it. */
 interface DirEntry {
 	name: string;
 	type?: string;
@@ -33,14 +26,11 @@ export function summarizeToolResult(tool: string, data: unknown): string | undef
 	if (!d) {
 		return undefined;
 	}
-	// The proxy nests the tool's own output under `data`.
+	// The program puts the tool's own output under `data`.
 	const inner = asRecord(d.data) ?? d;
 
 	if (Array.isArray(inner.entries)) {
 		return summarizeEntries(inner.entries as DirEntry[]);
-	}
-	if (Array.isArray(inner.matches)) {
-		return summarizeMatches((inner.matches as unknown[]).length);
 	}
 	return summarizeText(inner);
 }
@@ -51,13 +41,9 @@ function summarizeEntries(entries: DirEntry[]): string {
 		: `${entries.length} entries: ${names(entries, 12)}`;
 }
 
-function summarizeMatches(n: number): string {
-	return n === 0 ? 'no matches' : `${n} match${n === 1 ? '' : 'es'}`;
-}
-
 /** The first text field that is not empty: itself when it is one line, else its line count. */
 function summarizeText(inner: Record<string, unknown>): string | undefined {
-	for (const key of ['summary', 'stdout', 'content', 'message'] as const) {
+	for (const key of ['summary', 'content'] as const) {
 		const v = inner[key];
 		if (typeof v === 'string' && v.trim() !== '') {
 			const lines = v.split('\n').length;

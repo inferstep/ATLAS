@@ -14,8 +14,6 @@
 	const inputEl = document.getElementById('input');
 	const sendEl = document.getElementById('send');
 	const stopEl = document.getElementById('stop');
-	const taskWorkEl = document.getElementById('task-work');
-	const taskQuestionEl = document.getElementById('task-question');
 
 	/** The assistant bubble currently receiving streamed text, if any. */
 	let openAssistantEl = null;
@@ -26,12 +24,6 @@
 	const pendingChips = new Map();
 	/** Open permission cards keyed by prompt id. */
 	const permissionCards = new Map();
-	/** Current plan checklist: step id -> row element. A new planLoaded
-	 * (revision) replaces the map — old checklists stay in the log, frozen. */
-	let planSteps = new Map();
-
-	/** Single transient progress line pinned above the composer. */
-	const progressEl = document.getElementById('progress');
 
 	function scrollToBottom() {
 		messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -77,51 +69,6 @@
 		return openReasoningEl;
 	}
 
-	function addPlanChecklist(steps, revision) {
-		planSteps = new Map();
-		const card = document.createElement('details');
-		card.className = 'plan-card';
-		card.open = true;
-		const summary = document.createElement('summary');
-		summary.textContent = revision > 0 ? 'Plan (revision ' + revision + ')' : 'Plan';
-		card.appendChild(summary);
-		const list = document.createElement('div');
-		list.className = 'plan-steps';
-		for (const step of steps) {
-			const row = document.createElement('div');
-			row.className = 'plan-step';
-			const box = document.createElement('span');
-			box.className = 'plan-box';
-			box.textContent = '☐';
-			row.appendChild(box);
-			const label = document.createElement('span');
-			label.textContent = step.label;
-			row.appendChild(label);
-			list.appendChild(row);
-			planSteps.set(step.id, row);
-		}
-		card.appendChild(list);
-		messagesEl.appendChild(card);
-		scrollToBottom();
-	}
-
-	function checkPlanStep(stepId) {
-		const row = planSteps.get(stepId);
-		if (!row) {
-			return;
-		}
-		row.classList.add('done');
-		const box = row.querySelector('.plan-box');
-		if (box) {
-			box.textContent = '☑';
-		}
-	}
-
-	function setProgress(text) {
-		progressEl.textContent = text;
-		progressEl.hidden = text === '';
-	}
-
 	function addToolChip(name, detail) {
 		const chip = document.createElement('div');
 		chip.className = 'chip pending';
@@ -142,7 +89,7 @@
 		pendingChips.get(name).push(chip);
 	}
 
-	function resolveToolChip(tool, success, elapsed, error, diffId, summary) {
+	function resolveToolChip(tool, success, error, diffId, summary) {
 		const queue = pendingChips.get(tool);
 		let chip = queue && queue.length > 0 ? queue.shift() : null;
 		if (!chip) {
@@ -153,12 +100,6 @@
 			chip.classList.add(success ? 'ok' : 'fail');
 			const status = chip.querySelector('.chip-status');
 			status.textContent = success ? '✓' : '✗';
-			if (elapsed) {
-				const time = document.createElement('span');
-				time.className = 'chip-elapsed';
-				time.textContent = elapsed;
-				chip.appendChild(time);
-			}
 			if (!success && error) {
 				const detail = document.createElement('div');
 				detail.className = 'chip-error';
@@ -290,22 +231,12 @@
 		inputEl.disabled = busy;
 	}
 
-	/** Render which declaration the next turn will send. The extension host
-	 * owns the value; this only reflects it, so a reopened sidebar and the
-	 * host cannot disagree about what was selected. */
-	function setTaskMode(mode) {
-		taskWorkEl.setAttribute('aria-pressed', String(mode === 'work'));
-		taskQuestionEl.setAttribute('aria-pressed', String(mode === 'question'));
-	}
-
 	function resetAll() {
 		messagesEl.textContent = '';
 		pendingChips.clear();
 		permissionCards.clear();
-		planSteps.clear();
 		openAssistantEl = null;
 		openReasoningEl = null;
-		setProgress('');
 	}
 
 	window.addEventListener('message', (event) => {
@@ -328,7 +259,7 @@
 				addToolChip(message.name, message.detail);
 				break;
 			case 'toolResult':
-				resolveToolChip(message.tool, message.success, message.elapsed, message.error, message.diffId, message.summary);
+				resolveToolChip(message.tool, message.success, message.error, message.diffId, message.summary);
 				break;
 			case 'doneSummary': {
 				// The run's outcome: a marker colored by status, the reason, and
@@ -358,19 +289,6 @@
 				closeAssistantBubble();
 				appendBlock('note', message.text);
 				break;
-			case 'badge':
-				appendBlock('badge', message.text);
-				break;
-			case 'planLoaded':
-				closeAssistantBubble();
-				addPlanChecklist(message.steps, message.revision);
-				break;
-			case 'planStep':
-				checkPlanStep(message.stepId);
-				break;
-			case 'progress':
-				setProgress(message.text);
-				break;
 			case 'permissionPrompt':
 				closeAssistantBubble();
 				addPermissionCard(message.id, message.tool, message.detail, message.message, message.canDiff, message.note, message.oneTimeOnly);
@@ -381,16 +299,11 @@
 			case 'turnDone':
 				closeAssistantBubble();
 				settleLeftoverChips();
-				setProgress('');
 				break;
 			case 'turnError':
 				closeAssistantBubble();
 				settleLeftoverChips();
-				setProgress('');
 				appendBlock('error-card', message.message);
-				break;
-			case 'taskMode':
-				setTaskMode(message.value);
 				break;
 			case 'busy':
 				setBusy(message.value);
@@ -412,8 +325,6 @@
 
 	sendEl.addEventListener('click', submit);
 	stopEl.addEventListener('click', () => vscode.postMessage({ type: 'cancel' }));
-	taskWorkEl.addEventListener('click', () => vscode.postMessage({ type: 'setTaskMode', mode: 'work' }));
-	taskQuestionEl.addEventListener('click', () => vscode.postMessage({ type: 'setTaskMode', mode: 'question' }));
 	inputEl.addEventListener('keydown', (event) => {
 		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
