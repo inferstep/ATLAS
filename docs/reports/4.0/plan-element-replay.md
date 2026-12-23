@@ -30,18 +30,18 @@ A commit with these blobs is the candidate. The files decide the engine bodies, 
 
 | File | Git blob |
 | --- | --- |
-| `services/proxy/internal/endpoint/chat.go` | `96ac46bc41bf660d666835249715f26f58ac45fa` |
+| `services/proxy/internal/endpoint/chat.go` | `4796eb53fc0d59a706ec3482a772b6a9068f6d2b` |
 | `services/proxy/internal/endpoint/compaction.go` | `56e4f9704c3665c157f5f044ac710a1dc8835016` |
-| `services/proxy/internal/endpoint/compiled_prompt.go` | `2a7f3b5ded8460bfc31221b25ae064d136a6ff8d` |
+| `services/proxy/internal/endpoint/compiled_prompt.go` | `7164433aebbc799da8df8d7022acb8b8d5976148` |
 | `services/proxy/internal/endpoint/mask.go` | `9bd893da337bbade1b649f140e9ff84dfa8fe7a0` |
 | `services/proxy/internal/endpoint/plan_element.go` | `99c2896927536eecd866bb3b06bb0a0fee67bfaa` |
 | `services/proxy/internal/endpoint/slots.go` | `ea0ebce0a2a360688fbb7b8435fa20e9a237b38d` |
 | `services/proxy/internal/endpoint/title.go` | `f85cff4a080858786508ee6f893355c30a4fe021` |
-| `services/proxy/internal/endpoint/maskingscreen/main.go` | `b7421bbb0dc10c2b4667677f23549734a0683430` |
+| `services/proxy/internal/endpoint/maskingscreen/main.go` | `f905e36f17c9fe87911f8edc8a829dac75861889` |
 | `services/proxy/internal/endpoint/profiles/profiles.go` | `01b3d169ad1f87462effc8e9e0f1b82ce81d0e6e` |
 | `services/proxy/internal/compiler/compiler.go` | `cced9642c81fd7f52b87ad77bfed90b782676ac7` |
-| `services/proxy/internal/ledger/ledger.go` | `6f897ac917a5aa95a150fc1fc9e17b49e8d05e0b` |
-| `services/proxy/internal/ledger/user_text.go` | `e2f12eb8811aa71ef93fc451e34fb178a11d4411` |
+| `services/proxy/internal/ledger/ledger.go` | `4f0ea0caa1efa6a8d146ff1aac32d62cdfb84599` |
+| `services/proxy/internal/ledger/user_text.go` | `3d518fa44620f805eefb0b9b8bf795aeb58f5160` |
 | `services/proxy/internal/openai/history.go` | `96b805655cf2b41187579d6320405412335832e9` |
 | `services/proxy/internal/session/compaction.go` | `fbb284a785e78444e7727edda5d73135dc09509e` |
 | `services/proxy/internal/session/history.go` | `88d1a9ba717358507dcbe86101ad9f92be0ea2e6` |
@@ -56,17 +56,17 @@ A commit with these blobs is the candidate. The files decide the engine bodies, 
 | `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
 | `services/proxy/profiles/clients/opencode.json` | `628760371d1ac1ff0bdc45142b762a686e396e37` |
 | `scripts/research/client_results.py` | `159c82a0ef741c15b4e4515075ac6dfda37fe68e` |
-| `scripts/research/masking_replay.py` | `8cf2d80f569635d9ee64465857cc389708f82e84` |
+| `scripts/research/masking_replay.py` | `ae9a80ce4c8127c7dde7a63cb9d3e20b00d77913` |
 | `scripts/research/masking_screen.py` | `2c4668649bcb6b09d52545857ac5de58d85cc8c9` |
 
-The selection ran from commit `98c9761c43f98acb809406e593d0584d6722b364`, which has these same blobs.
+The selection ran from commit `1470519711e86ecba8e06033178e8443896a6616`, which has these same blobs.
 
 If a blob on `dev` is different before the first scored call, do one of these two steps:
 
 - Write a dated amendment on this page with the new blob and its reason.
 - Run the replay script from the commit of this registration.
 
-The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `9cf6063bee13c66a729b6cf59f674bc6b2474eaa46affd7ccff8668321039304`.
+The launcher is `services/proxy/internal/endpoint/maskingscreen`, SHA-256 `6f0bb337d22a56fe0b0ea71553210313c40229d71e38a6134a1fd1f198488dab`.
 The [commands](#commands) give its build command. It runs the product chat handler with a slot of 32,768 tokens and an output of 4,096 tokens.
 The flag `-plan-element` gives the position. The flag `-clean-history` is on in both positions.
 It removes the progress text of ATLAS from the returned history, [as the product does](compiled-prompt-replay.md#check-of-the-selection).
