@@ -165,6 +165,10 @@ func (h *harness) runCall(ctx context.Context, call *toolCall, turn int) string 
 		h.emit("tool_result", map[string]any{"tool": name, "success": false, "error": err.Error()})
 		return "Error: " + err.Error()
 	}
+	// The model gets the exact text, because it could write a marker into the file.
+	if content, isRead := result.data["content"].(string); isRead {
+		result.data["content"] = h.endpoint.withoutKey(content)
+	}
 	h.emit("tool_result", map[string]any{"tool": name, "success": true, "data": result.data})
 	return result.text
 }
