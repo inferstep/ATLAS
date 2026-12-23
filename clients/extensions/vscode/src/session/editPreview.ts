@@ -1,6 +1,7 @@
-// The predicted result of a file-writing tool call, computed at permission
-// time from the current local file, so that the user sees the diff before the
-// answer.
+// The result of a file-writing tool call, computed from the old text of the file
+// and the arguments of the call. At a permission prompt the old text comes from
+// the local file, so that the user sees the diff before the answer. After the
+// call it comes from the result of the harness program.
 //
 //   - write_file: exact (the file or empty vs `content`).
 //   - edit_file: exact when old_str occurs once, or with replace_all.
@@ -34,7 +35,7 @@ function stringField(args: unknown, key: string): string | undefined {
 }
 
 /** Path a file-edit tool call targets, or undefined for other tools /
- * malformed args. Used to read the local file and to key snapshots. */
+ * malformed args. Used to read the local file for a permission prompt. */
 export function editTargetPath(tool: string, args: unknown): string | undefined {
 	if (!FILE_EDIT_TOOLS.has(tool)) {
 		return undefined;
@@ -42,7 +43,7 @@ export function editTargetPath(tool: string, args: unknown): string | undefined 
 	return stringField(args, 'path');
 }
 
-/** Predict the post-edit file state. `current` is the local file content, or
+/** Predict the post-edit file state. `current` is the old text of the file, or
  * undefined when the file does not exist in this workspace. Returns undefined
  * for non-edit tools or args missing required fields. */
 export function predictEdit(tool: string, args: unknown, current: string | undefined): EditPrediction | undefined {

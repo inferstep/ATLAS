@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -25,6 +26,8 @@ const (
 	maxReadBytes = 64 << 10
 	// maxListEntries is the number of entries that list_files gives to the model.
 	maxListEntries = 500
+	// maxBeforeBytes is the largest old file whose text goes into the result of a write or an edit.
+	maxBeforeBytes = 1 << 20
 )
 
 // toolDefinitions is the "tools" field of each request.
@@ -254,11 +257,34 @@ func edit(root *os.Root, path, oldText, newText string, replaceAll bool) (toolRe
 // save writes the text into the file. A file that exists keeps its mode, because the write does not replace the file.
 // shortcut: a full disk can leave a part of the text. Write a second file and rename it when that occurs.
 func save(root *os.Root, path, content, verb string) (toolResult, error) {
+	before, isKnown := textBeforeChange(root, path)
 	if err := root.WriteFile(path, []byte(content), 0o644); err != nil {
 		return toolResult{}, err
 	}
 	summary := fmt.Sprintf("%s %s (%d bytes).", verb, path, len(content))
-	return toolResult{data: map[string]any{"summary": summary}, text: summary}, nil
+	data := map[string]any{"summary": summary}
+	if isKnown {
+		data["before"] = before
+	}
+	return toolResult{data: data, text: summary}, nil
+}
+
+// textBeforeChange reads the file that a call will change. A file that does not exist has an empty text.
+// The text is not known when the file is too large, is not valid UTF-8 or cannot be read. The change still occurs then.
+func textBeforeChange(root *os.Root, path string) (text string, isKnown bool) {
+	file, err := root.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", true
+	}
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = file.Close() }() // The program only read it.
+	content, err := io.ReadAll(io.LimitReader(file, maxBeforeBytes+1))
+	if err != nil || len(content) > maxBeforeBytes || !utf8.Valid(content) {
+		return "", false
+	}
+	return string(content), true
 }
 
 func remove(root *os.Root, path string) (toolResult, error) {

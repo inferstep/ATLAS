@@ -161,6 +161,29 @@ func TestRequest(t *testing.T) {
 	}
 }
 
+func TestModelDoesNotGetTheTextBeforeTheChange(t *testing.T) {
+	workspace := t.TempDir()
+	os.WriteFile(filepath.Join(workspace, "note.txt"), []byte("violet"), 0o600)
+	address, requests := startEndpoint(t, callReply("write_file", `{"path":"note.txt","content":"new"}`), doneReply)
+
+	p := startProgram(t, address, taskLine(workspace, "accept-edits"))
+	p.expect(
+		`{"type":"tool_call","data":{"args":{"path":"note.txt","content":"new"},"name":"write_file","turn":1}}`,
+		`{"type":"tool_result","data":{"data":{"before":"violet","summary":"Wrote note.txt (3 bytes)."},"success":true,"tool":"write_file"}}`,
+		`{"type":"text","data":{"content":"Done."}}`,
+		`{"type":"done","data":{"status":"completed","summary":""}}`,
+	)
+
+	<-requests
+	second := <-requests
+	if !strings.Contains(second, `{"role":"tool","content":"Wrote note.txt (3 bytes).","tool_call_id":"call-1"}`) {
+		t.Errorf("wrong result for the model: %s", second)
+	}
+	if strings.Contains(second, "violet") {
+		t.Errorf("the model gets the old text: %s", second)
+	}
+}
+
 func TestReasoningGoesBackWithItsMessage(t *testing.T) {
 	workspace := t.TempDir()
 	os.WriteFile(filepath.Join(workspace, "note.txt"), []byte("violet"), 0o600)
