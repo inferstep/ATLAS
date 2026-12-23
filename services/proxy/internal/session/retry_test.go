@@ -351,3 +351,26 @@ func TestDisabledStoreKeepsCurrentFactsProfileAndRepairCount(t *testing.T) {
 		turn.Close()
 	}
 }
+
+// A plan belongs to the messages of a request. An answered retry and each continuation have it, and a fork before it does not.
+func TestAPlanStaysOnThePathOfItsRequest(t *testing.T) {
+	opts := Options{DataDir: t.TempDir()}
+	start := []openai.Message{textMessage("user", "start")}
+	planned := append(slices.Clone(start), textMessage("assistant", "ready"), textMessage("user", "work"))
+	fork := append(slices.Clone(start), textMessage("assistant", "ready"), textMessage("user", "other work"))
+	first := reopenRequest(t, opts, openai.Request{Messages: planned})
+	plan := recordEvents(first, 0, Event{Kind: Plan, Text: "> Read the file", Task: 2, Request: 7}, Event{Kind: Repair, Repair: "first repair"})[:1]
+	recordReply(t, first, textMessage("assistant", "one"))
+	first.Close()
+	retry := reopenRequest(t, opts, openai.Request{Messages: planned})
+	retryEvents := slices.Clone(retry.Events)
+	recordReply(t, retry, textMessage("assistant", "two"))
+	retry.Close()
+
+	if !reflect.DeepEqual(retryEvents, plan) {
+		t.Errorf("the retry has the events %+v, want %+v", retryEvents, plan)
+	}
+	checkReopenedPath(t, opts, append(slices.Clone(planned), textMessage("assistant", "two"), textMessage("user", "next")), plan)
+	checkReopenedPath(t, opts, start, nil)
+	checkReopenedPath(t, opts, fork, nil)
+}

@@ -93,7 +93,7 @@ jobs:
             exit 1
           fi
           missing=0
-          for file in coverage-go-proxy/go-proxy.out coverage-go-tui/go-tui.out coverage-go-proxy/go-proxy.junit.xml coverage-go-tui/go-tui.junit.xml; do
+          for file in coverage-go-proxy/go-proxy.out coverage-go-tui/go-tui.out coverage-go-harness/go-harness.out coverage-go-proxy/go-proxy.junit.xml coverage-go-tui/go-tui.junit.xml coverage-go-harness/go-harness.junit.xml; do
             if [ ! -f "$RUNNER_TEMP/reports/$file" ]; then
               echo "::error title=a report is missing::Run $RUN of the merge queue has no $file. Fix: see whether the test job of that run made it; the upload on dev needs it."
               missing=1

@@ -44,7 +44,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			run.turn.RecordUserFacts()
-			fields.carried = carriedMessages(run.turn)
+			fields.carried, fields.turn = carriedMessages(run.turn), run.turn
 			h.recordStage(id, "session_wait", started, "acquired", nil)
 		}
 		return err
