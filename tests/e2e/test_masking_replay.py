@@ -263,6 +263,38 @@ def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, 
     assert len(ordered["requests"]) == 2
 
 
+def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, launcher):
+    # Two results are older than the five newest steps. Only the second one matches the request of the user.
+    body = client_body("Repair cart_total.", results=7)
+    body["messages"][2]["content"] = "long task\n"  # From this size, the endpoint makes a packet.
+    old_result = "def cart_total(cart):\n    return cart.sum - 1\n"
+    body["messages"][4]["content"] = old_result
+    body["messages"][-2]["reasoning_content"] = (
+        "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
+    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
+    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
+    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "session-rank", "--launcher", launcher,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
+                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
+    assert "compiled_prompt outcomes: sent 1\n" in result.stdout
+    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
+    off, on = json.loads(entry["off"]), json.loads(entry["on"])
+    off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
+    assert "# The current request of the user" in off_packet  # The compiled prompt is on in both positions.
+    assert "# The current request of the user" in on_packet
+    assert old_result not in off_packet
+    assert old_result in on_packet
+    kept = body["messages"][5:]
+    kept[-2]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
+    assert off["messages"][1:] == on["messages"][1:] == kept
+
+
 def ordered_bodies(tmp_path):
     """Two runs with two work requests each. The compiled prompt changes only the second request."""
     runs = []
@@ -402,6 +434,32 @@ def test_run_and_score_name_the_short_tool_view(tmp_path):
     assert "| short-tool-view off | 32000 | 320.0 |\n| short-tool-view on | 19200 | 160.0 |\n" in scored.stdout
     assert scored.stdout.splitlines()[-1] == "NO HARM"
     assert PRIVATE not in ran.stdout + scored.stdout
+
+
+def test_time_and_score_name_the_old_regions(tmp_path):
+    first = {"elapsed_s": 1.0, "prompt_tokens": 100, "reused_tokens": 0, "slot": 0}
+    off = {"elapsed_s": 2.0, "prompt_tokens": 200, "reused_tokens": 90, "slot": 0}
+    on = {"elapsed_s": 5.5, "prompt_tokens": 350, "reused_tokens": 40, "slot": 0}
+    bodies, times = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
+    write_jsonl(times, [{"round": "round", "run": run, "compiled": [False, True], "off": [first, off], "on": [first, on]}
+                        for run in ("run1", "run2")])
+    manifest, _ = eligible_manifest(tmp_path, 40)
+    rows = tmp_path / "rows.jsonl"
+    write_jsonl(rows, [{"request": f"request{n:02}", "seed": seed, "session-rank": position, "status": 200, "elapsed_s": 0.5,
+                        "reply": reply("Done.")} for n in range(40) for seed in range(12, 20) for position in (False, True)])
+
+    timed = subprocess.run([sys.executable, SCRIPT, "time", "--switch", "session-rank", "--bodies", bodies, "--rows", times,
+                            "--engine", "http://127.0.0.1:1", "--minutes", "10"], capture_output=True, text=True, timeout=120)
+    scored = subprocess.run([sys.executable, SCRIPT, "score", "--switch", "session-rank", "--manifest", manifest, "--rows", rows],
+                            capture_output=True, text=True, timeout=120)
+
+    assert timed.returncode == 0, timed.stderr
+    assert "pairs with old regions: 2, from 2 runs\n" in timed.stdout
+    assert "| session-rank off | 2.000 | 90 | 6.0 |\n| session-rank on | 5.500 | 40 | 13.0 |\n" in timed.stdout
+    assert scored.returncode == 0, scored.stderr
+    assert "| session-rank off | 320 | 0 |\n| session-rank on | 320 | 0 |\n" in scored.stdout
+    assert "| session-rank off | 32000 | 160.0 |\n| session-rank on | 32000 | 160.0 |\n" in scored.stdout
+    assert "compiled" not in timed.stdout + scored.stdout
 
 
 @pytest.mark.parametrize("change, reason", [
