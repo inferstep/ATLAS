@@ -50,7 +50,8 @@ The commands do not work in a window on native Windows, because `atlas chat` use
 ## Diff review
 
 * A permission prompt for `write_file` or `edit_file` offers **View Diff**. It shows the change that the extension expects from the file on disk.
-* After a successful change, the tool chip offers **View change**. It shows the file before the call and after it.
+* After a successful change, the tool chip offers **View change**. It shows the exact text of the file before the call and after it, in each permission mode.
+* There is no **View change** when the old file is larger than 1 MiB (1,048,576 bytes), is not UTF-8 text or cannot be read. The change of the file itself still succeeds. A deletion also has no **View change**.
 * A prompt for `delete_file` has no diff.
 
 ## How it works

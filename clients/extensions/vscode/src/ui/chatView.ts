@@ -59,23 +59,6 @@ type InboundMessage =
 	| { type: 'viewPermissionDiff'; id: number }
 	| { type: 'viewAppliedDiff'; id: number };
 
-/** File state captured when a file-edit tool_call streams past, keyed by
- * tool name FIFO (tool_result carries only the tool name — same matching
- * scheme the webview uses for its chips). */
-interface EditSnapshot {
-	path: string;
-	before: string | undefined;
-}
-
-/** What a resolved "View change" chip button opens: the file before the call
- * and the file on disk after it. */
-interface AppliedDiff {
-	tool: string;
-	path: string;
-	before: string | undefined;
-	after: string;
-}
-
 /** Condense tool args to a single short line for the tool chip. */
 function condenseArgs(args: unknown): string {
 	if (args === null || args === undefined) {
@@ -103,10 +86,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	private readonly permissions: PermissionFlow;
 	private readonly output: vscode.OutputChannel;
 
-	/** Pre-edit file states awaiting their tool_result, FIFO per tool name. */
-	private snapshots = new Map<string, EditSnapshot[]>();
+	/** The last tool call. The program runs one call at a time, so the next tool_result belongs to it. */
+	private runningCall: ToolCallEventData | undefined;
 	/** Applied changes viewable from resolved tool chips, by diff id. */
-	private appliedDiffs = new Map<number, AppliedDiff>();
+	private appliedDiffs = new Map<number, { tool: string; change: EditPrediction }>();
 	/** Permission-time predictions viewable while the prompt is open. */
 	private permissionDiffs = new Map<number, { tool: string; prediction: EditPrediction }>();
 	private nextDiffId = 1;
@@ -204,7 +187,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		await this.task;
 		this.turns.reset();
 		this.transcript = [];
-		this.snapshots.clear();
 		this.appliedDiffs.clear();
 		this.permissionDiffs.clear();
 		this.postTransient({ type: 'reset' });
@@ -245,7 +227,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		} finally {
 			// The program has ended, so nothing waits for an open prompt.
 			this.permissions.endTurn();
-			this.snapshots.clear();
 			this.postTransient({ type: 'busy', value: false });
 			this.statusBar?.setStreaming(false);
 		}
@@ -260,10 +241,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 				this.onReasoningToken(data as ReasoningTokenEventData);
 				break;
 			case 'tool_call':
-				await this.onToolCall(data as ToolCallEventData);
+				this.onToolCall(data as ToolCallEventData);
 				break;
 			case 'tool_result':
-				await this.onToolResult(data as ToolResultEventData);
+				this.onToolResult(data as ToolResultEventData);
 				break;
 			case 'permission_request':
 				await this.onPermissionRequest(data as PermissionRequestEventData, harness);
@@ -297,23 +278,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async onToolCall(payload: ToolCallEventData): Promise<void> {
+	private onToolCall(payload: ToolCallEventData): void {
 		this.post({ type: 'toolCall', name: payload.name, detail: condenseArgs(payload.args) });
-		// Snapshot the target now (before permission/execution) so a
-		// successful result can show the exact applied change. At
-		// tool_call time rather than permission time: accept-edits
-		// and yolo turns never raise a permission_request.
-		const target = editTargetPath(payload.name, payload.args);
-		if (target !== undefined) {
-			const before = await this.readLocalFile(target);
-			const queue = this.snapshots.get(payload.name) ?? [];
-			queue.push({ path: target, before });
-			this.snapshots.set(payload.name, queue);
-		}
+		this.runningCall = payload;
 	}
 
-	private async onToolResult(payload: ToolResultEventData): Promise<void> {
-		const diffId = await this.recordAppliedDiff(payload);
+	private onToolResult(payload: ToolResultEventData): void {
+		const diffId = this.recordAppliedDiff(payload);
 		this.post({
 			type: 'toolResult',
 			tool: payload.tool,
@@ -348,23 +319,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		this.post({ type: 'turnError', message: payload.error || 'unknown stream error' });
 	}
 
-	/** Consume the pending snapshot for a tool_result and, when there is
-	 * something to show, capture the on-disk "after" state and register a
-	 * viewable applied diff. Returns its id, or undefined. */
-	private async recordAppliedDiff(payload: ToolResultEventData): Promise<number | undefined> {
-		const queue = this.snapshots.get(payload.tool);
-		const snapshot = queue && queue.length > 0 ? queue.shift() : undefined;
-		if (!snapshot || !payload.success) {
+	/** Register the change of a successful file call and return its diff id.
+	 * undefined when the result does not hold the old text. The file on disk is
+	 * not read: it can already hold the next change. */
+	private recordAppliedDiff(payload: ToolResultEventData): number | undefined {
+		const before = (payload.data as { before?: unknown } | undefined)?.before;
+		if (!this.runningCall || !payload.success || typeof before !== 'string') {
 			return undefined;
 		}
-		// Read immediately: the tool writes before the result arrives, and a
-		// later read could already include the next edit to the same file.
-		const after = await this.readLocalFile(snapshot.path);
-		if (after === undefined) {
-			return undefined; // not readable as text
+		const change = predictEdit(this.runningCall.name, this.runningCall.args, before);
+		if (!change || change.approximate) {
+			return undefined;
 		}
 		const diffId = this.nextDiffId++;
-		this.appliedDiffs.set(diffId, { tool: payload.tool, path: snapshot.path, before: snapshot.before, after });
+		this.appliedDiffs.set(diffId, { tool: payload.tool, change });
 		return diffId;
 	}
 
@@ -373,12 +341,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		if (!applied) {
 			return;
 		}
-		await this.diffs.openDiff(
-			`ATLAS: ${applied.tool} ${applied.path} (applied)`,
-			applied.path,
-			applied.before ?? '',
-			applied.after,
-		);
+		const { tool, change } = applied;
+		await this.diffs.openDiff(`ATLAS: ${tool} ${change.path} (applied)`, change.path, change.left, change.right);
 	}
 
 	private async openPermissionDiff(id: number): Promise<void> {
