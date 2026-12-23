@@ -8,7 +8,7 @@ The [session index](session-index.md) splits the old calls into regions and puts
 A region can stay out, and then the model can write a name that its request does not show, such as an old function or an old file.
 The recall finds such a name in the next request, and it brings back the best old region with that name (Part 3b, section 3b.6).
 
-**The switch `SessionRecall` is off, and this page claims no gain.** It has no environment variable, and no setting turns it on.
+**The switch `SessionRecall` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those two switches are off too.
 
 ## The rules

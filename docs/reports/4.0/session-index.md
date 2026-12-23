@@ -8,7 +8,7 @@ The packet leaves out the results of old commands, searches and partial reads.
 The session index splits these old calls into regions. A text match with the current request ranks the regions, and the packet shows the best ones word for word
 (Part 3b, sections 3b.4, 3b.6 and 3b.7).
 
-**The switch `SessionRank` is off, and this page claims no gain.** It has no environment variable, and no setting turns it on.
+**The switch `SessionRank` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when the endpoint sends a packet, and the switch `CompiledPrompt` is off too.
 The method comes from the [context replay test](context-replay-test.md). There, it is the arm "full method, text match".
 The replay below tests only the form and the facts of a request. The second part of the issue measures harm with a model.
