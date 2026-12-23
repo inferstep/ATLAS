@@ -99,3 +99,43 @@ The control gives the names and the missing names with the rank off.
 **What the records cannot show.** The model of the records wrote with the full history in its request.
 So its names are often names of the newest messages, and the packet shows them. A model that sees only the packet can write other names.
 A test with a model must measure the effect.
+
+## The results of the replay: 2026-12-23
+
+**The records show no harm and also no value.** `SessionRecall` changed 0 of 4,321 requests, because no packet had a missing name.
+A test of the complete context method with a model must measure the effect. That test, and not this replay, decides if the switch stays
+([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md)).
+
+The replay used the code of commit `29d06061`. Each count that must be 0 was 0:
+
+| Count that must be 0 | Result |
+| --- | ---: |
+| Panics | 0 |
+| Two bodies for the same input | 0 |
+| Requests with another number of model calls | 0 |
+| Changed bodies with no missing name | 0 |
+| Regions that cannot enter | 0 |
+| Requests above a limit | 0 |
+| Packets that lose another part | 0 |
+| Changed bodies with the switch off | 0 |
+
+For the last row, this code and the code at `80e2dc23` gave the same digest: `07b1e9d55e6242d34630eadc3fe70f832829ee37336bbc95597e14ba116eb2ff`.
+The digest includes the name of the test function. A first run of the older code used another function name and gave another digest.
+The second run changed only that name.
+
+**Four of these counts are weak.** No request changed, so the checks of a changed request never ran on the records.
+These are the counts for changed bodies with no missing name, regions that cannot enter, limits and lost parts. Go tests on invented sessions cover these cases.
+
+| Other count | Rank on | Control: rank off |
+| --- | ---: | ---: |
+| Requests read | 4,321 | 4,321 |
+| Packets | 393 | 393 |
+| Names in the newest model outputs | 803 | 803 |
+| Missing names | 0 | 29 |
+| Changed requests | 0 | not measured |
+| Recalled regions | 0 | not measured |
+
+The rank showed all 29 names that a packet without regions misses. So a recall has nothing left to do in these records.
+The time of the rank with the search was 8 ms at the median and 100 ms at the largest. Other work ran on the server, so the times are only a rough size.
+
+The switches `SessionScope` and `PlanElement` were off. Go tests cover the recall together with `SessionScope`.
