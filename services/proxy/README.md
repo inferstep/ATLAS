@@ -117,6 +117,14 @@ When the repair fails, the client gets the reply unchanged. A file that V3 does 
 The switch needs `FormChecks` and the V3 address (`V3URL`). `cmd/atlas-endpoint/main.go` gives that address only with the candidate step on
 ([rule and harm replay](../../docs/reports/4.0/apply-gate.md#the-parse-check-of-a-written-file)).
 
+The switch `SessionRuleGate` is off, and it has no environment variable. With it on, the endpoint reads rules such as "Never change `a.py`." or "Do not run `git push`." in the messages that the user typed.
+When a reply has a tool call against such a rule, the endpoint asks the model one time to select the next step again.
+
+The switch `SessionRowRepair` is off, and it has no environment variable. With it on, the endpoint finds a write or an edit that defines a Python function or class which the session already wrote to another file.
+It then asks the model one time to select the next step again. `SessionRuleGate` and `SessionRowRepair` share this one repair.
+When the repair fails, or when the model keeps its call, the client gets the reply unchanged. The two checks never block a call.
+Each switch needs `FormChecks` and a client that the profile recognizes ([rules, limits and harm replay](../../docs/reports/4.0/session-gates.md)).
+
 The switch `TextGates` is off, and it has no environment variable. With it on, the endpoint reads each final reply that has text and no tool call.
 When the reply promises work and stops, the endpoint asks the model one time for the tool call or the complete answer.
 When the new reply fails a check, the client gets the first reply unchanged.

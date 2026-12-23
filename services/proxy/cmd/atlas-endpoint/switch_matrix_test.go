@@ -274,6 +274,15 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Read file notes.md, lines 1-1\n1: One line."})
 	fileRead := encode(t, request)
 
+	// The reply writes total.py. The user forbids it, or the session wrote the same function to another file.
+	request["messages"] = append(slices.Clone(start), map[string]string{"role": "user", "content": "Never change total.py."})
+	forbiddenWrite := encode(t, request)
+	request["messages"] = append(slices.Clone(start),
+		map[string]any{"role": "assistant", "content": "", "tool_calls": []openai.ToolCall{{ID: "call_1", Type: "function",
+			Function: openai.FunctionCall{Name: "write", Arguments: string(encode(t, map[string]string{"path": "numbers.py", "content": code}))}}}},
+		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: numbers.py"})
+	functionWritten := encode(t, request)
+
 	// The first row of the loop excerpts is an answer that counts until its end.
 	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
 	if err != nil {
@@ -294,12 +303,15 @@ func mechanismCases(t *testing.T) []matrixCase {
 		Name: "write", Arguments: string(encode(t, map[string]string{"path": "total.py", "content": code}))}}
 	edit := openai.ToolCallDelta{ID: "call_2", Type: "function", Function: &openai.FunctionDelta{
 		Name: "edit", Arguments: `{"path":"notes.md","oldString":"Two lines.","newString":"No line."}`}}
+	codeWrite := engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")
 	return []matrixCase{
 		{"old tool results", longTask, answer},
 		{"earlier task with a rule", taskWithRule, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
-		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
+		{"code write", newTask, codeWrite},
+		{"write against a rule", forbiddenWrite, codeWrite},
+		{"function of another file", functionWritten, codeWrite},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
 		{"promised work", newTask, engineStream(t, openai.Delta{Content: &promise}, "stop")},
