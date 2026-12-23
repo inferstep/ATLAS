@@ -36,13 +36,13 @@ export class Harness {
 			yield errorEvent('This build does not contain the harness program. The README of the extension tells how to build it.');
 			return;
 		}
-		const key = await this.readKey();
-		if ('problem' in key) {
-			yield errorEvent(key.problem);
-			return;
-		}
+		const key = await this.readKey(signal);
 		if (signal.aborted) {
 			yield STOPPED;
+			return;
+		}
+		if ('problem' in key) {
+			yield errorEvent(key.problem);
 			return;
 		}
 
@@ -93,7 +93,7 @@ export class Harness {
 		this.writeLine(answer);
 	}
 
-	private async readKey(): Promise<{ output: string } | { problem: string }> {
+	private async readKey(signal: AbortSignal): Promise<{ output: string } | { problem: string }> {
 		if (process.env.ATLAS_API_KEY) {
 			return { output: process.env.ATLAS_API_KEY };
 		}
@@ -101,6 +101,7 @@ export class Harness {
 			args: ['key'],
 			installationFolder: this.options.installationFolder,
 			timeLimitMs: KEY_TIMEOUT_MS,
+			signal,
 		});
 	}
 
