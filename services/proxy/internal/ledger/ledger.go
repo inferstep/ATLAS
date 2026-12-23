@@ -148,7 +148,7 @@ func (l *Ledger) addUserMessage(place Place, fact transcript.Fact) {
 		return
 	}
 	l.UserMessages = append(l.UserMessages, UserMessage{place, *fact.Text})
-	for _, file := range namedFiles(*fact.Text) {
+	for _, file := range NamedFiles(*fact.Text) {
 		l.Obligations = append(l.Obligations, Obligation{Place: place, Kind: NamedFile, File: file, Status: NoChange})
 	}
 	if asksForTest(*fact.Text) {

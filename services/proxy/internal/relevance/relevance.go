@@ -33,10 +33,10 @@ type Call struct {
 	Path         string // Empty when the call names no file.
 	Arguments    string // The other text arguments, without the text of a write or an edit.
 	Text         string // The name, the arguments and the result, word for word.
+	Written      string // What the model wrote in the call: the path, the new text and the other text arguments.
 
-	written  string // What the model wrote in the call.
-	complete bool   // The call shows the complete text of its file.
-	changes  bool   // The call changed its file.
+	complete bool // The call shows the complete text of its file.
+	changes  bool // The call changed its file.
 }
 
 // Region is a part of the text of one call.
@@ -70,7 +70,7 @@ func newCall(request, result transcript.Fact, tools toolmap.Map) Call {
 		Place: ledger.Place{Task: result.Task, Request: result.Request, Message: result.Message},
 		Name:  request.Name, Path: args.Path, Arguments: otherArguments(request.Arguments, args.Path, newText),
 	}
-	call.written = call.Path + "\n" + newText + "\n" + call.Arguments
+	call.Written = call.Path + "\n" + newText + "\n" + call.Arguments
 	call.Text = call.Name + " " + call.Path + "\n" + call.Arguments + "\n" + newText + "\n" + *result.Text
 
 	succeeded := verifier.Succeeded(*result.Text, false)
@@ -136,7 +136,7 @@ func Query(request string, calls []Call) string {
 		parts = append(parts, string(newest[max(0, len(newest)-queryResultLimit):]))
 	}
 	for _, call := range calls[max(0, len(calls)-3):] {
-		written := []rune(call.written)
+		written := []rune(call.Written)
 		parts = append(parts, string(written[:min(len(written), queryCallLimit)]))
 	}
 	return strings.Join(parts, "\n")

@@ -60,11 +60,20 @@ func TestSwitchMatrix(t *testing.T) {
 var textsOfSwitch = map[string][]string{
 	"CompiledPrompt": {"ATLAS made this message from the earlier part of this session."},
 	"SessionRank":    {"# Old parts of this session"},
+	"SessionRecall":  {"legacy_discount: none"},
 	"SessionScope": {
 		"The work for that message, as the messages",
 		`a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`,
 	},
 	"PlanElement": {`The active step of this plan: \"Correct the file\"`},
+}
+
+// neededSwitches are on in both positions of a switch that acts only together with them.
+var neededSwitches = map[string][]string{
+	"SessionScope":  {"CompiledPrompt"},
+	"PlanElement":   {"CompiledPrompt"},
+	"SessionRank":   {"CompiledPrompt"},
+	"SessionRecall": {"CompiledPrompt", "SessionRank"},
 }
 
 // checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
@@ -145,8 +154,8 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
-	if slices.Contains([]string{"SessionScope", "PlanElement", "SessionRank"}, name) {
-		handler.CompiledPrompt = true // Each of these switches changes only the packet of CompiledPrompt.
+	for _, needed := range neededSwitches[name] {
+		reflect.ValueOf(&handler).Elem().FieldByName(needed).SetBool(true)
 	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
@@ -253,6 +262,15 @@ func mechanismCases(t *testing.T) []matrixCase {
 	start := slices.Clone(messages[:2]) // The system message and the task.
 	messages[1] = map[string]string{"role": "user", "content": "Write total.py. Never change numbers.txt."}
 	taskWithRule := encode(t, request)
+	// An old result has the name legacy_discount, and the newest model message has it again.
+	nameAgain := slices.Insert(slices.Clone(messages), 2,
+		any(json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_old","type":"function","function":{"name":"grep","arguments":"{}"}}]}`)),
+		any(map[string]string{"role": "tool", "tool_call_id": "call_old", "content": "legacy_discount: none"}))
+	newest := maps.Clone(messages[len(messages)-2].(map[string]any))
+	newest["content"] = "Now I use legacy_discount."
+	nameAgain[len(nameAgain)-2] = newest
+	request["messages"] = nameAgain
+	oldName := encode(t, request)
 	request["messages"] = start
 	newTask := encode(t, request)
 	request["messages"] = append(slices.Clone(start),
@@ -297,6 +315,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 	return []matrixCase{
 		{"old tool results", longTask, answer},
 		{"earlier task with a rule", taskWithRule, answer},
+		{"old name again", oldName, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},

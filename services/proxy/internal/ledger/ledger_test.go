@@ -373,7 +373,7 @@ func TestNamedFiles(t *testing.T) {
 		"Change each *_test.py and <name>.csv":                    nil,
 		"Use response.json() and os.path":                         nil,
 	} {
-		expect(t, namedFiles(text), want)
+		expect(t, NamedFiles(text), want)
 	}
 }
 
