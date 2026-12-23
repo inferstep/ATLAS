@@ -10,7 +10,12 @@ import com.inferstep.atlas.protocol.AgentRequest
 import com.inferstep.atlas.protocol.AtlasJson
 import com.inferstep.atlas.protocol.ChatEvent
 import com.inferstep.atlas.protocol.PermissionDecisionRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -39,6 +44,9 @@ class HarnessClient(
     private val environment: suspend () -> Map<String, String>,
 ) : TurnClient,
     PermissionPoster {
+    /** The wait for the address and the key, before there is a process. */
+    @Volatile private var environmentRead: Deferred<Map<String, String>>? = null
+
     @Volatile private var process: Process? = null
 
     @Volatile private var stopRequested = false
@@ -46,7 +54,12 @@ class HarnessClient(
     override fun agentTurn(request: AgentRequest): Flow<ChatEvent> {
         stopRequested = false
         return flow {
-            val running = start()
+            val variables = readEnvironment()
+            if (variables == null) {
+                emit(stoppedEvent())
+                return@flow
+            }
+            val running = start(variables)
             process = running
             try {
                 if (stopRequested) {
@@ -66,7 +79,7 @@ class HarnessClient(
                 if (!stopRequested) {
                     throw IOException("The harness program ended before the task was complete.")
                 }
-                emit(ChatEvent(DONE_EVENT, JsonObject(mapOf("status" to JsonPrimitive("stopped")))))
+                emit(stoppedEvent())
             } finally {
                 process = null
                 running.destroyForcibly()
@@ -74,9 +87,13 @@ class HarnessClient(
         }.flowOn(Dispatchers.IO)
     }
 
-    /** Close the input, which tells the program to stop, and end it when it does not. */
+    /**
+     * End the wait for the key. When the program runs, close its input, which tells it
+     * to stop, and end it when it does not.
+     */
     override fun cancelTurn() {
         stopRequested = true
+        environmentRead?.cancel()
         val running = process ?: return
         // Two threads, because the close waits while a write to the program is blocked.
         thread(isDaemon = true, name = "ATLAS harness stop") {
@@ -106,15 +123,39 @@ class HarnessClient(
             running.writeLine(line)
         }
 
-    private suspend fun start(): Process {
+    /** The variables of the program, or null when a stop ended the wait for them. */
+    private suspend fun readEnvironment(): Map<String, String>? =
+        coroutineScope {
+            requireProgram()
+            val read = async { environment() }
+            environmentRead = read
+            if (stopRequested) {
+                // The stop came before there was a wait to cancel.
+                read.cancel()
+            }
+            try {
+                read.await()
+            } catch (_: CancellationException) {
+                // A cancelled turn or a failed read ends here. Only a stop goes on.
+                ensureActive()
+                null
+            } finally {
+                environmentRead = null
+            }
+        }
+
+    private fun requireProgram() {
         if (!Files.isRegularFile(program)) {
             throw IOException(
                 "This build of the plugin does not contain the harness program. " +
                     "README.md of the JetBrains extension tells how to build it.",
             )
         }
+    }
+
+    private fun start(variables: Map<String, String>): Process {
         val builder = ProcessBuilder(program.toString())
-        builder.environment().putAll(environment())
+        builder.environment().putAll(variables)
         builder.redirectError(ProcessBuilder.Redirect.DISCARD)
         try {
             return builder.start()
@@ -134,6 +175,9 @@ class HarnessClient(
         }
     }
 }
+
+private fun stoppedEvent() =
+    ChatEvent(DONE_EVENT, JsonObject(mapOf("status" to JsonPrimitive("stopped"))))
 
 private fun Process.writeLine(line: String) {
     outputStream.write("$line\n".toByteArray())

@@ -101,7 +101,7 @@ None of `session/` imports `com.intellij` or Compose, so the whole conversation 
 
 **Only the user answers a prompt.** The program decides when to ask, and the plugin opens a prompt for each request.
 
-**Cancel closes the input of the program.** The program then changes no more files and ends with the status `stopped`. When it does not end in 5 seconds, the plugin ends the process. When the project closes, the plugin ends the process at once. A cancelled turn keeps the text that it had produced in the history.
+**Cancel closes the input of the program.** The program then changes no more files and ends with the status `stopped`. When it does not end in 5 seconds, the plugin ends the process. While the plugin still reads the key, Cancel ends `atlas key` at once and the program does not start. When the project closes, the plugin ends the process at once. A cancelled turn keeps the text that it had produced in the history.
 
 **The connection is a setting with an environment fallback.** Settings → Tools → ATLAS holds the endpoint URL, permission mode and status-bar interval. A blank URL falls back to `ATLAS_PROXY_URL`, the variable the TUI and `atlas doctor` use.
 
