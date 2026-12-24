@@ -87,8 +87,8 @@ Its gain is not measured ([rules](../../docs/reports/4.0/compiled-prompt.md)). T
 ([harm and time result](../../docs/reports/4.0/compiled-prompt-replay-results.md)).
 The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message.
 With it on, the message also shows the old parts of the session that match the current request best, word for word.
-The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
-([rules and replay](../../docs/reports/4.0/session-index.md)).
+The flag `-session-rank` of the test program turns it on. Its gain is not measured ([rules](../../docs/reports/4.0/session-index.md)).
+The paired replay with a model showed harm, and a slower request at the median ([harm and time result](../../docs/reports/4.0/session-index-replay-results.md)).
 The switch `SessionRecall` is off too, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `SessionRank` also acts.
 With it on, the message shows an old part again when the model names something of it that the request does not show.
 For a request with no name, such as "fix it", it shows a part of the files that the last task with a change wrote.

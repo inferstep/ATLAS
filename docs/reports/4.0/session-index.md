@@ -11,9 +11,10 @@ The session index splits these old calls into regions. A text match with the cur
 **The switch `SessionRank` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when the endpoint sends a packet, and the switch `CompiledPrompt` is off too.
 The method comes from the [context replay test](context-replay-test.md). There, it is the arm "full method, text match".
-The replay below tests only the form and the facts of a request. The second part of the issue measures harm with a model.
+The replay below tests only the form and the facts of a request. A [later replay with a model](session-index-replay-results.md) measured harm. Its outcome is HARM.
 
-**Speed is an open risk.** The regions can change with each request, so the engine can use less of its saved prompt again.
+**Speed is a risk.** The regions can change with each request, so the engine can use less of its saved prompt again.
+In the [time replay](session-index-replay-results.md#time-result), a request with regions was 2.724 seconds slower at the median of the pairs.
 
 ## The index
 
@@ -187,9 +188,10 @@ In these replays, the switches `SessionScope` and `PlanElement` were off. Go tes
 
 **What this result does not show.**
 
-- It shows no gain. No model answered a request with a region.
+- It shows no gain. In this replay, no model answered a request. The [replay with a model](session-index-replay-results.md) looked only for harm.
 - It does not show that the chosen regions are useful. The checks read where a region comes from and not if the model needs it.
 - When two calls are equal, the test cannot tell which one gave the region. It accepts the region when one of them can give it.
-- The regions change between the requests of one task. The replay does not measure how much of the saved prompt the engine then loses.
+- The regions change between the requests of one task. This replay does not measure how much of the saved prompt the engine then loses.
+  The [time replay](session-index-replay-results.md#time-result) gives the reused tokens.
 - The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
 - All records come from one client and one set of tasks.
