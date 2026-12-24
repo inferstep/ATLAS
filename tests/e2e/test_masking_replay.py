@@ -441,6 +441,41 @@ def test_time_sends_one_position_of_a_run_in_order_after_one_slot_erase(tmp_path
     assert PRIVATE not in result.stdout + rows.read_text()
 
 
+def test_time_leaves_out_the_runs_of_an_earlier_replay_and_makes_no_draw(tmp_path):
+    bodies, earlier, rows = tmp_path / "bodies.jsonl", tmp_path / "earlier.jsonl", tmp_path / "times.jsonl"
+    names = [f"run{n:02}" for n in range(23)]
+    write_jsonl(bodies, [{"round": "round", "run": name, "requests": [
+        {"request": name, "off": json.dumps({"messages": [{"role": "user", "content": f"{name} off"}]}),
+         "on": json.dumps({"messages": [{"role": "user", "content": f"{name} on"}]})}]} for name in names])
+    # The second row has the name of a run, but it is from another round. So run05 stays.
+    write_jsonl(earlier, [{"round": "round", "run": "run01"}, {"round": "other round", "run": "run05"}])
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "time", "--without", earlier, "--bodies", bodies, "--rows", rows,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--minutes", "10"],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    calls = [body["messages"][0]["content"] for path, body in engine.calls if path == "/v1/chat/completions"]
+    assert calls[:4] == ["run00 off", "run00 on", "run02 on", "run02 off"]
+    remaining = [name for name in names if name != "run01"]  # 22 runs, more than the 20 runs of a draw
+    assert sorted(calls) == sorted(f"{name} {position}" for name in remaining for position in ("off", "on"))
+    assert result.stdout.startswith("runs of the draw: 22\nruns still open: 0\nincomplete runs: 0\n")
+
+
+def test_time_refuses_a_missing_file_of_earlier_runs_before_the_first_call(tmp_path):
+    bodies, rows = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "time", "--without", tmp_path / "missing.jsonl", "--bodies", bodies,
+                                 "--rows", rows, "--engine", f"http://127.0.0.1:{engine.server_port}", "--minutes", "10"],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 2
+    assert result.stderr == "refused: missing or unreadable earlier time rows\n"
+    assert engine.calls == []
+
+
 def test_time_table_gives_the_medians_and_counts_an_incomplete_run(tmp_path):
     bodies, rows = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
     first = {"elapsed_s": 1.0, "prompt_tokens": 100, "reused_tokens": 0, "slot": 0}
