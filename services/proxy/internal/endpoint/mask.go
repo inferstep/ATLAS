@@ -226,23 +226,29 @@ func countFault(err error) string {
 
 // countTokens returns the number of prompt tokens that the engine makes from a chat request.
 func (h ChatCompletions) countTokens(ctx context.Context, body []byte) (int, error) {
+	tokens, err := h.promptTokens(ctx, body)
+	return len(tokens), err
+}
+
+// promptTokens gives the tokens of the prompt that the engine makes from the body.
+func (h ChatCompletions) promptTokens(ctx context.Context, body []byte) ([]int, error) {
 	var template struct {
 		Prompt string `json:"prompt"`
 	}
 	if err := h.engineJSON(ctx, "/apply-template", body, &template); err != nil {
-		return 0, err
+		return nil, err
 	}
 	tokenize, err := json.Marshal(map[string]any{"content": template.Prompt, "add_special": true, "parse_special": true})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var tokens struct {
-		Tokens []json.RawMessage `json:"tokens"`
+		Tokens []int `json:"tokens"`
 	}
 	if err := h.engineJSON(ctx, "/tokenize", tokenize, &tokens); err != nil {
-		return 0, err
+		return nil, err
 	}
-	return len(tokens.Tokens), nil
+	return tokens.Tokens, nil
 }
 
 func (h ChatCompletions) engineJSON(ctx context.Context, path string, body []byte, reply any) error {

@@ -42,6 +42,7 @@ and falls through. The CLI applies this order
 | `ATLAS_IMAGE_TAG` | `latest` | Image tag to pull (`latest` for main, `dev` for the dev branch, `3.1.3` or `sha-...` for pinned releases). Registry semver tags carry no leading `v`; `atlas upgrade`/`atlas rollback` strip one if given. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
 | `ATLAS_V3_PORT` | `8070` | V3 Pipeline service host port |
+| `ATLAS_SAVED_START` | `true` | A new session starts from a saved state of the engine when an earlier session had the same system text and the same tools. `false` turns this off. It needs two or more engine slots and an engine in Docker. The files use at most 2 GiB of host memory ([how it works](../../services/proxy/README.md#the-saved-start-of-a-new-session)). |
 | `ATLAS_CANDIDATES` | `false` | Enables V3 candidate selection in `atlas-endpoint` when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When enabled, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
 | `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of model calls that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_V3_CANDIDATES` | `6` | Maximum number of candidates that `atlas-endpoint` requests from `v3-service` (`1` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
@@ -62,7 +63,7 @@ and falls through. The CLI applies this order
 
 Docker Compose also sets inter-service URLs using Docker networking (e.g., `http://llama-server:8080`). These are fixed inside the Docker network and usually do not need to be configured by users. On macOS Metal, `deploy/compose/docker-compose.macos.yml` keeps the container-side URL at `llama-server:8080` but forwards it to the native host-side `${ATLAS_LLAMA_PORT:-8080}`, so the port can move when 8080 is already occupied.
 
-**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So the candidate keys `ATLAS_CANDIDATES`, `ATLAS_V3_MODEL_CALLS`, `ATLAS_V3_CANDIDATES` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
+**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` and the candidate keys `ATLAS_CANDIDATES`, `ATLAS_V3_MODEL_CALLS`, `ATLAS_V3_CANDIDATES` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
@@ -159,8 +160,9 @@ place. #1146 removed it from the stack. Its settings are in § 8.9.
 | `ATLAS_INFERENCE_URL` | `http://localhost:8080` (compose sets `http://llama-server:8080`) | llama-server address |
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | File that holds the API key of the clients. `atlas serve` prints the key. |
 | `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_CANDIDATES` is on |
+| `ATLAS_SAVED_START_FOLDER` | (none) (compose sets `/run/atlas-slots`) | Folder of the saved starts. It must be the `SLOT_SAVE_PATH` of llama-server. With no folder, there is no saved start. |
 
-`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS` and the candidate keys of § 1
+`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START` and the candidate keys of § 1
 also apply. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
 
 ## 3. V3 Pipeline Service
@@ -241,7 +243,7 @@ Both Docker Compose and K3s use the same image with the same entrypoint (`servic
 | `KV_CACHE_TYPE_V` | `${ATLAS_KV_TYPE_V:-${KV_CACHE_TYPE_V:-f16}}` | `f16` (entrypoint default) | KV cache value quantization. Set by `atlas tier fit --write`; the nested name is a fallback. |
 | `UBATCH_SIZE` | `${ATLAS_UBATCH:-1024}` | `1024` (entrypoint default) | Micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes). Set by `atlas tier fit --write`. |
 | `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Set to `UBATCH_SIZE` when larger: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
-| `SLOT_SAVE_PATH` | `/tmp/slots` | `/tmp/slots` | Slot-save directory used by `/slots/0?action=save` |
+| `SLOT_SAVE_PATH` | `/run/atlas-slots` (a memory volume shared with the endpoint) | `/tmp/slots` | Folder for saved slots (`/slots/0?action=save`). The entrypoint removes the files `atlas-*.slot` from it at each start. |
 | `LLAMA_ARG_CACHE_RAM` | `0` (entrypoint default) | `0` (entrypoint default) | Limit in MiB of the host prompt cache: copies of earlier prompts that the engine keeps in host memory. `0` turns the cache off. The engine default is `8192`. The entrypoint keeps a value that the container environment already has; Compose does not pass one from `.env`. See the memory note below the flag table before you set a limit. |
 | `ATLAS_CONTROL_VECTOR` | (none) | same | ASA control-vector path (requires matching `.model` marker), for example `/models/ast_edit_steering.gguf`. Steering is off unless this is set. Compose forwards it from `.env`, like the three knobs below; an empty value keeps steering off. |
 | `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | same | Scale applied to the control vector |

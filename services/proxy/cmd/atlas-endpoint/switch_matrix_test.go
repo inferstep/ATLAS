@@ -29,7 +29,7 @@ type matrixCase struct {
 	reply   string
 }
 
-// sentRequest is one request that the endpoint sent to the model or to the V3 service.
+// sentRequest is one request that the endpoint sent to the model, to the slots of the engine or to the V3 service.
 type sentRequest struct{ to, caseName, body string }
 
 // TestSwitchMatrix replays the cases with each switch of the endpoint off and on, one switch at a time.
@@ -173,7 +173,7 @@ func onlyWithOn(off, on []sentRequest, text string) bool {
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
-// It gives the requests that the model and the V3 service received.
+// It gives the requests that the model, the slots of the engine and the V3 service received.
 func replayWithSwitch(t *testing.T, name string, on bool, product candidates, cases []matrixCase) []sentRequest {
 	var mu sync.Mutex
 	var current matrixCase
@@ -203,6 +203,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, receive("model", r))
 		default:
+			receive("engine "+r.URL.RequestURI(), r) // A saved start asks for the slots. This engine has none.
 			http.NotFound(w, r)
 		}
 	}))
@@ -218,6 +219,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler := productHandler("", engine.URL, serviceToken, 2, product)
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
+	handler.SavedStartFolder = t.TempDir()
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
 	for _, needed := range neededSwitches[name] {
@@ -253,6 +255,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 
 // countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from
 // which masking replaces old tool results, and it fits in the slot. A packet with no other message has 1 token, so old regions fit in it.
+// The system text and the tools alone, which a saved start counts, have 4096 tokens.
 func countingReply(t *testing.T, r *http.Request) string {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -261,10 +264,14 @@ func countingReply(t *testing.T, r *http.Request) string {
 	switch {
 	case strings.HasPrefix(string(body), `{"messages":[{"content":"ATLAS made this message`):
 		return `{"prompt":"only a packet"}`
+	case strings.HasPrefix(string(body), `{"add_generation_prompt":false`):
+		return `{"prompt":"only the system text and the tools"}`
 	case r.URL.Path == "/apply-template":
 		return `{"prompt":"the prompt of the request"}`
 	case strings.Contains(string(body), "only a packet"):
 		return `{"tokens":[0]}`
+	case strings.Contains(string(body), "only the system text"):
+		return `{"tokens":[0` + strings.Repeat(",0", 4095) + `]}`
 	}
 	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 }

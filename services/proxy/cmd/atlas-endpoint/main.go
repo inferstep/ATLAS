@@ -72,6 +72,9 @@ func run() error {
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
 	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
 	setContextMethod(&handler, contextMethod)
+	if err := setSavedStart(&handler); err != nil {
+		return err
+	}
 	if candidates.on || evidenceChain {
 		stagesOff, err := v3StagesOff()
 		if err != nil {
@@ -89,6 +92,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	return serve(listener, mux)
+}
+
+// serve answers requests until the program gets SIGTERM or SIGINT.
+func serve(listener net.Listener, mux *http.ServeMux) error {
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -133,7 +141,19 @@ func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, ca
 		EngineSlots:        engineSlots,
 		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
+		SavedStart:         true, // GF-1513: its registered test passed (docs/reports/4.0/saved-start-repair.md). ATLAS_SAVED_START turns it off.
 	}
+}
+
+// setSavedStart reads the switch of the saved start, and the folder that the engine also uses.
+func setSavedStart(handler *endpoint.ChatCompletions) error {
+	on, err := strconv.ParseBool(setting("ATLAS_SAVED_START", "true"))
+	if err != nil {
+		return fmt.Errorf("ATLAS_SAVED_START must be true or false: %w", err)
+	}
+	handler.SavedStart = on
+	handler.SavedStartFolder = setting("ATLAS_SAVED_START_FOLDER", "")
+	return nil
 }
 
 // setting reads one setting from the environment, or gives its default.
