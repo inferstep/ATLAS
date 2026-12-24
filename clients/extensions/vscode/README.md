@@ -23,6 +23,8 @@ To install a package, run **Extensions: Install from VSIX...** in VS Code. The p
 
 **The programs have no signing certificate.** macOS can block the program, or tell you that it cannot check the developer. Windows can show a SmartScreen warning, or an antivirus program can stop the program. Then the chat shows that the program did not start. Nobody has tested the packages in VS Code on macOS or Windows yet.
 
+**One test with the real model.** The package for Linux x64 changed one file in VS Code 1.151.1, with the 4.0 endpoint and the real model. [The report](https://github.com/inferstep/ATLAS/blob/main/docs/reports/4.0/extension-acceptance.md) gives the steps and the limits of this test.
+
 ## Chat
 
 The chat needs three things:
