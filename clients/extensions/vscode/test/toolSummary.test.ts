@@ -33,6 +33,7 @@ describe('summarizeToolResult', () => {
 		// Says so rather than rendering nothing.
 		['an empty directory', 'empty directory', 'list_files', payload({ entries: [] })],
 		['file content', '3 lines', 'read_file', payload({ content: 'a\nb\nc' })],
+		['file content that ends with a line break', '3 lines', 'read_file', payload({ content: 'a\nb\nc\n' })],
 		['the summary of a change', 'wrote a.py', 'write_file', payload({ summary: 'wrote a.py' })],
 		// No summary rather than an invented one.
 		['a shape it does not know', undefined, 'future_tool', payload({ weird: true })],

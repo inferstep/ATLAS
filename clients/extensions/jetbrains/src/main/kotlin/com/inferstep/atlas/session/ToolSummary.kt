@@ -50,7 +50,8 @@ fun summarizeToolResult(
         if (trimmed.isEmpty()) {
             return@forEach
         }
-        val lines = text.split("\n").size
+        // A line break at the end ends the last line. It does not start a new one.
+        val lines = text.removeSuffix("\n").split("\n").size
         return if (lines > 1) "$lines lines" else trimmed
     }
     return null

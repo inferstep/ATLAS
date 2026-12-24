@@ -46,7 +46,8 @@ function summarizeText(inner: Record<string, unknown>): string | undefined {
 	for (const key of ['summary', 'content'] as const) {
 		const v = inner[key];
 		if (typeof v === 'string' && v.trim() !== '') {
-			const lines = v.split('\n').length;
+			// A line break at the end ends the last line. It does not start a new one.
+			const lines = v.replace(/\n$/, '').split('\n').length;
 			return lines > 1 ? `${lines} lines` : v.trim();
 		}
 	}
