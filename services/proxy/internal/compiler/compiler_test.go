@@ -39,6 +39,7 @@ func TestThePacketHasEachPartInItsOrder(t *testing.T) {
 	}
 
 	want := "ATLAS made this message from the earlier part of this session. The newest messages follow it in full.\n" +
+		"It does not have the newest actions. When a message below differs from it, the message below is right.\n" +
 		"The facts come from the messages of the session. No row tells that the work is correct.\n" +
 		"\n# Earlier messages, the oldest first\n" +
 		"\nThe user wrote:\n```\nMake a shop.\n```\n" +

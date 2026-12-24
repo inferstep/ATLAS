@@ -48,6 +48,7 @@ type packetReport struct {
 	sent    int // Engine prompt tokens of the request with the packet.
 	copies  int // File copies in the packet.
 	leftOut int // File copies that did not fit.
+	held    int // Steps after the messages of the packet.
 	scope   scopeReport
 	regions regionReport
 }
@@ -80,16 +81,15 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 	if fields.unmasked.tokens < maskFromTokens {
 		return masked
 	}
-	from := keptFrom(fields.Messages, profiles.Client.MaskKeptSteps)
 	request, err := decodeChat(fields.unmasked.body)
-	if err != nil || from == 0 {
+	if err != nil || keptFrom(fields.Messages, profiles.Client.MaskKeptSteps) == 0 {
 		return masked
 	}
 	started := time.Now()
-	compiled, report := h.compilePrompt(ctx, fields, request, from)
+	compiled, report := h.compilePrompt(ctx, fields, request)
 	counts := []any{"request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut,
-		"cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut}
+		"held_steps", report.held, "cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut}
 	if h.SessionRank {
 		counts = append(counts, "regions", report.regions.sent, "regions_left_out", report.regions.leftOut,
 			"rank_us", report.regions.rankTime.Microseconds())
@@ -126,15 +126,76 @@ func keptFrom(messages []openai.Message, steps int) int {
 	return from
 }
 
-// compilePrompt makes the request with the packet. When the parts of SessionScope do not fit, the packet has none of them.
-func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody, from int) (packetRequest, packetReport) {
+// packetEnd gives the end of the messages that the packet is made from. It is after the newest user message, or after the
+// last complete step whose number since that message is a multiple of steps. So the packet stays the same between these steps.
+func packetEnd(messages []openai.Message, steps int) int {
+	end, complete, open := 0, 0, 0 // open has the calls of the newest step with no result yet.
+	for i, message := range messages {
+		switch {
+		case message.Role == "user":
+			end, complete, open = i+1, 0, 0
+		case len(message.ToolCalls) > 0:
+			open = len(message.ToolCalls)
+		case message.Role == "tool":
+			open--
+			if open != 0 {
+				continue
+			}
+			complete++
+			if complete%steps == 0 {
+				end = i + 1
+			}
+		}
+	}
+	return end
+}
+
+// compilePrompt makes the request with the packet of an earlier request, so that the engine can use its text again.
+// When that gives no packet that fits, it makes the packet from all messages.
+func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody) (packetRequest, packetReport) {
+	if end := packetEnd(fields.Messages, profiles.Client.MaskKeptSteps); end < len(fields.Messages) {
+		compiled, report := h.holdPacket(ctx, fields, request, end)
+		switch report.outcome {
+		case "sent", "count_failed", "engine_unavailable":
+			return compiled, report
+		}
+	}
+	return h.makePacket(ctx, fields, request, fields.Messages)
+}
+
+// holdPacket makes the packet from the messages before the index end only, and sends all later messages after it.
+func (h ChatCompletions) holdPacket(ctx context.Context, fields *chatFields, request chatBody, end int) (packetRequest, packetReport) {
+	earlier := chatBody{fields: request.fields, messages: request.messages[:end]}
+	compiled, report := h.makePacket(ctx, fields, earlier, fields.Messages[:end])
+	if report.outcome != "sent" {
+		return compiled, report
+	}
+	compiled.client = request
+	compiled.body = compiled.encode(compiled.copies)
+	count, err := h.countTokens(ctx, compiled.body)
+	if err != nil {
+		return packetRequest{}, packetReport{outcome: countFault(err)}
+	}
+	if count > compiled.limit {
+		return packetRequest{}, packetReport{outcome: "too_large"}
+	}
+	report.sent, report.held = count, countSteps(fields.Messages[end:])
+	return compiled, report
+}
+
+// makePacket makes the request with a packet from the given messages. When the parts of SessionScope do not fit, the packet has none of them.
+func (h ChatCompletions) makePacket(ctx context.Context, fields *chatFields, request chatBody, messages []openai.Message) (packetRequest, packetReport) {
+	from := keptFrom(messages, profiles.Client.MaskKeptSteps)
+	if from == 0 {
+		return packetRequest{}, packetReport{outcome: "no_old_step"}
+	}
 	packet := compiler.Packet{
-		Ledger:       ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
+		Ledger:       ledger.Read(messages, profiles.Tools, profiles.Compaction),
 		Carried:      fields.carried,
 		KeptFrom:     from,
 		SessionScope: h.SessionScope,
 	}
-	for _, message := range fields.Messages[:from] {
+	for _, message := range messages[:from] {
 		if message.Role != "user" {
 			continue
 		}
@@ -157,7 +218,7 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 	}
 	report.scope = scope
 	if h.SessionRank && report.outcome == "sent" {
-		return h.addRegions(ctx, fields, compiled, report)
+		return h.addRegions(ctx, messages, compiled, report)
 	}
 	return compiled, report
 }
@@ -194,9 +255,9 @@ func (r packetRequest) encode(copies int) []byte {
 
 // addRegions puts old regions of the session in the packet, the best of the rank first, while they fit.
 // It gives the request unchanged when no region fits and when a token count fails.
-func (h ChatCompletions) addRegions(ctx context.Context, fields *chatFields, compiled packetRequest, report packetReport) (packetRequest, packetReport) {
+func (h ChatCompletions) addRegions(ctx context.Context, messages []openai.Message, compiled packetRequest, report packetReport) (packetRequest, packetReport) {
 	started := time.Now()
-	calls := relevance.Calls(fields.Messages, profiles.Tools, profiles.Compaction)
+	calls := relevance.Calls(messages, profiles.Tools, profiles.Compaction)
 	copies := compiled.packet.Copies()
 	regions := relevance.Regions(calls, compiled.packet.KeptFrom, copies[len(copies)-compiled.copies:])
 	query := relevance.Query(compiled.packet.Request(), calls)
@@ -215,7 +276,7 @@ func (h ChatCompletions) addRegions(ctx context.Context, fields *chatFields, com
 
 	if h.SessionRecall {
 		started = time.Now()
-		missing := missingFrom(choice, regions, fields.Messages, calls)
+		missing := missingFrom(choice, regions, messages, calls)
 		recalled := relevance.Recall(regions, query, missing)
 		report.regions.missing = len(missing.Names) + len(missing.Files)
 		report.regions.rankTime += time.Since(started)

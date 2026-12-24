@@ -3,6 +3,7 @@ package endpoint
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -137,6 +138,135 @@ func TestTheSameRequestGivesTheSameBytes(t *testing.T) {
 	}
 	if _, packet := messagesOf(t, first); packet == "" {
 		t.Error("the request has no packet")
+	}
+}
+
+// commandSteps gives one shell step for each result. The commands and the calls have the numbers 1, 2 and so on.
+func commandSteps(results ...string) [][]any {
+	var steps [][]any
+	for i, result := range results {
+		steps = append(steps, toolStep(fmt.Sprintf("call_%d", i+1), "shell", "command", fmt.Sprintf("make part-%d", i+1), result))
+	}
+	return steps
+}
+
+func TestThePacketStaysTheSameForAGroupOfSteps(t *testing.T) {
+	steps := commandSteps(append([]string{bigResult}, slices.Repeat([]string{"done"}, 14)...)...)
+	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
+		Masking: true, ContextTokens: 32768, CompiledPrompt: true,
+	})
+
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps[:10]...)))
+	before, packet := messagesOf(t, <-chats)
+	if !strings.Contains(packet, "make part-5") || !strings.Contains(before[2], `"call_6"`) {
+		t.Fatalf("with 10 steps, the packet must have the first five and the kept part the others:\n%s", strings.Join(before, "\n"))
+	}
+	for number := 11; number <= 14; number++ {
+		postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps[:number]...)))
+		messages, samePacket := messagesOf(t, <-chats)
+		if samePacket != packet {
+			t.Errorf("with %d steps, the packet changed:\n%s", number, samePacket)
+		}
+		if len(messages) != len(before)+2 || !slices.Equal(messages[:len(before)], before) {
+			t.Errorf("with %d steps, the request must start with all messages of the request before it:\n%s", number, strings.Join(messages, "\n"))
+		}
+		before = messages
+	}
+
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps...)))
+	messages, newPacket := messagesOf(t, <-chats)
+	if !strings.Contains(newPacket, "make part-10") || !strings.Contains(messages[2], `"call_11"`) {
+		t.Errorf("with 15 steps, a new packet must have the first ten and the kept part the others:\n%s", strings.Join(messages, "\n"))
+	}
+}
+
+func TestANewUserMessageStartsANewPacket(t *testing.T) {
+	steps := commandSteps(append([]string{bigResult}, slices.Repeat([]string{"done"}, 11)...)...)
+	question := []any{map[string]any{"role": "user", "content": "Now make a cart."}}
+	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
+		Masking: true, ContextTokens: 32768, CompiledPrompt: true,
+	})
+
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(append(steps, question)...)))
+
+	// The packet is from all 12 steps, so the kept part starts at step 8. "hello" is now an earlier message, and the current request is the last message.
+	messages, packet := messagesOf(t, <-chats)
+	if !strings.Contains(packet, "hello") || strings.Contains(packet, "# The current request of the user") || !strings.Contains(messages[2], `"call_8"`) ||
+		!strings.Contains(messages[len(messages)-1], "Now make a cart.") {
+		t.Errorf("want a packet from all messages:\n%s", strings.Join(messages, "\n"))
+	}
+
+	// One step later, the packet is the same, and the new message is still the last one before the later steps.
+	later := toolStep("call_13", "shell", "command", "make cart", "done")
+	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(append(steps, question, later)...)))
+	next, samePacket := messagesOf(t, <-chats)
+	if samePacket != packet || !slices.Equal(next[:len(messages)], messages) {
+		t.Errorf("the packet changed one step after the new message:\n%s", strings.Join(next, "\n"))
+	}
+}
+
+// Steps 6 and 7 are in the kept part of the held packet, and not in the kept part of the packet from all 12 steps.
+func TestAHeldPacketAboveTheLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		resultSize    int // The size of the results of the steps 6, 7, 11 and 12.
+		contextTokens int
+		wantFirstStep string // The step in the third message. The masked request has no packet, so it still has step 1 there.
+		wantLog       string
+	}{
+		{"the held packet fits", 2500, 32768, `"call_6"`, "outcome=sent .* held_steps=2 "},
+		{"only the packet from all messages fits", 5000, 32768, `"call_8"`, "outcome=sent .* held_steps=0 "},
+		{"only the packet from all messages fits the slot", 2500, 12000, `"call_8"`, "outcome=sent .* held_steps=0 "},
+		{"no packet fits", 9000, 32768, `"call_1"`, "outcome=too_large .* held_steps=0 "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			large := strings.Repeat("r", tc.resultSize)
+			steps := commandSteps(bigResult, "done", "done", "done", "done", large, large, "done", "done", "done", large, large)
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			var log bytes.Buffer
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewTextHandler(&log, nil)),
+				Masking: true, ContextTokens: tc.contextTokens, CompiledPrompt: true,
+			})
+
+			postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps...)))
+
+			sent := <-chats
+			if !regexp.MustCompile("stage=compiled_prompt .*" + tc.wantLog).MatchString(log.String()) {
+				t.Errorf("the log does not have %q:\n%s", tc.wantLog, log.String())
+			}
+			messages, packet := messagesOf(t, sent)
+			if (packet != "") != strings.Contains(tc.wantLog, "outcome=sent") || !strings.Contains(messages[2], tc.wantFirstStep) {
+				t.Errorf("want the step %s in the third message:\n%s", tc.wantFirstStep, strings.Join(messages, "\n"))
+			}
+			if packet != "" && len(sent) > min(compiledPromptTokens, tc.contextTokens) {
+				t.Errorf("the request has %d tokens", len(sent))
+			}
+		})
+	}
+}
+
+func TestAHeldPacketIsTheSameAfterARestart(t *testing.T) {
+	request := marshal(t, agentRequest(commandSteps(append([]string{bigResult}, slices.Repeat([]string{"done"}, 11)...)...)...))
+	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+	var first []byte
+	for range 2 {
+		server := newChatServer(t, ChatCompletions{
+			ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
+			Masking: true, ContextTokens: 32768, CompiledPrompt: true,
+		})
+		postChatFrom(t, server, "Bearer client", recordedUserAgent, request)
+		sent := <-chats
+		if first == nil {
+			first = sent
+		}
+		if _, packet := messagesOf(t, sent); packet == "" || !bytes.Equal(sent, first) {
+			t.Errorf("engine received\n%s\nand before the restart\n%s", sent, first)
+		}
 	}
 }
 
@@ -465,7 +595,7 @@ func TestCompiledPromptLogHoldsOnlyNumbers(t *testing.T) {
 
 	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps...)))
 
-	want := regexp.MustCompile(`msg="chat request" request_id=\S+ stage=compiled_prompt duration_ms=\d+ outcome=sent sent=[1-9]\d+ copies=6 copies_left_out=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false\n`)
+	want := regexp.MustCompile(`msg="chat request" request_id=\S+ stage=compiled_prompt duration_ms=\d+ outcome=sent sent=[1-9]\d+ copies=6 copies_left_out=0 held_steps=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false\n`)
 	if !want.MatchString(log.String()) {
 		t.Errorf("the log does not hold the line of the packet:\n%s", log.String())
 	}

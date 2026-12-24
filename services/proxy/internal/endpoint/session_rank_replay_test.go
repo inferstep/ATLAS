@@ -120,10 +120,12 @@ func (r *rankRun) readLog(t *testing.T) {
 
 // checkRegions checks one model call. The call 0 is the client request, and each later call is a private repair.
 func (r *rankRun) checkRegions(t *testing.T, client []openai.Message, off, on []byte, call int) {
-	packetOff, _ := packetOf(t, off)
+	packetOff, keptOff := packetOf(t, off)
 	packet, kept := packetOf(t, on)
 	regions, section := regionsOf(t, packet)
-	if len(regions) == 0 {
+	if len(kept) != len(keptOff) {
+		r.add("packets with another end than without the part", 1)
+	} else if len(regions) == 0 {
 		if !bytes.Equal(off, on) {
 			r.fault("changed bodies with no region")
 		}
@@ -135,9 +137,11 @@ func (r *rankRun) checkRegions(t *testing.T, client []openai.Message, off, on []
 		return
 	}
 
-	calls := relevance.Calls(client, profiles.Tools, profiles.Compaction)
+	from := packetMessages(client, kept)
+	r.countHeld(client, from, packet)
+	calls := relevance.Calls(from, profiles.Tools, profiles.Compaction)
 	for _, region := range regions {
-		if fault := faultOf(region, client, calls, packet, len(client)-kept); fault != "" {
+		if fault := faultOf(region, from, calls, packet, len(client)-len(kept)); fault != "" {
 			r.fault(fault)
 		}
 	}
@@ -155,15 +159,15 @@ func (r *rankRun) checkRegions(t *testing.T, client []openai.Message, off, on []
 	r.replay.added = append(r.replay.added, total-r.tokensOf(t, off))
 }
 
-// packetOf gives the packet of a body and the number of messages after it. The packet is empty when the body has none.
-func packetOf(t *testing.T, body []byte) (packet string, kept int) {
+// packetOf gives the packet of a body and the messages after it. The packet is empty when the body has none.
+func packetOf(t *testing.T, body []byte) (packet string, kept []openai.Message) {
 	_, messages := readBody(t, body)
 	for i, message := range messages {
 		if text := textOf(message.Content); message.Role == "user" && strings.HasPrefix(text, packetStart) {
-			return text, len(messages) - i - 1
+			return text, messages[i+1:]
 		}
 	}
-	return "", 0
+	return "", nil
 }
 
 // regionsOf reads the regions from the text of a packet, and it gives the complete section.
