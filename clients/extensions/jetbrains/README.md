@@ -166,7 +166,7 @@ src/main/kotlin/com/inferstep/atlas/ui/AtlasDebugView.kt           # the saved t
 
 **The status bar polls `/ready`.** Only the status code counts, because the endpoint sends no body. 200 shows `ATLAS`. 503 shows `ATLAS · starting`: the endpoint runs, but its engine does not answer yet. Each other status, a time-out or no answer shows `ATLAS · offline`. The time limit is 10 seconds, because the endpoint itself waits up to 5 seconds for its engine before it answers 503. Polling pauses while a turn streams and refreshes when it ends; the interval is settable from 5 to 3600 seconds. **ATLAS: Refresh Status** polls at once. Clicking the item opens the common actions in a popup.
 
-**Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card and a native notification with **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
+**Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card. It also opens a native notification, but not when the chat is in front: the tab **Chat** shows in the tool window, and the IDE window of the project is active. The notification would then cover the card. The plugin decides this when the prompt arrives, so to hide the chat later gives no notification. The notification has **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
 
 **Actions are the VS Code commands, with JetBrains names.** **ATLAS: Open Chat**, **New Conversation**, **Cancel Current Turn**, **Refresh Status**, **Show Saved Turns**, **Send Test Message** and **Settings** are in the Tools menu; Cancel, New Conversation and Settings are also tool-window title actions, and the status-bar menu carries the useful subset. Each delegates to `AtlasProjectService`, so it operates the same session the panel shows.
 
@@ -299,6 +299,7 @@ was checked on screen by hand in IntelliJ IDEA on Linux only
 | `AtlasClientTest` | the client against an in-process HTTP fixture: the state for 200, 503 and 404 with an empty body, a closed port, a server that never answers, and a `/ready` request with no `Authorization` header |
 | `AtlasConnectionTest` | the documented default URL, the environment variable, and URL normalization |
 | `AtlasNotifierTest` | notification content escapes markup while keeping the command or path text intact |
+| `AtlasPromptNotificationTest` | a prompt gives no notification and stays open when the chat is in front, and gives one notification when it is not |
 | `AtlasStatusBarTooltipTest` | the status-bar tooltip says that the engine does not answer yet, and escapes markup |
 | `HarnessClientTest` | the client with a small script in place of the program: the task line, the environment, the events, a permission answer, a stop, a program that ignores the stop, and each way in which a program can fail |
 | `TurnManagerTest` | the request shape, the 40-entry cap and the plain-text history, the allowlist on each turn, the busy guard, and cancel |
@@ -425,7 +426,7 @@ Each `runIde`-family task launches a sandboxed IDE with the built plugin, so the
 
 The chat was checked by hand in IntelliJ IDEA 2026.1.3 on Linux. The plugin was installed from the built ZIP, with the real harness program and a scripted endpoint in place of a model. The check covered the panel, a file read, a write with "Allow Once", "Deny" and "Allow for session", the diff window, the notification, Cancel at an open prompt, and a project that closes at an open prompt.
 
-These parts are not checked on screen: PyCharm, WebStorm and GoLand, Windows and macOS, a real model, the settings page and the debug view. Plugin Verifier checks the **binary** compatibility with all four products.
+These parts are not checked on screen: PyCharm, WebStorm and GoLand, Windows and macOS, a real model, the settings page and the debug view. The rule that a prompt gives no notification when the chat is in front is also not checked on screen. Plugin Verifier checks the **binary** compatibility with all four products.
 
 ## Kotlin style
 
