@@ -106,6 +106,44 @@ func TestNoToolChangesAFileBehindASymlinkOrInGit(t *testing.T) {
 	}
 }
 
+func TestAbsoluteSymlinkInTheWorkspaceIsRefused(t *testing.T) {
+	workspace, root := openWorkspace(t, "note.txt")
+	real := filepath.Join(workspace, "real")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "file.txt"), []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(workspace, "note.txt"), filepath.Join(workspace, "abs.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(workspace, "abs")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{"abs.txt", "abs/file.txt"} {
+		if text, err := call(t, root, readFile, fmt.Sprintf(`{"path":%q}`, path)); err == nil {
+			t.Errorf("read_file of %s succeeded: %s", path, text)
+		}
+	}
+	if text, err := call(t, root, listFiles, `{"path":"abs"}`); err == nil {
+		t.Errorf("list_files of abs succeeded: %s", text)
+	}
+}
+
+func TestListFilesThroughARelativeSymlink(t *testing.T) {
+	workspace, root := openWorkspace(t, "")
+	os.Mkdir(filepath.Join(workspace, "real"), 0o755)
+	os.WriteFile(filepath.Join(workspace, "real", "file.txt"), []byte("text"), 0o600)
+	os.Symlink("real", filepath.Join(workspace, "link"))
+
+	text, err := call(t, root, listFiles, `{"path":"link"}`)
+	if err != nil || text != "file.txt\n" {
+		t.Errorf("list_files through a relative symlink: %q, %v", text, err)
+	}
+}
+
 func TestEditFile(t *testing.T) {
 	tests := []struct {
 		name, arguments, wantError, wantText string

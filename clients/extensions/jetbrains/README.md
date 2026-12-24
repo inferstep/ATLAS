@@ -426,7 +426,9 @@ Each `runIde`-family task launches a sandboxed IDE with the built plugin, so the
 
 The chat was checked by hand in IntelliJ IDEA 2026.1.3 on Linux. The plugin was installed from the built ZIP, with the real harness program and a scripted endpoint in place of a model. The check covered the panel, a file read, a write with "Allow Once", "Deny" and "Allow for session", the diff window, the notification, Cancel at an open prompt, and a project that closes at an open prompt.
 
-These parts are not checked on screen: PyCharm, WebStorm and GoLand, Windows and macOS, a real model, the settings page and the debug view. The rule that a prompt gives no notification when the chat is in front is also not checked on screen. Plugin Verifier checks the **binary** compatibility with all four products.
+One task ran with the real model. The plugin from the built ZIP changed one file in IntelliJ IDEA 2026.1.3 on Linux x64, with the 4.0 endpoint and "Allow Once". [The report](../../../docs/reports/4.0/extension-acceptance.md) gives the steps and the limits of this test.
+
+These parts are not checked on screen: PyCharm, WebStorm and GoLand, Windows and macOS, the settings page and the debug view. The rule that a prompt gives no notification when the chat is in front is also not checked on screen. Plugin Verifier checks the **binary** compatibility with all four products.
 
 ## Kotlin style
 
