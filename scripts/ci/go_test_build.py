@@ -8,7 +8,7 @@ scripts/ci/production-readiness.py, with a pattern added that fits no test. So
 the build flags here cannot differ from the gate's, and what is cached is
 what a pull request job looks for.
 
-Usage: go_test_build.py proxy|tui
+Usage: go_test_build.py proxy|tui|harness
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # A pattern for `go test -run` that no test name fits.
 NO_TEST = "^$"
 # The test gates of each module.
-GATES = {"proxy": ("go-proxy-test",), "tui": ("go-tui-test",)}
+GATES = {"proxy": ("go-proxy-test",), "tui": ("go-tui-test",), "harness": ("go-harness-test",)}
 
 
 def gate_script():
@@ -56,7 +56,7 @@ def build_command(name: str, coverage_dir: str) -> tuple[list[str], Path, dict[s
 
 def main(argv: list[str]) -> int:
     if len(argv) != 1 or argv[0] not in GATES:
-        print("usage: go_test_build.py proxy|tui", file=sys.stderr)
+        print("usage: go_test_build.py proxy|tui|harness", file=sys.stderr)
         return 2
     for name in GATES[argv[0]]:
         try:

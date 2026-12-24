@@ -1,4 +1,4 @@
-// When the status bar polls GET /ready.
+// When the status bar polls GET /ready, and what it shows for each state.
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,7 +20,7 @@ vi.mock('vscode', () => ({
 	workspace: { getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }) },
 }));
 
-import type { AtlasClient } from '../src/client/atlasClient';
+import type { AtlasClient, EndpointState } from '../src/client/atlasClient';
 import { StatusBar } from '../src/ui/statusBar';
 
 // While a turn streams the bar does not poll: the stream shows the proxy is up.
@@ -35,10 +35,10 @@ describe('the polls of /ready', () => {
 		const client = {
 			getReady: () => {
 				polls++;
-				return Promise.resolve({ ready: true, inference: true, sandbox: true, v3: true });
+				return Promise.resolve('ready');
 			},
 		} as unknown as AtlasClient;
-		const bar = new StatusBar(() => Promise.resolve(client));
+		const bar = new StatusBar(() => client);
 
 		trigger(bar);
 		// The poll runs in the background; let it reach the client.
@@ -46,5 +46,22 @@ describe('the polls of /ready', () => {
 		bar.dispose();
 
 		expect(polls).toBe(expectedPolls);
+	});
+});
+
+describe('what the status bar shows', () => {
+	it.each<[EndpointState, string, string]>([
+		['ready', '$(check) ATLAS', 'ATLAS endpoint: ready'],
+		['starting', '$(sync~spin) ATLAS', 'ATLAS endpoint: starting, the engine does not answer yet'],
+		['unreachable', '$(warning) ATLAS', 'ATLAS endpoint: not reachable'],
+	])('for %s', async (state, text, tooltip) => {
+		const client = { getReady: () => Promise.resolve(state) } as unknown as AtlasClient;
+		const bar = new StatusBar(() => client);
+
+		await bar.refresh();
+		bar.dispose();
+
+		expect(item.text).toBe(text);
+		expect(item.tooltip).toBe(tooltip);
 	});
 });

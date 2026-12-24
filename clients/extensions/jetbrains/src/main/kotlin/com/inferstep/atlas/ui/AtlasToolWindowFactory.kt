@@ -12,15 +12,10 @@ import org.jetbrains.jewel.bridge.theme.SwingBridgeTheme
 /**
  * Mounts the ATLAS chat panel.
  *
- * The panel is only the renderer; the conversation, its connection and the
- * token live in [AtlasProjectService], so the tool window can be closed and
+ * The panel is only the renderer; the conversation and its connection
+ * live in [AtlasProjectService], so the tool window can be closed and
  * reopened without losing a turn and the actions and status bar operate the
  * same session.
- *
- * `project.basePath` is sent as the turn's `working_dir`, the same value the
- * TUI sends as its cwd: on Docker installs the proxy uses it for
- * host-to-container path translation, and on bare metal file operations
- * resolve against it.
  */
 class AtlasToolWindowFactory :
     ToolWindowFactory,
@@ -36,7 +31,7 @@ class AtlasToolWindowFactory :
                 atlasChatPanel(service)
             }
         }
-        val content = ContentFactory.getInstance().createContent(panel, "", false)
+        val content = ContentFactory.getInstance().createContent(panel, "Chat", false)
         toolWindow.contentManager.addContent(content)
     }
 }

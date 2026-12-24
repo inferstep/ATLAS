@@ -44,7 +44,7 @@ LABELS=(
     "area/v3|1d76db|V3 candidate generation and selection (services/v3-service/)"
     "area/inference|1d76db|llama-server images and patches (services/inference/)"
     "area/sandbox|1d76db|Sandboxed execution (services/sandbox/)"
-    "area/extensions|1d76db|Editor extensions (clients/extensions/)"
+    "area/extensions|1d76db|Editor extensions (clients/extensions/, clients/harness/)"
     "area/install|1d76db|Bootstrap, compose files and install scripts"
     "area/ci|1d76db|GitHub Actions workflows and release tooling"
     "area/docs|1d76db|Documentation"

@@ -27,7 +27,7 @@ fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-unzip -q "$zip_path" -d "$work"
+unzip -qo "$zip_path" -d "$work"
 
 main_jars=$(find "$work" -path '*/lib/*.jar' -type f -name 'jetbrains-plugin-*.jar' ! -name '*searchableOptions*')
 count=$(printf '%s\n' "$main_jars" | grep -c . || true)
@@ -62,8 +62,24 @@ coroutines=$(find "$work" -path '*/lib/*' -type f \( -name 'kotlinx-coroutines-*
 compgen -G "$work/*/lib/ktor-client-core-jvm-*.jar" >/dev/null || fail "ktor-client-core is missing"
 compgen -G "$work/*/lib/kotlinx-serialization-json-jvm-*.jar" >/dev/null || fail "kotlinx-serialization-json is missing"
 
+# The chat starts the program of its platform. The list comes from the ZIP itself, so it shows a second copy.
+programs="bin/darwin-arm64/atlas-harness
+bin/darwin-x64/atlas-harness
+bin/linux-arm64/atlas-harness
+bin/linux-x64/atlas-harness
+bin/win32-arm64/atlas-harness.exe
+bin/win32-x64/atlas-harness.exe"
+found=$(unzip -Z1 "$zip_path" | grep '/atlas-harness' | cut -d/ -f2- | LC_ALL=C sort || true)
+[[ "$found" == "$programs" ]] || fail "the ZIP must hold each of the six harness programs one time. It holds: ${found:-none}"
+for program in $programs; do
+  # unzip restores the mode that the ZIP names.
+  [[ -x $(echo "$work"/*/"$program") ]] || fail "$program in the ZIP is not executable"
+done
+
+cmp ../../../LICENSE "$work"/*/LICENSE || fail "the ZIP does not hold the text of the repository LICENSE"
+
 # Nothing that belongs to a checkout, a test or a credential store.
-for forbidden in 'real-turn.sse' '*.env' '.env' 'secrets' '*.pem' '*.key'; do
+for forbidden in '*.env' '.env' 'secrets' '*.pem' '*.key'; do
   found=$(find "$work" -name "$forbidden" -print)
   [[ -z "$found" ]] || fail "the ZIP contains $forbidden: $found"
 done
@@ -77,4 +93,5 @@ duplicates=$(find "$work" -path '*/lib/*.jar' -type f -exec basename {} \; | sor
 
 jar_count=$(find "$work" -path '*/lib/*.jar' -type f | wc -l | tr -d ' ')
 version=$(grep -m1 -o '<version>[^<]*</version>' "$work/plugin.xml")
+(cd "$work"/*/ && shasum -a 256 bin/*/*)
 printf 'checked %s: %s jars, %s\n' "$zip_path" "$jar_count" "$version"

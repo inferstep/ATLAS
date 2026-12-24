@@ -3,7 +3,7 @@ name: client smoke
 # The nightly client smoke test and drift watch (docs/project/gates.md, section
 # "The client smoke test"). The pinned and the newest OpenCode release each read
 # one file through the registered chat handler, with a scripted engine. A request
-# that differs from the reviewed recording or from the test profile, and each
+# that differs from the reviewed recording or from the client profile, and each
 # 401 reply to the client, opens an issue.
 #
 # Two jobs. The first installs and runs the clients with a token that can only
@@ -28,6 +28,7 @@ on:
       - 'scripts/eval/phase0-client/package.json'
       - 'scripts/eval/phase0-client/package-lock.json'
       - 'services/proxy/internal/endpoint/clientsmoke/**'
+      - 'services/proxy/profiles/clients/**'
       - 'tests/conformance/opencode/**'
 
 concurrency:

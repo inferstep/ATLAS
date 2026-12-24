@@ -32,10 +32,11 @@ def compose(*arguments):
 
 
 def client():
-    """An HTTP client with the address and the client key of the install."""
+    """An HTTP client with the address and the client key of the install, and the User-Agent of the recorded requests."""
     key = endpoint_key.read_key(endpoint_key.key_path(str(ROOT)))
     return httpx.Client(base_url=connect.connection_values(ROOT)[connect.BASE_URL],
-                        headers={"Authorization": f"Bearer {key}"}, timeout=60, trust_env=False)
+                        headers={"Authorization": f"Bearer {key}", "User-Agent": "opencode/latest/2.2.7/cli"},
+                        timeout=60, trust_env=False)
 
 
 def streamed_reply(response):

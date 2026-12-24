@@ -1,27 +1,18 @@
-// The client's half of the workspace: reading and stat-ing the files the proxy
-// edits, so a diff can be computed.
+// The local view of the workspace: reading the files that the harness program
+// changes, so a diff can be shown.
 //
-// Free of com.intellij (and of Compose) on purpose: the panel supplies the
-// refresh callback that tells the IDE's VFS a file changed, and everything else
-// — path containment, reads, stats — runs under plain JUnit. A port of the
-// parts of clients/extensions/vscode/src/workspace/ that v1 needs.
+// Free of com.intellij and of Compose: the panel supplies the callback that
+// tells the IDE that a file changed, and everything else runs under plain JUnit.
 package com.inferstep.atlas.session
 
 import java.io.File
 
-/** Result of stat-ing a workspace-relative path. */
-data class PathStat(
-    val exists: Boolean,
-    /** Milliseconds since the epoch, or null when the platform cannot say. */
-    val mtimeMs: Long? = null,
-)
-
 /**
- * The local view of the workspace the proxy edits.
+ * The local view of the workspace that the harness program changes.
  *
  * [root] is null when there is no folder open (a chat-only session); every
  * read then degrades to "not readable here", which is the honest answer, and
- * the callers treat it as such (no diff, inconclusive mismatch verdicts).
+ * the callers show no diff.
  */
 interface Workspace {
     val root: String?
@@ -30,10 +21,7 @@ interface Workspace {
      * or resolves outside [root]. */
     fun readText(relativePath: String): String?
 
-    /** Stat a workspace-relative path. Never throws. */
-    fun stat(relativePath: String): PathStat
-
-    /** The proxy changed this path. The IDE updates its VFS from disk on its
+    /** The harness program changed this path. The IDE updates its VFS from disk on its
      * own, but a tool window can be the only thing looking at a new file, so
      * the UI refreshes it here rather than waiting. */
     fun changed(relativePath: String) {}
@@ -59,14 +47,6 @@ class LocalWorkspace(
             // is "can't show this", never an exception out of a diff.
             null
         }
-    }
-
-    override fun stat(relativePath: String): PathStat {
-        val file = resolve(relativePath) ?: return PathStat(false)
-        if (!file.exists()) {
-            return PathStat(false)
-        }
-        return PathStat(true, file.lastModified())
     }
 
     override fun changed(relativePath: String) {

@@ -373,6 +373,138 @@ func TestOverflowCutsRecentResult(t *testing.T) {
 	}
 }
 
+func TestTunedMaskingKeepsFiveSteps(t *testing.T) {
+	big := strings.Repeat("old line\n", 2000)
+	// Six steps. The second one is the oldest of the five newest steps, and it has two results.
+	request := func(result1, result2, result3, result4 string) []byte {
+		twoCalls := []any{
+			map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{
+				map[string]any{"id": "call_2", "type": "function", "function": map[string]any{"name": "read", "arguments": `{"filePath":"b.go"}`}},
+				map[string]any{"id": "call_3", "type": "function", "function": map[string]any{"name": "read", "arguments": `{"filePath":"c.go"}`}},
+			}},
+			map[string]any{"role": "tool", "tool_call_id": "call_2", "content": result2},
+			map[string]any{"role": "tool", "tool_call_id": "call_3", "content": result3},
+		}
+		return marshal(t, agentRequest(readStep("call_1", "big.go", result1), twoCalls, readStep("call_4", "d.go", result4),
+			readStep("call_5", "e.go", "e\n"), readStep("call_6", "f.go", "f\n"), readStep("call_7", "g.go", "g\n")))
+	}
+	original := request(big, "b\n", "c\n", "d\n")
+	threeResultsKept := request("[result removed: read of big.go, 2000 lines]", "[result removed: read of b.go, 1 lines]",
+		"[result removed: read of c.go, 1 lines]", "[result removed: read of d.go, 1 lines]")
+	fiveStepsKept := request("[result removed: read of big.go, 2000 lines]", "b\n", "c\n", "d\n")
+	for _, tc := range []struct {
+		name           string
+		masking, tuned bool
+		userAgent      string
+		want           []byte
+	}{
+		{"switch off", true, false, recordedUserAgent, threeResultsKept},
+		{"switch on", true, true, recordedUserAgent, fiveStepsKept},
+		{"switch on, client with no profile", true, true, "other-client/1.0", threeResultsKept},
+		{"switch on, masking off", false, true, recordedUserAgent, original},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL,
+				Masking: tc.masking, MaskingTuned: tc.tuned, ContextTokens: 32768,
+			})
+
+			postChatFrom(t, server, "Bearer client", tc.userAgent, original)
+
+			if sent := <-chats; !bytes.Equal(sent, tc.want) {
+				t.Errorf("engine received\n%s\nwant\n%s", sent, tc.want)
+			}
+		})
+	}
+}
+
+func TestTunedMaskingThreshold(t *testing.T) {
+	request := func(result1, result2, result3 string) []byte {
+		return marshal(t, agentRequest(readStep("call_1", "big.go", result1), readStep("call_2", "b.go", result2), readStep("call_3", "c.go", result3),
+			readStep("call_4", "d.go", "d\n"), readStep("call_5", "e.go", "e\n"), readStep("call_6", "f.go", "f\n")))
+	}
+	base := len(request("", "b\n", "c\n"))
+	belowThreshold := request(strings.Repeat("x", maskFromTokens-1-base), "b\n", "c\n")
+	atThreshold := request(strings.Repeat("x", maskFromTokens-base), "b\n", "c\n")
+	threeResultsKept := request("[result removed: read of big.go, 1 lines]", "[result removed: read of b.go, 1 lines]", "[result removed: read of c.go, 1 lines]")
+	fiveStepsKept := request("[result removed: read of big.go, 1 lines]", "b\n", "c\n")
+	for _, tc := range []struct {
+		name           string
+		tuned          bool
+		original, want []byte
+	}{
+		{"switch off, 16383 tokens", false, belowThreshold, belowThreshold},
+		{"switch on, 16383 tokens", true, belowThreshold, belowThreshold},
+		{"switch off, 16384 tokens", false, atThreshold, threeResultsKept},
+		{"switch on, 16384 tokens", true, atThreshold, fiveStepsKept},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Masking: true, MaskingTuned: tc.tuned, ContextTokens: 32768,
+			})
+
+			postChatFrom(t, server, "Bearer client", recordedUserAgent, tc.original)
+
+			if sent := <-chats; !bytes.Equal(sent, tc.want) {
+				t.Errorf("engine received\n%s\nwant\n%s", sent, tc.want)
+			}
+		})
+	}
+}
+
+// The five steps stay only when they fit. If they do not, the request is the same as with the switch off, so it fits too.
+func TestTunedMaskingOverflow(t *testing.T) {
+	request := func(result1, result2, result3, result6 string) []byte {
+		return marshal(t, agentRequest(readStep("call_1", "a.go", result1), readStep("call_2", "b.go", result2), readStep("call_3", "c.go", result3),
+			readStep("call_4", "d.go", "d\n"), readStep("call_5", "e.go", "e\n"), readStep("call_6", "f.go", result6)))
+	}
+	hundredLines, newest := strings.Repeat("old line\n", 100), strings.Repeat("new line\n", 200)
+	original := request(hundredLines, hundredLines, "c\n", newest)
+	fiveStepsKept := request("[result removed: read of a.go, 100 lines]", hundredLines, "c\n", newest)
+	removed1, removed2, removed3 := "[result removed: read of a.go, 100 lines]", "[result removed: read of b.go, 100 lines]", "[result removed: read of c.go, 1 lines]"
+	threeResultsKept := request(removed1, removed2, removed3, newest)
+	// With a budget of this size, 4 is the smallest number of removed lines that fits.
+	newestCut := request(removed1, removed2, removed3,
+		strings.Repeat("new line\n", 98)+"[4 lines removed by ATLAS]\n"+strings.Repeat("new line\n", 98))
+	for _, tc := range []struct {
+		name    string
+		tuned   bool
+		budget  int
+		want    []byte
+		outcome string
+		masked  int
+	}{
+		{"switch off, five steps fit", false, len(fiveStepsKept), threeResultsKept, "overflow_masked", 3},
+		{"switch on, five steps fit", true, len(fiveStepsKept), fiveStepsKept, "overflow_masked", 1},
+		{"switch off, three results fit", false, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3},
+		{"switch on, three results fit", true, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3},
+		{"switch off, only a cut fits", false, len(newestCut), newestCut, "overflow_cut", 3},
+		{"switch on, only a cut fits", true, len(newestCut), newestCut, "overflow_cut", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			var log bytes.Buffer
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+				Masking: true, MaskingTuned: tc.tuned, ContextTokens: 4096 + tc.budget, // The request asks for 4096 output tokens.
+			})
+
+			postChatFrom(t, server, "Bearer client", recordedUserAgent, original)
+
+			sent := <-chats
+			if !bytes.Equal(sent, tc.want) || len(sent) > tc.budget {
+				t.Errorf("engine received %d tokens for a budget of %d\n%s\nwant\n%s", len(sent), tc.budget, sent, tc.want)
+			}
+			records := maskRecords(t, &log)
+			if len(records) != 1 || records[0].Outcome != tc.outcome || records[0].Masked != tc.masked || records[0].Sent != len(sent) {
+				t.Errorf("mask records = %+v, want outcome %s with %d masked results and %d tokens", records, tc.outcome, tc.masked, len(sent))
+			}
+		})
+	}
+}
+
 func TestOverflowKeepsContextError(t *testing.T) {
 	const contextError = `{"error":{"type":"exceed_context_size_error","message":"too long","n_ctx":32},"engine_extension":1.00}`
 	for _, masking := range []bool{false, true} {
@@ -472,33 +604,37 @@ func storedMessages(t *testing.T, path string) []openai.Message {
 }
 
 func TestMaskingKeepsSessionHistory(t *testing.T) {
-	steps := [][]any{readStep("call_1", "big.go", strings.Repeat("old line\n", 2000)),
-		readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n")}
+	steps := [][]any{readStep("call_1", "big.go", strings.Repeat("old line\n", 2000)), readStep("call_2", "b.go", "b\n"),
+		readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n"), readStep("call_5", "e.go", "e\n"), readStep("call_6", "f.go", "f\n")}
 	first := marshal(t, agentRequest(steps...))
-	later := marshal(t, agentRequest(append(steps, readStep("call_5", "e.go", "e\n"))...))
-	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
-	dir := t.TempDir()
-	server := newChatServer(t, ChatCompletions{
-		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Masking: true, ContextTokens: 32768,
-		Sessions: session.NewStore(session.Options{DataDir: dir}),
-	})
+	later := marshal(t, agentRequest(append(steps, readStep("call_7", "g.go", "g\n"))...))
 	var original openai.Request
 	if err := json.Unmarshal(later, &original); err != nil {
 		t.Fatal(err)
 	}
-	stored := filepath.Join(dir, "sessions", session.Identify("", http.Header{}, original.Messages).String(), "messages")
+	for _, tuned := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tuned=%v", tuned), func(t *testing.T) {
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			dir := t.TempDir()
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Masking: true, MaskingTuned: tuned, ContextTokens: 32768,
+				Sessions: session.NewStore(session.Options{DataDir: dir}),
+			})
+			stored := filepath.Join(dir, "sessions", session.Identify("", http.Header{}, original.Messages).String(), "messages")
 
-	for i, tc := range []struct {
-		body []byte
-		rows int
-	}{{first, 10}, {first, 10}, {later, 12}} { // The second request is a retry.
-		postChat(t, server, "Bearer client", tc.body)
-		if sent := <-chats; !bytes.Contains(sent, []byte("[result removed: read of big.go, 2000 lines]")) {
-			t.Fatalf("request %d was not masked", i)
-		}
-		if got := storedMessages(t, stored); !reflect.DeepEqual(got, original.Messages[:tc.rows]) {
-			t.Errorf("request %d: session holds %+v, want the first %d original messages", i, got, tc.rows)
-		}
+			for i, tc := range []struct {
+				body []byte
+				rows int
+			}{{first, 14}, {first, 14}, {later, 16}} { // The second request is a retry.
+				postChatFrom(t, server, "Bearer client", recordedUserAgent, tc.body)
+				if sent := <-chats; !bytes.Contains(sent, []byte("[result removed: read of big.go, 2000 lines]")) {
+					t.Fatalf("request %d was not masked", i)
+				}
+				if got := storedMessages(t, stored); !reflect.DeepEqual(got, original.Messages[:tc.rows]) {
+					t.Errorf("request %d: session holds %+v, want the first %d original messages", i, got, tc.rows)
+				}
+			}
+		})
 	}
 }
 
@@ -552,27 +688,39 @@ func TestMaskingLeavesOtherRequests(t *testing.T) {
 }
 
 func TestMaskingCompactionCall(t *testing.T) {
-	request := func(oldest string) []byte {
-		body := agentRequest(readStep("call_1", "big.go", oldest),
-			readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n"))
+	request := func(result1, result2, result3 string) []byte {
+		body := agentRequest(readStep("call_1", "big.go", result1), readStep("call_2", "b.go", result2), readStep("call_3", "c.go", result3),
+			readStep("call_4", "d.go", "d\n"), readStep("call_5", "e.go", "e\n"), readStep("call_6", "f.go", "f\n"))
 		delete(body, "tools")
 		body["messages"] = append(body["messages"].([]any), map[string]any{"role": "user", "content": profiles.Compaction.SummaryPrompts[1] + "."})
 		return marshal(t, body)
 	}
-	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
-	var log bytes.Buffer
-	server := newChatServer(t, ChatCompletions{
-		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
-		Masking: true, ContextTokens: 32768, CompactionPrompts: profiles.Compaction.SummaryPrompts,
-	})
+	const removed = "[result removed: read of big.go, 2000 lines]"
+	for _, tc := range []struct {
+		name  string
+		tuned bool
+		want  []byte
+	}{
+		{"three results", false, request(removed, "[result removed: read of b.go, 1 lines]", "[result removed: read of c.go, 1 lines]")},
+		{"five steps", true, request(removed, "b\n", "c\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			var log bytes.Buffer
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+				Masking: true, MaskingTuned: tc.tuned, ContextTokens: 32768, CompactionPrompts: profiles.Compaction.SummaryPrompts,
+			})
 
-	postChat(t, server, "Bearer client", request(strings.Repeat("old line\n", 2000)))
+			postChatFrom(t, server, "Bearer client", recordedUserAgent, request(strings.Repeat("old line\n", 2000), "b\n", "c\n"))
 
-	if sent, want := <-chats, request("[result removed: read of big.go, 2000 lines]"); !bytes.Equal(sent, want) {
-		t.Errorf("engine received\n%s\nwant\n%s", sent, want)
-	}
-	if records := maskRecords(t, &log); len(records) != 1 || records[0].Outcome != "masked" || !records[0].Compaction {
-		t.Errorf("mask records = %+v", records)
+			if sent := <-chats; !bytes.Equal(sent, tc.want) {
+				t.Errorf("engine received\n%s\nwant\n%s", sent, tc.want)
+			}
+			if records := maskRecords(t, &log); len(records) != 1 || records[0].Outcome != "masked" || !records[0].Compaction {
+				t.Errorf("mask records = %+v", records)
+			}
+		})
 	}
 }
 

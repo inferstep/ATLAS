@@ -1,258 +1,98 @@
-// Unit tests for PermissionFlow: auto-allow for session-approved tools,
-// prompt/settle round trips (once/session/deny), first-answer-wins,
-// remote permission_denied dismissal, turn-end cleanup, and advisory
-// POST error reporting.
+// Each permission request opens a prompt, and only the user's answer goes to the program.
 
-import { describe, expect, it } from 'vitest';
-import type { PermissionDecisionRequest, PermissionRequestEventData } from '../src/client/types';
-import {
-	PermissionFlow,
-	commandOf,
-	type DismissReason,
-	type PendingPermission,
-	type PermissionChoice,
-	type PermissionPoster,
-	type PermissionUi,
-} from '../src/session/permissionFlow';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { PermissionAnswer, PermissionRequestEventData } from '../src/client/types';
+import { PermissionFlow, type PendingPermission, type PermissionChoice } from '../src/session/permissionFlow';
 
-function request(tool: string, id = `call-${tool}`): PermissionRequestEventData {
-	return { tool_name: tool, args: { path: 'a.py' }, message: `run ${tool}?`, tool_call_id: id };
-}
+const write: PermissionRequestEventData = {
+	tool_name: 'write_file',
+	args: { path: 'a.py' },
+	message: 'Allow write_file for a.py?',
+	tool_call_id: 'permission-1',
+};
+const edit: PermissionRequestEventData = { ...write, tool_name: 'edit_file', tool_call_id: 'permission-2' };
 
-function fakePoster(failWith?: Error): PermissionPoster & { decisions: PermissionDecisionRequest[] } {
-	return {
-		decisions: [],
-		async postPermissionDecision(decision: PermissionDecisionRequest): Promise<void> {
-			this.decisions.push(decision);
-			if (failWith) {
-				throw failWith;
-			}
-		},
-	};
-}
+let answers: PermissionAnswer[];
+let prompts: PendingPermission[];
+let dismissed: PendingPermission[];
+let allowedTools: Set<string>;
+let flow: PermissionFlow;
+const harness = { answer: (answer: PermissionAnswer) => { answers.push(answer); } };
 
-interface UiEvent {
-	kind: 'prompt' | 'dismiss' | 'auto-allow' | 'post-error';
-	pending?: PendingPermission;
-	reason?: DismissReason;
-	toolName?: string;
-	error?: unknown;
-}
-
-function fakeUi(): PermissionUi & { events: UiEvent[] } {
-	return {
-		events: [],
-		onPrompt(pending) {
-			this.events.push({ kind: 'prompt', pending });
-		},
-		onDismiss(pending, reason) {
-			this.events.push({ kind: 'dismiss', pending, reason });
-		},
-		onAutoAllow(toolName) {
-			this.events.push({ kind: 'auto-allow', toolName });
-		},
-		onPostError(toolName, error) {
-			this.events.push({ kind: 'post-error', toolName, error });
-		},
-	};
-}
-
-/**
- * Let the work the code launched run: the queued microtasks behind a
- * fire-and-forget decision POST. Named for the wait, not the prompt:
- * `PendingPermission.settle()` already means "answer this request".
- */
-const letTheLaunchedWorkRun = () => new Promise((resolve) => setImmediate(resolve));
+beforeEach(() => {
+	answers = [];
+	prompts = [];
+	dismissed = [];
+	allowedTools = new Set();
+	flow = new PermissionFlow(allowedTools, {
+		onPrompt: (pending) => { prompts.push(pending); },
+		onDismiss: (pending) => { dismissed.push(pending); },
+	});
+});
 
 describe('PermissionFlow', () => {
-	it('auto-answers allow/once for a session-allowed tool, no prompt', async () => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const allowed = new Set(['edit_file']);
-		const flow = new PermissionFlow(allowed, ui);
-
-		flow.handleRequest(poster, 'sess-1', request('edit_file'));
-		await letTheLaunchedWorkRun();
-
-		// TUI convention: auto-allow posts scope "once", not "session".
-		expect(poster.decisions).toEqual([
-			{ session_id: 'sess-1', tool_call_id: 'call-edit_file', decision: 'allow', scope: 'once' },
-		]);
-		expect(ui.events).toEqual([{ kind: 'auto-allow', toolName: 'edit_file' }]);
-	});
-
-	it.each<[PermissionChoice, PermissionDecisionRequest['decision'], PermissionDecisionRequest['scope'], string[]]>([
-		// Allow-once must NOT touch the session allowlist.
+	it.each<[PermissionChoice, PermissionAnswer['decision'], PermissionAnswer['scope'], string[]]>([
 		['allow-once', 'allow', 'once', []],
 		['allow-session', 'allow', 'session', ['write_file']],
 		['deny', 'deny', 'once', []],
-	])('prompts for an unlisted tool and, on %s, posts %s/%s', async (choice, decision, scope, allowlist) => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const allowed = new Set<string>();
-		const flow = new PermissionFlow(allowed, ui);
+	])('sends the answer %s as %s with the scope %s', (choice, decision, scope, toolsAfter) => {
+		flow.handleRequest(harness, write);
 
-		flow.handleRequest(poster, 'sess-1', request('write_file'));
-		expect(ui.events).toHaveLength(1);
-		expect(ui.events[0].kind).toBe('prompt');
-		const pending = ui.events[0].pending!;
-		expect(pending.request.tool_name).toBe('write_file');
+		prompts[0].settle(choice);
 
-		expect(pending.settle(choice)).toBe(true);
-		await letTheLaunchedWorkRun();
-
-		expect(poster.decisions).toEqual([
-			{ session_id: 'sess-1', tool_call_id: 'call-write_file', decision, scope },
-		]);
-		expect([...allowed]).toEqual(allowlist);
-		expect(ui.events.at(-1)).toMatchObject({ kind: 'dismiss', reason: 'answered' });
-		expect(pending.choice).toBe(choice);
+		expect(answers).toEqual([{ tool_call_id: 'permission-1', decision, scope }]);
+		expect([...allowedTools]).toEqual(toolsAfter);
+		expect(dismissed).toEqual([prompts[0]]);
+		expect(prompts[0].choice).toBe(choice);
 	});
 
-	it('first answer wins — the second settle is a no-op', async () => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
+	it('asks the user also for a tool that is allowed for the session', () => {
+		allowedTools.add('write_file');
 
-		flow.handleRequest(poster, 'sess-4', request('write_file'));
-		const pending = ui.events[0].pending!;
+		flow.handleRequest(harness, write);
 
-		expect(pending.settle('allow-once')).toBe(true);
-		expect(pending.settle('deny')).toBe(false);
-		await letTheLaunchedWorkRun();
-
-		expect(poster.decisions).toHaveLength(1);
-		expect(poster.decisions[0].decision).toBe('allow');
-		expect(pending.choice).toBe('allow-once');
+		expect(prompts).toHaveLength(1);
+		expect(answers).toEqual([]);
 	});
 
-	it('remote permission_denied dismisses the matching prompt; later settle is a no-op', async () => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
+	// The program sets one_time_only on a deletion. The name alone is enough.
+	it.each([{ one_time_only: true }, {}])('allows a deletion one time only, with %j', (mark) => {
+		flow.handleRequest(harness, { ...write, tool_name: 'delete_file', ...mark });
 
-		flow.handleRequest(poster, 'sess-5', request('write_file'));
-		const pending = ui.events[0].pending!;
+		prompts[0].settle('allow-session');
 
-		flow.handleDenied('write_file');
-		expect(ui.events.at(-1)).toMatchObject({ kind: 'dismiss', reason: 'denied-remote' });
-
-		expect(pending.settle('allow-once')).toBe(false);
-		await letTheLaunchedWorkRun();
-		expect(poster.decisions).toHaveLength(0);
+		expect(answers).toEqual([{ tool_call_id: 'permission-1', decision: 'allow', scope: 'once' }]);
+		expect([...allowedTools]).toEqual([]);
 	});
 
-	it('permission_denied for a tool with no open prompt is a no-op', () => {
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
-		flow.handleDenied('write_file');
-		expect(ui.events).toHaveLength(0);
+	it('takes the first answer and ignores the second', () => {
+		flow.handleRequest(harness, write);
+
+		expect(prompts[0].settle('allow-once')).toBe(true);
+		expect(prompts[0].settle('deny')).toBe(false);
+
+		expect(answers).toEqual([{ tool_call_id: 'permission-1', decision: 'allow', scope: 'once' }]);
 	});
 
-	it('endTurn dismisses all open prompts and blocks late answers', async () => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
-
-		flow.handleRequest(poster, 'sess-6', request('write_file', 'call-1'));
-		flow.handleRequest(poster, 'sess-6', request('edit_file', 'call-2'));
-		const first = ui.events[0].pending!;
+	it('closes each open prompt at the end of the task, and sends no late answer', () => {
+		flow.handleRequest(harness, write);
+		flow.handleRequest(harness, edit);
 
 		flow.endTurn();
-		const dismissals = ui.events.filter((e) => e.kind === 'dismiss');
-		expect(dismissals).toHaveLength(2);
-		expect(dismissals.every((e) => e.reason === 'turn-ended')).toBe(true);
 
-		expect(first.settle('allow-once')).toBe(false);
-		await letTheLaunchedWorkRun();
-		expect(poster.decisions).toHaveLength(0);
+		expect(dismissed).toEqual(prompts);
+		expect(prompts[0].settle('allow-once')).toBe(false);
+		expect(prompts[0].choice).toBeUndefined();
+		expect(answers).toEqual([]);
 	});
 
-	it('settleById routes to the right prompt; unknown ids are no-ops', async () => {
-		const poster = fakePoster();
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
-
-		flow.handleRequest(poster, 'sess-7', request('write_file', 'call-1'));
-		flow.handleRequest(poster, 'sess-7', request('edit_file', 'call-2'));
-		const second = ui.events[1].pending!;
+	it('gives the answer of a card to the prompt with its number', () => {
+		flow.handleRequest(harness, write);
+		flow.handleRequest(harness, edit);
 
 		expect(flow.settleById(9999, 'deny')).toBe(false);
-		expect(flow.settleById(second.id, 'allow-once')).toBe(true);
-		await letTheLaunchedWorkRun();
+		expect(flow.settleById(prompts[1].id, 'allow-once')).toBe(true);
 
-		expect(poster.decisions).toEqual([
-			{ session_id: 'sess-7', tool_call_id: 'call-2', decision: 'allow', scope: 'once' },
-		]);
-	});
-
-	it('reports POST failures via onPostError instead of throwing', async () => {
-		const boom = new Error('proxy 500');
-		const poster = fakePoster(boom);
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(), ui);
-
-		flow.handleRequest(poster, 'sess-8', request('write_file'));
-		ui.events[0].pending!.settle('allow-once');
-		await letTheLaunchedWorkRun();
-
-		expect(ui.events.at(-1)).toMatchObject({ kind: 'post-error', toolName: 'write_file', error: boom });
-	});
-
-	it('auto-allow POST failure also routes to onPostError', async () => {
-		const boom = new Error('proxy 500');
-		const poster = fakePoster(boom);
-		const ui = fakeUi();
-		const flow = new PermissionFlow(new Set(['edit_file']), ui);
-
-		flow.handleRequest(poster, 'sess-9', request('edit_file'));
-		await letTheLaunchedWorkRun();
-
-		expect(ui.events.at(-1)).toMatchObject({ kind: 'post-error', toolName: 'edit_file', error: boom });
-	});
-});
-
-// One "Allow for Session" on a deletion used to answer every later deletion
-// in the conversation without the user seeing which file. The unmarked case
-// is a proxy that does not send one_time_only.
-describe('deletions are approved one file at a time', () => {
-	it.each([true, false])('never approves a deletion for the session (marked=%s)', async (marked) => {
-		const deletion = (id: string): PermissionRequestEventData => ({
-			tool_name: 'delete_file',
-			args: { path: 'important.db' },
-			message: 'Allow this one deletion? important.db',
-			tool_call_id: id,
-			...(marked ? { one_time_only: true } : {}),
-		});
-		const allowed = new Set<string>();
-		const ui = fakeUi();
-		const poster = fakePoster();
-		const flow = new PermissionFlow(allowed, ui);
-
-		flow.handleRequest(poster, 's', deletion('c1'));
-		const first = ui.events.find((e) => e.kind === 'prompt')?.pending;
-		expect(first).toBeDefined();
-		first?.settle('allow-session');
-		await letTheLaunchedWorkRun();
-		expect(poster.decisions[0]).toMatchObject({ decision: 'allow', scope: 'once' });
-		expect(allowed.has('delete_file')).toBe(false);
-
-		// Even an allowlist entry from elsewhere answers nothing.
-		allowed.add('delete_file');
-		flow.handleRequest(poster, 's', deletion('c2'));
-		expect(ui.events.filter((e) => e.kind === 'prompt')).toHaveLength(2);
-		expect(ui.events.some((e) => e.kind === 'auto-allow')).toBe(false);
-	});
-});
-
-// Approval is the only per-command control, so the card shows the command
-// whole. Condensed to 117 characters, the end of a chain was never seen.
-describe('commandOf', () => {
-	it('returns the whole command, and nothing for a call that runs none', () => {
-		const long =
-			'cd tests && python3 -m pytest -q test_api.py test_models.py test_views.py 2>&1 | tail -n 40 && cd .. && rm -rf src/legacy data/ && git checkout -- .';
-		expect(commandOf({ command: long })).toBe(long);
-		expect(commandOf({ path: 'a.py' })).toBeUndefined();
-		expect(commandOf(null)).toBeUndefined();
+		expect(answers).toEqual([{ tool_call_id: 'permission-2', decision: 'allow', scope: 'once' }]);
 	});
 });

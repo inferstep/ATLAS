@@ -36,7 +36,7 @@ class ProtocolIsolationTest {
         // Guards against passing because the walk found nothing.
         val names = sources.map { it.name }
         val expected =
-            listOf("Types.kt", "Sse.kt", "AtlasClient.kt", "TurnManager.kt", "ChatSession.kt")
+            listOf("Types.kt", "AtlasClient.kt", "TurnManager.kt", "ChatSession.kt")
         assertTrue(names.containsAll(expected), "expected $expected in $names")
 
         val offenders =

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import adapters
+import scoring
 import symbols
 from stage_telemetry import STAGES
 import test_stage_switches
@@ -76,6 +77,28 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(flow):
     assert stage_outcomes(frames) == {
         **{name: "not reached" for name in STAGES},
         "probe": "the first reply was supplied", "early_exit": "ran"}
+
+
+def test_a_passing_first_reply_with_a_byte_order_mark_leaves_with_the_same_bytes(flow):
+    first_reply = json.loads(FIXTURE.read_text())
+    first_reply["code"] = "\ufeff" + first_reply["code"]
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert response["passed"] is True
+    assert response["phase_solved"] == "first_reply"
+    assert response["code"] == first_reply["code"]
+    assert FakeEngine.requests == []
+
+
+def test_interactive_lint_gives_the_same_result_with_a_byte_order_mark():
+    code = "import sys\nwhile True:\n    sys.stdin.read(1)\n"
+    expected = scoring.interactive_lint(code)
+    assert expected[0] is False
+    assert scoring.interactive_lint("\ufeff" + code) == expected
 
 
 def test_an_empty_first_reply_that_leaves_stays_empty(flow):

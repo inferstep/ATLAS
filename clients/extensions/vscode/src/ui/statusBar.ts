@@ -1,24 +1,19 @@
 // Status bar item fed by a GET /ready poll. Polling pauses while a turn is
-// streaming (the SSE connection is proof of connectivity, and /ready hits
-// three downstream health checks).
+// streaming (the SSE connection is proof of connectivity, and /ready makes
+// the endpoint ask its engine).
 
 import * as vscode from 'vscode';
-import { AtlasApiError, AtlasClient } from '../client/atlasClient';
-import type { ReadyResponse } from '../client/types';
+import type { AtlasClient, EndpointState } from '../client/atlasClient';
 
-/** Provides the current client config; chatView owns token resolution. */
-export type ClientFactory = () => Promise<AtlasClient>;
+/** Gives a client for the current settings. */
+export type ClientFactory = () => AtlasClient;
 
-type State = 'ready' | 'starting' | 'unreachable' | 'unauthorized';
-
-const TOKEN_REJECTED = 'the proxy rejected the token (401)';
-
-/** Human labels for the /ready gates, in display order. */
-const GATE_LABELS: [keyof ReadyResponse, string][] = [
-	['inference', 'inference'],
-	['sandbox', 'sandbox'],
-	['v3', 'v3 service'],
-];
+/** The tooltip text for each state. */
+const STATE_DETAILS: Record<EndpointState, string> = {
+	ready: 'ready',
+	starting: 'starting, the engine does not answer yet',
+	unreachable: 'not reachable',
+};
 
 export class StatusBar implements vscode.Disposable {
 	private readonly item: vscode.StatusBarItem;
@@ -72,30 +67,11 @@ export class StatusBar implements vscode.Disposable {
 		if (this.streaming || this.disposed) {
 			return;
 		}
-		let client: AtlasClient;
-		try {
-			client = await this.clientFactory();
-		} catch {
-			return;
-		}
-		try {
-			const ready = await client.getReady();
-			if (ready.ready) {
-				this.render('ready', 'all gates passing');
-			} else {
-				const failing = GATE_LABELS.filter(([key]) => ready[key] !== true).map(([, label]) => label);
-				this.render('starting', failing.length > 0 ? `waiting on: ${failing.join(', ')}` : 'starting…');
-			}
-		} catch (error) {
-			if (error instanceof AtlasApiError && error.status === 401) {
-				this.render('unauthorized', TOKEN_REJECTED);
-			} else {
-				this.render('unreachable', 'the proxy is not reachable');
-			}
-		}
+		const state = await this.clientFactory().getReady();
+		this.render(state, STATE_DETAILS[state]);
 	}
 
-	private render(state: State, detail: string): void {
+	private render(state: EndpointState, detail: string): void {
 		switch (state) {
 			case 'ready':
 				this.item.text = '$(check) ATLAS';
@@ -109,12 +85,8 @@ export class StatusBar implements vscode.Disposable {
 				this.item.text = '$(warning) ATLAS';
 				this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
 				break;
-			case 'unauthorized':
-				this.item.text = '$(circle-slash) ATLAS';
-				this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
-				break;
 		}
-		this.item.tooltip = `ATLAS proxy: ${detail}`;
+		this.item.tooltip = `ATLAS endpoint: ${detail}`;
 	}
 
 	/** Status bar click → quick pick of the useful actions. */

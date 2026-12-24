@@ -4,18 +4,20 @@ name: jetbrains-plugin
 # ktlint, the tool-window tests, plugin project configuration, and a
 # distributable build. Kept out of test.yml's Go/Python matrix, like
 # vscode-extension.yml: the plugin is its own Gradle ecosystem and only
-# needs to run when its files change.
+# needs to run when its files or the harness program change.
 
 on:
   push:
     branches: [main, dev]
     paths:
       - 'clients/extensions/jetbrains/**'
+      - 'clients/harness/**'
       - '.github/workflows/jetbrains-plugin.yml'
   pull_request:
     branches: [main, dev]
     paths:
       - 'clients/extensions/jetbrains/**'
+      - 'clients/harness/**'
       - '.github/workflows/jetbrains-plugin.yml'
 
 concurrency:
@@ -45,6 +47,21 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+          cache-dependency-path: |
+            clients/extensions/jetbrains/*.gradle.kts
+            clients/extensions/jetbrains/gradle.lockfile
+            clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      # Gradle packs the files in bin/ and never starts Go.
+      - name: harness programs and licence
+        run: |
+          bash ../../harness/build-programs.sh bin
+          cp ../../../LICENSE bin/LICENSE
 
       # verifyPluginProjectConfiguration checks the sinceBuild/untilBuild
       # pair and the Kotlin API level against the target platform, so it
@@ -57,7 +74,7 @@ jobs:
       # fails with "Resolved 'x' which is not part of the dependency lock
       # state".
       - name: gate
-        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin
+        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin downloadGateFiles
 
       # The lock file is held against the one command that renews it, so a
       # lock file that the build would write differently -- a hand-edited
@@ -71,8 +88,8 @@ jobs:
       # The ZIP is what a user installs, so the release check reads it rather
       # than the build directory: one main jar, the declared id and version,
       # the two plugin icons the IDE reads by name from META-INF, the
-      # transport jars present, and no coroutine/stdlib copy, test class or
-      # checkout secret inside.
+      # six harness programs present and executable, the licence, the transport jars present, and no
+      # coroutine/stdlib copy, test class or checkout secret inside.
       - name: distribution contents
         run: bash scripts/check-distribution.sh
 
@@ -89,7 +106,13 @@ jobs:
   # product per job keeps each runner to two IDE downloads (the 2026.1 line it
   # compiles against and the current 2026.2 line), which fits a standard
   # runner's disk. The local release check runs all four products at once.
+  # The gate job, the verifier jobs and the CodeQL Kotlin job share one
+  # Gradle cache with one key: both setup-java steps above and in
+  # codeql.yml name the same cache-dependency-path. The verifier jobs
+  # wait for the gate job, restore that shared cache, and never save a
+  # cache of their own.
   verify-plugin:
+    needs: build-and-test
     name: verifier (${{ matrix.product }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -110,6 +133,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+          cache-dependency-path: |
+            clients/extensions/jetbrains/*.gradle.kts
+            clients/extensions/jetbrains/gradle.lockfile
+            clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
+          cache-read-only: true
 
       - name: verify ${{ matrix.product }}
         run: ./gradlew --no-daemon verifyPlugin -PatlasVerifyProducts=${{ matrix.product }}

@@ -16,7 +16,6 @@ The fixture tests/fixtures/verifier-bench holds three synthetic runs of a toy ta
 """
 import json
 import math
-import re
 import sys
 import threading
 import urllib.request
@@ -456,10 +455,9 @@ def a_reply(content, *calls) -> str:
 
 
 def test_the_summary_prompts_are_the_prompts_of_the_proxy():
-    go = (REPO / "services/proxy/internal/endpoint/profiles/compaction.go").read_text()
-    prompts = go.split("SummaryPrompts: []string{")[1].split("}")[0]
+    profile = json.loads((REPO / "services/proxy/profiles/clients/opencode.json").read_text(encoding="utf-8"))
 
-    assert tuple(re.findall(r'"(.+)",', prompts)) == inputs.SUMMARY_PROMPTS
+    assert tuple(profile["compaction"]["summary_prompts"]) == inputs.SUMMARY_PROMPTS
 
 
 def test_a_reply_to_a_summary_prompt_is_a_summary():

@@ -14,6 +14,7 @@
 # Other services' source trees (v3 doesn't need them)
 services/proxy/
 clients/tui/
+clients/harness/
 services/sandbox/
 services/inference/
 deploy/

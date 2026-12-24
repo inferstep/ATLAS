@@ -28,9 +28,11 @@ func TestNewEventIDFormat(t *testing.T) {
 	}
 }
 
+// 10 IDs find a constant generator. An ID has 32 random bits, so 1000 IDs
+// repeat by chance in about 1 of 8,600 runs.
 func TestNewEventIDsAreUnique(t *testing.T) {
 	seen := map[string]struct{}{}
-	for i := 0; i < 1000; i++ {
+	for i := 0; i < 10; i++ {
 		id := wire.NewEventID()
 		if _, dup := seen[id]; dup {
 			t.Fatalf("duplicate event id at iteration %d: %q", i, id)

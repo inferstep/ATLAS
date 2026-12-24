@@ -1,14 +1,13 @@
-// A run's outcome, from the done event (#236). Both clients showed only the
-// summary, so a stopped or failed run looked like a finished one until its
-// text was read. docs/reference/API.md: a missing status reads as incomplete.
+// A run's outcome, from the done event (#236): without it, a stopped or failed
+// run looks like a finished one. A missing status reads as incomplete.
 
 import type { DoneEventData } from '../client/types';
 
-/** The terminal statuses the proxy sends (services/proxy/internal/wire/messages.go, TerminalStatus). */
+/** The statuses with a style of their own in media/chat.css. */
 const KNOWN_STATUSES = new Set(['completed', 'incomplete', 'stopped', 'timed_out', 'failed']);
 
 export interface DoneOutcome {
-	/** done.summary; empty for a text-shaped turn. */
+	/** done.summary; the program sends an empty one. */
 	text: string;
 	/** done.status, or 'incomplete' when absent. */
 	status: string;

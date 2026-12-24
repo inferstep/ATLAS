@@ -4,14 +4,14 @@
     <vendor url="https://inferstep.com">inferstep</vendor>
 
     <description><![CDATA[
-        Use the ATLAS agent from your JetBrains IDE. The ATLAS tool window
-        holds a streaming chat against a local atlas-proxy, with inline
-        approval for the tool calls the proxy asks about, a side-by-side
-        diff of every file change, a warning when the proxy is editing a
-        different folder, and live model/V3 progress. A status bar item
-        reports the proxy's readiness, permission prompts also arrive as
-        native notifications, and the proxy URL, permission mode and token
-        are configured in the IDE (the token in its credential store).
+        Chat with your ATLAS endpoint in your JetBrains IDE. The model reads
+        and changes the files of the project folder, and it asks before each
+        change unless you pick another permission mode. The status bar shows
+        the state of the endpoint: ready, starting, or not reachable. Two
+        actions in the Tools menu show the saved turns of the endpoint and send
+        one test message. These actions need an installed ATLAS on the same
+        computer. The chat needs it too, unless the environment variable
+        ATLAS_API_KEY gives the key.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -83,17 +83,24 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 
-        <action id="Atlas.SetServiceTokenAction"
-                class="com.inferstep.atlas.ui.SetServiceTokenAction"
-                text="ATLAS: Set Service Token"
-                description="Store the atlas-proxy bearer token in the IDE credential store">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-
         <action id="Atlas.RefreshStatusAction"
                 class="com.inferstep.atlas.ui.RefreshStatusAction"
                 text="ATLAS: Refresh Status"
-                description="Probe /ready again">
+                description="Ask the endpoint for its state again">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <action id="Atlas.ShowSavedTurnsAction"
+                class="com.inferstep.atlas.ui.ShowSavedTurnsAction"
+                text="ATLAS: Show Saved Turns"
+                description="Show the turns that the ATLAS endpoint saved">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <action id="Atlas.SendTestMessageAction"
+                class="com.inferstep.atlas.ui.SendTestMessageAction"
+                text="ATLAS: Send Test Message"
+                description="Send one test message to the ATLAS endpoint and show the saved turn">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 

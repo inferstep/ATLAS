@@ -29,12 +29,14 @@ jobs:
       fail-fast: false
       matrix:
         # The module's name labels its checks; dir is the folder it is in.
-        module: [proxy, tui]
+        module: [proxy, tui, harness]
         include:
           - module: proxy
             dir: services/proxy
           - module: tui
             dir: clients/tui
+          - module: harness
+            dir: clients/harness
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

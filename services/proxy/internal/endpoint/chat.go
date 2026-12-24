@@ -44,25 +44,70 @@ type ChatCompletions struct {
 	SessionSlots      bool              // With AgentSlot: give each session a slot of its own. Off, all agent turns ask for slot 0.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking bool
+	// MaskingTuned makes Masking keep the newest steps in full, as many as the client profile names, and not the 3 newest
+	// results (#1183). It has no effect without Masking or for a client that no profile recognizes. Off by default.
+	MaskingTuned bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
-	ContextTokens      int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
-	OutputTokens       int      // Output allowance that masking reserves when a request names no limit.
-	CompactionPrompts  []string // Starts of the summary instructions from the active profile.
+	// ShortToolView replaces the known tool texts of the client by the short texts of its profile in the engine request.
+	// Unknown texts stay unchanged. Off by default.
+	ShortToolView bool
+	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
+	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
+	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
+	// an applied change, and it removes a returned note from the request. A research switch, off by default.
+	EvidenceChain bool
+	// TextGates asks the model one time for a new reply when a final reply promises work and stops (#1193).
+	// It needs FormChecks, and it never blocks a reply. A research switch, off by default.
+	TextGates bool
+	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
+	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
+	ApplyGate bool
+	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
+	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
+	CompiledPrompt bool
+	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
+	// which it needs (#1188). A research switch, off by default.
+	SessionScope bool
+	// SessionRuleGate asks the model one time to select the next step again when a tool call goes against a rule that the
+	// user typed, such as "Never change a.py." (#1188). It needs FormChecks, and it never blocks a call. A research switch,
+	// off by default.
+	SessionRuleGate bool
+	// SessionRowRepair asks the model one time to select the next step again when a write or an edit defines a Python name
+	// that the session already defined in another file (#1188). It needs FormChecks, and it never blocks a call.
+	// A research switch, off by default.
+	SessionRowRepair bool
+	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
+	// It needs CompiledPrompt and the session store. A research switch, off by default.
+	PlanElement bool
+	// SessionRank adds old regions of the session to a compiled prompt, the best text match with the current request
+	// first (#1195). With no compiled prompt it does nothing. A research switch, off by default.
+	SessionRank bool
+	// SessionRecall brings back the best old region with a name that the newest model output has and the request does not
+	// show (#1188). It needs SessionRank. A research switch, off by default.
+	SessionRecall bool
+	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
+	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
+	SyntaxCheck       bool
+	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
+	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
+	CompactionPrompts []string // Starts of the summary instructions from the active profile.
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool
 	// Candidates sends each code write or edit of a checked reply to the V3 service (#1151). Off by default.
-	Candidates bool
-	V3URL      string        // Base URL of the V3 service.
-	V3Key      string        // Internal service token sent to the V3 service. Empty sends no Authorization header.
-	V3Limits   wire.V3Limits // The counts that bound the V3 work of one chat request.
+	Candidates  bool
+	V3URL       string          // Base URL of the V3 service.
+	V3Key       string          // Internal service token sent to the V3 service. Empty sends no Authorization header.
+	V3Limits    wire.V3Limits   // The counts that bound the V3 work of one chat request.
+	V3StagesOff map[string]bool // V3 stages to switch off for each request, each as false. Empty keeps each stage on.
 	// Score gives the score of the turn verifier for a reply and the deliver threshold, each nil when not known.
 	// nil means no turn verifier: the endpoint has none yet, so only tests set it.
 	Score func(openai.AssistantReply) (score, threshold *float64)
 
-	slots  *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
-	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
+	slots     *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
+	record    *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
+	keptSteps int            // engineBody sets it on its own copy when MaskingTuned applies. 0: keep the 3 newest results.
 }
 
 // Register adds the routes of the public interface (ADR 0022) to mux.
@@ -111,7 +156,14 @@ type chatFields struct {
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
-	passThrough   bool // Skip engineBody rewrites on Level 0 paths (plain chat and fallbacks).
+	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
+	recognized    bool // A client profile has the version of the client. The candidate step needs it.
+	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
+	toolView *toolView
+	unmasked unmaskedRequest // engineBody sets it when a packet can replace the old messages.
+	carried  []string        // The typed user messages from before a compaction, when the request has its session.
+	turn     *session.Turn   // The turn of the session that holds the plan, when the request has its session.
+	planned  bool            // The request made its one plan call.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +178,11 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(body, &fields); err != nil && !errors.As(err, &typeErr) {
 		// Let the engine return its own response to an unrecognized request.
 		fields = chatFields{}
+	}
+	fields.recognized = profiles.Client.Sent(r.UserAgent())
+	if h.EvidenceChain {
+		// Before the paths divide, so that no path gives a returned note to the engine or the session store.
+		body = editHistory(fields.Messages, body, removeNote)
 	}
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
@@ -190,6 +247,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	turn.RecordUserFacts()
+	fields.carried, fields.turn = carriedMessages(turn), turn
 	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
@@ -212,12 +270,13 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 			started = time.Now()
 			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
 			turn.RecordUserFacts()
+			fields.carried, fields.turn = carriedMessages(turn), turn
 			summary = h.summaryReply(turn, request)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
 		sent, _ := h.engineBody(ctx, stream.ID, fields, body)
-		resp, err := h.callEngine(ctx, sent)
+		resp, err := h.callEngine(ctx, h.withCompiledPrompt(ctx, stream.ID, fields, sent))
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
@@ -249,6 +308,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		return
 	}
 	body, _ = h.engineBody(ctx, id, fields, body) // A masking fault leaves the client body (Level 0).
+	body = h.withCompiledPrompt(ctx, id, fields, body)
 	started := time.Now()
 	outcome := "engine_unavailable"
 	var streamErr error

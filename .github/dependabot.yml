@@ -55,6 +55,15 @@ updates:
       go:
         patterns: ["*"]
 
+  - package-ecosystem: gomod
+    directory: /clients/harness
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+
   # The JetBrains plugin is its own Gradle build under clients/extensions/jetbrains.
   # The IntelliJ Platform Gradle Plugin and the IntelliJ Platform version are
   # pinned in the build and stay hand-managed: bumping the platform is a
@@ -142,4 +151,27 @@ updates:
     # project, so it moves by hand, as a base-image major does.
     ignore:
       - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # The development tools of the VS Code extension.
+  - package-ecosystem: npm
+    directory: /clients/extensions/vscode
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      # Vitest and its coverage package must have the same version, so they
+      # move together, also to a new major version.
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      # A new major version of another tool gets a pull request of its own.
+      npm:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    # Both follow engines.vscode in package.json, the oldest VS Code that the
+    # extension supports. VS Code 1.100 runs Node 20. Newer types would accept
+    # calls that this version does not have.
+    ignore:
+      - dependency-name: "@types/vscode"
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

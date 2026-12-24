@@ -4,15 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"testing"
+	"testing/fstest"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
 
 const (
 	wrote  = "Wrote file successfully: a.py"
-	edited = "Edited file successfully: a.py"
+	edited = "Edited a.py (1 replacement)"
 	failed = `{"error":{"type":"unknown","message":"Unable to use a.py"}}`
 )
 
@@ -80,6 +85,16 @@ func TestKnownText(t *testing.T) {
 		{"a failed read keeps the copy", []call{write,
 			{"read", `{"path":"a.py"}`, failed}}, written},
 
+		{"a write with an unknown result removes the copy of its file only", []call{write,
+			{"write", `{"path":"b.py","content":"b"}`, wrote}, {"write", `{"path":"a.py","content":"y"}`, "Saved: a.py"}},
+			map[string]string{"b.py": "b"}},
+		{"an edit with an unknown result removes the copy of its file only", []call{write,
+			{"write", `{"path":"b.py","content":"b"}`, wrote},
+			{"edit", `{"path":"a.py","oldString":"x = 1","newString":"y"}`, "Saved: a.py"}},
+			map[string]string{"b.py": "b"}},
+		{"a read with an unknown result keeps the copies", []call{write,
+			{"read", `{"path":"a.py"}`, "Contents of a.py:\ny"}}, written},
+
 		{"a command that can change files removes all copies", []call{write,
 			{"shell", `{"command":"sed -i s/x/y/ a.py"}`, "done"}}, none},
 		{"a failed command that can change files removes all copies", []call{write,
@@ -89,6 +104,8 @@ func TestKnownText(t *testing.T) {
 
 		{"another tool removes all copies", []call{write,
 			{"task", `{"prompt":"change a.py"}`, "done"}}, none},
+		{"a tool of the class other removes all copies", []call{write,
+			{"webfetch", `{"url":"http://localhost"}`, "text"}}, none},
 		{"the skill tool keeps the copies", []call{write,
 			{"skill", `{"name":"tests"}`, "text"}}, written},
 		{"a search tool keeps the copies", []call{write,
@@ -118,12 +135,90 @@ func TestKnownText(t *testing.T) {
 					openai.Message{Role: "tool", ToolCallID: id, Content: result})
 			}
 
-			got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+			got := KnownText(messages, verifier.Tools{Map: profiles.Tools})
 
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// A client with other names and other result forms needs a new profile only, and no new code.
+func TestAnotherProfileNeedsNoNewCode(t *testing.T) {
+	loaded, err := toolmap.Load(fstest.MapFS{"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {
+		"open": {"class": "read", "arguments": {"path": "file", "offset": "from", "limit": "count"},
+			"results": ["^<<.+ has \\d+ rows>>(\n\\d+[|].*)*$"],
+			"complete_read": {"first_row": "<<<path> has <lines> rows>>", "row": "<number>|", "cut_line": "[cut]", "line_limit": 100}},
+		"save": {"class": "write", "arguments": {"path": "file", "content": "body"}, "results": ["^Saved .+$"]},
+		"patch": {"class": "edit", "arguments": {"path": "file", "old_text": "find", "new_text": "put", "replace_all": "every"},
+			"results": ["^Patched .+$"]}}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := loaded[0].Tools
+	var messages []openai.Message
+	if err := json.Unmarshal([]byte(`[
+		{"role":"assistant","tool_calls":[
+			{"id":"1","type":"function","function":{"name":"open","arguments":"{\"file\":\"read.py\"}"}},
+			{"id":"2","type":"function","function":{"name":"save","arguments":"{\"file\":\"saved.py\",\"body\":\"b\"}"}},
+			{"id":"3","type":"function","function":{"name":"save","arguments":"{\"file\":\"patched.py\",\"body\":\"x x\"}"}},
+			{"id":"4","type":"function","function":{"name":"patch",
+				"arguments":"{\"file\":\"patched.py\",\"find\":\"x\",\"put\":\"y\",\"every\":true}"}}]},
+		{"role":"tool","tool_call_id":"1","content":"<<read.py has 2 rows>>\n1|a\n2|b"},
+		{"role":"tool","tool_call_id":"2","content":"Saved saved.py"},
+		{"role":"tool","tool_call_id":"3","content":"Saved patched.py"},
+		{"role":"tool","tool_call_id":"4","content":"Patched patched.py"}]`), &messages); err != nil {
+		t.Fatal(err)
+	}
+
+	known := KnownText(messages, verifier.Tools{Map: tools})
+
+	if want := map[string]string{"read.py": "a\nb", "saved.py": "b", "patched.py": "y y"}; !maps.Equal(known, want) {
+		t.Errorf("got %q, want %q", known, want)
+	}
+	for _, tc := range []struct{ tool, arguments, want string }{
+		{"save", `{"file":"a.py","body":"a\n"}`, `{"file":"a.py","body":"a\nB\n"}`},
+		{"patch", `{"file":"a.py","find":"a","put":"z"}`, `{"file":"a.py","find":"b","put":"B"}`},
+	} {
+		call := openai.ToolCall{Function: openai.FunctionCall{Name: tc.tool, Arguments: tc.arguments}}
+
+		got, ok := NewCall(call, "a\nb\n", "a\nB\n", tools)
+
+		if !ok || got.Function.Arguments != tc.want {
+			t.Errorf("%s: got %s, %v, want %s", tc.tool, got.Function.Arguments, ok, tc.want)
+		}
+	}
+}
+
+// Each result that the client really sent has a form that the shipped profile gives.
+func TestEachRecordedResultHasAKnownForm(t *testing.T) {
+	files, _ := filepath.Glob("../../../../tests/conformance/opencode/2.2.7-*.json")
+	inFolders, _ := filepath.Glob("../../../../tests/conformance/opencode/2.2.7-*/*.json")
+	results := 0
+	for _, file := range append(files, inFolders...) {
+		if filepath.Base(file) == "positions.json" {
+			continue // It is a list of turn positions, not a request.
+		}
+		var request struct {
+			Messages []openai.Message `json:"messages"`
+		}
+		readJSON(t, file, &request)
+		history := transcript.Derive(request.Messages, transcript.AgentTurn, nil)
+		for _, result := range history.Facts {
+			call, ok := history.CallForResult(result)
+			class := profiles.Tools.Class(call.Name)
+			if !ok || (class != toolmap.Read && !class.ChangesFile()) {
+				continue
+			}
+			results++
+			if verifier.Succeeded(*result.Text, false) && !profiles.Tools.KnownResult(call.Name, *result.Text) {
+				t.Errorf("%s, message %d: the result has no known form: %q", file, result.Message, *result.Text)
+			}
+		}
+	}
+	if results == 0 {
+		t.Error("the recorded requests have no result of a read, a write or an edit")
 	}
 }
 
@@ -178,7 +273,7 @@ func TestKeepsFiles(t *testing.T) {
 		`http --download localhost:8000/a.py`: false,
 		`http -o a.py localhost:8000/a.py`:    false,
 	} {
-		if got := keepsFiles(command); got != want {
+		if got := KeepsFiles(command); got != want {
 			t.Errorf("%q: got %v, want %v", command, got, want)
 		}
 	}
@@ -198,7 +293,7 @@ func TestKnownTextIgnoresAResultWithoutOneCall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+	got := KnownText(messages, verifier.Tools{Map: profiles.Tools})
 
 	if want := map[string]string{"a.py": "x"}; !maps.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -234,7 +329,7 @@ func TestKnownTextBeforeEachFailedCheckOfTheRecordedTurn(t *testing.T) {
 	}
 
 	for i, check := range failedChecks {
-		got := KnownText(body.Messages[:check], verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+		got := KnownText(body.Messages[:check], verifier.Tools{Map: profiles.Tools})
 
 		if got["total.py"] != want[i] {
 			t.Errorf("before message %d: got %q, want %q", check, got["total.py"], want[i])
@@ -245,7 +340,7 @@ func TestKnownTextBeforeEachFailedCheckOfTheRecordedTurn(t *testing.T) {
 	}
 
 	// The last message starts a new turn. The texts of the turn before it stay known.
-	got := KnownText(body.Messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+	got := KnownText(body.Messages, verifier.Tools{Map: profiles.Tools})
 	if got["total.py"] != want[len(want)-1] {
 		t.Errorf("in the next turn: got %q, want %q", got["total.py"], want[len(want)-1])
 	}

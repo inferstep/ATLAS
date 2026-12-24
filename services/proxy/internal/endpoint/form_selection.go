@@ -23,7 +23,8 @@ type formRun struct {
 	turn       *session.Turn
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form or loop.
+	repair     string                // The kind of the next repair: form, loop, or the name of a check in afterChecks.
+	newest     openai.SelectedReply  // The newest reply of the engine. Only its number is set when it could not be read.
 	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
@@ -57,7 +58,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		if len(failures) == 0 {
 			run.passed(number)
-			return run.improve(ctx, candidate)
+			return run.afterChecks(ctx, candidate)
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
@@ -71,9 +72,50 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		if !ok {
 			return run.levelZero(ctx, number+1)
 		}
+		body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 		stage = "repairing"
 		run.repair = repairKind(f)
 	}
+}
+
+// afterChecks does the steps that can change a reply that passed its checks.
+func (run *formRun) afterChecks(ctx context.Context, reply formCandidate) (formCandidate, error) {
+	reply, err := run.textGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
+	reply, err = run.sessionGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
+	reply, err = run.applyGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
+	return run.improve(ctx, reply)
+}
+
+// canRepair tells if a step of afterChecks can ask the model again.
+// It takes the newest reply from the token budget, which is not the reply of the client after a rejected repair.
+func (run *formRun) canRepair() bool {
+	return run.turn.RepairCount < formRepairLimit && run.request.spend(run.newest)
+}
+
+// askAgain asks the model for the reply again for a step of afterChecks. It gives false when there is no new reply.
+func (run *formRun) askAgain(ctx context.Context, reply formCandidate, failures []gates.Failure) (formCandidate, bool) {
+	// A failed count gives the reply from before the step, so the request stays at Level 1.
+	body, ok := run.prepareBody(ctx, run.id, run.fields, run.request.repairBody(reply, failures))
+	if !ok {
+		return formCandidate{}, false
+	}
+	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
+	run.repair = failures[0].Check // One repair for two checks has the kind of the first failure.
+	repaired, err := run.generate(ctx, body, nil, "repairing", run.newest.Candidate+1)
+	if err != nil {
+		run.Logger.Warn("repair failed", "request_id", run.id, "check", run.repair, "error", err)
+		return formCandidate{}, false
+	}
+	return repaired, true
 }
 
 // repairKind names the repair in the session record.
@@ -154,6 +196,7 @@ func (run *formRun) check(candidate *formCandidate) (failures []gates.Failure, e
 func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, number int) (formCandidate, error) {
 	run.levelDown(run.id, "check", 1)
 	if number == 1 {
+		run.fields.passThrough = true
 		run.record.setLevel(0)
 		return candidate, nil
 	}
@@ -163,11 +206,13 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
 	run.LoopChecks = false
+	run.fields.passThrough = true
 	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
 }
 
 func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Response, stage string, number int) (formCandidate, error) {
+	run.newest = openai.SelectedReply{Candidate: number}
 	publish := func(reasoning string) error { return run.progress(stage, number, reasoning) }
 	err := publish("")
 	if err == nil {
@@ -206,6 +251,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		return formCandidate{}, run.readFailure(number, err)
 	}
 	candidate.selected.Candidate = number
+	run.newest = candidate.selected
 	run.record.candidate(candidate.selected)
 	return candidate, nil
 }

@@ -29,9 +29,9 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 REPO = Path(__file__).resolve().parents[2]
-PROFILES = REPO / "services/proxy/internal/endpoint/profiles"
-SESSION_HEADER = (PROFILES / "session-header-2.2.7.txt").read_text(encoding="utf-8").strip()
-TITLE_PROMPT = (PROFILES / "title-2.2.7.txt").read_text(encoding="utf-8")
+PROFILES = REPO / "services/proxy/profiles/clients"
+SESSION_HEADER = json.loads((PROFILES / "opencode.json").read_text(encoding="utf-8"))["session_header"]
+TITLE_PROMPT = (PROFILES / "opencode-title.txt").read_text(encoding="utf-8")
 # About 4,000 tokens of system prompt, the same for each session, as one client sends it.
 SYSTEM_TEXT = (REPO / ".github/CONTRIBUTING.md").read_text(encoding="utf-8")[:16000]
 # Each tool result is about 1,000 tokens. Each session reads its own part of these files.

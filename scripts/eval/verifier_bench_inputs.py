@@ -62,7 +62,7 @@ CLAIM, EMPTY_REPLY = "claim", "empty reply"
 NOT_LABELLED = "this job has no label"
 NO_ANSWER = "the client sent no request after the summary"
 # The prompts of the client (OpenCode 2.2.7) that ask for a summary, as in
-# services/proxy/internal/endpoint/profiles/compaction.go. The client sends the last one to repair a summary.
+# services/proxy/profiles/clients/opencode.json. The client sends the last one to repair a summary.
 REPAIR_PROMPT = "The previous response did not fill in the required summary template"
 SUMMARY_PROMPTS = ("You MUST summarize the conversation", "Update the existing checkpoint in the conversation above",
                    REPAIR_PROMPT)

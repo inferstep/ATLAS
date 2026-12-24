@@ -84,8 +84,9 @@ python scripts/ci/production-readiness.py --list     # the gates
 python scripts/ci/production-readiness.py --only ruff
 ```
 
-The Python tests run in four processes when pytest-xdist is installed
-(`ci.txt` installs it). `--pytest-workers 1` runs them in one process.
+The Python tests of `make verify-full` and of the whole gate run in four
+processes when pytest-xdist is installed (`ci.txt` installs it). `make verify`
+runs them in one process. `--pytest-workers 1` runs them in one process.
 
 CI runs the same gates, so a green run here usually means a green pull
 request. An optional tool you haven't installed shows as `unavailable`,
@@ -343,13 +344,13 @@ How code should read (size, structure, abstractions, comments) is in
 functions, lines up to 100 characters. `ruff` runs in the gate; it does not check line length.
 
 **Go.** Format with `gofmt`. `go vet` and `staticcheck` run in the gate
-for `services/proxy/` and `clients/tui/`.
+for `services/proxy/`, `clients/tui/` and `clients/harness/`.
 
 New Go code is also linted with [golangci-lint](https://golangci-lint.run)
 (settings in `.golangci.yml`):
 
 ```bash
-cd services/proxy    # or tui
+cd services/proxy    # or clients/tui, or clients/harness
 golangci-lint run ./... --new-from-merge-base=origin/dev
 ```
 

@@ -210,7 +210,8 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
     try:
         request = urllib.request.Request(
             address + "/v1/chat/completions", data=json.dumps(recorded).encode(),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {CLIENT_KEY}"})
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {CLIENT_KEY}",
+                     "User-Agent": "opencode/latest/2.2.7/cli"})
         with urllib.request.urlopen(request, timeout=120) as response:
             reply_text = response.read().decode()
             calls = tool_calls_of(reply_text, stream)

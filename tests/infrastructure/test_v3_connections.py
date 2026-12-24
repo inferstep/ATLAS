@@ -213,7 +213,8 @@ def test_without_the_v3_service_the_client_still_gets_the_first_reply():
 
 
 @pytest.mark.parametrize("count, calls_by_stage", [
-    (34, {"plansearch": 10, "pr_cot": 4, "divsampling": 1}),
+    # The engine sends no thinking text, so Budget Forcing makes a second DivSampling call.
+    (34, {"plansearch": 10, "pr_cot": 4, "divsampling": 2}),
     (16, {"refinement": 6}),
 ], ids=["first request", "refinement turn"])
 def test_engine_speed_does_not_change_the_number_of_v3_model_calls(count, calls_by_stage):

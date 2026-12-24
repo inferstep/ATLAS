@@ -165,17 +165,17 @@ With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
 
 - **PlanSearch** generates structurally different implementation plans by extracting distinct constraint sets — one per allocated candidate slot the probe did not already fill (k-1). Its plan-construction and code-generation steps fan out across worker threads (`_fan_out` in `services/v3-service/stages/plan_search.py`), which makes it the only V3 stage that dispatches inference off the request thread. A worker inherits no ContextVar and no local from its parent, so request-scoped state reaches it on the request-scoped `LLMAdapter` — the same carrier as the cancellation scope. That is where the identity each inference call is sent under lives (`LLMAdapter.request_identity`); the header resolver takes no ContextVar fallback, because in a worker a fallback reads as "no request" and silently strips attribution. A PlanSearch call that cannot reach the model at all raises `PlanSearchInfrastructureError` rather than returning a short candidate list: DivSampling still backfills the slots below, and an empty batch and a refused one are otherwise indistinguishable downstream.
 - **DivSampling** applies perturbation diversity: 4 roles (competitive_programmer, systems_engineer, mathematician, pragmatist) + 4 instructions (step_by_step, edge_case_first, complexity_aware, constraint_driven) + 4 styles (functional, pythonic, optimize_iteratively, structured)
-- **Budget Forcing** controls thinking token allocation:
+- **Budget Forcing** sets an upper limit and a lower threshold for the thinking of a DivSampling candidate:
 
-| Tier | Thinking Tokens |
-|------|----------------|
-| nothink | 0 (template-level thinking disabled) |
-| light | 1,024 |
-| standard | 2,048 |
-| hard | 4,096 |
-| extreme | 8,192 |
+| Tier | Upper limit (thinking tokens) | Threshold for one more call (thinking tokens) |
+|------|----------------|----------------|
+| nothink | 0 (template-level thinking disabled) | none |
+| light | 1,024 | none |
+| standard | 2,048 | 512 |
+| hard | 4,096 | 1,024 |
+| extreme | 8,192 | 2,048 |
 
-Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-token budget. The allocation sets the tier `standard` for each generated candidate.
+Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-token budget. V3 sends the upper limit to the engine as `reasoning_budget_tokens`, and the engine ends the thinking there. When the thinking text is shorter than the threshold, V3 sends one more call. That call gives the thinking text back with the text `Wait,` at its end, and the engine continues it. The candidate then comes from the second reply. The first reply stays when the second call fails or when the run has no model call left. The second call counts in the `model_calls` limit. The allocation sets the tier `standard` for each generated candidate. With the `budget_forcing` stage switched off, each candidate gets the tier `nothink`. PlanSearch, PR-CoT and Refinement calls do not use a tier.
 
 **Phase 2: Verification and Selection**
 

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -23,31 +24,45 @@ const (
 
 type maskReport struct {
 	outcome  string
-	original int // Engine prompt tokens of the original request.
-	sent     int // Engine prompt tokens of the changed request, when ATLAS counted them again.
-	budget   int // Prompt tokens that fit in the window after the output allowance.
-	masked   int // Tool results replaced by one line.
-	removed  int // Lines removed from the middle of one result.
+	original int    // Engine prompt tokens of the original request.
+	sent     int    // Engine prompt tokens of the changed request, when ATLAS counted them again.
+	budget   int    // Prompt tokens that fit in the window after the output allowance.
+	masked   int    // Tool results replaced by one line.
+	removed  int    // Lines removed from the middle of one result.
+	unmasked []byte // The request before masking, with each addition. Set when original has a count.
 }
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule,
-// cut reasoning return or masking applies.
+// the short tool view, cut reasoning return, the work state block or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
-// When the engine is unavailable during a count, engineBody returns the original body and true.
+// When the engine is unavailable during a count, engineBody returns the body before cut reasoning and masking, and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	sent, ok := h.prepareBody(ctx, id, fields, body)
+	if !ok {
+		h.levelDown(id, "mask", 1)
+	}
+	return sent, ok
+}
+
+// prepareBody does the work of engineBody and records no level change. When it returns false, the caller decides the level.
+func (h ChatCompletions) prepareBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	fields.unmasked = unmaskedRequest{}
 	if fields.passThrough {
 		return body, true
 	}
-	body = h.agentSlot(fields, body)
-	base := body
-	body, cut := h.withCutReasoning(fields.Messages, body)
+	client := h.agentSlot(fields, body)
+	base := h.withShortTools(id, fields, client)
+	body, cut := h.withCutReasoning(fields.Messages, base)
 	compaction := h.compaction(fields.Messages)
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
 		h.logCutReasoning(id, cut)
 		return body, true
 	}
+	if h.MaskingTuned && fields.recognized {
+		h.keptSteps = profiles.Client.MaskKeptSteps
+	}
 	started := time.Now()
-	sent, report := h.maskWithCutReasoning(ctx, id, fields.Messages, base, body, cut)
+	sent, report := h.maskWithWorkState(ctx, id, fields.Messages, base, body, cut)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "compaction", compaction, "original", report.original,
 		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
@@ -57,11 +72,13 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 		h.emitStage(id, "mask", started, report.outcome)
 	}
 	if report.outcome == "count_failed" {
-		h.levelDown(id, "mask", 1)
-		return base, false
+		return client, false // Level 0 has the tool texts of the client.
 	}
 	if report.outcome == "engine_unavailable" {
 		return base, true // The fit is not complete, so the engine gets the body without masking.
+	}
+	if h.CompiledPrompt && fields.recognized && !compaction { // A title request has no tools, so it ends above.
+		fields.unmasked = unmaskedRequest{body: report.unmasked, tokens: report.original, budget: report.budget}
 	}
 	return sent, true
 }
@@ -90,6 +107,7 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 		}
 	}
 	report.budget = slotTokens - h.outputAllowance(request.fields)
+	report.unmasked = body
 	report.original, err = h.countTokens(ctx, body)
 	if err != nil {
 		report.outcome = countFault(err)
@@ -97,23 +115,41 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 	}
 	over := report.original > report.budget
 	older := results[:max(len(results)-keptResults, 0)]
+	if h.keptSteps > 0 {
+		older = resultsBeforeSteps(messages, results, h.keptSteps)
+	}
 	if !over && (report.original < maskFromTokens || len(older) == 0) {
 		return body, report
 	}
-	for _, i := range older {
-		request.setText(i, removedLine(messages, i))
-	}
+	request.maskResults(messages, older)
 	report.masked = len(older)
 	if !over {
 		report.outcome = "masked"
 		return request.encode(), report
 	}
-	return h.fitOverflow(ctx, request, results, report)
+	return h.fitOverflow(ctx, messages, request, results, report)
+}
+
+// resultsBeforeSteps gives the tool results that are older than the newest steps.
+// A step is one assistant message with tool calls and all its results.
+func resultsBeforeSteps(messages []openai.Message, results []int, steps int) []int {
+	older := results
+	for ; steps > 0 && len(older) > 0; steps-- {
+		call := older[len(older)-1]
+		for call >= 0 && len(messages[call].ToolCalls) == 0 {
+			call--
+		}
+		for len(older) > 0 && older[len(older)-1] > call {
+			older = older[:len(older)-1]
+		}
+	}
+	return older
 }
 
 // fitOverflow brings an oversized request below the budget. If it cannot, it sends the masked request,
 // and the engine returns its context error to the client.
-func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, results []int, report maskReport) ([]byte, maskReport) {
+func (h ChatCompletions) fitOverflow(ctx context.Context, messages []openai.Message, request chatBody, results []int,
+	report maskReport) ([]byte, maskReport) {
 	sent := request.encode()
 	if report.masked > 0 {
 		count, err := h.countTokens(ctx, sent)
@@ -126,6 +162,14 @@ func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, resu
 			report.outcome = "overflow_masked"
 			return sent, report
 		}
+	}
+	if h.keptSteps > 0 {
+		// The kept steps do not fit, so the rule of the 3 newest results applies.
+		h.keptSteps = 0
+		older := results[:max(len(results)-keptResults, 0)]
+		request.maskResults(messages, older)
+		report.masked = len(older)
+		return h.fitOverflow(ctx, messages, request, results, report)
 	}
 	// shortcut: only the largest result is cut; cut more results if one cut is often not enough.
 	largest := results[0]
@@ -244,6 +288,13 @@ func decodeChat(body []byte) (chatBody, error) {
 
 func (r chatBody) setText(i int, text string) {
 	r.messages[i]["content"] = encodeJSON(text)
+}
+
+// maskResults replaces the body of each given tool result with one line.
+func (r chatBody) maskResults(messages []openai.Message, results []int) {
+	for _, i := range results {
+		r.setText(i, removedLine(messages, i))
+	}
 }
 
 func (r chatBody) encode() []byte {

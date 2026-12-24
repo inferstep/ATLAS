@@ -17,19 +17,18 @@ def test_there_are_five_tiers():
     assert set(BUDGET_TIERS) == {"nothink", "light", "standard", "hard", "extreme"}
 
 
-@pytest.mark.parametrize("tier, max_thinking, inject_wait, max_tokens", [
+@pytest.mark.parametrize("tier, max_thinking, wait_threshold, wait_text, max_tokens", [
     # max_tokens is the thinking budget plus 4096 tokens for the code itself.
-    pytest.param("nothink", 0, False, 4096, id="nothink"),
-    pytest.param("light", 1024, False, 1024 + 4096, id="light"),
-    pytest.param("standard", 2048, True, 2048 + 4096, id="standard"),
-    pytest.param("hard", 4096, True, 4096 + 4096, id="hard"),
-    pytest.param("extreme", 8192, True, 8192 + 4096, id="extreme"),
+    pytest.param("nothink", 0, 0, "", 4096, id="nothink"),
+    pytest.param("light", 1024, 0, "", 1024 + 4096, id="light"),
+    pytest.param("standard", 2048, 512, "\n\nWait,", 2048 + 4096, id="standard"),
+    pytest.param("hard", 4096, 1024, "\n\nWait,", 4096 + 4096, id="hard"),
+    pytest.param("extreme", 8192, 2048, "\n\nWait,", 8192 + 4096, id="extreme"),
 ])
-def test_tier_budget(tier, max_thinking, inject_wait, max_tokens):
-    budget_forcing = BudgetForcing()
-    assert BUDGET_TIERS[tier]["max_thinking"] == max_thinking
-    assert BUDGET_TIERS[tier]["inject_wait"] is inject_wait
-    assert budget_forcing.get_max_tokens(tier) == max_tokens
+def test_tier_budget(tier, max_thinking, wait_threshold, wait_text, max_tokens):
+    assert BUDGET_TIERS[tier] == {
+        "max_thinking": max_thinking, "wait_threshold": wait_threshold, "wait_text": wait_text}
+    assert BudgetForcing().get_max_tokens(tier) == max_tokens
 
 
 def test_tiers_that_inject_wait_do_it_before_the_thinking_budget_ends():

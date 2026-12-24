@@ -5,6 +5,8 @@ coverage/**
 test/**
 node_modules/**
 src/**
+scripts/**
+build/**
 .gitignore
 esbuild.js
 **/tsconfig.json

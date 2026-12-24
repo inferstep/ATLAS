@@ -32,7 +32,7 @@ func TestTurnPositionOnTheRecordedTurn(t *testing.T) {
 	if len(rows) != 17 {
 		t.Fatalf("positions.json has %d rows, want one for each of the 17 requests", len(rows))
 	}
-	tools := verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+	tools := verifier.Tools{Map: profiles.Tools}
 
 	for _, row := range rows {
 		got := TurnPosition(body.Messages[:row.Messages], tools)
@@ -65,7 +65,7 @@ func TestTurnPositionAfterAClientRow(t *testing.T) {
 		}
 	}
 	messages := slices.Concat(prefix, cutReply.Messages[5:7])
-	tools := verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+	tools := verifier.Tools{Map: profiles.Tools}
 	want := TurnPosition(prefix, tools)
 	if len(want.Failed) == 0 {
 		t.Fatal("the recorded turn has no failed check")
@@ -77,6 +77,20 @@ func TestTurnPositionAfterAClientRow(t *testing.T) {
 	tools.ClientRows = profiles.Compaction.ClientRows
 	if got := TurnPosition(messages, tools); !reflect.DeepEqual(got, want) {
 		t.Errorf("with the list: got %+v, want %+v", got, want)
+	}
+}
+
+func TestChainPositionForEachNumberOfFailedChecks(t *testing.T) {
+	messages := []openai.Message{{Role: "user", Content: json.RawMessage(`"Print the sum."`)}}
+	for failed, want := range []Position{
+		{Stage: ""}, {Stage: "pr_cot"}, {Stage: "refinement"}, {Stage: "pr_cot"}, {Stage: "refinement"}, {Stage: "pr_cot"}, {Stop: true},
+	} {
+		got := ChainPosition(messages, clientTools)
+
+		if got.Stage != want.Stage || got.Stop != want.Stop || len(got.Failed) != failed {
+			t.Errorf("%d failed checks: got %+v, want stage %q and stop %v", failed, got, want.Stage, want.Stop)
+		}
+		messages = append(messages, writeAndTest(failed, "print(14)\n", "1 failed\n\nExit code: 1")...)
 	}
 }
 

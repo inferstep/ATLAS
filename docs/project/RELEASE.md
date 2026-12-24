@@ -123,8 +123,6 @@ AMD or a Vulkan GPU or on K3s. Before 4.0.0, on a host of each kind:
 - An install upgraded from 3.1.7, by `git pull` then `atlas upgrade`, keeps the
   GPU as root, and still reaches it as the installing user after `atlas init
   --reconfigure`.
-- On ROCm, the bootstrap's steering build writes its vector to the models
-  folder as the installing user.
 - On K3s, llama-server starts as uid 1001 from the template's `securityContext`
   and reaches the GPU.
 

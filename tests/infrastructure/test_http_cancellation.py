@@ -100,6 +100,14 @@ def executor():
         proc.kill()
 
 
+def _wait_until_running(seconds: int, count: int = 1) -> None:
+    """Wait until `count` commands `sleep <seconds>` run. The time limit is only for a command that never starts."""
+    deadline = time.time() + 30
+    while alive(seconds) < count:
+        assert time.time() < deadline, "the command never started"
+        time.sleep(0.05)
+
+
 def _raw_post(port: int, body: str) -> socket.socket:
     """Open a connection, send a /shell request, return the live socket."""
     s = socket.create_connection(("127.0.0.1", port), timeout=10)
@@ -114,8 +122,7 @@ def _start_and_drop(port: int, marker: int, how: str) -> None:
     _reap(marker)
     body = ('{"command":"sleep %d","timeout":50}' % marker)
     s = _raw_post(port, body)
-    time.sleep(1.5)                       # the command is running by now
-    assert alive(marker) >= 1, "the command never started"
+    _wait_until_running(marker)
     if how == "rst":
         s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
                      b"\x01\x00\x00\x00\x00\x00\x00\x00")
@@ -222,8 +229,7 @@ def test_no_late_evidence_and_no_descendants_survive(executor):
     _reap(marker)
     body = ('{"command":"(sleep %d &) ; sleep %d","timeout":50}' % (marker, marker))
     s = _raw_post(executor, body)
-    time.sleep(1.5)
-    assert alive(marker) >= 1
+    _wait_until_running(marker, count=2)  # the detached one and the one that the shell waits for
     s.close()
     deadline = time.time() + 25
     while time.time() < deadline and alive(marker):
@@ -263,8 +269,7 @@ def test_shutdown_drains_within_the_bound(executor):
         # command's own deadline -- and what has to be true afterwards is that
         # nothing outlived it.
         s = _raw_post(port, '{"command":"sleep %d","timeout":6}' % marker)
-        time.sleep(1.5)
-        assert alive(marker) >= 1
+        _wait_until_running(marker)
         started = time.time()
         proc.terminate()
         proc.wait(timeout=40)

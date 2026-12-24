@@ -1,82 +1,63 @@
-// Integration tests for AtlasClient against the mockProxy fixture:
-// /ready 200 and 503, bearer auth, an error envelope, /version, a non-JSON
-// error page and the base URL.
+// Integration tests for AtlasClient against the mockProxy fixture: the state
+// that each answer of GET /ready gives, and the request itself.
 
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AtlasApiError, AtlasClient } from '../src/client/atlasClient';
+import { AtlasClient } from '../src/client/atlasClient';
 import { MockProxy } from './fixtures/mockProxy';
 
-let proxy: MockProxy | undefined;
-
-afterEach(async () => {
-	vi.unstubAllGlobals();
-	await proxy?.stop();
-	proxy = undefined;
-});
-
-async function startProxy(options: ConstructorParameters<typeof MockProxy>[0] = {}): Promise<MockProxy> {
-	proxy = new MockProxy(options);
-	await proxy.start();
-	return proxy;
-}
-
 describe('AtlasClient.getReady', () => {
-	it.each([
-		{ status: 200, body: { ready: true, inference: true, sandbox: true, v3: true } },
-		{ status: 503, body: { ready: false, inference: true, sandbox: true, v3: true } },
-	])('returns the gate body on $status', async (ready) => {
-		const mock = await startProxy({ ready });
-		const client = new AtlasClient({ baseUrl: mock.url });
-		await expect(client.getReady()).resolves.toEqual(ready.body);
+	afterEach(() => {
+		vi.restoreAllMocks();
 	});
 
 	it.each([
-		['sends the bearer token', 'sk-test', 'Bearer sk-test'],
-		['omits the Authorization header when no token is set', undefined, undefined],
-	])('%s', async (_name, token, authorization) => {
-		const mock = await startProxy();
-		const client = new AtlasClient({ baseUrl: mock.url, token });
+		[200, 'ready'],
+		[503, 'starting'],
+		[404, 'unreachable'],
+	])('reads status %i with an empty body as %s', async (status, state) => {
+		const mock = new MockProxy({ readyStatus: status });
+		await mock.start();
 
-		await client.getReady();
-		expect(mock.requests.map((request) => request.headers.authorization)).toEqual([authorization]);
+		const answer = await new AtlasClient({ baseUrl: mock.url }).getReady();
+		await mock.stop();
+
+		expect(answer).toBe(state);
 	});
 
-	it('throws AtlasApiError with the envelope code on another status', async () => {
-		const mock = await startProxy({
-			ready: { status: 401, body: { error: 'unauthorized', detail: 'bad token', api_version: '1.0.0' } },
-		});
-		const client = new AtlasClient({ baseUrl: mock.url });
+	it('reads a closed port as unreachable', async () => {
+		const mock = new MockProxy();
+		await mock.start();
+		const closedUrl = mock.url;
+		await mock.stop();
 
-		const error = await client.getReady().catch((thrown: unknown) => thrown);
-		expect(error).toBeInstanceOf(AtlasApiError);
-		expect(error).toMatchObject({ status: 401, code: 'unauthorized', detail: 'bad token' });
-	});
-});
-
-describe('AtlasClient.getVersion', () => {
-	it('returns version info', async () => {
-		const mock = await startProxy();
-		const client = new AtlasClient({ baseUrl: mock.url });
-		await expect(client.getVersion()).resolves.toMatchObject({ api_version: '1.0.0', protocol_version: 1 });
+		await expect(new AtlasClient({ baseUrl: closedUrl }).getReady()).resolves.toBe('unreachable');
 	});
 
-	it('keeps the code empty and the raw text as detail on a non-JSON error body', async () => {
-		// An error page from a reverse proxy in front of the ATLAS proxy. The
-		// mock proxy answers JSON only, so a stand-in fetch gives this answer.
-		vi.stubGlobal('fetch', async () => new Response('Bad Gateway', { status: 502 }));
-		const client = new AtlasClient({ baseUrl: 'http://atlas.invalid' });
+	it('reads no answer within the time limit as unreachable', async () => {
+		const silent = http.createServer(() => undefined);
+		await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+		const { port } = silent.address() as AddressInfo;
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(50));
 
-		const error = await client.getVersion().catch((thrown: unknown) => thrown);
-		expect(error).toBeInstanceOf(AtlasApiError);
-		expect(error).toMatchObject({ status: 502, code: '', detail: 'Bad Gateway' });
+		const answer = await new AtlasClient({ baseUrl: `http://127.0.0.1:${port}` }).getReady();
+		silent.closeAllConnections();
+		silent.close();
+
+		expect(answer).toBe('unreachable');
 	});
-});
 
-describe('AtlasClient base URL handling', () => {
-	it('strips trailing slashes from the base URL', async () => {
-		const mock = await startProxy();
-		const client = new AtlasClient({ baseUrl: `${mock.url}///` });
-		await client.getVersion();
-		expect(mock.requests[0].url).toBe('/version');
+	it('sends no Authorization header, and strips trailing slashes from the base URL', async () => {
+		const mock = new MockProxy();
+		await mock.start();
+
+		await new AtlasClient({ baseUrl: `${mock.url}///` }).getReady();
+		await mock.stop();
+
+		expect(mock.requests).toHaveLength(1);
+		expect(mock.requests[0].url).toBe('/ready');
+		expect(mock.requests[0].headers).not.toHaveProperty('authorization');
 	});
 });

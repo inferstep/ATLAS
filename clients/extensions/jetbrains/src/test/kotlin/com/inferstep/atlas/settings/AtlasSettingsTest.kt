@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 
 class AtlasSettingsTest {
-    private val environment = AtlasConnection("http://env:8090", "env-token")
+    private val environment = AtlasConnection("http://env:8090")
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("proxyUrls")
@@ -22,25 +22,16 @@ class AtlasSettingsTest {
         settings.proxyUrl = configured
 
         assertEquals(want, settings.resolvedProxyUrl(environment), name)
-        assertEquals(
-            AtlasConnection(want, environment.token),
-            settings.connection(storedToken = null, environment = environment),
-            name,
-        )
     }
 
     @Test
-    fun `a stored token wins and a blank one falls back`() {
+    fun `the installation folder is empty at first and is trimmed at both ends`() {
         val settings = AtlasSettings()
+        assertEquals("", settings.installationFolder)
 
-        assertEquals(
-            "stored-token",
-            settings.connection(storedToken = " stored-token ", environment = environment).token,
-        )
-        assertEquals(
-            environment.token,
-            settings.connection(storedToken = "  ", environment = environment).token,
-        )
+        settings.installationFolder = " /home/me/my atlas\n"
+
+        assertEquals("/home/me/my atlas", settings.installationFolder)
     }
 
     @Test

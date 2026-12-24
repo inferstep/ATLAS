@@ -211,9 +211,18 @@ func switchedRoute(t *testing.T, h ChatCompletions, engine func(int, *http.Reque
 func wireResponse(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
 }
+
+// recordedUserAgent is the User-Agent header of the client version that made the recorded requests.
+const recordedUserAgent = "opencode/latest/2.2.7/cli"
+
 func (x *formExchange) post(body []byte) *httptest.ResponseRecorder {
+	return x.postFrom(recordedUserAgent, body)
+}
+
+func (x *formExchange) postFrom(userAgent string, body []byte) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer client")
+	req.Header.Set("User-Agent", userAgent)
 	w := httptest.NewRecorder()
 	x.handler.ServeHTTP(w, req)
 	return w
@@ -223,6 +232,7 @@ func startFormStream(ctx context.Context, handler http.Handler, body []byte) (*h
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(ctx, "POST", chatPath, bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer client")
+	req.Header.Set("User-Agent", recordedUserAgent)
 	done := make(chan struct{})
 	go func() { defer close(done); handler.ServeHTTP(w, req) }()
 	return w, done

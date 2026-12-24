@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.dsl.LockMode
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -9,7 +10,7 @@ plugins {
     // compiler avoids Compose inline/runtime ABI mismatches in the IDE.
     kotlin("jvm") version "2.3.20"
     kotlin("plugin.compose") version "2.3.20"
-    // The protocol layer parses the proxy's SSE envelopes with
+    // The protocol layer reads and writes the JSON of the endpoint with
     // kotlinx.serialization; the compiler plugin version must match Kotlin.
     kotlin("plugin.serialization") version "2.3.20"
     id("org.jetbrains.intellij.platform") version "2.19.0"
@@ -79,7 +80,22 @@ group = "com.inferstep.atlas"
 version = "0.1.0"
 
 repositories {
-    mavenCentral()
+    // These six groups are the editor products and the IntelliJ platform
+    // modules. JetBrains serves these groups, and the lock step asks each
+    // repository for their version lists, so Gradle does not ask Maven
+    // Central for them.
+    mavenCentral {
+        content {
+            listOf(
+                "idea",
+                "python",
+                "webstorm",
+                "go",
+                "com.jetbrains.intellij.platform",
+                "com.jetbrains.intellij.java",
+            ).forEach { excludeGroup(it) }
+        }
+    }
     intellijPlatform {
         defaultRepositories()
     }
@@ -87,10 +103,8 @@ repositories {
 
 dependencies {
     // The protocol/client layer is deliberately free of IntelliJ imports, so
-    // Ktor plus kotlinx.serialization is its whole dependency set. Request
-    // bodies are small and the SSE stream is parsed by hand (protocol/Sse.kt,
-    // mirroring the VS Code client), so content negotiation and
-    // ktor-client-sse are deliberately absent: ktor-serialization-kotlinx-json
+    // Ktor plus kotlinx.serialization is its whole dependency set. Content
+    // negotiation is deliberately absent: ktor-serialization-kotlinx-json
     // alone drags in ktor-openapi-schema and with it kaml, snakeyaml and okio,
     // none of which belong in an IDE plugin.
     proxyClient("io.ktor:ktor-client-core:$ktorVersion")
@@ -276,6 +290,26 @@ intellijPlatform {
     }
 }
 
+// The harness programs and the licence go into the plugin folder when bin/ holds them.
+// Two commands put them there before this build (see the README); Gradle never starts Go.
+tasks.prepareSandbox {
+    from("bin") {
+        include("*/atlas-harness", "*/atlas-harness.exe")
+        into(pluginName.map { "$it/bin" })
+    }
+    from("bin/LICENSE") {
+        into(pluginName)
+    }
+}
+
+// Gradle 9 gives each file in an archive the mode 0644, and the editor keeps the
+// mode of the ZIP. Without this line the installed programs cannot start.
+tasks.buildPlugin {
+    filesMatching("**/bin/*/atlas-harness*") {
+        permissions { unix("0755") }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }
@@ -322,4 +356,21 @@ kotlin {
 // the single source for the rule settings themselves.
 ktlint {
     version.set("1.8.0")
+}
+
+// Downloads each file that the gate and the verifier need, and builds nothing.
+tasks.register("downloadGateFiles") {
+    val downloads =
+        configurations.matching {
+            it.name in gatedConfigurations || it.name == "intellijPluginVerifier"
+        }
+    doLast {
+        downloads.forEach { configuration ->
+            val modules =
+                configuration.incoming.artifactView {
+                    componentFilter { it is ModuleComponentIdentifier }
+                }
+            println("${configuration.name}: ${modules.files.files.size} files")
+        }
+    }
 }

@@ -57,7 +57,7 @@ def interactive_lint(code: str) -> Tuple[bool, str]:
     Returns (passed, reason). reason is empty when passed.
     """
     try:
-        tree = _ast.parse(code)
+        tree = _ast.parse(code.removeprefix("\ufeff"))
     except SyntaxError:
         # The compile gate above owns syntax, so this is not a second
         # failure -- but the lint did not run either, and must not say OK.

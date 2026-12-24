@@ -1,0 +1,3 @@
+# Git for Windows writes CRLF line ends by default. Bash does not run such a script, and the build of such
+# source files gives a program with a different checksum.
+* text eol=lf

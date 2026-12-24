@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"slices"
 	"time"
@@ -11,37 +12,44 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/v3client"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-// changeTools and shellTool name the tools of the client profile of the endpoint.
-var changeTools = []string{"write", "edit"}
-
-const shellTool = "shell"
+// chainRepairs is the largest number of repairs of one client request with the evidence chain
+// (docs/reports/4.0/evidence-chain.md, section "The repair").
+const chainRepairs = 2
 
 // improve sends each code write or edit of a reply that passed its checks to the V3 service, in the order
 // of the calls. A file that the service returns takes the place of the call when the new message passes
 // the form check. The client gets one reply: first, or first with one or more of its calls replaced.
+// With Candidates, each code change goes to the service. With EvidenceChain, only a code change after a failed check does.
 // The service is the limit of the work: there is no deadline here, and the client ends the request when it leaves.
 func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandidate, error) {
-	if !run.Candidates {
+	if !run.usesV3() {
 		return first, nil
 	}
-	if len(run.request.tools) > 0 && !toolsMatchProfile(run.request.tools, profiles.CandidateTools) {
+	if !run.clientMatchesProfile() {
 		run.Logger.Warn("profile_drift", "request_id", run.id)
 		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 		return first, nil
 	}
-	tools := verifier.Tools{Change: changeTools, Shell: shellTool, ClientRows: run.Sessions.ClientRows()}
+	tools := verifier.Tools{Map: profiles.Tools, ClientRows: run.Sessions.ClientRows()}
 	messages, calls := run.fields.Messages, first.message.ToolCalls
-	if position := candidates.TurnPosition(messages, tools); position.Stop {
+	walk := run.newWalk(messages, tools)
+	if position := walk.Position(); position.Stop {
 		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
 		run.Logger.Info("chat request", "request_id", run.id, "stage", "candidates", "duration_ms", 0,
 			"outcome", "stop", "failed_checks", len(position.Failed))
 		run.emitStage(run.id, "candidates", time.Now(), "stop")
 		return first, nil
+	}
+	// The step continues: a file whose change has an unknown result only counts as not known.
+	if class := candidates.UnknownResult(messages, profiles.Tools); class != "" {
+		run.Logger.Warn("profile_drift", "request_id", run.id, "class", string(class))
+		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 	}
 	gate := candidates.GateResult{Passed: true} // improve gets only a reply that passed its checks.
 	if run.Score != nil {
@@ -50,17 +58,20 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	// shortcut: the service does not report the model calls that it used, so each service request counts
 	// as its whole share. Subtract the real count when the result of the service holds it.
 	callsLeft := run.V3Limits.ModelCalls
+	repairsLeft := min(run.V3Limits.Repairs, chainRepairs)
 
 	relay := run.relayService(first.selected.Candidate)
-	walk := candidates.NewWalk(messages, tools)
 	chosen := first
 	for i, call := range calls {
 		limits := run.V3Limits
-		limits.ModelCalls = callsLeft / max(1, changeCalls(calls[i:]))
+		changes := max(1, changeCalls(calls[i:]))
+		limits.ModelCalls = callsLeft / changes
+		limits.Repairs = run.repairsOfCall(repairsLeft, changes)
 		// The service gets only the last change of a file in the reply: a later call starts from the text
 		// that this call leaves, so a replacement here could make that call fail at the client.
 		request, ok := walk.Request(call, gate, &limits)
 		if ok && !changesPath(calls[i+1:], request.FilePath) {
+			maps.Copy(request.Stages, run.V3StagesOff)
 			replaced, answered := run.askService(ctx, chosen, i, request, relay)
 			if ctx.Err() != nil {
 				return formCandidate{}, ctx.Err()
@@ -70,10 +81,29 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 			}
 			chosen = replaced
 			callsLeft -= limits.ModelCalls
+			repairsLeft -= limits.Repairs
 		}
 		walk.Deliver(chosen.message.ToolCalls[i])
 	}
 	return chosen, nil
+}
+
+func (run *formRun) usesV3() bool { return run.Candidates || run.EvidenceChain }
+
+func (run *formRun) newWalk(messages []openai.Message, tools verifier.Tools) *candidates.Walk {
+	if run.EvidenceChain {
+		return candidates.NewChainWalk(messages, tools)
+	}
+	return candidates.NewWalk(messages, tools)
+}
+
+// repairsOfCall gives the repairs of the next service request. With Candidates, each request has the whole setting.
+// With EvidenceChain, the code changes of the reply that remain share the repairs that are left.
+func (run *formRun) repairsOfCall(left, changes int) int {
+	if !run.EvidenceChain {
+		return run.V3Limits.Repairs
+	}
+	return min(left, max(1, left/changes))
 }
 
 // askService sends one request to the V3 service and gives the candidate for the client after it:
@@ -154,25 +184,40 @@ func (run *formRun) relayService(number int) v3client.ProgressFn {
 	}
 }
 
-// toolsMatchProfile reports whether declared includes every tool in expected and
-// each tool's parameters schema declares every expected property name.
-func toolsMatchProfile(declared []openai.Tool, expected map[string][]string) bool {
+// clientMatchesProfile tells if the candidate step can read the request by the client profile.
+// A request without tools has nothing that the profile describes.
+func (run *formRun) clientMatchesProfile() bool {
+	return len(run.request.tools) == 0 ||
+		run.fields.recognized && toolsMatchProfile(run.request.tools, profiles.Tools)
+}
+
+// toolsMatchProfile reports whether the parameters schema of each declared tool has every expected property name.
+// A client can hide a tool from the model, so a tool with arguments can be missing. But when the client also declares
+// a name that the profile does not have, that name can be the new name of the missing tool, and the tools do not match.
+func toolsMatchProfile(declared []openai.Tool, expected toolmap.Map) bool {
 	byName := make(map[string]json.RawMessage, len(declared))
+	unknownName := false
 	for _, tool := range declared {
 		if tool.Type == "function" {
 			byName[tool.Function.Name] = tool.Function.Parameters
+			if _, named := expected[tool.Function.Name]; !named {
+				unknownName = true
+			}
 		}
 	}
-	for name, args := range expected {
-		raw, ok := byName[name]
-		if !ok || !schemaHasProperties(raw, args) {
+	for name, tool := range expected {
+		raw, isDeclared := byName[name]
+		if !isDeclared && !unknownName {
+			continue
+		}
+		if len(tool.Arguments) > 0 && !schemaHasProperties(raw, tool.Arguments) {
 			return false
 		}
 	}
 	return true
 }
 
-func schemaHasProperties(raw json.RawMessage, names []string) bool {
+func schemaHasProperties(raw json.RawMessage, names map[toolmap.Role]string) bool {
 	var schema struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
@@ -191,7 +236,7 @@ func schemaHasProperties(raw json.RawMessage, names []string) bool {
 func changeCalls(calls []openai.ToolCall) int {
 	count := 0
 	for _, call := range calls {
-		if slices.Contains(changeTools, call.Function.Name) {
+		if profiles.Tools.Class(call.Function.Name).ChangesFile() {
 			count++
 		}
 	}
@@ -201,11 +246,8 @@ func changeCalls(calls []openai.ToolCall) int {
 // changesPath tells if one of the calls writes or edits the file at path.
 func changesPath(calls []openai.ToolCall, path string) bool {
 	for _, call := range calls {
-		var args struct {
-			Path string `json:"path"`
-		}
-		_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
-		if slices.Contains(changeTools, call.Function.Name) && filepath.Clean(args.Path) == filepath.Clean(path) {
+		args, _ := profiles.Tools.CallArguments(call.Function.Name, call.Function.Arguments)
+		if profiles.Tools.Class(call.Function.Name).ChangesFile() && filepath.Clean(args.Path) == filepath.Clean(path) {
 			return true
 		}
 	}
@@ -236,7 +278,7 @@ func (c formCandidate) withFile(i int, request wire.V3GenerateRequest, result *w
 	if !result.Passed || result.PhaseSolved == "first_reply" || result.PhaseSolved == "no_replacement" || sameAsFirst {
 		return c, false
 	}
-	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code)
+	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code, profiles.Tools)
 	if !ok || call == c.message.ToolCalls[i] {
 		return c, false
 	}

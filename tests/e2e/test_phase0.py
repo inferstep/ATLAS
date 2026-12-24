@@ -30,7 +30,7 @@ import suite as S
 from grading import Grade
 import driver
 import report
-from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer
+from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer, reply_text
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
 KEY = "sk-the-real-key"
@@ -263,15 +263,25 @@ class FakeDocker:
 
 def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple:
     """One client request to the relay's socket. Gives (status, reply text)."""
+    response = open_reply(sock, path, body, session)
+    return response.status, response.read().decode()
+
+
+def open_reply(sock: Path, path: str, body: dict, session: str = "session-1") -> http.client.HTTPResponse:
+    """The reply to one client request, from its headers on. The relay sends them at once. The test reads the rest."""
     connection = http.client.HTTPConnection("localhost")
     connection.sock = socket.socket(socket.AF_UNIX)
+    connection.sock.settimeout(60)  # a relay that sends nothing fails the test and does not hang it
     connection.sock.connect(str(sock))
     connection.request("POST", path, json.dumps(body), {
-        "Content-Type": "application/json", "Authorization": "Bearer phase0", "x-opencode-session": "session-1", "x-opencode-session-id": session})
-    response = connection.getresponse()
-    reply = response.read().decode()
-    connection.close()
-    return response.status, reply
+        "Content-Type": "application/json", "Authorization": "Bearer phase0", "User-Agent": "opencode/latest/2.2.7/cli",
+        "x-opencode-session": "session-1", "x-opencode-session-id": session})
+    return connection.getresponse()
+
+
+def wait_for_two_lines(reply: http.client.HTTPResponse) -> None:
+    """Read the two comment lines that the relay sends while the client waits. An empty line follows each one."""
+    assert [reply.readline() for _ in range(4)] == [b": the model works\n", b"\n"] * 2
 
 
 HELD_PORTS = []  # the sockets of free_address(): each one holds its port until pytest ends
@@ -1208,6 +1218,8 @@ def test_a_request_of_a_parent_or_a_subagent_gets_the_grade_of_the_end_of_its_ow
     assert final["outcome"] == "fail"
     # The model got the header that a parent and its subagents share, for routing.
     assert {headers["x-opencode-session"] for headers, _ in model.seen} == {"session-1"}
+    # The model side got the User-Agent of the client, by which the endpoint recognizes the client version.
+    assert {headers["User-Agent"] for headers, _ in model.seen} == {"opencode/latest/2.2.7/cli"}
 
 
 def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):
@@ -1239,6 +1251,37 @@ def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):
     assert (relay.stop, second["refused"]) == ("usage_unknown", "usage_unknown")
     assert REFUSAL_TEXT in second_reply
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("request_id", ["chatcmpl-SKY", ""])
+def test_the_record_keeps_the_request_id_of_the_reply_when_there_is_one(tmp_path, request_id):
+    upstream_reply = json.dumps({"choices": [{"message": {"content": "Done."}, "finish_reason": "stop"}],
+                                 "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}})
+
+    class Upstream(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            if request_id:
+                self.send_header("X-Request-ID", request_id)
+            self.end_headers()
+            self.wfile.write(upstream_reply.encode())
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    relay, sock = serve_relay(tmp_path, f"http://127.0.0.1:{upstream.server_port}")
+
+    status, client_reply = post(sock, "/v1/chat/completions", {"messages": [], "tools": [{"type": "function"}]})
+
+    assert (status, client_reply) == (200, upstream_reply)
+    [record] = relay.records
+    assert record.get("request_id") == (request_id or None)
+    assert ("request_id" in record) == bool(request_id)
+    assert relay.stop == ""
 
 
 def test_each_task_runs_with_its_own_limits_and_its_row_shows_them(tmp_path):
@@ -1293,30 +1336,24 @@ def test_a_request_that_waits_for_its_turn_keeps_the_state_of_its_arrival_and_st
     model.release_side_call.clear()  # the title call holds the turn
     work_folder = {"outcome": "fail"}
     relay, sock = serve_relay(tmp_path, model.url, grade=lambda: Grade(work_folder["outcome"], "", ""))
-    replies = []
-    title = threading.Thread(target=post, args=(sock, "/v1/chat/completions", {"stream": True}))
-    work = threading.Thread(target=lambda: replies.append(
-        post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})))
 
-    title.start()
+    title = open_reply(sock, "/v1/chat/completions", {"stream": True})
     assert model.got_side_call.wait(30)
-    work.start()
+    work = open_reply(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
     while len(relay.records) < 2:  # the work request arrived
         time.sleep(0.01)
     work_folder["outcome"] = "pass"  # the work folder changes while the request waits
-    time.sleep(0.3)
+    wait_for_two_lines(work)
     requests_at_the_model_while_the_title_call_held_the_turn = len(model.seen)
     model.release_side_call.set()
-    title.join(30)
-    work.join(30)
+    title.read()
+    text = work.read().decode()
 
     assert requests_at_the_model_while_the_title_call_held_the_turn == 1
     assert relay.records[1]["observed"]["outcome"] == "fail"
-    # The client got lines while its request waited, and then the reply.
-    [(status, reply)] = replies
-    assert status == 200
-    assert reply.count(": the model works") >= 2
-    assert "Done." in reply
+    # The client got two lines while its request waited, and then the reply.
+    assert work.status == 200
+    assert "Done." in text
 
 
 def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_lines(tmp_path, monkeypatch):
@@ -1353,12 +1390,16 @@ class RetryingEndpoint:
     model calls (or `calls`) at the engine door of the relay, and gives the first reply."""
 
     def __init__(self, door: str, calls: int = 2):
+        self.seen = []  # (headers, body) of each request of the client
+        endpoint = self
+
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
+                endpoint.seen.append((dict(self.headers), body))
                 replies = []
                 for _ in range(calls):
                     connection = http.client.HTTPConnection(door)
@@ -1653,27 +1694,26 @@ def test_a_request_that_arrives_while_a_check_runs_is_in_the_line_and_keeps_the_
     relay = Relay(model.url, KEY, 1, 10, 10000, 4096, copy_workspace)
     server = RelayServer(str(tmp_path / "sock"), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    replies = []
     work = {"stream": True, "tools": [{"type": "function"}]}
-    senders = [threading.Thread(target=lambda session=session: replies.append(
-        post(tmp_path / "sock", "/v1/chat/completions", work, session=session))) for session in ("one", "two")]
 
-    senders[0].start()
+    first = open_reply(tmp_path / "sock", "/v1/chat/completions", work, session="one")
     while len(relay.records) < 1:
         time.sleep(0.01)
-    senders[1].start()  # the check of the first request still runs
+    # the check of the first request still runs
+    second = open_reply(tmp_path / "sock", "/v1/chat/completions", work, session="two")
     while len(relay.records) < 2:
         time.sleep(0.01)
     work_folder["outcome"] = "pass"  # the work folder changes after both requests arrived
-    idle_while_the_checks_run = relay.wait_until_idle(0.3)
+    wait_for_two_lines(first)
+    wait_for_two_lines(second)
+    idle_while_the_checks_run = relay.wait_until_idle(0)
     checks_can_end.set()
-    for sender in senders:
-        sender.join(30)
+    texts = [first.read().decode(), second.read().decode()]
 
     assert idle_while_the_checks_run is False
     assert [r["observed"]["outcome"] for r in relay.records] == ["fail", "fail"]
-    # Each client got lines while its check ran, and then the reply of the model.
-    assert all(reply.count(": the model works") >= 2 and "Done." in reply for _, reply in replies)
+    # Each client got two lines while its check ran, and then the reply of the model.
+    assert ["Done." in text for text in texts] == [True, True]
 
 
 def test_a_broken_client_does_not_hold_the_command_until_the_model_replies(tmp_path, monkeypatch):
@@ -1710,6 +1750,26 @@ def test_in_arm_b_a_run_that_reaches_its_limit_with_one_call_for_each_request_is
     kinds = [(r["kind"], r.get("refused"), r.get("uncounted")) for r in requests_of(out, row)]
     assert kinds == [("work", None, None), ("engine_call", None, None), ("work", stop, None)]
     assert (row["status"], row["stop"], row["calls"], row["tokens"], row["grade"]) == ("ok", stop, 1, 110, "pass")
+
+
+# completion_note_test.go of the endpoint expects the same text.
+NOTE = "ATLAS note: changed files: a.py. No test command was recognized after the last change."
+
+
+@pytest.mark.parametrize("sent, text", [
+    ("Ready.\n\n" + NOTE, "Ready."),
+    ("Ready.\n\n\n" + NOTE, "Ready.\n"),
+    (NOTE, ""),
+    ("Ready.\n\nThe tests ran.\n", "Ready.\n\nThe tests ran.\n"),
+    ("The line is: " + NOTE, "The line is: " + NOTE),
+])
+def test_the_text_of_a_reply_has_no_completion_note(sent, text):
+    complete = json.dumps({"choices": [{"message": {"role": "assistant", "content": sent}, "finish_reason": "stop"}]})
+    deltas = [{"role": "assistant", "content": sent[:9]}, {"content": sent[9:]}, {}]
+    stream = "".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas) + "data: [DONE]\n\n"
+
+    assert reply_text(complete) == text
+    assert reply_text(stream) == text
 
 
 def phase0_row(task: str, **fields) -> dict:
@@ -1931,3 +1991,252 @@ def test_the_command_refuses_to_continue_rows_of_the_other_budget(tmp_path, caps
     assert code == 2
     assert "other settings (budget)" in capsys.readouterr().err
     assert len((out / "runs.jsonl").read_text().splitlines()) == 1
+
+
+# --- arm both: one command runs arm A and arm B --------------------------------
+
+def test_both_runs_two_tasks_and_two_seeds_in_alternating_order_with_the_key_only_in_arm_b(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 8)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    # The order comes from the sequence of the client containers, not from timestamps.
+    started = [argv[argv.index("--name") + 1].removeprefix("phase0-").rsplit("-", 1)[0]
+               for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
+    assert started == ["t01-A-s1", "t01-B-s1", "t02-A-s1", "t02-B-s1",
+                       "t01-B-s2", "t01-A-s2", "t02-B-s2", "t02-A-s2"]
+    rows_a = [json.loads(line) for line in (out / "A" / "runs.jsonl").read_text().splitlines()]
+    rows_b = [json.loads(line) for line in (out / "B" / "runs.jsonl").read_text().splitlines()]
+    assert [r["run"] for r in rows_a] == ["t01-A-s1", "t02-A-s1", "t01-A-s2", "t02-A-s2"]
+    assert [r["arm"] for r in rows_a] == ["A"] * 4
+    assert [r["run"] for r in rows_b] == ["t01-B-s1", "t02-B-s1", "t01-B-s2", "t02-B-s2"]
+    assert [r["arm"] for r in rows_b] == ["B"] * 4
+    assert not (out / "runs.jsonl").exists()
+    assert (out / "A" / "requests" / "t01-A-s1.jsonl").is_file()
+    assert (out / "B" / "requests" / "t01-B-s1.jsonl").is_file()
+    # Only arm B sent the key, and it sent it to the endpoint. The bare engine got no key in arm A.
+    assert [headers.get("Authorization") for headers, _ in endpoint.seen] == [f"Bearer {KEY}"] * 4
+    assert [engine.seen[i][0].get("Authorization") for i in (0, 2, 5, 7)] == [None] * 4
+
+
+def test_both_after_one_row_is_removed_runs_only_that_run_and_a_finished_command_sends_no_request(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 5)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+    argv = [str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+            "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+            "--endpoint-url", endpoint.url, "--engine-door", door]
+
+    assert phase0.main(argv, docker=docker) == 0
+    rows_b = (out / "B" / "runs.jsonl").read_text().splitlines()
+    (out / "B" / "runs.jsonl").write_text(
+        "".join(line + "\n" for line in rows_b if json.loads(line)["run"] != "t01-B-s1"))
+
+    assert phase0.main(argv, docker=docker) == 0
+
+    started = [argv_ for argv_ in docker.calls if argv_[:3] == ["docker", "run", "-d"]]
+    assert len(started) == 5
+    assert started[-1][started[-1].index("--name") + 1].startswith("phase0-t01-B-s1-")
+    assert len(engine.seen) == 5
+    rows_a = [json.loads(line) for line in (out / "A" / "runs.jsonl").read_text().splitlines()]
+    rows_b = [json.loads(line) for line in (out / "B" / "runs.jsonl").read_text().splitlines()]
+    assert [r["run"] for r in rows_a] == ["t01-A-s1", "t01-A-s2"]
+    assert [r["run"] for r in rows_b] == ["t01-B-s2", "t01-B-s1"]
+
+    assert phase0.main(argv, docker=docker) == 0
+
+    assert len(engine.seen) == 5
+    assert len([argv_ for argv_ in docker.calls if argv_[:3] == ["docker", "run", "-d"]]) == 5
+
+
+def test_both_refuses_changed_settings_also_when_the_first_arm_has_a_row(tmp_path, monkeypatch, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 2)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    rows_a = (out / "A" / "runs.jsonl").read_text()
+    rows_b = (out / "B" / "runs.jsonl").read_text()
+    capsys.readouterr()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door, "--output-tokens", "2048"],
+                       docker=docker)
+
+    assert code == 2
+    assert "other settings (output_tokens)" in capsys.readouterr().err
+    assert len(engine.seen) == 2
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 2
+    assert (out / "A" / "runs.jsonl").read_text() == rows_a
+    assert (out / "B" / "runs.jsonl").read_text() == rows_b
+
+
+def test_both_without_the_endpoint_or_the_engine_door_or_with_no_engine_door_does_not_start(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    engine = ScriptedModel([])
+    endpoint = ScriptedModel([])
+    door = free_address()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-endpoint"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--engine-door", door], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-endpoint").exists()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-door"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-door").exists()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-engine-door"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--no-engine-door"], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-engine-door").exists()
+    assert engine.seen == []
+
+
+def test_a_command_that_continues_checks_controls_only_of_tasks_with_a_run_to_do(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"seed/answer.txt": "42"}})
+    model = ScriptedModel([{"say": "Done."}])
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "A", "--seeds", "1", "--tasks", "t01",
+                        "--out", str(out), "--grader-image", "grader", "--client-image", "client",
+                        "--engine-url", model.url], docker=FakeDocker())
+
+    assert code == 0
+    capsys.readouterr()
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "A", "--seeds", "1", "--tasks", "t01,t02",
+                        "--out", str(out), "--grader-image", "grader", "--client-image", "client",
+                        "--engine-url", model.url], docker=docker)
+
+    assert code == 2
+    assert "t02: the untouched seed graded pass" in capsys.readouterr().err
+    # Only the three controls of t02 ran. The finished task t01 had no check.
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]) == 3
+    assert not docker.client_started
+    assert len(model.seen) == 1
+    assert len((out / "runs.jsonl").read_text().splitlines()) == 1
+
+
+def test_both_with_a_bad_control_of_the_second_task_starts_no_run_of_the_first_task(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"seed/answer.txt": "42"}})
+    engine = ScriptedModel([])
+    endpoint = ScriptedModel([])
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2,3", "--out", str(tmp_path / "out"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", free_address()], docker=docker)
+
+    assert code == 2
+    assert "t02: the untouched seed graded pass" in capsys.readouterr().err
+    # Three controls for each of the two tasks. The three seeds and two arms add no check.
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]) == 6
+    assert not docker.client_started
+    assert (engine.seen, endpoint.seen) == ([], [])
+
+
+def test_both_checks_the_controls_of_each_task_one_time_before_the_first_run(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    engine = ScriptedModel([{"say": "Done."}] * 8)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    checks = []  # (the task, whether a client container started before the check)
+    check_controls = phase0.check_controls
+
+    def recorded_check(task, image, run):
+        checks.append((task.id, docker.client_started))
+        return check_controls(task, image, run)
+
+    monkeypatch.setattr(phase0, "check_controls", recorded_check)
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(tmp_path / "out"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    assert checks == [("t01", False), ("t02", False)]
+    containers = [argv[2] for argv in docker.calls if argv[:2] == ["docker", "run"]]
+    assert containers.index("-d") == 6  # three grader containers for each task, and then the first client
+    assert containers.count("-d") == 8
+
+
+def test_both_holds_the_locks_of_the_engine_and_of_the_two_folders_until_it_ends(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    engine = ScriptedModel([{"say": "Done."}] * 4)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    fake = FakeDocker()
+    out = tmp_path / "out"
+    (out / "A").mkdir(mode=0o700, parents=True)
+    (out / "B").mkdir(mode=0o700)
+    locked_paths = [phase0.engine_lock_file(engine.url), out / "A", out / "B"]
+    tries = []  # for each try of another command: whether it got the lock
+
+    def docker(argv, **kw):
+        if fake.client_started:
+            for path in locked_paths:
+                other_command = os.open(path, os.O_RDONLY)
+                tries.append(phase0.lock(other_command))
+                os.close(other_command)
+        return fake(argv, **kw)
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    assert len(tries) > 0
+    assert not any(tries)
+
+
+def test_both_refuses_other_settings_in_the_folder_of_arm_b_before_a_run_of_arm_a(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    out = tmp_path / "out"
+    (out / "B").mkdir(mode=0o700, parents=True)
+    (out / "B" / "runs.jsonl").write_text('{"run": "t01-B-s1", "arm": "B", "output_tokens": 2048}\n')
+    engine = ScriptedModel([{"say": "Done."}])
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", ScriptedModel([]).url, "--engine-door", free_address()], docker=docker)
+
+    assert code == 2
+    assert f"{out / 'B' / 'runs.jsonl'} has rows of a command with other settings" in capsys.readouterr().err
+    assert not docker.client_started
+    assert engine.seen == []

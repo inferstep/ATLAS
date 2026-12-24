@@ -1,6 +1,7 @@
 # Harm screen of the short tool view (experiment P0-2)
 
 Date 2026-12-08. Issue #1093. Part 8, section 8.8, row 0.5.
+A later [replay for harm](short-tool-view-replay.md) of the short view in the endpoint is registered.
 The development server ran each run on its graphics processing unit (GPU), an NVIDIA GeForce RTX 5060 Ti.
 The GPU hours were at least 7.79 (28,043 seconds), in 9 bookings.
 

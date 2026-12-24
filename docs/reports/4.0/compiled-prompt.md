@@ -1,0 +1,207 @@
+# The compiled prompt
+
+Date 2026-12-22. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184).
+The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
+
+The compiled prompt replaces the old part of a long session with one message that ATLAS makes from the [ledger](ledger.md)
+(Part 3, sections 3.6 and 3.7, and Part 3b, sections 3b.5 and 3b.7). This page calls that message **the packet**.
+
+**The switch `CompiledPrompt` is off, and this page claims no gain.** The [earlier prototype](../p0-5-first-round.md)
+delivered 27 of 72 runs, and the bare engine delivered 29: NO DIFFERENCE. The packet of this page is new code with other rules.
+The replay below tests only the form and the facts of a request. A later part of the issue measures harm and time with a model.
+
+**Speed is an open risk.** A packet changes with each request, so the engine can use less of its saved prompt again.
+In the [prompt cache replay](prompt-cache-replay.md), the compiled form of the prototype was 3.233 seconds slower at the median on nine sessions with 8 checkpoints.
+The primary rule of that replay is not resolved.
+
+## Words
+
+- A **step** is one assistant message with tool calls and all its results.
+- The **kept part** is the newest 5 steps and all messages after the start of the first of them. The number 5 is `mask_kept_steps` of the client profile.
+- The **masked body** is the request that masking gives with the switch off.
+
+## When the endpoint sends a packet
+
+The endpoint tries a packet only when all of these conditions are true:
+
+1. The switch and masking are on, and a client profile recognizes the client.
+2. The request has tools. It is no request for a summary and no request for a title.
+3. The full body has 16,384 tokens or more.
+4. A step older than the kept part exists.
+
+The endpoint sends the packet only when the engine counts at most 16,384 tokens for the complete new body, and the body fits the slot budget of masking.
+In each other case it sends the masked body, byte for byte. These are the reasons:
+
+| Reason | Cause |
+| --- | --- |
+| `too_large` | The body without file copies has too many tokens. |
+| `not_text` | A user message older than the kept part has an image or another part that is not text. |
+| `count_failed` | The engine gave no token count for a body with a packet. The request stays at its level. |
+| `engine_unavailable` | The engine did not answer the count. |
+
+The two numbers come from the [replay of the kept steps and the token limit](k-and-token-budget.md). That replay is small, and it did not test the packet of this page.
+
+## The form of the request
+
+The order is: the system messages, the packet as one user message, the kept part. The kept part has whole tool results.
+The tools, the system messages and all other fields stay as the masking path gets them.
+A private repair of a tool call adds its message at the end. That message stays the last message.
+
+## The content of the packet
+
+A part with no content is left out. The parts have this order:
+
+1. **The earlier user messages.** First come the messages that the session store carried over a compaction, one time each.
+   Then comes the checkpoint of the client with its summary. Its label says that the client wrote it. Then come the typed messages before the kept part.
+2. **The request of the current task**, when it is older than the kept part.
+   When no typed message came after a compaction, the newest carried message is the request of the current task.
+3. **The state table.** It has these rows:
+   - the files that any task changed and the files that the current task read, each with its newest action;
+   - the commands of the current task: one row for each command text, with the exit line of its newest run;
+   - the open failures of the current task;
+   - the obligations of the current task, with the status of the ledger.
+4. **The file copies**, each with the text that the ledger knows. The copy with the newest action is the last.
+
+The switch `PlanElement` can add a plan of the model as the last part ([rules](plan-element.md)). It is off, and the rest of this page describes the packet without it.
+
+These rules apply to the content:
+
+- **User messages are word for word.** The packet never cuts one, also not a long one.
+- **Other old rows of the client are left out**, for example the row after a reply that hit the output limit.
+- **A file with the mark "can be old" has a row with that mark and no copy.**
+- **A file whose newest action is a write in the kept part has no copy.** The kept part shows the full text.
+- **Too many tokens:** the endpoint leaves out the copies with the oldest action first. It never cuts a copy in the middle. The row of the file stays.
+- **A failure is the newest result of its command, and not the present state.** The row has a mark when a write or an edit came later.
+  When the result is in the kept part, the row does not repeat its error text.
+- **No row says that a test passed or that the work is correct.**
+- **A command text longer than 200 characters or one line is cut.** The row shows the cut.
+- **Each text from the session has a fence that is longer than each fence in the text.** The text cannot end its own block. File texts and error texts have the label that they come from tool results.
+- **The same request gives the same bytes.** The packet has no time and no request number.
+
+The Go package is [`services/proxy/internal/compiler`](../../../services/proxy/internal/compiler/compiler.go). It makes text only: it calls no model, opens no file and writes no log line.
+It reads the ledger and not the messages.
+
+## The limits
+
+- The limits of the [ledger](ledger.md) are the limits of the packet.
+- **After a compaction with no new typed message, the state table has no rows for the files and tests that the request names.**
+  The ledger reads only the messages that the client still sends. The carried request is in the packet word for word.
+  [The packets after a compaction](#the-packets-after-a-compaction) gives the count and the reason.
+- When the session store carried no message, such a packet has no request of the user. It has only the summary of the client.
+- The packet leaves out the old replies of the model, its old plans, and the results of old searches and reads without a copy.
+  The [session index](session-index.md) can add parts of these results behind the switch `SessionRank`, which is off.
+- A carried message has no spaces and newlines at its start and its end, because the session store removes them. The store keeps two equal messages before a compaction as one.
+- The session store carries no message that has a part that is not text.
+- After a complete read in the kept part, the file has a copy too. The ledger does not tell a complete read from a read of a part.
+- The target for the added parts is 8,096 tokens (Part 3b, section 3b.7). It is not a limit: the replay counts the packets above it.
+
+## The replay on stored records
+
+**This section and the rules above were committed before the first replay.**
+
+**Records.** The replay reads the 216 runs of the replay of the [ledger](ledger.md). They are private and stay on the development server.
+The SHA-256 digest of their manifest is `6be17cbfa3ba46dad30b0b9a8b3f067f229bcd6123ae3cfb49167d1b909e869b`.
+Before this commit, the build saw only the form of these records: the counts of the runs, the requests, the replies and the rows with a checkpoint (1,023 requests in 77 runs).
+The build of the ledger used the same runs, so they are not new for the facts of the ledger.
+
+**Method.** `TestCompiledPromptReplay` sends each client request through the route, in the order of its run and with its recorded headers.
+It answers each model call with the recorded reply, so it calls no model. The session store sees each compaction as it was.
+The engine image of the release counts the tokens on the processor. The slot has 32,768 tokens, and the output allowance is 4,096 tokens.
+The replay sends each request with the switch off, with the switch on, and again with the switch on. All other switches have the position of the product.
+
+**Counts that must be 0:**
+
+| Count | Rule |
+| --- | --- |
+| Panics | Each request gives a body for the engine. |
+| User messages missing or changed | A second, plain rule finds the typed messages of the request and the carried messages of the session store. The body must have each one word for word, in the same order. |
+| Changed system texts or tools | The system messages, the tools and all fields other than the messages are equal in both positions. |
+| Tool results without their call | Each tool result has an earlier call with its identifier. |
+| Copies with the mark "can be old" | No packet has a copy of a file that the ledger marks. |
+| Packets above the limit | A second count gives at most 16,384 tokens, and at most the slot budget. |
+| Two bodies for the same input | The second request with the switch on gives the same body. |
+| Changed bodies with no packet | A request with no packet has the same body as with the switch off. |
+| Kept parts that are not the newest five steps | The rows after the packet are the last rows of the client, from the start of the fifth newest step. |
+| Requests with another number of model calls | The endpoint makes the same number of model calls in both positions. |
+
+**Counts that the page also reports:** the requests read, the requests that qualify, the packets sent, the runs that they come from, the fallbacks by reason,
+the packets whose added parts have more than 8,096 tokens, the file copies left out, and the median tokens of the body in both positions.
+
+**Stop rule.**
+
+1. When a count of the table is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
+2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
+3. When the replay sends fewer than 40 packets, the goal is not reached.
+
+## The results of the replay: 2026-12-22
+
+**Each count that must be 0 was 0, and the replay sent 393 packets.** So the goal of the replay is reached. The replay ran three times.
+The first run used the test at commit `7ea8991e`. The code health check then asked for shorter functions in the test.
+The second run used the test at commit `8ce2670e`. It has the same checks and one new count, the file copies sent.
+The third run used the merge commit `f41bb438`, because the session store then carried more user messages over a compaction
+([the conversation as one row](client-compaction.md#the-conversation-as-one-row)). The three runs gave the same counts.
+These counts do not show how many packets got such a message.
+
+| Count that must be 0 | Replay 1 | Replay 2 | Replay 3 |
+| --- | ---: | ---: | ---: |
+| Panics | 0 | 0 | 0 |
+| User messages missing or changed | 0 | 0 | 0 |
+| Changed system texts or tools | 0 | 0 | 0 |
+| Tool results without their call | 0 | 0 | 0 |
+| Copies with the mark "can be old" | 0 | 0 | 0 |
+| Packets above the limit | 0 | 0 | 0 |
+| Two bodies for the same input | 0 | 0 | 0 |
+| Changed bodies with no packet | 0 | 0 | 0 |
+| Kept parts that are not the newest five steps | 0 | 0 | 0 |
+| Requests with another number of model calls | 0 | 0 | 0 |
+
+| Other count | Replay 1 | Replay 2 | Replay 3 |
+| --- | ---: | ---: | ---: |
+| Requests read | 4,321 | 4,321 | 4,321 |
+| Requests that qualify | 407 | 407 | 407 |
+| Packets sent | 393 | 393 | 393 |
+| Runs with a packet | 57 | 57 | 57 |
+| Packets after a compaction | 146 | 146 | 146 |
+| Fallback `too_large` | 14 | 14 | 14 |
+| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 | 0 |
+| Packets whose added parts have more than 8,096 tokens | 1 | 1 | 1 |
+| File copies sent | not counted | 428 | 428 |
+| File copies left out | 169 | 169 | 169 |
+| Median tokens of the body, switch off | 14,007 | 14,007 | 14,007 |
+| Median tokens of the body, switch on | 9,289 | 9,289 | 9,289 |
+
+The two medians are over the 393 requests with a packet.
+
+**What this result does not show.**
+
+- It shows no gain. No model answered a request with a packet, so the replay cannot tell if a model works better, worse or slower with it.
+- Fewer tokens are not less time. The speed risk at the start of this page stays open.
+- The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
+- The replay had no private repair call, and no older user message with an image. Only the endpoint tests cover these two cases.
+- All records come from one client and one set of tasks.
+
+Part 3 of the issue measures harm and time with a model, with the switch off against the switch on.
+
+## The packets after a compaction
+
+This count ran on 2026-12-22 on the same 216 runs, after the replay above. It used a scratch copy of the replay test with more counts.
+The scratch copy is not in the repository. It called no model.
+
+| Count | Result |
+| --- | ---: |
+| Packets after a compaction | 146 |
+| With a typed message after the compaction | 68 |
+| With no typed message after the compaction | 78 |
+| Runs with such a packet | 11 |
+| Of the 78, the carried request names a file or asks for a test | 76 |
+| Of the 78, the session store carried no message | 2 |
+
+**What the missing rows would say.** The scratch copy gave the carried request to the ledger. The 76 packets would then have 317 more rows.
+Of these, 316 say "no change shown" and 1 says "not verified". No row has a tool result as its evidence.
+In 1 packet, a row "no change shown" would mislead, because the run changed that file before the compaction.
+A second count read all 641 requests of this kind, also the requests with no packet. There, 2,040 of 2,064 file rows say "no change shown".
+
+**The decision.** The ledger does not read the carried request. The rows would repeat names from the request in the same packet.
+Their status is not safe, because the messages do not show the work before the compaction.
+
+**What this count does not show.** It does not tell how such rows act on a model.

@@ -1,5 +1,5 @@
 // The IDE half of diff review: open the platform's own side-by-side diff, and
-// tell its VFS that the proxy changed a file.
+// tell its VFS that the harness program changed a file.
 //
 // The diff content is decided entirely in session/ChatSession (predicted change
 // at permission time, exact change after a successful tool_result), so this
@@ -55,10 +55,8 @@ object AtlasDiffViewer {
 /**
  * Tell the IDE a path changed, by its workspace-relative name.
  *
- * The proxy writes through its bind mount, so IntelliJ's own VFS watcher
- * usually notices first. This is the belt: called right after a successful file
- * op, it guarantees a brand-new file appears even when the tool window is the
- * only thing looking at the directory.
+ * The program writes behind the back of the IDE, so this does not wait for the
+ * IDE's own file watcher.
  */
 fun refreshWorkspacePath(
     root: String,

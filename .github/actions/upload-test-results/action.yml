@@ -22,7 +22,7 @@ runs:
         REPORTS: ${{ inputs.reports }}
       run: |
         shopt -s nullglob
-        for flag in go-proxy go-tui; do
+        for flag in go-proxy go-tui go-harness; do
           file="$REPORTS/coverage-$flag/$flag.junit.xml"
           if [ -f "$file" ]; then
             echo "${flag//-/_}=$file" >> "$GITHUB_OUTPUT"
@@ -61,6 +61,19 @@ runs:
         report_type: test_results
         files: ${{ steps.results.outputs.go_tui }}
         flags: go-tui
+        disable_search: true
+        disable_telem: true
+        fail_ci_if_error: true
+        use_oidc: true
+
+    - name: upload go-harness results
+      if: steps.results.outputs.go_harness != ''
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      with:
+        version: v11.3.1
+        report_type: test_results
+        files: ${{ steps.results.outputs.go_harness }}
+        flags: go-harness
         disable_search: true
         disable_telem: true
         fail_ci_if_error: true

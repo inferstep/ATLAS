@@ -171,7 +171,7 @@ func changeOf(record workRecord, left *leftOut) (*wire.V3GenerateRequest, bool, 
 	calls, readable := replyCalls(record.Reply)
 	changes := 0
 	for _, call := range calls {
-		if slices.Contains(clientTools.Change, call.Function.Name) {
+		if clientTools.Map.Class(call.Function.Name).ChangesFile() {
 			changes++
 		}
 	}

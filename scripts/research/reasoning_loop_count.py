@@ -44,7 +44,7 @@ OPENING_BYTES = 80
 OPENING_REPEATS = 3
 TITLE_PROMPT_FILE = (
     Path(__file__).resolve().parents[2]
-    / "services/proxy/internal/endpoint/profiles/title-2.2.7.txt"
+    / "services/proxy/profiles/clients/opencode-title.txt"
 )
 RUNS_FILE = "runs.jsonl"
 KINDS = ("visible", "read", "silent")

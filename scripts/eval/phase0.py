@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Run a task list in one arm of the Phase 0 experiment, and write one row for each run.
 
-  phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
+  phase0.py SUITE --arm A|B|C|both --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL \\
             [--endpoint-url URL (--engine-door HOST:PORT | --no-engine-door)] \\
             [--client-label LABEL]
+
+With --arm both, the command runs arm A and arm B of each task and seed, one
+directly after the other, and writes the records of arm A into DIR/A and of
+arm B into DIR/B. The first, third and each later odd seed in --seeds starts
+with arm A. The second, fourth and each later even seed starts with arm B.
 
 One run is one task with one seed: an engine with an empty cache, a new client
 container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
@@ -13,6 +18,7 @@ in this folder tells the rules of a run and the form of the records.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import fcntl
 import hashlib
@@ -49,13 +55,25 @@ GENERATED_TOKEN_LIMITS = {
 }
 
 
+@dataclasses.dataclass
+class Arm:
+    """One arm of the command."""
+    args: argparse.Namespace  # the arguments of a command for this arm alone, and its key
+    context: dict             # the fields that each row of the arm carries
+    out: Path                 # the private folder of its rows and records
+
+
 def main(argv=None, docker=subprocess.run) -> int:
     args = parse_args(argv)
     try:
         tasks = select(load_suite(Path(args.suite)), args.tasks)
     except SuiteError as e:
         return 2 if refused([str(e)]) else 0
-    context, problems = run_context(args, docker)
+    arms, problems = [], []
+    for arm_args in arguments_of_arms(args):
+        context, arm_problems = run_context(arm_args, docker)
+        arms.append(Arm(arm_args, context, Path(arm_args.out).resolve()))
+        problems += [p for p in arm_problems if p not in problems]  # both arms can have the same problem
     if args.generated_token_budget:
         problems += [f"task {t.id} has the stratum {t.metadata['stratum']!r}, and --generated-token-budget needs one of "
                      f"{', '.join(GENERATED_TOKEN_LIMITS)}" for t in tasks
@@ -70,15 +88,35 @@ def main(argv=None, docker=subprocess.run) -> int:
         problems.append("a seed or a task is two times in the command: each task and seed is one run")
     if refused(problems):
         return 2
-    out = Path(args.out).resolve()
-    out.mkdir(mode=0o700, parents=True, exist_ok=True)  # the private folder of the records
-    folder = os.open(out, os.O_RDONLY)
-    engine = os.open(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        return run_all(tasks, args, context, out, (folder, engine), docker)
-    finally:
-        os.close(folder)  # this ends the locks
-        os.close(engine)
+    for arm in arms:
+        arm.out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with contextlib.ExitStack() as files:
+        folders = [files.enter_context(LockFile(arm.out, os.O_RDONLY)) for arm in arms]
+        engine = files.enter_context(LockFile(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT))
+        return run_all(tasks, arms, folders, engine, docker)
+
+
+class LockFile:
+    """An open file or folder for a lock. The close at the end of the command ends the lock."""
+
+    def __init__(self, path: Path, flags: int):
+        self.file = os.open(path, flags, 0o600)
+
+    def __enter__(self) -> int:
+        return self.file
+
+    def __exit__(self, *_error):
+        os.close(self.file)
+
+
+def arguments_of_arms(args) -> list:
+    """The arguments of each arm that the command runs. With --arm both, the key is
+    for the endpoint of arm B, so the bare engine of arm A gets no key."""
+    key = os.environ.get(KEY_ENV, "")
+    if args.arm != "both":
+        return [argparse.Namespace(**{**vars(args), "key": key})]
+    return [argparse.Namespace(**{**vars(args), "arm": "A", "out": Path(args.out) / "A", "key": ""}),
+            argparse.Namespace(**{**vars(args), "arm": "B", "out": Path(args.out) / "B", "key": key})]
 
 
 def engine_lock_file(engine_url: str) -> Path:
@@ -99,34 +137,49 @@ def lock(file: int) -> bool:
     return True
 
 
-def run_all(tasks: list, args, context: dict, out: Path, locks: tuple, docker) -> int:
-    """Do each run that has no row. The command holds a lock on the output
+def run_all(tasks: list, arms: list, folders: list, engine: int, docker) -> int:
+    """Do each run that has no row. The command holds a lock on each output
     folder from before it reads the rows to its last write: two commands on
     one folder would do the same run and write over each other's records. It
     holds a lock on the engine for the same time."""
-    folder, engine = locks
-    if not lock(folder):
-        problems = [f"another command writes into {out}: wait for it, or use a new --out"]
-    elif not lock(engine):
-        problems = [f"another command uses the engine {args.engine_url}: wait for it, or use another engine"]
-    else:
-        done, problems = runs_done(out, context)
+    problems = [f"another command writes into {arm.out}: wait for it, or use a new --out"
+                for arm, folder in zip(arms, folders) if not lock(folder)]
+    if not problems and not lock(engine):
+        problems = [f"another command uses the engine {arms[0].args.engine_url}: wait for it, or use another engine"]
     if refused(problems):
         return 2
-    # The task specification: a task whose check fails a control gets no run.
-    if refused([p for t in tasks for p in check_controls(t, context["grader_image"]["id"], docker)]):
+    done = set()
+    for arm in arms:
+        arm_done, arm_problems = runs_done(arm.out, arm.context)
+        done |= arm_done
+        problems += arm_problems
+    if refused(problems):
         return 2
-    rows = out / "runs.jsonl"
-    for seed in args.seeds:
-        for task in tasks:
-            run_id = f"{task.id}-{args.arm}-s{seed}"
-            if run_id in done:  # a command that starts again continues after the last row
-                continue
-            row = dict(context, **run_one(task, seed, run_id, args, context, out, docker))
-            with open(rows, "a") as f:
-                f.write(json.dumps(row) + "\n")
-            print(f"{run_id}: {row['status']} / {row['stop']} / {row['grade']}", flush=True)
+    runs = runs_to_do(tasks, arms, done)
+    # The task specification: a task whose check fails a control gets no run.
+    # A command that continues checks the controls only of the tasks that still
+    # have a run with no row.
+    waiting = {task.id for _, task, _, _ in runs}
+    if refused([p for t in tasks if t.id in waiting
+                for p in check_controls(t, arms[0].context["grader_image"]["id"], docker)]):
+        return 2
+    for run_id, task, seed, arm in runs:
+        row = dict(arm.context, **run_one(task, seed, run_id, arm.args, arm.context, arm.out, docker))
+        with open(arm.out / "runs.jsonl", "a") as f:
+            f.write(json.dumps(row) + "\n")
+        print(f"{run_id}: {row['status']} / {row['stop']} / {row['grade']}", flush=True)
     return 0
+
+
+def runs_to_do(tasks: list, arms: list, done: set) -> list:
+    """The runs with no row, in order: (run id, task, seed, arm). The second seed
+    starts with the last arm, the third with the first arm, and so on, so that a
+    slow change of the machine meets both arms."""
+    runs = []
+    for place, seed in enumerate(arms[0].args.seeds):
+        arms_in_order = arms if place % 2 == 0 else arms[::-1]
+        runs += [(f"{task.id}-{arm.args.arm}-s{seed}", task, seed, arm) for task in tasks for arm in arms_in_order]
+    return [run for run in runs if run[0] not in done]
 
 
 def runs_done(out: Path, context: dict) -> tuple:
@@ -170,9 +223,9 @@ def run_context(args, docker) -> tuple:
     client_id = resolve_image(args.client_image, docker)
     problems = []
     if args.no_engine_door and (args.arm == "A" or args.engine_door):
-        problems.append("--no-engine-door is for arm B or C, and not with --engine-door")
+        problems.append("--no-engine-door is for arm B or C, and not with --engine-door or for both")
     elif args.arm != "A" and not (upstream and (args.engine_door or args.no_engine_door)):
-        problems.append("arm B or C needs --endpoint-url and --engine-door, or --endpoint-url and --no-engine-door")
+        problems.append("arm B, C or both needs --endpoint-url and --engine-door, or --endpoint-url and --no-engine-door")
     if not grader_id:
         problems.append(f"docker cannot resolve the grader image {args.grader_image!r}")
     if not client_id:
@@ -193,8 +246,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     The row of a run that the harness could not complete has the status
     "infra_error", so each attempted run has one row."""
     workspace = out / "workspaces" / run_id
-    key = os.environ.get(KEY_ENV, "")
-    relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
+    relay = Relay(context["upstream"], args.key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
                   lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
                   engine_url=args.engine_url if engine_door(args) else "",
                   generated_only=args.generated_token_budget)
@@ -208,7 +260,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
         messages = task.messages  # read before the client starts: a message can be no UTF-8 text
         if any("\0" in message for message in messages):
             raise ValueError("a message of the task has a null character, so it cannot be a command argument")
-        clear_engine(args.engine_url.rstrip("/"), key if args.arm == "A" else "")
+        clear_engine(args.engine_url.rstrip("/"), args.key if args.arm == "A" else "")
         with tempfile.TemporaryDirectory(prefix="phase0-") as tmp:
             # The socket and the client configuration are outside `out`: the client
             # container gets only its work folder, the socket and its configuration.
@@ -265,7 +317,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
 
 
 def engine_door(args) -> bool:
-    """True when the endpoint of arm B or C makes its model calls at the engine door of the relay.
+    """True when the endpoint of arm B, C or both makes its model calls at the engine door of the relay.
     Without the door, the relay counts each client request as one model call, as in arm A."""
     return args.arm != "A" and not args.no_engine_door
 
@@ -428,7 +480,7 @@ def write_client_config(config_home: Path, args) -> None:
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("suite")
-    ap.add_argument("--arm", choices=("A", "B", "C"), required=True)
+    ap.add_argument("--arm", choices=("A", "B", "C", "both"), required=True)
     ap.add_argument("--seeds", required=True, type=lambda s: [int(x) for x in s.split(",")],
                     help="comma-separated; one run for each task and seed")
     ap.add_argument("--out", required=True, help="the folder of the rows and the private records")
@@ -436,11 +488,11 @@ def parse_args(argv):
     ap.add_argument("--client-image", required=True, help="built from scripts/eval/phase0-client")
     ap.add_argument("--engine-url", required=True,
                     help="the bare engine: the model of arm A, and the cache that each run starts empty in each arm")
-    ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
+    ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B, C or both")
     ap.add_argument("--engine-door", default="",
-                    help="arm B or C: HOST:PORT where the relay listens; the endpoint must use it as its engine")
+                    help="arm B, C or both: HOST:PORT where the relay listens; the endpoint must use it as its engine")
     ap.add_argument("--no-engine-door", action="store_true",
-                    help="arm B or C: no engine door; the relay counts each client request as one model call "
+                    help="arm B or C, not both: no engine door; the relay counts each client request as one model call "
                          "with the usage of the endpoint reply, as in arm A")
     ap.add_argument("--generated-token-budget", action="store_true",
                     help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "

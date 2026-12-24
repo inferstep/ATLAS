@@ -1,126 +1,58 @@
-// Integration tests for AtlasClient against the in-process mock proxy: /ready,
-// /version, the token header and the proxy's error envelope.
+// Integration tests for AtlasClient against the in-process mock proxy: the
+// state that each answer of GET /ready gives, and the request itself.
 package com.inferstep.atlas.client
 
-import com.inferstep.atlas.protocol.AtlasErrorCodes
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.Arguments
-import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.CsvSource
+import java.net.InetAddress
+import java.net.ServerSocket
 
 class AtlasClientTest {
-    @Test
-    fun `sends the token when the install has one, and no authorization header otherwise`() =
-        runBlocking {
-            MockProxy().use { proxy ->
-                AtlasClient(proxy.url, token = "s3cret").use { client -> client.getReady() }
-                AtlasClient(proxy.url).use { client -> client.getReady() }
-
-                assertEquals("Bearer s3cret", proxy.requests[0].authorization)
-                assertEquals("application/json", proxy.requests[0].accept)
-                assertNull(proxy.requests[1].authorization)
-            }
-        }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("failedRequests")
-    fun `a failed request keeps the proxy's status, code and detail`(
-        name: String,
-        status: Int,
-        body: String,
-        code: String,
-        detail: String,
+    @ParameterizedTest
+    @CsvSource("200, READY", "503, STARTING", "404, UNREACHABLE")
+    fun `the status code gives the state, with an empty body`(
+        statusCode: Int,
+        want: AtlasStatus,
     ) {
-        MockProxy(MockProxy.Options(readyStatus = status, readyBody = body)).use { proxy ->
+        MockProxy(readyStatus = statusCode).use { proxy ->
             AtlasClient(proxy.url).use { client ->
-                val error =
-                    assertThrows(AtlasApiError::class.java) {
-                        runBlocking { client.getReady() }
-                    }
-
-                assertEquals(status, error.status, name)
-                assertEquals(code, error.code, name)
-                assertEquals(detail, error.detail, name)
-                assertEquals(status == 401, error.isUnauthorized, name)
+                assertEquals(want, runBlocking { client.getReady() })
             }
         }
     }
 
     @Test
-    fun `ready returns the gate body for both 200 and 503`() =
-        runBlocking {
-            MockProxy().use { proxy ->
-                AtlasClient(proxy.url).use { client ->
-                    assertTrue(client.getReady().ready)
-                }
-            }
-            MockProxy(
-                MockProxy.Options(
-                    readyStatus = 503,
-                    readyBody = """{"ready":false,"inference":true,"sandbox":true,"v3":true}""",
-                ),
-            ).use { proxy ->
-                AtlasClient(proxy.url).use { client ->
-                    val ready = client.getReady()
-                    assertFalse(ready.ready)
-                }
-            }
+    fun `a closed port is unreachable`() {
+        val closedUrl = MockProxy().use { it.url }
+
+        AtlasClient(closedUrl).use { client ->
+            assertEquals(AtlasStatus.UNREACHABLE, runBlocking { client.getReady() })
         }
+    }
 
     @Test
-    fun `version reads the additive measurement fields, even through a trailing slash`() =
-        runBlocking {
-            MockProxy().use { proxy ->
-                AtlasClient("${proxy.url}///").use { client ->
-                    val version = client.getVersion()
-
-                    assertEquals("/version", proxy.requests.single().path)
-                    assertEquals("1.0.0", version.apiVersion)
-                    assertEquals(1, version.protocolVersion)
-                    assertEquals("strict", version.grammarMode)
-                    assertEquals(600, version.sessionTimeoutSeconds)
-                }
+    fun `no answer within the time limit is unreachable`() {
+        // The system accepts the connection, and nothing ever answers it.
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { silent ->
+            val url = "http://127.0.0.1:${silent.localPort}"
+            AtlasClient(url, readyTimeoutMs = 200).use { client ->
+                assertEquals(AtlasStatus.UNREACHABLE, runBlocking { client.getReady() })
             }
         }
+    }
 
-    private companion object {
-        @JvmStatic
-        fun failedRequests(): List<Arguments> =
-            listOf(
-                Arguments.of(
-                    "401 with the proxy's envelope",
-                    401,
-                    """{"error":"unauthorized","detail":"missing token","api_version":"1.0.0"}""",
-                    AtlasErrorCodes.UNAUTHORIZED,
-                    "missing token",
-                ),
-                Arguments.of(
-                    "400 with the proxy's envelope",
-                    400,
-                    """{"error":"invalid_input","detail":"said no","api_version":"1.0.0"}""",
-                    AtlasErrorCodes.INVALID_INPUT,
-                    "said no",
-                ),
-                Arguments.of(
-                    "500 with the proxy's envelope",
-                    500,
-                    """{"error":"internal_error","detail":"said no","api_version":"1.0.0"}""",
-                    AtlasErrorCodes.INTERNAL_ERROR,
-                    "said no",
-                ),
-                Arguments.of(
-                    "502 with a non-JSON body, kept as the detail",
-                    502,
-                    "bad gateway",
-                    "",
-                    "bad gateway",
-                ),
-            )
+    @Test
+    fun `the request has no authorization header, and a trailing slash does not change its path`() {
+        MockProxy().use { proxy ->
+            AtlasClient("${proxy.url}///").use { client -> runBlocking { client.getReady() } }
+
+            val request = proxy.requests.single()
+            assertEquals("/ready", request.path)
+            assertNull(request.authorization)
+        }
     }
 }

@@ -210,7 +210,7 @@ def test_all_stages_share_one_count(no_parse, body, model_calls):
 
 
 def test_a_retry_counts(flow):
-    FakeEngine.refuse_first = True
+    FakeEngine.refuse_number = 1
 
     post_generate(flow.url, {**FIRST_REPLY, "limits": {"model_calls": 2}})
 
@@ -250,6 +250,88 @@ def test_the_last_call_goes_to_the_first_plan(flow, delay):
     assert len(plan_prompts) == 1
     # The first constraint set of the fake engine.
     assert "read every line" in plan_prompts[0]
+
+
+# --- the second call of Budget Forcing ----------------------------------------
+
+# One generated candidate, from DivSampling, and no repair. The fake engine sends one thinking token for each line.
+ONE_CANDIDATE = {**FIRST_REPLY, "stages": {"plansearch": False, "pr_cot": False, "refinement": False},
+                 "limits": {"candidates": 2}}
+SECOND_PY = "print('second reply')\n"
+
+
+def test_a_short_thinking_text_gets_one_more_call(flow, monkeypatch):
+    FakeEngine.reasoning = "read\nadd\n"
+    chat = FakeEngine.do_POST
+
+    def write_other_code_in_the_second_reply(handler):
+        FakeEngine.code = SECOND_PY if FakeEngine.requests else FIXED_PY
+        chat(handler)
+
+    monkeypatch.setattr(FakeEngine, "do_POST", write_other_code_in_the_second_reply)
+
+    frames = post_generate(flow.url, ONE_CANDIDATE)
+
+    first, second = [r["body"] for r in FakeEngine.requests]
+    # The limit stays the same: the engine counts the given thinking text against it.
+    assert second == {
+        **first,
+        "messages": [*first["messages"],
+                     {"role": "assistant", "content": "", "reasoning_content": "read\nadd\n\n\nWait,"}],
+        "continue_final_message": "reasoning_content",
+        "add_generation_prompt": False,
+    }
+    assert outcome(frames)["code"] == SECOND_PY
+    assert frames[-1][1]["total_tokens"] == 20  # 10 for each reply
+
+
+@pytest.mark.parametrize("thinking_tokens, calls", [(511, 2), (512, 1)], ids=["below", "at the threshold"])
+def test_the_threshold_decides_on_the_second_call(no_parse, thinking_tokens, calls):
+    FakeEngine.reasoning = "think\n" * thinking_tokens
+
+    post_generate(no_parse.url, ONE_CANDIDATE)
+
+    assert calls_by_stage() == {"divsampling": calls}
+
+
+def test_a_tier_with_no_threshold_gets_no_second_call(no_parse, monkeypatch):
+    FakeEngine.reasoning = "think\n"
+    allocate = pipeline._allocate
+
+    def allocate_light(ctx, probe, diagnostic_total_candidates):
+        k, budget_tier, _ = allocate(ctx, probe, diagnostic_total_candidates)
+        return k, budget_tier, "light"
+
+    monkeypatch.setattr(pipeline, "_allocate", allocate_light)
+
+    post_generate(no_parse.url, ONE_CANDIDATE)
+
+    [request] = FakeEngine.requests
+    assert request["body"]["reasoning_budget_tokens"] == 1024
+
+
+def test_no_model_call_left_keeps_the_first_reply(flow):
+    FakeEngine.reasoning = "think\n"
+    FakeEngine.code = FIXED_PY
+
+    frames = post_generate(flow.url, {**ONE_CANDIDATE, "limits": {"candidates": 2, "model_calls": 1}})
+
+    assert calls_by_stage() == {"divsampling": 1}
+    assert outcome(frames)["code"] == FIXED_PY
+    assert events_named(frames, "divsampling_error") == []
+
+
+def test_a_second_call_that_fails_keeps_the_first_reply(flow):
+    FakeEngine.reasoning = "think\n"
+    FakeEngine.code = FIXED_PY
+    FakeEngine.refuse_number = 2
+
+    # The refused call is the last one of the run, so there is no retry.
+    frames = post_generate(flow.url, {**ONE_CANDIDATE, "limits": {"candidates": 2, "model_calls": 2}})
+
+    assert calls_by_stage() == {"divsampling": 2}
+    assert outcome(frames)["code"] == FIXED_PY
+    assert len(events_named(frames, "divsampling_error")) == 1
 
 
 # --- candidates and rounds ----------------------------------------------------

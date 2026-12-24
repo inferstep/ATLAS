@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from stages.llm_client import extract_code_for_problem
-from stages.budget_forcing import BudgetForcing
+from stages.budget_forcing import BUDGET_TIERS, BudgetForcing
 from stages.plan_search import (
     PlanSearch, PlanSearchConfig, PlanSearchInfrastructureError)
 from stages.div_sampling import DivSampling, DivSamplingConfig
@@ -503,17 +503,13 @@ class V3PipelineService:
     def _div_sample(self, ctx, candidates, idx, bf_tier):
         """One DivSampling call: a perturbed problem, one generation, and the
         candidate it yields, appended to `candidates`."""
-        problem, task_id, llm, capture, emit, result = (
-            ctx.problem, ctx.task_id, ctx.llm, ctx.capture, ctx.emit, ctx.result)
+        problem, task_id, capture, emit, result = (
+            ctx.problem, ctx.task_id, ctx.capture, ctx.emit, ctx.result)
         try:
             perturbed = self.div_sampling.apply(_generation_problem(ctx), len(candidates) + idx, task_id)
             tier = _thinking_tier(ctx, bf_tier)
             chatml = self.budget_forcing.format_chatml(perturbed, tier)
-            response, tokens, t_ms = llm(
-                chatml, DIVERSITY_TEMPERATURE,
-                self.budget_forcing.get_max_tokens(tier),
-                42 + len(candidates) + idx,
-            )
+            response, tokens, t_ms = self._generate_at_tier(ctx, chatml, tier, 42 + len(candidates) + idx)
             code = extract_code_for_problem(response, problem)
             # Attribute at the site that owns the bytes: this call
             # produced this candidate, so no sibling thread can be
@@ -532,6 +528,29 @@ class V3PipelineService:
             result["total_tokens"] += tokens
         except Exception as e:
             emit("divsampling_error", str(e)[:200])
+
+    def _generate_at_tier(self, ctx, chatml, tier, seed):
+        """One generation within the thinking limit of its tier: the reply
+        text, its tokens and its time. When the model thought too little, one
+        more call continues its thinking and gives the reply. If that call
+        fails, the first reply stays."""
+        max_tokens = self.budget_forcing.get_max_tokens(tier)
+        if tier == "nothink":
+            return ctx.llm(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed)
+
+        budget = BUDGET_TIERS[tier]
+        limit = budget["max_thinking"]
+        first = ctx.llm.think(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed, limit)
+        if first.thinking_tokens >= budget["wait_threshold"] or ctx.no_call_left():
+            return first.content, first.tokens, first.elapsed_ms
+        try:
+            # The same limit: the engine subtracts the given thinking itself.
+            second = ctx.llm.think(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed, limit,
+                                   given=first.thinking + budget["wait_text"])
+        except Exception as e:
+            ctx.emit("divsampling_error", str(e)[:200])
+            return first.content, first.tokens, first.elapsed_ms
+        return second.content, first.tokens + second.tokens, first.elapsed_ms + second.elapsed_ms
 
     def _repair(self, ctx, run_pool, failing, check_candidate, _task):
         """Phase 3's two strategies, PR-CoT then the refinement loop, each

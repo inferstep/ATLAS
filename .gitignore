@@ -164,6 +164,7 @@ benchmark/results/
 # ----- Go build artifacts -----
 services/proxy/atlas-proxy
 clients/tui/atlas-tui
+clients/harness/atlas-harness
 
 # ----- Runtime artifacts -----
 *.pid

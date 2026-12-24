@@ -1,21 +1,26 @@
 package com.inferstep.atlas.ui
 
+import com.inferstep.atlas.client.AtlasStatus
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 /**
- * The tooltip is HTML, so a gate label with markup in it must read
- * as the text the proxy sent. `XmlStringUtil` needs the platform, hence the
+ * The tooltip names the endpoint's state, and it is HTML, so markup in its
+ * text must read as text. `XmlStringUtil` needs the platform, hence the
  * fixture rather than plain JUnit.
  */
 class AtlasStatusBarTooltipTest : BasePlatformTestCase() {
-    fun testTooltipEscapesProxyText() {
+    fun testStartingSaysThatTheEngineDoesNotAnswerYet() {
         assertEquals(
-            "<html>ATLAS proxy: waiting on: &lt;inference&gt; &amp; sandbox<br>" +
+            "<html>ATLAS endpoint: starting, the engine does not answer yet<br>" +
                 "Click for actions.</html>",
-            statusTooltip(
-                detail = "waiting on: <inference> & sandbox",
-                running = false,
-            ),
+            statusTooltip(detail = AtlasStatus.STARTING.detail, running = false),
+        )
+    }
+
+    fun testTooltipEscapesMarkup() {
+        assertEquals(
+            "<html>ATLAS endpoint: &lt;engine&gt; &amp; more<br>Click for actions.</html>",
+            statusTooltip(detail = "<engine> & more", running = false),
         )
     }
 }

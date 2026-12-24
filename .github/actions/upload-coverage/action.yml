@@ -61,6 +61,18 @@ runs:
         fail_ci_if_error: true
         use_oidc: true
 
+    - name: upload go-harness
+      if: steps.settings.outputs.present == 'true'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      with:
+        version: v11.3.1
+        files: ${{ inputs.reports }}/coverage-go-harness/go-harness.out
+        flags: go-harness
+        disable_search: true
+        disable_telem: true
+        fail_ci_if_error: true
+        use_oidc: true
+
     - name: upload python
       if: steps.settings.outputs.present == 'true'
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1

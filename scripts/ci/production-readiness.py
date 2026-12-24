@@ -22,6 +22,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "docker-compose.yml"
 ALL_GO_PACKAGES = "./..."
+STATICCHECK = "honnef.co/go/tools/cmd/staticcheck@2026.1"
 # -count=1 makes Go run the tests again. Without it, Go can print an earlier result from its cache.
 GO_TEST = ("go", "test", "-race", "-count=1")
 NO_GO = "Go is not installed"
@@ -85,7 +86,7 @@ def _with_coverage(gates: dict[str, Gate]) -> dict[str, Gate]:
         return gates
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("go-proxy-test", "go-tui-test"):
+    for name in ("go-proxy-test", "go-tui-test", "go-harness-test"):
         gate, label = gates[name], name[: -len("-test")]
         flags = ("-json", f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", f"-coverpkg={ALL_GO_PACKAGES}")
         gates[name] = replace(gate, command=gate.command[:2] + flags + gate.command[2:], junit=out / (label + ".junit.xml"))
@@ -199,6 +200,11 @@ def _compose_gates() -> dict[str, Gate]:
     return gates
 
 
+def _default_pytest_workers() -> int:
+    # Four, as the CI job of the long suite uses; one without pytest-xdist.
+    return 4 if _module_available("xdist") else 1
+
+
 def _with_workers(gates: dict[str, Gate], workers: int) -> dict[str, Gate]:
     """With more than one worker, the gate python-tests gives its tests to that many processes at once
     (pytest-xdist). Every test still runs once, and the result file holds every test."""
@@ -251,7 +257,7 @@ def _python_test_gates(python: str, pytest_paths: Sequence[str]) -> dict[str, Ga
 
 
 def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
-    """The tests and the go vet of the proxy and the TUI."""
+    """The tests and the go vet of each Go module."""
     return {
         "go-proxy-test": Gate(
             "go-proxy-test",
@@ -265,6 +271,14 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
             "go-tui-test",
             (*GO_TEST, ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "tui",
+            available=lambda: _command_available("go"),
+            unavailable_reason=NO_GO,
+            env=go_env,
+        ),
+        "go-harness-test": Gate(
+            "go-harness-test",
+            (*GO_TEST, ALL_GO_PACKAGES),
+            cwd=ROOT / "clients" / "harness",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
             env=go_env,
@@ -285,16 +299,24 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
             unavailable_reason=NO_GO,
             env=go_env,
         ),
+        "go-harness-vet": Gate(
+            "go-harness-vet",
+            ("go", "vet", ALL_GO_PACKAGES),
+            cwd=ROOT / "clients" / "harness",
+            available=lambda: _command_available("go"),
+            unavailable_reason=NO_GO,
+            env=go_env,
+        ),
     }
 
 
 def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
-    """The static checks: staticcheck of both Go modules, mypy on the typed files, ruff and
+    """The static checks: staticcheck of each Go module, mypy on the typed files, ruff and
     shellcheck."""
     return {
         "go-proxy-staticcheck": Gate(
             "go-proxy-staticcheck",
-            ("go", "run", "honnef.co/go/tools/cmd/staticcheck@2026.1",
+            ("go", "run", STATICCHECK,
              ALL_GO_PACKAGES),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
@@ -317,9 +339,18 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
         ),
         "go-tui-staticcheck": Gate(
             "go-tui-staticcheck",
-            ("go", "run", "honnef.co/go/tools/cmd/staticcheck@2026.1",
+            ("go", "run", STATICCHECK,
              ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "tui",
+            available=lambda: _command_available("go"),
+            unavailable_reason=NO_GO,
+            env=go_env,
+        ),
+        "go-harness-staticcheck": Gate(
+            "go-harness-staticcheck",
+            ("go", "run", STATICCHECK,
+             ALL_GO_PACKAGES),
+            cwd=ROOT / "clients" / "harness",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
             env=go_env,
@@ -558,8 +589,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pytest-workers",
         type=int,
-        # Four, as the CI job of the long suite uses; one without pytest-xdist.
-        default=4 if _module_available("xdist") else 1,
+        default=_default_pytest_workers(),
         metavar="N",
         help="run the tests of the gate python-tests in N processes at once (needs pytest-xdist); 1 is one "
         "process; the default is 4 when pytest-xdist is installed, else 1",

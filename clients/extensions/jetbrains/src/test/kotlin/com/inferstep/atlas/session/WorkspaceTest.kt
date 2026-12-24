@@ -1,10 +1,9 @@
-// The local workspace: what a read and a stat return, and that a path from tool
-// args cannot escape the root.
+// The local workspace: what a read returns, and that a path from tool args cannot
+// escape the root.
 package com.inferstep.atlas.session
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -56,7 +55,6 @@ class WorkspaceTest {
         val workspace = LocalWorkspace(root.absolutePath)
 
         assertNull(workspace.readText(path), name)
-        assertEquals(PathStat(exists = false), workspace.stat(path), name)
     }
 
     @ParameterizedTest(name = "root {0}")
@@ -65,24 +63,10 @@ class WorkspaceTest {
         val workspace = LocalWorkspace(noRoot)
 
         assertNull(workspace.readText("a.py"))
-        assertEquals(PathStat(exists = false), workspace.stat("a.py"))
     }
 
     @Test
-    fun `stat reports existence and an mtime`() {
-        val file = File(root, "a.py")
-        file.writeText("x")
-        val workspace = LocalWorkspace(root.absolutePath)
-
-        val stat = workspace.stat("a.py")
-
-        assertTrue(stat.exists)
-        assertEquals(file.lastModified(), stat.mtimeMs)
-        assertEquals(PathStat(exists = false), workspace.stat("missing.py"))
-    }
-
-    @Test
-    fun `the refresh callback names the path the proxy changed`() {
+    fun `the refresh callback names the path the program changed`() {
         val changed = mutableListOf<String>()
         val workspace = LocalWorkspace(root.absolutePath, onChanged = { changed += it })
 

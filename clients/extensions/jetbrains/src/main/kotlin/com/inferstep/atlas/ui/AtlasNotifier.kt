@@ -1,9 +1,9 @@
-// Native notifications for the two moments the user may not be looking at the
-// tool window: a permission request, and a turn that ended with an error or a
-// workspace warning.
+// Native notifications for two events: a permission request that arrives while
+// the chat is not in front, and a turn that ended with an error.
 //
-// The session state is the source, not the panel, so closing the tool window
-// does not silence a prompt. The inline card and the notification answer the
+// The session state is the source, not the panel, so a closed tool window does
+// not silence a prompt. With the chat in front, the inline card shows the prompt
+// and a notification would cover it. The card and the notification answer the
 // same PendingPermission; whichever is clicked first wins.
 package com.inferstep.atlas.ui
 
@@ -15,9 +15,8 @@ import com.inferstep.atlas.session.EditPrediction
 import com.inferstep.atlas.session.PendingPermission
 import com.inferstep.atlas.session.PermissionChoice
 import com.inferstep.atlas.session.TranscriptEntry
-import com.inferstep.atlas.session.commandOf
+import com.inferstep.atlas.session.changedFilePath
 import com.inferstep.atlas.session.diffTitle
-import com.inferstep.atlas.session.editTargetPath
 import com.inferstep.atlas.session.isOneTimeOnly
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.intellij.notification.Notification
@@ -30,6 +29,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.openapi.wm.WindowManager
 import com.intellij.xml.util.XmlStringUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,16 +40,29 @@ private const val NOTIFICATION_GROUP = "ATLAS"
 
 /**
  * Notification content is HTML, and the platform does not escape it. The
- * request text and the error text come from the proxy, so a command containing
- * `<` or `&` must be escaped to read as the command that will run rather than
- * as markup.
+ * request text and the error text come from outside the plugin, so a path
+ * containing `<` or `&` must be escaped to read as that path and not as markup.
  */
 internal fun notificationContent(text: String): String = XmlStringUtil.escapeString(text)
+
+/**
+ * True when the user can see the prompt card: the tab "Chat" shows in the tool
+ * window, and the IDE window of the project is active. Call it on the EDT.
+ */
+internal fun isChatInFront(project: Project): Boolean {
+    val toolWindow = ToolWindowManager.getInstance(project).getToolWindow(ATLAS_TOOL_WINDOW_ID)
+    // The tab "Debug" of the same tool window hides the chat.
+    return toolWindow?.isVisible == true &&
+        toolWindow.contentManager.selectedContent?.displayName == "Chat" &&
+        WindowManager.getInstance().getFrame(project)?.isActive == true
+}
 
 class AtlasNotifier(
     private val project: Project,
     private val session: ChatSession,
     scope: CoroutineScope,
+    /** A test gives its own answer, because the test platform has no IDE window. */
+    private val chatInFront: () -> Boolean = { isChatInFront(project) },
 ) : Disposable {
     private val group: NotificationGroup? by lazy {
         NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
@@ -83,35 +96,34 @@ class AtlasNotifier(
         // scope's default dispatcher.
         ApplicationManager.getApplication().invokeLater {
             removed.forEach { id -> openPrompts.remove(id)?.expire() }
-            added.forEach { prompt -> showPrompt(prompt, state.previews[prompt.id]) }
+            if (!chatInFront()) {
+                added.forEach { prompt -> showPrompt(prompt, state.previews[prompt.id]) }
+            }
         }
     }
 
     private fun notifyNotice(entry: TranscriptEntry.Notice) {
-        val type =
-            when {
-                entry.isError -> NotificationType.ERROR
-                entry.isWarning -> NotificationType.WARNING
-                else -> return
-            }
-        val title = if (entry.isError) "ATLAS turn failed" else "ATLAS workspace warning"
+        if (!entry.isError) {
+            return
+        }
         ApplicationManager.getApplication().invokeLater {
             val notification =
                 group
-                    ?.createNotification(title, notificationContent(entry.text), type)
-                    ?: return@invokeLater
+                    ?.createNotification(
+                        "ATLAS turn failed",
+                        notificationContent(entry.text),
+                        NotificationType.ERROR,
+                    ) ?: return@invokeLater
             notification.addAction(
                 NotificationAction.createSimpleExpiring("Open Chat") { openChat() },
             )
-            if (entry.isError) {
-                notification.addAction(
-                    NotificationAction.createSimpleExpiring("Settings") {
-                        ShowSettingsUtil
-                            .getInstance()
-                            .showSettingsDialog(project, AtlasConfigurable::class.java)
-                    },
-                )
-            }
+            notification.addAction(
+                NotificationAction.createSimpleExpiring("Settings") {
+                    ShowSettingsUtil
+                        .getInstance()
+                        .showSettingsDialog(project, AtlasConfigurable::class.java)
+                },
+            )
             notification.notify(project)
         }
     }
@@ -163,13 +175,12 @@ class AtlasNotifier(
         notification.notify(project)
     }
 
-    /** The request line plus the whole command or path, which a notification
+    /** The request line plus the whole path, which a notification
      * may wrap but never cuts without saying so. */
     private fun requestContent(request: PermissionRequestPayload): String {
         val detail =
-            commandOf(request.args)
-                ?: request.canonicalPath
-                ?: editTargetPath(request.toolName, request.args)
+            request.canonicalPath
+                ?: changedFilePath(request.toolName, request.args)
         val message = request.message.ifEmpty { "ATLAS wants to run '${request.toolName}'." }
         return if (detail.isNullOrBlank()) message else "$message\n$detail"
     }
