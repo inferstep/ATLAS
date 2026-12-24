@@ -92,6 +92,12 @@ class ToolSummaryTest {
                     "3 lines",
                 ),
                 Arguments.of(
+                    "a line break at the end does not count as a line",
+                    "read_file",
+                    payload("read_file", """{"content":"a\nb\nc\n"}"""),
+                    "3 lines",
+                ),
+                Arguments.of(
                     "a shape this client does not know",
                     "future_tool",
                     payload("future_tool", """{"weird":true}"""),
