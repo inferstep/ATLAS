@@ -298,6 +298,10 @@ How to read the coverage rows:
   pull request of its own, with the "Wrapper JAR Checksum" of that version
   from https://gradle.org/release-checksums/ . Then have Dependabot rebase its
   pull request (`@dependabot rebase`).
+- Dependabot moves the pins of the two services (`services/sandbox` and
+  `services/v3-service`) and makes `ci.txt` again, but it does not make the
+  two service locks (`requirements-lock.txt`) again. Run
+  `scripts/ci/ci-lock.sh` and put the locks in the same pull request.
 
 ## What the checks found so far
 
