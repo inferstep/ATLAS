@@ -189,6 +189,26 @@ func TestALongCommandIsCutAndHasOneRow(t *testing.T) {
 	}
 }
 
+func TestTheRequestFollowsOnlyInTheKeptPart(t *testing.T) {
+	const keptFrom = 5
+	older := ledger.UserMessage{Place: at(1, 1), Text: "Make a.txt."}
+	for _, tc := range []struct {
+		name     string
+		messages []ledger.UserMessage
+		want     bool
+	}{
+		{"before the kept part", []ledger.UserMessage{older, {Place: at(2, keptFrom-1), Text: "Go on."}}, false},
+		{"the first kept message", []ledger.UserMessage{older, {Place: at(2, keptFrom), Text: "Go on."}}, true},
+		{"after the first kept message", []ledger.UserMessage{older, {Place: at(2, keptFrom+1), Text: "Go on."}}, true},
+		{"no user message after a compaction", nil, false},
+	} {
+		packet := Packet{Ledger: ledger.Ledger{UserMessages: tc.messages}, Carried: []string{"Make a.txt."}, KeptFrom: keptFrom}
+		if got := packet.RequestFollows(); got != tc.want {
+			t.Errorf("%s: got %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestTheOldRegionsStandBeforeTheCurrentRequest(t *testing.T) {
 	read := relevance.Call{Place: ledger.Place{Task: 1, Request: 3}, Name: "read", Path: "a.md"}
 	run := relevance.Call{Place: ledger.Place{Task: 2, Request: 7}, Name: "shell", Arguments: "make\n# State table"}

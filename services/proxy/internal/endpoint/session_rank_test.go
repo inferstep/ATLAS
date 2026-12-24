@@ -20,7 +20,11 @@ import (
 
 const regionsTitle = "# Old parts of this session"
 
-// oldCommands gives a session with one old command for each result. Each command has the word hello of the request.
+// newRequest is a new message of the user. At the end of a session it follows the packet, so the packet can have old regions.
+var newRequest = []any{map[string]any{"role": "user", "content": "hello"}}
+
+// oldCommands gives a session with one old command for each result, and newRequest at its end.
+// Each command has the word hello of the request.
 func oldCommands(results ...string) map[string]any {
 	var steps [][]any
 	for i, result := range results {
@@ -28,7 +32,8 @@ func oldCommands(results ...string) map[string]any {
 		steps = append(steps, toolStep(id, "shell", "command", fmt.Sprintf("echo hello %d", i), result))
 	}
 	// The big result of the next step gives the request the size from which the endpoint makes a packet.
-	return agentRequest(append(steps, sixSteps(bigResult)...)...)
+	steps = append(steps, sixSteps(bigResult)...)
+	return agentRequest(append(steps, newRequest)...)
 }
 
 func rankServer(t *testing.T, engineURL string, log io.Writer, compiledPrompt, sessionRank bool) *httptest.Server {
@@ -67,6 +72,30 @@ func TestSessionRankAddsTheRegionsThatFit(t *testing.T) {
 	}
 }
 
+// With the current request in the packet, no switch of the old regions changes the request to the engine or adds a token count.
+func TestThePacketWithTheCurrentRequestGetsNoRegion(t *testing.T) {
+	// The rank would choose the first old command for its word hello. The recall would bring back the second one for cart_total.
+	request := writesAgain("Now I change cart_total.", "1: f", toolStep("call_hello", "shell", "command", "echo hello", "first"), oldTotal)
+	messages := request["messages"].([]any)
+	request["messages"] = messages[:len(messages)-1] // Without newRequest, the only user message is older than the kept part.
+	engine := startRecallEngine(t)
+	handler := recallHandler(engine, io.Discard)
+	handler.SessionRank, handler.SessionRecall = false, false
+	off, countsOff := engine.sentBy(t, handler, request)
+	if _, packet := messagesOf(t, off); !strings.Contains(packet, "# The current request of the user\n\nThe user wrote:\n```\nhello\n") {
+		t.Fatalf("the packet does not have the current request:\n%s", packet)
+	}
+
+	for _, sessionRecall := range []bool{false, true} {
+		handler.SessionRank, handler.SessionRecall = true, sessionRecall
+		on, countsOn := engine.sentBy(t, handler, request)
+		if !bytes.Equal(on, off) || countsOn != countsOff {
+			t.Errorf("SessionRecall %t: the endpoint made %d counts and the engine received\n%s\nwant %d counts and\n%s",
+				sessionRecall, countsOn, on, countsOff, off)
+		}
+	}
+}
+
 // In each case the switch has no effect on the request to the engine.
 func TestSessionRankKeepsTheRequest(t *testing.T) {
 	long := oldCommands("first")
@@ -98,9 +127,9 @@ func TestSessionRankKeepsTheRequest(t *testing.T) {
 
 // Each count after the count of the complete request with the packet can fail. The packet then has no region.
 func TestAFailedCountSendsThePacketWithoutRegions(t *testing.T) {
-	// Masking counts one time and the search for the file copies counts two times. The regions then need three counts:
+	// Masking counts one time and the packet, which has no file copy, counts one time. The regions then need three counts:
 	// the packet alone, the packet with the region, and the complete request.
-	for _, failed := range []int{4, 5, 6} {
+	for _, failed := range []int{3, 4, 5} {
 		t.Run(fmt.Sprintf("count %d", failed), func(t *testing.T) {
 			var counts atomic.Int32
 			var received []byte
@@ -158,7 +187,7 @@ func TestSessionRankLogHoldsOnlyNumbers(t *testing.T) {
 
 	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, oldCommands("private-text", strings.Repeat("private-", packetTokens/7))))
 
-	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 held_steps=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false regions=1 regions_left_out=1 rank_us=\d+\n`)
+	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=0 copies_left_out=0 held_steps=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false regions=1 regions_left_out=1 rank_us=\d+\n`)
 	if !want.MatchString(log.String()) {
 		t.Errorf("the log does not hold the counts of the regions:\n%s", log.String())
 	}
@@ -169,7 +198,8 @@ func TestSessionRankLogHoldsOnlyNumbers(t *testing.T) {
 
 // The old regions stand between the earlier messages and the current request. The cards, the rules and the plan stay as without them.
 func TestTheRegionsKeepTheTaskCardsAndThePlan(t *testing.T) {
-	request := marshal(t, agentRequest(secondTask(toolStep("call_a", "shell", "command", "list other files", "a.txt"))...))
+	third := []any{map[string]any{"role": "user", "content": "Now list the other files."}} // It follows the packet and matches the old command.
+	request := marshal(t, agentRequest(append(secondTask(toolStep("call_a", "shell", "command", "list other files", "a.txt")), third)...))
 	const plan = "- a\n> b\n- c"
 	var packets []string
 	for _, sessionRank := range []bool{false, true} {

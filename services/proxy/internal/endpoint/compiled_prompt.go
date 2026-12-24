@@ -217,7 +217,8 @@ func (h ChatCompletions) makePacket(ctx context.Context, fields *chatFields, req
 		compiled, report = h.fitCopies(ctx, request, packet, limit)
 	}
 	report.scope = scope
-	if h.SessionRank && report.outcome == "sent" {
+	// Regions beside the current request in the packet came with more long replies (docs/reports/4.0/session-index-request-place.md).
+	if h.SessionRank && report.outcome == "sent" && packet.RequestFollows() {
 		return h.addRegions(ctx, messages, compiled, report)
 	}
 	return compiled, report

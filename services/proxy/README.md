@@ -86,7 +86,8 @@ In each other case the engine gets the masked request, byte for byte. The switch
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
 Its gain is not measured ([rules](../../docs/reports/4.0/compiled-prompt.md)). A paired replay of the earlier form, with a new message for almost each step,
 showed no harm and a slower request at the median ([harm and time result](../../docs/reports/4.0/compiled-prompt-replay-results.md)). The present form has no such result.
-The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message.
+The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message
+and the current request of the user follows it.
 With it on, the message also shows the old parts of the session that match the current request best, word for word.
 The flag `-session-rank` of the test program turns it on. Its gain is not measured ([rules](../../docs/reports/4.0/session-index.md)).
 The paired replay with a model showed harm, and a slower request at the median ([harm and time result](../../docs/reports/4.0/session-index-replay-results.md)).
