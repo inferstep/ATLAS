@@ -117,9 +117,10 @@ Decisions of Isaac on 2026-12-24:
 | `pr_cot` | It repairs the best candidate. It reads that candidate from four perspectives first. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. The candidate step also starts it, and it is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1461 sets the default position of each V3 stage flag. GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
 | `refinement` | It repeats a repair loop. It analyses the failures and it makes a new candidate. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. The candidate step also starts it, and it is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1461 sets the default position of each V3 stage flag. GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
 
-GF-1521 (item A of GF-1514) makes the eight small parts switchable for a test.
-GF-1521 (item A of GF-1514) also makes it possible to start `EvidenceChain` and the context method together.
-That part of GF-1521 (item A of GF-1514) is needed only when GF-1437 and GF-1498 both give a Gain.
+Eight switches now have the research setting `ATLAS_SWITCHES_ON`, which turns them on by name for a test. GF-1521 (item A of GF-1514) added it.
+The eight are `PlanElement`, `SessionRuleGate`, `SessionRowRepair`, `MaskingTuned`, `ShortToolView`, `ApplyGate`, `SyntaxCheck` and `LoopChecks`.
+GF-1527 (part 2 of GF-1521) makes it possible to start `EvidenceChain` and the context method together.
+That part is needed only when GF-1437 and GF-1498 both give a Gain.
 GF-1523 (item C of GF-1514) also searches the stored records for parts that offset each other.
 That search needs no graphics card time.
 It comes before a permanent removal after an inconclusive or negative result in GF-1522 (item B of GF-1514).
