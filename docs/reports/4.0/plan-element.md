@@ -95,6 +95,7 @@ No fixed text says that a step is done, that a test passed or that the work is c
 
 - The body with the plan obeys the limits of the packet: 16,384 tokens and the slot budget. When it does not fit, the plan leaves the packet. The number of file copies does not change.
   With the switch `SessionRank` on, the [old regions](session-index.md) leave first. The log line then also has their number, `regions_dropped`.
+- When the plan does not fit beside a held packet, the endpoint does not try a packet from all messages.
 - The plan can be up to four steps old, so its active step can be done already. The endpoint does not check the work against the plan.
 - Each new plan costs one model call before the reply starts. This page does not measure that time.
 
@@ -162,6 +163,8 @@ changed bodies with no packet, kept parts that are not the newest five steps, an
 
 ## The result of the replay
 
+These counts are for the earlier form, which made each packet from all messages ([the replay with the held packet](#the-replay-with-the-held-packet-2026-12-24)).
+
 The replay ran one time on 2026-12-22, on the code of commit `6eaba8f8`. **Each count that must be 0 is 0.** The stop rule did not act.
 
 | Count | Result |
@@ -191,3 +194,45 @@ These counts are for the valid answer. Five of the 114 plan calls gave a plan th
 **What this result does not show.** No model read a plan, so the replay does not show harm, gain or time.
 The fixed answer is always valid and has the largest size. So the replay does not show how often a real answer is valid, and a real plan adds fewer tokens.
 The recorded replies come from sessions without a plan. With a plan, a session can go another way.
+
+## The replay with the held packet: 2026-12-24
+
+This replay ran on the code of dev commit `6a2d2c76`. It reads the same 216 runs as the replay above, and it uses the same method.
+`TestPlanElementReplay` sends each request four times, with the same positions of the switch `PlanElement` and the same fixed answers.
+The engine counts the tokens on the processor. **No model was called.**
+
+| Count | Earlier form | Form with the held packet |
+| --- | ---: | ---: |
+| Client requests read | 4,321 | 4,321 |
+| Requests that qualify for a packet | 407 | 407 |
+| Packets, from 57 runs | 393 | 393 |
+| Held packets | not counted | 247 |
+| Packets made from all messages because of the limit | not counted | 33 |
+| Packets with a plan | 383 | 376 |
+| Packets with a new plan (`made`) | 109 | 110 |
+| Packets with the stored plan (`reused`) | 274 | 266 |
+| Packets without a plan, because it did not fit (`too_large`) | 10 | 17 |
+| Plan calls | 114 | 114 |
+| Tokens that the plan adds to a request, median and maximum | 319 and 319 | 319 and 319 |
+| Median tokens of a request with a packet, `PlanElement` off | 9,289 | 10,535 |
+| Median tokens of a request with a packet, `PlanElement` on | 9,608 | 10,854 |
+
+**Each count that must be 0 is 0.**
+
+**The split of the 17 packets with `too_large`.** Eight of the 17 had a held packet.
+In each of these eight packets, the plan fits in a packet from all messages.
+The other nine packets had no held packet.
+This split came from a scratch copy of the endpoint. The scratch copy is not in the repository.
+
+**Decision.** The code does not change, for these reasons:
+
+- A repair can help at most 8 of the 393 packets.
+- The replay uses the longest valid plan, so it shows the largest effect on the size of a request.
+- A new packet makes the engine read the packet and the kept steps again. This last cost was not measured.
+
+**When to look again.** Look again when, in a round with real plans, `too_large` is more than 5 % of the log lines with the outcome `made`, `reused` or `too_large`.
+
+**What this result does not show.** It does not show real plans with the held packet.
+It does not show the plan with the switch `SessionRank` or with the switch `SessionScope`.
+It does not show harm, gain or time.
+The [registered replay](plan-element-replay.md) in `plan-element-replay.md` tests the earlier form of the packet.
