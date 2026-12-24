@@ -355,7 +355,7 @@ A cut under this label does not establish that abandoning the edit improves task
 
 ## The endpoint switch
 
-The `LoopChecks` field of the chat route turns on both checks for requests with tools. No command sets the field.
+The `LoopChecks` field of the chat route turns on both checks for requests with tools. The research setting `ATLAS_SWITCHES_ON` sets the field for a test.
 Keep the switch off until a check passes the decision rule.
 With the switch off, the route forwards each request as before and makes no extra engine call.
 With the switch on, the route checks the answer text and the arguments of each call while the fragments arrive.

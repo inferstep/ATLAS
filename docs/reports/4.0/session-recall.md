@@ -11,6 +11,10 @@ The recall finds such a name in the next request, and it brings back the best ol
 **The switch `SessionRecall` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those two switches are off too.
 
+**The recall acts only while the current request of the user follows the packet.** When the packet itself has the current request, it gets no region,
+and the recall brings none back. This is the [rule of the session index](session-index.md#when-the-packet-gets-regions) from 2026-12-24.
+Its reason is a [count of the long replies](session-index-request-place.md) in two replays. The harm test of the rule is not done.
+
 ## The rules
 
 1. **The newest model output** is the text of the last assistant message, with the text arguments of its calls.
@@ -65,7 +69,8 @@ The log line of the packet has two more numbers: the missing names, with the mis
 
 ## The replay on stored records
 
-**This section and the rules above were committed before the first replay.**
+**This section and the rules below the heading "The rules" were committed before the first replay.**
+The results below are from before the rule about the place of the current request, and the replay did not run again with it.
 
 **Records.** The replay reads the same 216 runs as the [replay of the session index](session-index.md#the-replay-on-stored-records).
 The SHA-256 digest of their manifest is `6be17cbfa3ba46dad30b0b9a8b3f067f229bcd6123ae3cfb49167d1b909e869b`.

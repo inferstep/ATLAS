@@ -82,10 +82,11 @@ type ChatCompletions struct {
 	// It needs CompiledPrompt and the session store. A research switch, off by default.
 	PlanElement bool
 	// SessionRank adds old regions of the session to a compiled prompt, the best text match with the current request
-	// first (#1195). With no compiled prompt it does nothing. A research switch, off by default.
+	// first (#1195). It acts only while the current request follows the packet. With no compiled prompt it does nothing.
+	// A research switch, off by default.
 	SessionRank bool
 	// SessionRecall brings back the best old region with a name that the newest model output has and the request does not
-	// show (#1188). It needs SessionRank. A research switch, off by default.
+	// show (#1188). It needs SessionRank and acts only where that switch acts. A research switch, off by default.
 	SessionRecall bool
 	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
 	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.

@@ -87,7 +87,23 @@ func TestContextMethodPositions(t *testing.T) {
 	}
 }
 
-// engineRequests starts the endpoint program with the settings and sends it the cases.
+// TestSwitchesOnPositions starts the endpoint program with no name, one name and all names in ATLAS_SWITCHES_ON.
+func TestSwitchesOnPositions(t *testing.T) {
+	cases := recordedCases(t)
+	unset := engineRequests(t, cases)
+	if empty := engineRequests(t, cases, "ATLAS_SWITCHES_ON="); !slices.Equal(empty, unset) {
+		t.Error("an empty setting: the engine got other requests than with no setting")
+	}
+	if short := engineRequests(t, cases, "ATLAS_SWITCHES_ON=ShortToolView"); slices.Equal(short, unset) {
+		t.Error("ShortToolView: the engine got the same requests as with no setting")
+	}
+
+	// engineRequests checks that each request gets a complete stream. No V3 service listens on this address.
+	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full",
+		"ATLAS_V3_URL=http://127.0.0.1:1")
+}
+
+// engineRequests starts the endpoint program with the settings and sends it the cases. Each case must get a complete stream.
 // It gives the requests that the engine gets.
 func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []string {
 	var mu sync.Mutex
@@ -113,7 +129,8 @@ func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []stri
 	defer engine.Close()
 	started := startEndpoint(t, engine.URL, append(settings, "ATLAS_PARALLEL_SLOTS=2")...)
 	for _, c := range cases {
-		if status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request); status != http.StatusOK {
+		status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request)
+		if status != http.StatusOK || !strings.HasSuffix(reply, "data: [DONE]\n\n") {
 			t.Fatalf("%v, %s: status %d, reply %s", settings, c.name, status, reply)
 		}
 	}

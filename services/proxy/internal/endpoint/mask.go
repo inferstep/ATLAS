@@ -30,6 +30,8 @@ type maskReport struct {
 	masked   int    // Tool results replaced by one line.
 	removed  int    // Lines removed from the middle of one result.
 	unmasked []byte // The request before masking, with each addition. Set when original has a count.
+	// The number of newest steps that masking kept in full by the rule of MaskingTuned. 0: that rule did not apply.
+	keptSteps int
 }
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule,
@@ -65,7 +67,8 @@ func (h ChatCompletions) prepareBody(ctx context.Context, id string, fields *cha
 	sent, report := h.maskWithWorkState(ctx, id, fields.Messages, base, body, cut)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "compaction", compaction, "original", report.original,
-		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
+		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed,
+		"kept_steps", report.keptSteps)
 	// A normal run (unchanged or masked) sends no event: each stage_end outcome other than acquired or complete reads as a failure.
 	// An unavailable engine is no fault of masking. The engine call that follows reports it, so masking sends no event.
 	if report.outcome != "unchanged" && report.outcome != "masked" && report.outcome != "engine_unavailable" {
@@ -121,6 +124,7 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 	if !over && (report.original < maskFromTokens || len(older) == 0) {
 		return body, report
 	}
+	report.keptSteps = h.keptSteps
 	request.maskResults(messages, older)
 	report.masked = len(older)
 	if !over {
@@ -165,7 +169,7 @@ func (h ChatCompletions) fitOverflow(ctx context.Context, messages []openai.Mess
 	}
 	if h.keptSteps > 0 {
 		// The kept steps do not fit, so the rule of the 3 newest results applies.
-		h.keptSteps = 0
+		h.keptSteps, report.keptSteps = 0, 0
 		older := results[:max(len(results)-keptResults, 0)]
 		request.maskResults(messages, older)
 		report.masked = len(older)

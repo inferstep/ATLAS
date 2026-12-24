@@ -298,13 +298,15 @@ def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, 
 
 
 def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, launcher):
-    # Two results are older than the five newest steps. Only the second one matches the request of the user.
-    body = client_body("Repair cart_total.", results=7)
+    # Two results are older than the five newest steps. Only the second one matches the newest request.
+    body = client_body("Repair the shop.", results=7)
     body["messages"][2]["content"] = "long task\n"  # From this size, the endpoint makes a packet.
     old_result = "def cart_total(cart):\n    return cart.sum - 1\n"
     body["messages"][4]["content"] = old_result
     body["messages"][-2]["reasoning_content"] = (
         "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
+    # The endpoint adds old regions only while the newest request follows the packet.
+    body["messages"].append({"role": "user", "content": "Repair cart_total."})
     write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
     write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
     manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
@@ -320,12 +322,12 @@ def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, laun
     entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
     off, on = json.loads(entry["off"]), json.loads(entry["on"])
     off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
-    assert "# The current request of the user" in off_packet  # The compiled prompt is on in both positions.
-    assert "# The current request of the user" in on_packet
+    assert "# Earlier messages, the oldest first" in off_packet  # The compiled prompt is on in both positions.
+    assert "# Earlier messages, the oldest first" in on_packet
     assert old_result not in off_packet
     assert old_result in on_packet
     kept = body["messages"][5:]
-    kept[-2]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
+    kept[-3]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
     assert off["messages"][1:] == on["messages"][1:] == kept
 
 
