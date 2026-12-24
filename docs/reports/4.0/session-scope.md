@@ -7,8 +7,8 @@ The [compiled prompt](compiled-prompt.md) replaces the old part of a long sessio
 It has each earlier message of the user, word for word. It does not tell what was done for that message.
 This page describes two new parts of the packet (Part 3b, section 3b.5): the task cards and the session rules.
 
-**The switch `SessionScope` is off, and this page claims no gain.** No model answered a request with the new parts.
-The replay below tests only the form and the facts of a request. A later part of the issue measures harm with a model.
+**The switch `SessionScope` is off, and this page claims no gain.** The replay below tests only the form and the facts of a request.
+A [later replay with a model](session-scope-replay-results.md) measured harm. Its outcome is NO HARM.
 
 ## Words
 
