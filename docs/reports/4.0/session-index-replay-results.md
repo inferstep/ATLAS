@@ -130,6 +130,7 @@ With the switch on, the 16 invalid replies come from 11 requests of 10 runs. Wit
 - **Not established.** This replay does not show why the model thinks to the limit more often with the regions.
   The text of the regions, the longer prompt and the position of the regions are possible causes. The new work item tests them.
   A later page [counts the forms of these replies and registers the test](session-index-invalid-replies.md).
+  The [result of that test](session-index-region-text-results.md) names the text of the regions as a cause.
 
 ## Post hoc: the reused tokens
 
