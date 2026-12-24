@@ -1,6 +1,7 @@
 # The invalid replies with the session index: count and registration of a test
 
 Registered on 2026-12-24, before any scored call of the test. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195). Part 3b, sections 3b.4 and 3b.6, and Part 8, section 8.2.
+Changed on 2026-12-24 at 12:11 UTC, before the first scored call: [the amendment](#amendment-before-the-first-scored-call) names the machine.
 
 The [session index](session-index.md) puts old parts of a session, the **regions**, into the packet of a long request.
 The [packet](compiled-prompt.md) is one message that replaces the older messages.
@@ -93,7 +94,7 @@ The **region section** starts at the heading `# Old parts of this session` and e
 The neutral section keeps this heading. Under it are the label `The file "LICENSE" of the ATLAS repository:` and one block with the first words of the `LICENSE` file.
 When the section is longer than the file, the block repeats the file. This occurs in 6 of the 150 requests.
 
-The prompts of "neutral" and "regions" differ by at most 16 tokens in each request. The largest difference is 16 tokens, and the mean difference is 0.2 tokens.
+The prompts of "neutral" and "regions" differ by at most 16 tokens in each request. The largest difference is 16 tokens, and the mean difference with the sign is 0.2 tokens.
 The chat template and the tokenizer of the engine gave these counts, on the processor and with no graphics card.
 
 ### Sample
@@ -254,3 +255,26 @@ The score needs no engine:
 ```sh
 python3 scripts/research/region_text_replay.py score --manifest "$OUT/manifest.jsonl" --rows "$OUT/rows.jsonl"
 ```
+
+## Amendment before the first scored call
+
+Added on 2026-12-24 at 12:11 UTC. No scored call of this test exists at this time.
+It changes no arm, sample, seed, order, measure, rule, engine setting, registered file or GPU cap.
+
+**Machine.** All 900 replies come from one rented machine, because other tests use the card of the development server for more than a day.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 67733669, host id 838611, machine id 156805 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3 (`overlayfs` containerd store), 6.8.0-87-generic, 3.10.12 |
+| Price | 0.1704 dollars for each hour |
+
+- **Rental proof.** The machine passed the two-request proof of [rented-gpu-worker-check.md](rented-gpu-worker-check.md): 2 replies with 11,509 characters, and no difference from the reference of the development server.
+  The SHA-256 of the private proof rows is `f3ee61610a811f175b14f8cd7e35bb98503fef5f340f3af5d0d611979f47e7bd`.
+- **Commit.** The test uses the commit `278753f134de73f5a37e1a8cf9092c3bdb233fcb` of `dev`. It is the merge of this registration.
+  On the machine, all 14 registered files of the repository and the manifest have the registered SHA-256.
+- **Bookings.** A booking is one run of the booking script on the machine. The bookings of the test count for the cap of 8 GPU hours.
+- **Times.** The times are descriptive. We do not compare them with times of the development server.
+- **Private data.** The machine gets the manifest, but not the rows of the first replay. We copy the records to the development server and then destroy the machine.
