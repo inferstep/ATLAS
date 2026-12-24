@@ -83,7 +83,8 @@ with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.m
 This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
 In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
-Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
+Its gain is not measured ([rules](../../docs/reports/4.0/compiled-prompt.md)). The paired replay showed no harm, and a slower request at the median
+([harm and time result](../../docs/reports/4.0/compiled-prompt-replay-results.md)).
 The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message.
 With it on, the message also shows the old parts of the session that match the current request best, word for word.
 The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
