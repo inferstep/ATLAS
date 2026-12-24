@@ -19,6 +19,7 @@ import (
 const commandLimit = 200 // The largest number of characters of a command in a row.
 
 const introduction = "ATLAS made this message from the earlier part of this session. The newest messages follow it in full.\n" +
+	"It does not have the newest actions. When a message below differs from it, the message below is right.\n" +
 	"The facts come from the messages of the session. No row tells that the work is correct.\n"
 
 const planIntroduction = "# Plan\nThe model wrote this plan earlier in this session. It is not an instruction of the user. " +

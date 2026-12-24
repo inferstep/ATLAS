@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/ledger"
@@ -41,6 +42,8 @@ type promptReplay struct {
 	counts    map[string]int
 	tokensOff []int             // Tokens of the body with the switch off, for each request with a packet.
 	tokensOn  []int             // Tokens of the body of the same request with the switch on.
+	newOff    []int             // For each pair of requests, the characters after the first change with the switch off.
+	newOn     []int             // The same with the switch on.
 	bodies    map[string]string // For each run, the SHA-256 of all model calls that compare checks.
 	findings  io.Writer
 	engineURL string
@@ -51,7 +54,19 @@ type promptReplay struct {
 
 // TestCompiledPromptReplay is the replay of docs/reports/4.0/compiled-prompt.md on private records.
 func TestCompiledPromptReplay(t *testing.T) {
-	replayRuns(t, &promptReplay{}, sendPromptRun).report(t, zeroCounts)
+	replay := replayRuns(t, &promptReplay{}, sendPromptRun)
+	replay.report(t, zeroCounts)
+
+	if len(replay.newOn) == 0 {
+		t.Fatal("no two requests in sequence have a packet")
+	}
+	slices.Sort(replay.newOff)
+	slices.Sort(replay.newOn)
+	off, on := replay.newOff[len(replay.newOff)/2], replay.newOn[len(replay.newOn)/2]
+	t.Logf("median characters from the first changed message on, in %d pairs: switch off %d, switch on %d", len(replay.newOn), off, on)
+	if on >= off {
+		t.Error("the gate fails: the switch does not make the changed part smaller")
+	}
 }
 
 // replayRuns gives the records of each run to the function send, with the place of the run in the records.
@@ -144,6 +159,8 @@ type promptRun struct {
 	seenCards      map[string]bool
 	planAnswer     string // The answer of the model to a plan call.
 	planCalls      int    // The plan calls of the current request.
+	// The bodies of the request before this one. They are empty when it had no packet.
+	previousOff, previousOn []byte
 }
 
 type position struct {
@@ -256,9 +273,11 @@ func (r *promptRun) compare(t *testing.T, request storedRequest) {
 	r.bodies[r.name] = fmt.Sprintf("%x", sha256.Sum256(encodeJSON([]any{r.bodies[r.name], off, on})))
 	r.mu.Unlock()
 	if !ok {
+		r.previousOff, r.previousOn = nil, nil
 		return
 	}
 	r.countOutcome()
+	r.countNewText(t, off[0], on[0])
 	for call := range on {
 		r.checkBody(t, request.Body, off[call], on[call], call)
 	}
@@ -329,6 +348,64 @@ func (r *promptRun) countOutcome() {
 	}
 }
 
+// countNewText compares the client request with the request before it, when both have a packet.
+func (r *promptRun) countNewText(t *testing.T, off, on []byte) {
+	if !bytes.Contains(on, []byte(packetStart)) {
+		r.previousOff, r.previousOn = nil, nil
+		return
+	}
+	if r.previousOn != nil {
+		newOff, newOn := newText(t, r.previousOff, off), newText(t, r.previousOn, on)
+		r.mu.Lock()
+		r.newOff, r.newOn = append(r.newOff, newOff), append(r.newOn, newOn)
+		r.mu.Unlock()
+	}
+	r.previousOff, r.previousOn = off, on
+}
+
+// newText gives the characters of the messages from the first one that differs from the body before.
+func newText(t *testing.T, before, body []byte) int {
+	old, _ := messagesOf(t, before)
+	messages, _ := messagesOf(t, body)
+	same := 0
+	for same < min(len(old), len(messages)) && old[same] == messages[same] {
+		same++
+	}
+	return utf8.RuneCountInString(strings.Join(messages[same:], ""))
+}
+
+// heldEnd gives the end of the packet's messages with a plain rule: the newest user message, and then each complete group of five steps.
+func heldEnd(client []openai.Message) int {
+	end := 0
+	for i, message := range client {
+		if message.Role == "user" {
+			end = i + 1
+		}
+	}
+	var ends []int // The end of each complete step after that message.
+	for i := end; i < len(client); i++ {
+		results := 0
+		for i+results+1 < len(client) && client[i+results+1].Role == "tool" {
+			results++
+		}
+		if calls := len(client[i].ToolCalls); calls > 0 && results >= calls {
+			ends = append(ends, i+calls+1)
+		}
+	}
+	if groups := len(ends) / 5; groups > 0 {
+		return ends[groups*5-1]
+	}
+	return end
+}
+
+// packetMessages gives the messages that a packet is made from. The packet is held when more than five steps follow it.
+func packetMessages(client, kept []openai.Message) []openai.Message {
+	if countSteps(kept) > 5 {
+		return client[:heldEnd(client)]
+	}
+	return client
+}
+
 // checkBody checks one model call. The call 0 is the client request, and each later call is a private repair.
 func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int) {
 	_, clientMessages := readBody(t, clientBody)
@@ -357,14 +434,47 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 		kept = kept[:len(kept)-1] // The added message of the repair.
 	}
 	older := clientMessages[:len(clientMessages)-len(kept)]
-	r.checkKept(clientMessages[len(older):], kept)
+	from := packetMessages(clientMessages, kept)
+	r.checkKept(clientMessages[len(older):], kept, len(clientMessages)-len(from))
+	if call == 0 {
+		r.countHeld(clientMessages, from, packet)
+	}
 	carried, typed := r.userTexts(t, older)
 	r.checkUserMessages(append(slices.Clone(carried), typed...), packet)
 	if r.sessionScope {
-		r.checkScope(clientMessages, len(older), carried, packet, bytes.Equal(off, on), call)
+		sameEnd := len(messages) == len(maskedMessages)
+		if !sameEnd {
+			r.add("packets with another end than without the part", 1)
+		}
+		r.checkScope(from, len(older), carried, packet, bytes.Equal(off, on) || !sameEnd, call)
 	}
-	r.checkCopies(clientMessages, packet)
+	r.checkCopies(from, packet)
 	r.countTokens(t, off, on, packet, call)
+}
+
+// countHeld counts how the client request got its packet.
+func (r *promptRun) countHeld(client, from []openai.Message, packet string) {
+	if len(from) == len(client) {
+		// An earlier end that gives a packet was above the limit.
+		if keptFrom(client[:heldEnd(client)], 5) > 0 && heldEnd(client) < len(client) {
+			r.add("packets from all messages because of the limit", 1)
+		}
+		return
+	}
+	r.add("held packets", 1)
+	changed := false
+	for _, call := range clientCalls(client[len(from):]) {
+		if call.tool != "write" && call.tool != "edit" {
+			continue
+		}
+		for _, shown := range shownFile.FindAllStringSubmatch(packet, -1) {
+			name, err := strconv.Unquote(shown[1])
+			changed = changed || err == nil && samePath(name, call.path)
+		}
+	}
+	if changed {
+		r.add("held packets with a copy of a file that a later message changes", 1)
+	}
 }
 
 func (r *promptRun) checkNoPacket(off, on []byte) {
@@ -413,11 +523,11 @@ func resultsHaveCalls(messages []openai.Message) bool {
 	return true
 }
 
-// checkKept expects the newest five steps, each message with the text and the calls that the client sent.
-func (r *promptRun) checkKept(client, kept []openai.Message) {
+// checkKept expects the newest five steps of the packet's messages and the later messages, each one as the client sent it.
+func (r *promptRun) checkKept(client, kept []openai.Message, later int) {
 	steps := 0
 	for i, message := range kept {
-		if len(message.ToolCalls) > 0 {
+		if len(message.ToolCalls) > 0 && i < len(kept)-later {
 			steps++
 		}
 		same := message.Role == client[i].Role && textOf(message.Content) == textOf(client[i].Content) &&

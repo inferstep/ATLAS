@@ -10,14 +10,20 @@ The compiled prompt replaces the old part of a long session with one message tha
 delivered 27 of 72 runs, and the bare engine delivered 29: NO DIFFERENCE. The packet of this page is new code with other rules.
 The replay below tests only the form and the facts of a request. A later part of the issue measures harm and time with a model.
 
-**Speed is an open risk.** A packet changes with each request, so the engine can use less of its saved prompt again.
+**Speed is an open risk.** The earlier form of this page made a new packet for almost each request.
+In its [paired replay](compiled-prompt-replay-results.md), a request was 0.618 seconds slower at the median, and the harm result was NO HARM.
+**Both results apply only to the earlier form.** The packet now stays the same for a group of steps, and
+[a section below](#the-packet-stays-the-same-for-a-group-of-steps) has that rule. The time and the harm of the new form are not measured.
 In the [prompt cache replay](prompt-cache-replay.md), the compiled form of the prototype was 3.233 seconds slower at the median on nine sessions with 8 checkpoints.
 The primary rule of that replay is not resolved.
 
 ## Words
 
 - A **step** is one assistant message with tool calls and all its results.
-- The **kept part** is the newest 5 steps and all messages after the start of the first of them. The number 5 is `mask_kept_steps` of the client profile.
+- The **packet's messages** are the messages that the endpoint makes the packet from. They are the start of the session, or all of its messages.
+- The **kept part** is the newest 5 steps of the packet's messages, and all messages after the start of the first of them.
+  So it has 5 to 9 steps. The number 5 is `mask_kept_steps` of the client profile.
+- A **held packet** is a packet with one or more steps after the packet's messages.
 - The **masked body** is the request that masking gives with the switch off.
 
 ## When the endpoint sends a packet
@@ -40,6 +46,44 @@ In each other case it sends the masked body, byte for byte. These are the reason
 | `engine_unavailable` | The engine did not answer the count. |
 
 The two numbers come from the [replay of the kept steps and the token limit](k-and-token-budget.md). That replay is small, and it did not test the packet of this page.
+
+## The packet stays the same for a group of steps
+
+**The rule.**
+
+1. Count the complete steps after the newest message with the role `user`. A step is complete when each of its calls has a result.
+2. Round this number down to a multiple of 5. The packet's messages end after that step. With the number 0, they end with that user message.
+3. Make the packet from these messages only: the ledger, the start of the kept part, the file copies, the task cards and the old regions.
+   It is the packet of that earlier request.
+4. Send all later messages in full after the kept messages.
+5. Make the packet from all messages when the packet's messages give no packet, or when the complete request is above the limit.
+
+The rule reads only the messages of the request. The endpoint saves nothing for it, so the same request gives the same bytes, also after a restart.
+A new user message always starts a new packet. So the current request in the packet is always the correct one.
+
+The introduction of the packet has one fixed sentence for this rule. It says that the packet does not have the newest actions, and that the messages below it are right when they differ.
+The log line of the packet has the number `held_steps`: the steps after the packet's messages. It is 0 for a packet from all messages.
+
+**The reason.** The plan of this change counted the stored rows of the time replay, with 20 runs of the earlier form:
+
+- 119 pairs of requests in sequence both had a packet. The packet and the start of the kept part changed with almost each step.
+- The engine then used only the text before the packet again: 5,003 tokens in most pairs.
+- It evaluated a median of 4,494 tokens for each request, against 3,385 with the switch off.
+- When a request only added messages to the request before it, the engine used that whole request again. There were only 4 such cases.
+
+An estimate on these rows gives a median difference of about −0.68 seconds with the packet held for groups of 5 steps. This is an estimate and not a result.
+
+**The order of the sections does not change.** The idea was to put the stable sections first, so that the engine can use them again.
+The stored rows do not support it. In 47 of the 119 pairs, 70 % or more of the packet was unchanged.
+In 46 of these 47 pairs, the engine still went back to the start of the packet.
+A probable cause is the position of the context checkpoints of the engine. The engine log does not show it, so this cause is not proven.
+
+**What the rule costs.**
+
+- The kept part has up to 4 more steps, so a request can have more tokens.
+- A held packet can have an old fact. For example, a later message can edit a file that has a copy in the packet. The replay counts these packets.
+- The [recall](session-recall.md) also reads only the packet's messages. So it can find a name up to 4 requests later than before.
+  A recall for each new name would change the packet with it.
 
 ## The form of the request
 
@@ -77,6 +121,7 @@ These rules apply to the content:
 - **A command text longer than 200 characters or one line is cut.** The row shows the cut.
 - **Each text from the session has a fence that is longer than each fence in the text.** The text cannot end its own block. File texts and error texts have the label that they come from tool results.
 - **The same request gives the same bytes.** The packet has no time and no request number.
+- **All facts are from the packet's messages.** The kept part, the marks and the newest actions in these rules end with them.
 
 The Go package is [`services/proxy/internal/compiler`](../../../services/proxy/internal/compiler/compiler.go). It makes text only: it calls no model, opens no file and writes no log line.
 It reads the ledger and not the messages.
@@ -97,7 +142,8 @@ It reads the ledger and not the messages.
 
 ## The replay on stored records
 
-**This section and the rules above were committed before the first replay.**
+**This section and its results are for the earlier form, which made each packet from all messages.**
+[The replay of the held packet](#the-replay-of-the-held-packet) has the changed rules. This section was committed before the first replay of the earlier form.
 
 **Records.** The replay reads the 216 runs of the replay of the [ledger](ledger.md). They are private and stay on the development server.
 The SHA-256 digest of their manifest is `6be17cbfa3ba46dad30b0b9a8b3f067f229bcd6123ae3cfb49167d1b909e869b`.
@@ -205,3 +251,96 @@ A second count read all 641 requests of this kind, also the requests with no pac
 Their status is not safe, because the messages do not show the work before the compaction.
 
 **What this count does not show.** It does not tell how such rows act on a model.
+
+## The replay of the held packet
+
+**This section and the [rule of the held packet](#the-packet-stays-the-same-for-a-group-of-steps) were committed before the first replay of this form.** Date 2026-12-24.
+
+The records, the method and the limits of tokens are those of [the replay on stored records](#the-replay-on-stored-records). The records are not new.
+The same ten counts must be 0. Two of them have a changed rule, and the other eight rules stay:
+
+| Count | Changed rule |
+| --- | --- |
+| Kept parts that are not the newest five steps | The rows after the packet are the last rows of the client, from the start of the fifth newest step before the end of the packet's messages. They have 5 to 9 steps. |
+| Copies with the mark "can be old" | The test reads the ledger of the packet's messages, and not of all messages. |
+
+The test finds the end of the packet's messages with a plain rule of its own.
+
+**Counts that the page also reports:**
+
+- the held packets;
+- the packets made from all messages because of the limit;
+- the median tokens that the switch adds to a request with a packet;
+- the held packets with a copy of a file that a later message writes or edits.
+
+**The gate.** The held packet must leave less new text for the engine than masking does. The test counts it in this way:
+
+1. Take each two client requests of one run that follow each other directly in the records, when both have a packet.
+2. Take the two bodies that the endpoint sent to the engine for them. Do this for the switch off and for the switch on.
+3. Find the first message of the second body that differs from the message at the same place in the first body.
+4. Count the characters of the JSON text of this message and of all messages after it. The engine must read the changed message too, so it counts.
+
+**The median with the switch on must be smaller than the median with the switch off.** If it is not, the goal is not reached, and the build stops and says so.
+This count is no time. A later replay measures the time with a model.
+
+**The replays of the parts that use the packet.** `TestSessionScopeReplay`, `TestSessionRankReplay` and `TestContextMethodReplay` must pass with the rules of their pages.
+The replays read the client messages up to the end of the packet's messages.
+The first two compare a packet with a part against the packet without it. With the part, a held request can be above the limit, and without it, it can fit.
+Then the two packets come from different messages, and one cannot be compared with the other. The replays count these requests, and they skip only that comparison.
+The page reports the share of held packets with `layer1` (`SessionScope`) and with the full method. This share has no limit.
+
+**Stop rule.**
+
+1. When a count of the table is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
+2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
+3. When the replay sends fewer than 40 packets, or when the gate fails, the goal is not reached.
+
+## The results of the held packet: 2026-12-24
+
+**Each count that must be 0 was 0, the replay sent 393 packets, and the gate passed.** So the goal of this replay is reached.
+The replay used the test at commit `14237fe0`. It ran two times, and the two runs gave the same counts and the same SHA-256 of all model calls.
+
+**The gate.** 327 pairs of requests both had a packet.
+
+| | Switch off | Switch on |
+| --- | ---: | ---: |
+| Median characters from the first changed message on | 4,976 | 2,182 |
+
+| Other count | Value |
+| --- | ---: |
+| Requests read | 4,321 |
+| Requests that qualify | 407 |
+| Packets sent | 393 |
+| Runs with a packet | 57 |
+| Fallback `too_large` | 14 |
+| Held packets | 247 (63 %) |
+| Packets made from all messages because of the limit | 33 |
+| Held packets with a copy of a file that a later message writes or edits | 7 |
+| Packets whose added parts have more than 8,096 tokens | 4 |
+| File copies sent | 381 |
+| File copies left out | 179 |
+| Median tokens of the body, switch off | 14,007 |
+| Median tokens of the body, switch on | 10,535 |
+| Median tokens that the switch adds to a request with a packet | −3,275 |
+
+The earlier form had a median of 9,289 tokens with the switch on. The new form keeps up to 4 more steps in full, and this costs tokens.
+
+**The replays of the parts that use the packet.** Each one passed with the rules of its page. They used the same commit.
+
+| Replay | Packets | Held packets | Packets made from all messages because of the limit |
+| --- | ---: | ---: | ---: |
+| `TestSessionScopeReplay` (`layer1`) | 393 | 247 (63 %) | 33 |
+| `TestSessionRankReplay` | 393 | 196 (50 %) | 84 |
+| `TestContextMethodReplay` (the full method) | 393 | 197 (50 %) | 83 |
+
+The full method holds 197 of 393 packets, just more than half. The old regions fill the room below the limit, so more held requests do not fit.
+In the rank replay, 51 packets had another end than the packet without the part. The replay skipped the comparison for them.
+`TestSessionRecallReplay` also passed on the same commit, with 393 packets. As before, it brought back no region on these records.
+
+**What this result does not show.**
+
+- It shows no gain and no time. No model answered a request, and characters are not time.
+- It does not show that the engine uses the held packet again. The position of its checkpoints can prevent that.
+- The result NO HARM and the times of the [harm and time replay](compiled-prompt-replay-results.md) apply only to the earlier form.
+- The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
+- All records come from one client and one set of tasks.

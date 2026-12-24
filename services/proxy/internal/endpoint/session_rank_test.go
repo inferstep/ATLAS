@@ -158,7 +158,7 @@ func TestSessionRankLogHoldsOnlyNumbers(t *testing.T) {
 
 	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, oldCommands("private-text", strings.Repeat("private-", packetTokens/7))))
 
-	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false regions=1 regions_left_out=1 rank_us=\d+\n`)
+	want := regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outcome=sent sent=\d+ copies=5 copies_left_out=0 held_steps=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false regions=1 regions_left_out=1 rank_us=\d+\n`)
 	if !want.MatchString(log.String()) {
 		t.Errorf("the log does not hold the counts of the regions:\n%s", log.String())
 	}
