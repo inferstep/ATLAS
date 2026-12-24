@@ -10,8 +10,8 @@ pytest-cov
 # uses four, and the local gate uses four by default.
 pytest-xdist
 pyyaml
-ruff==0.17.2
-mypy==2.4.0
+ruff==0.17.8
+mypy==2.5.0
 yamllint
 # The gate `shellcheck`: CI and a local venv run the same ShellCheck (0.9.0).
 shellcheck-py==0.9.0.6
@@ -25,16 +25,16 @@ setuptools
 # Dependabot moves both in one pull request and makes ci.txt again.
 # From services/sandbox/requirements-runtime.txt: the sandbox service, which the
 # tests under tests/infrastructure start.
-fastapi==0.162.0
+fastapi==0.168.4
 defusedxml==0.7.1
-pydantic==2.14.1
-uvicorn==0.54.0
+pydantic==2.14.4
+uvicorn==0.58.0
 # From services/sandbox/requirements-verify.txt: the sandbox's check of Jinja
 # templates. Without it the check passes everything.
 jinja2==3.1.6
 # From services/v3-service/requirements.txt: the grammars behind structural_edit and
 # the call graph, for the tests under tests/v3-service.
-tree-sitter==0.26.0
+tree-sitter==0.27.0
 tree-sitter-python==0.25.0
 tree-sitter-html==0.23.2
 tree-sitter-javascript==0.25.0
@@ -42,4 +42,4 @@ tree-sitter-go==0.25.0
 tree-sitter-typescript==0.23.2
 # The HTTP client with which the tests that need a running service reach it
 # (tests/conftest.py). Without it those test files are skipped as a whole.
-httpx==0.28.1
+httpx==0.29.0

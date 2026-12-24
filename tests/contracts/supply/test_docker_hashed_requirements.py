@@ -80,8 +80,12 @@ def test_requirements_pins_match_lockfile(dockerfile, requirements, lockfile):
     assert req_pins, f"{requirements} has no parsed pins"
 
     for pkg, req_version in req_pins.items():
-        assert pkg in locked_pins, f"{pkg} from {requirements} not found in {lockfile}"
+        assert pkg in locked_pins, (
+            f"{pkg} from {requirements} not found in {lockfile}. "
+            "Fix: run scripts/ci/ci-lock.sh."
+        )
         locked_version = locked_pins[pkg]
         assert (locked_version == req_version or locked_version == f"{req_version}+cpu"), (
-            f"{pkg} in {requirements} pins {req_version} but {lockfile} has {locked_version}"
+            f"{pkg} in {requirements} pins {req_version} but {lockfile} has {locked_version}. "
+            "Fix: run scripts/ci/ci-lock.sh."
         )
