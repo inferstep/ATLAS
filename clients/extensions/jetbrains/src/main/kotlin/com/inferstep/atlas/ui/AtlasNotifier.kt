@@ -1,8 +1,9 @@
-// Native notifications for the two moments the user may not be looking at the
-// tool window: a permission request, and a turn that ended with an error.
+// Native notifications for two events: a permission request that arrives while
+// the chat is not in front, and a turn that ended with an error.
 //
-// The session state is the source, not the panel, so closing the tool window
-// does not silence a prompt. The inline card and the notification answer the
+// The session state is the source, not the panel, so a closed tool window does
+// not silence a prompt. With the chat in front, the inline card shows the prompt
+// and a notification would cover it. The card and the notification answer the
 // same PendingPermission; whichever is clicked first wins.
 package com.inferstep.atlas.ui
 
@@ -28,6 +29,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.openapi.wm.WindowManager
 import com.intellij.xml.util.XmlStringUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,10 +45,24 @@ private const val NOTIFICATION_GROUP = "ATLAS"
  */
 internal fun notificationContent(text: String): String = XmlStringUtil.escapeString(text)
 
+/**
+ * True when the user can see the prompt card: the tab "Chat" shows in the tool
+ * window, and the IDE window of the project is active. Call it on the EDT.
+ */
+internal fun isChatInFront(project: Project): Boolean {
+    val toolWindow = ToolWindowManager.getInstance(project).getToolWindow(ATLAS_TOOL_WINDOW_ID)
+    // The tab "Debug" of the same tool window hides the chat.
+    return toolWindow?.isVisible == true &&
+        toolWindow.contentManager.selectedContent?.displayName == "Chat" &&
+        WindowManager.getInstance().getFrame(project)?.isActive == true
+}
+
 class AtlasNotifier(
     private val project: Project,
     private val session: ChatSession,
     scope: CoroutineScope,
+    /** A test gives its own answer, because the test platform has no IDE window. */
+    private val chatInFront: () -> Boolean = { isChatInFront(project) },
 ) : Disposable {
     private val group: NotificationGroup? by lazy {
         NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
@@ -80,7 +96,9 @@ class AtlasNotifier(
         // scope's default dispatcher.
         ApplicationManager.getApplication().invokeLater {
             removed.forEach { id -> openPrompts.remove(id)?.expire() }
-            added.forEach { prompt -> showPrompt(prompt, state.previews[prompt.id]) }
+            if (!chatInFront()) {
+                added.forEach { prompt -> showPrompt(prompt, state.previews[prompt.id]) }
+            }
         }
     }
 
