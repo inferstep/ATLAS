@@ -11,6 +11,10 @@ A new session can restore this file, so that the engine does not evaluate Part 1
 This page looks for the cause of the different replies, tries a repair, and measures again.
 It measures times, tokens and the form of the replies. It claims a shorter wait only, and no gain in delivery.
 
+**The result: the saved start passes its rules, and the endpoint has it.** The median wait for the first token of a new session was 0.7 seconds in place of 3.6 seconds.
+The replies after a restore are not the same as the replies of an empty slot. They change as often as on a normal path that the product already has, and the number of good replies was the same.
+The slow restore had two repairs: the file is in memory, and it does not have the parts that a new session does not use.
+
 ## The paths
 
 The same request can find its slot in different states. This page calls each way to such a state a path.
@@ -67,8 +71,8 @@ The rows are in [the data folder](data/saved-start-repair/): `cause.jsonl`, `cau
 | The engine is random at temperature 0. | Ruled out | Pair (d), and the erased slot two times: all values are the same. |
 | The context checkpoints in the file change the reply. | Ruled out for a Part 1 longer than the window | Pair (e): all values are the same with and without the checkpoints. |
 | The split of the prompt into parts changes the reply. | Established | Pair (a) has no file and no restore. Its two paths differ only in the place where the engine splits the evaluation. |
-| The file loses a part of the state or changes a value. | Open | Pairs (c) and (f), and the next booking: it saves a restored slot again and compares the two files. |
-| The restore puts the tokens of the window at other places of the cache, and this changes the reply. | Open | Pairs (c), (f) and (g), and the source of the engine |
+| The file loses a part of the state or changes a value. | Ruled out | The state check of booking 2: the script saved a slot, erased it, restored it and saved it again. The two files of 1,092,297,544 bytes are the same in each byte. Pair (f) also gives exactly the same values. |
+| The restore puts the tokens of the window at other places of the cache, and this changes the reply. | Open. It is the most probable cause of pair (c). | Pairs (c), (f) and (g), and the source of the engine. No pair changes only the places. |
 
 **The split of the prompt.** The engine evaluates a prompt in parts of 1,024 tokens at most.
 A calculation with other parts rounds the numbers in another way. A small difference can change a token when two tokens have almost the same probability.
@@ -79,6 +83,8 @@ Each start from a filled slot has another split than an erased slot. Thus a save
 The restore puts them into the first free places
 ([source](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/src/llama-kv-cache.cpp#L2740)). Before the save, the tokens of a long Part 1 were at other places.
 A Part 1 shorter than the window loses no token and keeps its places. This agrees with the exact 0 of pair (f), and with the differences of pairs (c) and (g).
+The state check shows that the restore changes no saved value. Two differences to Part 1 alone stay: the places, and the tokens outside the window that the file does not have.
+By the source, the layers with a window do not read the tokens outside it. Thus the places are the most probable cause, but no pair separates these two differences.
 
 ## The form of the file and the time to load it
 
@@ -107,7 +113,8 @@ No repair changes the engine.
 2. **The session that makes the file also restores it.** The engine evaluates Part 1, saves the slot, erases it and restores the file. Then it gets the request.
    All sessions with this Part 1 then start from the same state. The session that makes the file waits longer, and line (d) limits this extra wait.
 
-The scored run measures both repairs together.
+The scored run measured both repairs together, and they passed. Its median restore was 147 ms (115 to 154).
+No repair makes the replies equal to the replies of an erased slot. The second repair makes the start of each session with one file the same: pair (d) has no change.
 
 ## The rules of the scored run
 
@@ -139,7 +146,37 @@ An invalid run occurs again one time at most. This page names each invalid run.
 
 ## The result
 
-The scored booking did not start yet.
+The scored run is booking 2. It is valid, and all lines are true. The test `test_the_lines_of_the_scored_run_are_true` calculates the lines from the committed rows.
+
+| Line | Result | Values |
+|---|---|---|
+| (a) Reuse | Pass | Each of the 18 restores gave 5,221 of 5,221 tokens. The second and the third request reused as many tokens as with the erased slot. |
+| (b) Time | Pass | Median 724 ms (648 to 742) in place of 3,624 ms (3,559 to 3,716). The gain is 2.9 seconds. |
+| (c) Replies | Pass by the three statements | See the next table. The replies are not all the same. |
+| (d) Cost | Pass | The session that makes the file had a median of 4,814 ms (4,654 to 5,027). This is about 1.2 seconds longer than with the erased slot. |
+| (e) Memory | Pass | Two cut files have 842,364,488 bytes. At least 7,478 MiB stayed available. |
+| Quiet server | Pass | Other programs used at most 3.2 % of the processor time and 0.3 MB/s of disk traffic. |
+
+**The replies.** Each path got the same 48 requests.
+
+| Path | Good replies | Replies that differ from the erased slot | Of these, in the first 128 tokens | Largest difference of the log probability |
+|---|---:|---:|---:|---:|
+| Erased slot | 47 of 48 | | | |
+| Slot holds Part 1 | 48 of 48 | 31 (64.6 %) | 22 | 0.292 |
+| Restored slot | 47 of 48 | 32 (66.7 %) | 22 | 0.289 |
+
+| Pair of paths | Good only on the first | Good only on the second |
+|---|---:|---:|
+| Erased slot, and restored slot | 1 | 1 |
+| Erased slot, and slot holds Part 1 | 0 | 1 |
+| Restored slot, and slot holds Part 1 | 0 | 1 |
+
+The two replies that are not good came to the limit of 4,096 tokens. Each reply that ended normally had a valid tool call.
+The restored slot is **not worse** than the erased slot by the registered test. 48 requests can show a large harm only. They do not prove that the quality is equal.
+
+## The saved start in the endpoint
+
+The switch `SavedStart` is on, and `ATLAS_SAVED_START=false` turns it off. The [README of the endpoint](../../../services/proxy/README.md#the-saved-start-of-a-new-session) describes the behavior and the settings.
 
 ## How often a saved start can act
 
@@ -161,7 +198,11 @@ A person who changes between work folders, or who has more than two sessions, ca
 ## The limits
 
 - One card (NVIDIA), one server, one model and one engine build. No measurement on AMD or Vulkan cards.
-- The macOS launcher and an engine outside Docker get no saved start.
+- The macOS launcher, the K3s install and an engine outside Docker get no saved start.
+- With one engine slot there is no saved start, because the endpoint then keeps no slot for a session.
+- The engine does not find a changed value in the middle of a file. The files are in memory, and only the ATLAS user can write them.
+- The system can move pages of the memory volume to its swap space. A computer with no encrypted swap space then has a part of the system text on its disk.
+- While the endpoint makes a file, the complete file is in the memory volume. With one other file, this is about 1.5 GB. The volume stops at 2 GiB. A model with a larger state gets no saved start when its file does not fit.
 - The work changes no engine code, no context size and no number type of the cache.
 - Temperature 0 and one seed. With another temperature, two replies to one request differ also with no saved start.
 
@@ -179,7 +220,7 @@ A person who changes between work folders, or who has more than two sessions, ca
 | Booking | Start and end (UTC, 2026-12-24) | Length | Use |
 |---|---|---:|---|
 | 1 | 10:44:53 to 11:07:41 | 23 min | The pairs and the load times. Valid. |
-| 2 | Not started | | The scored run. |
+| 2 | 16:42:50 to 17:17:56 | 35 min | The state check and the scored run. Valid. |
 
 **The prompts of the search for the cause.** All text comes from tracked files of this repository, as in the first measurement.
 The four user texts have one task line each, and then 1,500 characters of one of four guides: `TROUBLESHOOTING.md`, `SETUP.md`, `OPERATIONS.md` and `SUPPORT_MATRIX.md`.

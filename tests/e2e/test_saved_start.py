@@ -184,6 +184,14 @@ def test_line_c(rows, passes):
     assert saved_start.lines([ERASED_ROW, MAKER_ROW, SAVED_ROW], rows) == ALL_TRUE | {"c": passes}
 
 
+def test_the_lines_of_the_scored_run_are_true():
+    rows = REPO / "docs/reports/4.0/data/saved-start-repair"
+    sessions = saved_start.read_rows(rows / "sessions.jsonl")
+    all_replies = saved_start.read_rows(rows / "replies.jsonl")
+    assert (len(sessions), len(all_replies)) == (27, 3 * 48)
+    assert saved_start.lines(sessions, all_replies) == ALL_TRUE
+
+
 @pytest.mark.parametrize("line, maker_change, saved_change", [
     ("a", {"reused": [49]}, {}),
     ("a", {}, {"reused": [49, 70, 90]}),
