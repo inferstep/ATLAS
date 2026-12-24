@@ -225,7 +225,7 @@ check_images_exist() {
     images_list=$(/usr/local/bin/k3s ctr images list 2>/dev/null) || return 1
 
     for img in "${required_images[@]}"; do
-        if ! echo "$images_list" | grep -q "localhost/$img:latest"; then
+        if ! grep -q "localhost/$img:latest" <<< "$images_list"; then
             return 1
         fi
     done
@@ -249,7 +249,7 @@ detect_existing_setup() {
     fi
 
     # Check GPU availability (either via device plugin or GPU operator)
-    if kubectl get nodes -o json 2>/dev/null | grep -q '"nvidia.com/gpu"'; then
+    if grep -q '"nvidia.com/gpu"' <<< "$(kubectl get nodes -o json 2>/dev/null)"; then
         log_info "  [FOUND] GPU available in cluster (nvidia.com/gpu)"
         SKIP_GPU=true
 
@@ -340,7 +340,7 @@ install_k3s() {
 
 # Check if GPU is already available in cluster
 check_gpu_available() {
-    kubectl get nodes -o json 2>/dev/null | grep -q '"nvidia.com/gpu"'
+    grep -q '"nvidia.com/gpu"' <<< "$(kubectl get nodes -o json 2>/dev/null)"
 }
 
 # The Helm 3 release that install_helm installs, and the SHA-256 of its
@@ -399,7 +399,7 @@ install_gpu_operator() {
     # Check if GPU Operator is already installed
     if kubectl get namespace gpu-operator &> /dev/null; then
         log_info "GPU Operator namespace exists, checking status..."
-        if kubectl get pods -n gpu-operator 2>/dev/null | grep -q "Running"; then
+        if grep -q "Running" <<< "$(kubectl get pods -n gpu-operator 2>/dev/null)"; then
             log_info "GPU Operator already running"
             return
         fi
