@@ -17,11 +17,15 @@ command measures them with the prompt cache:
   masking_replay.py select --switch compiled-prompt --bodies FILE --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
   masking_replay.py time --switch compiled-prompt --bodies FILE --engine URL --rows FILE --minutes N
 
+The time command draws 20 runs. With "--without FILE", it makes no draw: it leaves out the runs of FILE, the rows of an
+earlier time replay, and it measures all other runs.
+
 For the plan element, select sends each plan call to the engine, so it needs the engine of the replay.
 Each other model call gets the recorded reply.
 
 These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md,
-tuned-masking-replay.md, compiled-prompt-replay.md, session-scope-replay.md, session-index-replay.md and plan-element-replay.md.
+tuned-masking-replay.md, compiled-prompt-replay.md, session-scope-replay.md, session-index-replay.md, plan-element-replay.md
+and held-compiled-prompt-replay.md.
 The manifest, the bodies and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -517,13 +521,17 @@ def time_call(engine, body):
             "reused_tokens": whole_count((usage.get("prompt_tokens_details") or {}).get("cached_tokens")), "slot": newest["id"]}
 
 
-def time_runs(bodies, engine, rows, minutes, switch):
+def time_runs(bodies, engine, rows, minutes, switch, without):
     """Send the work requests of each open run of the draw in their order, one position after the other.
 
+    With the rows file "without" of an earlier time replay, use all runs that are not in it, and make no draw.
     The prompt cache stays between the requests of one position. Start no run after the given minutes."""
     runs = {(entry["round"], entry["run"]): entry["requests"] for entry in screen.read_jsonl(bodies, "ordered bodies")}
     drawn = sorted(runs)
-    if len(drawn) > TIMED_RUNS:
+    if without:
+        earlier = {(row["round"], row["run"]) for row in screen.read_jsonl(without, "earlier time rows")}
+        drawn = [run for run in drawn if run not in earlier]
+    elif len(drawn) > TIMED_RUNS:
         drawn = sorted(random.Random(SEED).sample(drawn, TIMED_RUNS))
     timed = screen.read_jsonl(rows, "time rows") if rows.exists() else []
     done = {(row["round"], row["run"]) for row in timed}
@@ -595,6 +603,7 @@ def main():
     timing.add_argument("--engine", required=True)
     timing.add_argument("--rows", type=Path, required=True)
     timing.add_argument("--minutes", type=float, required=True, help="start no run after this time")
+    timing.add_argument("--without", type=Path, help="rows file of an earlier time replay: measure all runs that are not in it")
     args = parser.parse_args()
     try:
         if args.command == "select":
@@ -602,7 +611,7 @@ def main():
         elif args.command == "run":
             run(args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.switch)
         elif args.command == "time":
-            time_runs(args.bodies, args.engine.rstrip("/"), args.rows, args.minutes, args.switch)
+            time_runs(args.bodies, args.engine.rstrip("/"), args.rows, args.minutes, args.switch, args.without)
         else:
             print(score(args.manifest, args.rows, args.switch))
     except InputError as error:
