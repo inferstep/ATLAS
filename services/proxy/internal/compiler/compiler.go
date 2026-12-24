@@ -54,6 +54,12 @@ func (p Packet) Request() string {
 	return ""
 }
 
+// RequestFollows tells if the newest message that the user typed stands after the packet, in the kept part.
+func (p Packet) RequestFollows() bool {
+	messages := p.Ledger.UserMessages
+	return len(messages) > 0 && messages[len(messages)-1].Message >= p.KeptFrom
+}
+
 // Copies gives the files with a copy that the packet can show. The file with the newest action is the last.
 func (p Packet) Copies() []ledger.File {
 	return slices.DeleteFunc(p.files(), func(file ledger.File) bool {
