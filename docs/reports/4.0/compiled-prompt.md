@@ -294,3 +294,53 @@ The page reports the share of held packets with `layer1` (`SessionScope`) and wi
 1. When a count of the table is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
 2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
 3. When the replay sends fewer than 40 packets, or when the gate fails, the goal is not reached.
+
+## The results of the held packet: 2026-12-24
+
+**Each count that must be 0 was 0, the replay sent 393 packets, and the gate passed.** So the goal of this replay is reached.
+The replay used the test at commit `14237fe0`. It ran two times, and the two runs gave the same counts and the same SHA-256 of all model calls.
+
+**The gate.** 327 pairs of requests both had a packet.
+
+| | Switch off | Switch on |
+| --- | ---: | ---: |
+| Median characters from the first changed message on | 4,976 | 2,182 |
+
+| Other count | Value |
+| --- | ---: |
+| Requests read | 4,321 |
+| Requests that qualify | 407 |
+| Packets sent | 393 |
+| Runs with a packet | 57 |
+| Fallback `too_large` | 14 |
+| Held packets | 247 (63 %) |
+| Packets made from all messages because of the limit | 33 |
+| Held packets with a copy of a file that a later message writes or edits | 7 |
+| Packets whose added parts have more than 8,096 tokens | 4 |
+| File copies sent | 381 |
+| File copies left out | 179 |
+| Median tokens of the body, switch off | 14,007 |
+| Median tokens of the body, switch on | 10,535 |
+| Median tokens that the switch adds to a request with a packet | −3,275 |
+
+The earlier form had a median of 9,289 tokens with the switch on. The new form keeps up to 4 more steps in full, and this costs tokens.
+
+**The replays of the parts that use the packet.** Each one passed with the rules of its page. They used the same commit.
+
+| Replay | Packets | Held packets | Packets made from all messages because of the limit |
+| --- | ---: | ---: | ---: |
+| `TestSessionScopeReplay` (`layer1`) | 393 | 247 (63 %) | 33 |
+| `TestSessionRankReplay` | 393 | 196 (50 %) | 84 |
+| `TestContextMethodReplay` (the full method) | 393 | 197 (50 %) | 83 |
+
+The full method holds 197 of 393 packets, just more than half. The old regions fill the room below the limit, so more held requests do not fit.
+In the rank replay, 51 packets had another end than the packet without the part. The replay skipped the comparison for them.
+`TestSessionRecallReplay` also passed on the same commit, with 393 packets. As before, it brought back no region on these records.
+
+**What this result does not show.**
+
+- It shows no gain and no time. No model answered a request, and characters are not time.
+- It does not show that the engine uses the held packet again. The position of its checkpoints can prevent that.
+- The result NO HARM and the times of the [harm and time replay](compiled-prompt-replay-results.md) apply only to the earlier form.
+- The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
+- All records come from one client and one set of tasks.

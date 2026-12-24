@@ -79,12 +79,13 @@ When these steps do not fit the engine slot, or the profile does not know the cl
 ([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
 
 The switch `CompiledPrompt` is off. The research setting `ATLAS_CONTEXT_METHOD` turns it on with `layer1` or `full`. With it on, the endpoint can replace the old part of a long session
-with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 newest steps stay in full.
+with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 to 9 newest steps stay in full.
+The message stays the same for up to 5 steps, so that the engine can use its text again. A new user message always starts a new one.
 This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
 In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
-Its gain is not measured ([rules](../../docs/reports/4.0/compiled-prompt.md)). The paired replay showed no harm, and a slower request at the median
-([harm and time result](../../docs/reports/4.0/compiled-prompt-replay-results.md)).
+Its gain is not measured ([rules](../../docs/reports/4.0/compiled-prompt.md)). A paired replay of the earlier form, with a new message for almost each step,
+showed no harm and a slower request at the median ([harm and time result](../../docs/reports/4.0/compiled-prompt-replay-results.md)). The present form has no such result.
 The switch `SessionRank` is also off, and `ATLAS_CONTEXT_METHOD=full` turns it on. It acts only when `CompiledPrompt` sends that message.
 With it on, the message also shows the old parts of the session that match the current request best, word for word.
 The flag `-session-rank` of the test program turns it on. Its gain and its time are not measured
