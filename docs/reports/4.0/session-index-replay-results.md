@@ -129,6 +129,7 @@ With the switch on, the 16 invalid replies come from 11 requests of 10 runs. Wit
 - **Observation.** The median prompt of the 600 replies has 9,052 tokens with the switch off and 14,311 tokens with it on.
 - **Not established.** This replay does not show why the model thinks to the limit more often with the regions.
   The text of the regions, the longer prompt and the position of the regions are possible causes. The new work item tests them.
+  A later page [counts the forms of these replies and registers the test](session-index-invalid-replies.md).
 
 ## Post hoc: the reused tokens
 
