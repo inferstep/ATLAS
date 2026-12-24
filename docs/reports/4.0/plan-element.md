@@ -6,7 +6,7 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 The plan element asks the model for a short plan of the work that is left. The endpoint writes this plan at the end of the
 [packet of the compiled prompt](compiled-prompt.md) (Part 3, sections 3.6 and 3.7).
 
-**The switch `PlanElement` is off, and this page claims no gain.** It has no environment variable.
+**The switch `PlanElement` is off, and this page claims no gain.** The research setting `ATLAS_SWITCHES_ON` turns it on for a test.
 The replay below calls no model. It tests only the form of a request and the number of plan calls.
 **Harm and gain are not measured.** Part 2 of the issue measures harm with a model.
 

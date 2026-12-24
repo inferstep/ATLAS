@@ -115,6 +115,7 @@ type maskRecord struct {
 	Budget     int    `json:"budget"`
 	Masked     int    `json:"masked_results"`
 	Removed    int    `json:"removed_lines"`
+	KeptSteps  int    `json:"kept_steps"`
 }
 
 func maskRecords(t *testing.T, log *bytes.Buffer) []maskRecord {
@@ -433,22 +434,28 @@ func TestTunedMaskingThreshold(t *testing.T) {
 		name           string
 		tuned          bool
 		original, want []byte
+		keptSteps      int
 	}{
-		{"switch off, 16383 tokens", false, belowThreshold, belowThreshold},
-		{"switch on, 16383 tokens", true, belowThreshold, belowThreshold},
-		{"switch off, 16384 tokens", false, atThreshold, threeResultsKept},
-		{"switch on, 16384 tokens", true, atThreshold, fiveStepsKept},
+		{"switch off, 16383 tokens", false, belowThreshold, belowThreshold, 0},
+		{"switch on, 16383 tokens", true, belowThreshold, belowThreshold, 0},
+		{"switch off, 16384 tokens", false, atThreshold, threeResultsKept, 0},
+		{"switch on, 16384 tokens", true, atThreshold, fiveStepsKept, profiles.Client.MaskKeptSteps},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
+			var log bytes.Buffer
 			server := newChatServer(t, ChatCompletions{
-				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Masking: true, MaskingTuned: tc.tuned, ContextTokens: 32768,
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+				Masking: true, MaskingTuned: tc.tuned, ContextTokens: 32768,
 			})
 
 			postChatFrom(t, server, "Bearer client", recordedUserAgent, tc.original)
 
 			if sent := <-chats; !bytes.Equal(sent, tc.want) {
 				t.Errorf("engine received\n%s\nwant\n%s", sent, tc.want)
+			}
+			if records := maskRecords(t, &log); len(records) != 1 || records[0].KeptSteps != tc.keptSteps {
+				t.Errorf("mask records = %+v, want %d kept steps", records, tc.keptSteps)
 			}
 		})
 	}
@@ -475,13 +482,15 @@ func TestTunedMaskingOverflow(t *testing.T) {
 		want    []byte
 		outcome string
 		masked  int
+		// The number of steps that the tuned rule kept, or 0 when the rule of the 3 newest results applied.
+		keptSteps int
 	}{
-		{"switch off, five steps fit", false, len(fiveStepsKept), threeResultsKept, "overflow_masked", 3},
-		{"switch on, five steps fit", true, len(fiveStepsKept), fiveStepsKept, "overflow_masked", 1},
-		{"switch off, three results fit", false, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3},
-		{"switch on, three results fit", true, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3},
-		{"switch off, only a cut fits", false, len(newestCut), newestCut, "overflow_cut", 3},
-		{"switch on, only a cut fits", true, len(newestCut), newestCut, "overflow_cut", 3},
+		{"switch off, five steps fit", false, len(fiveStepsKept), threeResultsKept, "overflow_masked", 3, 0},
+		{"switch on, five steps fit", true, len(fiveStepsKept), fiveStepsKept, "overflow_masked", 1, profiles.Client.MaskKeptSteps},
+		{"switch off, three results fit", false, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3, 0},
+		{"switch on, three results fit", true, len(fiveStepsKept) - 1, threeResultsKept, "overflow_masked", 3, 0},
+		{"switch off, only a cut fits", false, len(newestCut), newestCut, "overflow_cut", 3, 0},
+		{"switch on, only a cut fits", true, len(newestCut), newestCut, "overflow_cut", 3, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
@@ -498,8 +507,8 @@ func TestTunedMaskingOverflow(t *testing.T) {
 				t.Errorf("engine received %d tokens for a budget of %d\n%s\nwant\n%s", len(sent), tc.budget, sent, tc.want)
 			}
 			records := maskRecords(t, &log)
-			if len(records) != 1 || records[0].Outcome != tc.outcome || records[0].Masked != tc.masked || records[0].Sent != len(sent) {
-				t.Errorf("mask records = %+v, want outcome %s with %d masked results and %d tokens", records, tc.outcome, tc.masked, len(sent))
+			if len(records) != 1 || records[0].Outcome != tc.outcome || records[0].Masked != tc.masked || records[0].Sent != len(sent) || records[0].KeptSteps != tc.keptSteps {
+				t.Errorf("mask records = %+v, want outcome %s with %d masked results, %d tokens and %d kept steps", records, tc.outcome, tc.masked, len(sent), tc.keptSteps)
 			}
 		})
 	}

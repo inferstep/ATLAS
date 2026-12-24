@@ -31,7 +31,7 @@ By ADR 0027 both parts are eligible for an integrated test.
 ## The switches
 
 `SessionRuleGate` turns on the session rule gate. `SessionRowRepair` turns on the contradiction repair. Each one works alone.
-The product sets neither, and they have no environment variable.
+The product sets neither. The research setting `ATLAS_SWITCHES_ON` turns them on for a test.
 Each one needs `FormChecks` and a client that the profile recognizes. Neither one needs `CompiledPrompt` or `SessionScope`.
 With both switches off, the model requests and the replies are the same as before this change.
 

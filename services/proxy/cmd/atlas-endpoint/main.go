@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -54,30 +55,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	evidenceChain, err := evidenceChainSetting(candidates.on)
-	if err != nil {
-		return err
-	}
-	contextMethod, err := contextMethodSetting(evidenceChain, candidates.on)
-	if err != nil {
-		return err
-	}
-	if evidenceChain { // The repair of the chain uses the V3 service. Candidates stays off.
-		candidates.url, candidates.limits, err = serviceSettings()
-		if err != nil {
-			return err
-		}
-	}
-
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
-	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
-	setContextMethod(&handler, contextMethod)
-	if candidates.on || evidenceChain {
-		stagesOff, err := v3StagesOff()
-		if err != nil {
-			return err
-		}
-		handler.V3StagesOff = stagesOff
+	if err := applyResearchSettings(&handler); err != nil {
+		return err
 	}
 
 	// Routes.
@@ -134,6 +114,36 @@ func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, ca
 		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
 	}
+}
+
+// applyResearchSettings sets the switches that only a research setting turns on, and reads the V3 settings that they need.
+func applyResearchSettings(handler *endpoint.ChatCompletions) error {
+	evidenceChain, err := evidenceChainSetting(handler.Candidates)
+	if err != nil {
+		return err
+	}
+	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
+	contextMethod, err := contextMethodSetting(evidenceChain, handler.Candidates)
+	if err != nil {
+		return err
+	}
+	setContextMethod(handler, contextMethod)
+	if err := setSwitchesOn(handler); err != nil {
+		return err
+	}
+	if handler.PlanElement && contextMethod == "off" {
+		return errors.New("PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off; use layer1 or full")
+	}
+	if evidenceChain || handler.SyntaxCheck { // The repair of the chain and the parse check use the V3 service.
+		handler.V3URL, handler.V3Limits, err = serviceSettings()
+		if err != nil {
+			return err
+		}
+	}
+	if handler.Candidates || evidenceChain {
+		handler.V3StagesOff, err = v3StagesOff()
+	}
+	return err
 }
 
 // setting reads one setting from the environment, or gives its default.
@@ -262,6 +272,35 @@ func setContextMethod(handler *endpoint.ChatCompletions, method string) {
 	handler.SessionScope = method != "off"
 	handler.SessionRank = method == "full"
 	handler.SessionRecall = method == "full"
+}
+
+// setSwitchesOn reads the research setting ATLAS_SWITCHES_ON: a comma-separated list of switch names. It turns on each named switch.
+// An unknown or empty name is an error that names the setting and the known switches.
+func setSwitchesOn(handler *endpoint.ChatCompletions) error {
+	switches := map[string]*bool{
+		"ApplyGate":        &handler.ApplyGate,
+		"LoopChecks":       &handler.LoopChecks,
+		"MaskingTuned":     &handler.MaskingTuned,
+		"PlanElement":      &handler.PlanElement,
+		"SessionRowRepair": &handler.SessionRowRepair,
+		"SessionRuleGate":  &handler.SessionRuleGate,
+		"ShortToolView":    &handler.ShortToolView,
+		"SyntaxCheck":      &handler.SyntaxCheck,
+	}
+	value := setting("ATLAS_SWITCHES_ON", "")
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		name := strings.TrimSpace(part)
+		field, known := switches[name]
+		if !known {
+			return fmt.Errorf("ATLAS_SWITCHES_ON has the empty or unknown switch %q; known switches are %s",
+				name, strings.Join(slices.Sorted(maps.Keys(switches)), ","))
+		}
+		*field = true
+	}
+	return nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.
