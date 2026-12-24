@@ -178,6 +178,19 @@ The restored slot is **not worse** than the erased slot by the registered test. 
 
 The switch `SavedStart` is on, and `ATLAS_SAVED_START=false` turns it off. The [README of the endpoint](../../../services/proxy/README.md#the-saved-start-of-a-new-session) describes the behavior and the settings.
 
+**The live check.** Booking 3 started the engine and the endpoint with `docker-compose.yml` of this change, and sent two new sessions with the same Part 1 one after the other. It did this for five different texts of Part 1, each of 3,330 tokens.
+The table gives the time to the first token at the client in milliseconds: the median, and the smallest and the largest value. The rows are in `live.jsonl`.
+
+| Switch | First session with this Part 1 | Second session with this Part 1 |
+|---|---:|---:|
+| On | 3,631 (3,498 to 3,775) | 695 (648 to 715) |
+| Off | 2,429 (2,397 to 2,451) | 2,451 (2,413 to 2,525) |
+
+- The check passes: the second session waited 0.7 seconds with the switch on, and 2.5 seconds with the switch off. The engine evaluated 17 tokens in place of 3,347.
+- The first session waited about 1.2 seconds longer with the switch on, because it makes the file. A person who starts only one session with a Part 1 loses this time.
+- The request log had `saved_start_file` for each first session and `saved_start` for each of the ten sessions. The restore took 131 to 183 ms. With the switch off, the log had no such stage.
+- After five texts, the folder had two files of 390,169,844 bytes. Only the ATLAS user could open the folder, and it was in memory. After a new start of the engine, the folder was empty.
+
 ## How often a saved start can act
 
 A new session gains only when an earlier session had the same Part 1 and no slot still holds it.
@@ -221,6 +234,9 @@ A person who changes between work folders, or who has more than two sessions, ca
 |---|---|---:|---|
 | 1 | 10:44:53 to 11:07:41 | 23 min | The pairs and the load times. Valid. |
 | 2 | 16:42:50 to 17:17:56 | 35 min | The state check and the scored run. Valid. |
+| 3 | 21:23:50 to 21:26:23 | 3 min | The live check through the endpoint. Valid. |
+
+The three bookings together used 61 minutes.
 
 **The prompts of the search for the cause.** All text comes from tracked files of this repository, as in the first measurement.
 The four user texts have one task line each, and then 1,500 characters of one of four guides: `TROUBLESHOOTING.md`, `SETUP.md`, `OPERATIONS.md` and `SUPPORT_MATRIX.md`.
@@ -234,6 +250,10 @@ The erased slot is first in one half of the rounds and last in the other half. T
 For the slot that holds Part 1, the script first sends the user text of the request before, and the engine writes 64 tokens at most.
 
 **The load of other programs.** The script reads the processor time and the disk bytes of the server before and after each row. It subtracts the use of the engine process.
+
+**The live check.** The request is a recorded first request of the client with 13 tools: `tests/conformance/opencode/2.2.7-smoke.json`. Each of the five pairs has another line in the system message, and each session has another user text.
+The two sessions of a pair go to two different engine slots. The clock starts when the client sends the request and stops at the first text of the model. The switch was on for the first five pairs and off for the next five.
+The program of the endpoint is the code of commit `7fd04a8a`. The later merge of `dev` brought other parts of the endpoint, and the check did not run again after it.
 
 **The check before the first booking.** On the processor, with a small model and no graphics card, the script did each part with small numbers. The pairs gave the same picture: erased slot and Part 1 alone differ, Part 1 alone and the restored slot differ, and the cut file gives the values of the complete file.
 
