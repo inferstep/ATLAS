@@ -957,8 +957,22 @@ Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) 
 | Two engine slots and no steering vector | Passed in each block |
 | The images and the model file of the registration | Passed in each block |
 | The calculation block after each block of runs | Passed. It stopped 12 times with "The round is not complete" and "The checks of these runs passed." After the last block, the round was complete, so this check did not run |
+| At most one seed in a block of runs | Not met in four of the 13 blocks. See the text after this table |
 | No early grade | Passed. Nobody read a grade or opened `harness.log` before the last run |
 | The home grading | Passed. All 900 rows have the final grade and the SHA-256 of the registered suite |
+
+**One rule was not followed.** The [fixed settings](#fixed-settings) say: "A block of runs has at most one seed." Blocks 3, 5, 8 and 10 each have runs of two seeds.
+The program that started the runs ended a block for the time only, not at a change of the seed.
+
+| Block | Runs of the first seed | Runs of the second seed |
+| --- | --- | --- |
+| 3 | 30 of seed 80 | 57 of seed 81 |
+| 5 | 63 of seed 81 | 33 of seed 82 |
+| 8 | 12 of seed 82 | 72 of seed 83 |
+| 10 | 42 of seed 83 | 45 of seed 84 |
+
+The rule keeps one V3 capture file under its limit of 64 MiB. The largest capture file of the round has 74,628 bytes.
+The 900 runs kept their registered order. The calculation reads all the capture files together and does not use the blocks, so the outcome does not change.
 
 The first scored run started on 2026-12-22 at 17:09:35 UTC. The last one started on 2026-12-25 at 11:47:31 UTC.
 The rented machine ended on 2026-12-25 at 12:10 UTC.
