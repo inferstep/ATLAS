@@ -503,7 +503,7 @@ install_docker() {
 
     # Official Docker convenience script — handles repo setup per distro.
     # It is install.sh of github.com/docker/docker-install, pinned by commit. It runs only when its SHA-256 matches.
-    curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
+    curl --proto '=https' --tlsv1.2 --retry 3 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
     # sha256sum hashes standard input as "HASH  -", so the file path is never read as a list entry.
     if [[ "$(sha256sum < "$ATLAS_RUN_DIR/get-docker.sh")" != "$DOCKER_INSTALL_SHA256  -" ]]; then
         die "The Docker installer does not match DOCKER_INSTALL_SHA256, so it did not run."
@@ -550,7 +550,7 @@ install_rhel_epel_release() {
         9 | 9.*)
             local rpm_file="$ATLAS_RUN_DIR/epel-release.rpm"
             # Read the package on standard input so its path stays out of the checksum record.
-            if curl --proto '=https' --tlsv1.2 -fsSL -o "$rpm_file" "$EPEL9_RELEASE_URL" &&
+            if curl --proto '=https' --tlsv1.2 --retry 3 -fsSL -o "$rpm_file" "$EPEL9_RELEASE_URL" &&
                 sha256sum --check --status <(echo "$EPEL9_RELEASE_SHA256  -") < "$rpm_file" &&
                 $SUDO dnf install -y "$rpm_file"; then
                 return 0
@@ -570,7 +570,7 @@ install_rhel_epel_release() {
 download_checked_file() {
     local url=$1 pin_name=$2 expected=$3
     local file="$ATLAS_RUN_DIR/${url##*/}"
-    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
+    if ! curl --proto '=https' --tlsv1.2 --retry 3 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
         log_err "Could not verify $url against $pin_name. Check your connection and retry. If the error persists, report it to ATLAS."
         return 1
     fi

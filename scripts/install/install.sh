@@ -320,7 +320,7 @@ install_k3s() {
     log_info "Installing K3s $K3S_VERSION..."
     local installer status=0
     installer=$(mktemp)
-    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$installer" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh" \
+    if ! curl --proto '=https' --tlsv1.2 --retry 3 -fsSL -o "$installer" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh" \
         || ! sha256sum --check <(printf '%s  -\n' "$K3S_INSTALL_SHA256") < "$installer"; then
         rm -f "$installer"
         log_error "The K3s installer did not download, or it does not match K3S_INSTALL_SHA256. It did not run."
@@ -366,7 +366,7 @@ install_helm() {
     log_info "Installing Helm $HELM_VERSION..."
     local dir status=0
     dir="$(mktemp -d)"
-    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/helm.tar.gz" \
+    if ! curl --proto '=https' --tlsv1.2 --retry 3 -fsSL -o "$dir/helm.tar.gz" \
         "https://get.helm.sh/helm-${HELM_VERSION}-linux-${arch}.tar.gz" \
         || ! sha256sum --check <(printf '%s  -\n' "$sha") < "$dir/helm.tar.gz"; then
         rm -rf "$dir"
@@ -413,7 +413,7 @@ install_gpu_operator() {
 
     local chart helm_status=0
     chart=$(mktemp)
-    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$chart" \
+    if ! curl --proto '=https' --tlsv1.2 --retry 3 -fsSL -o "$chart" \
         "https://helm.ngc.nvidia.com/nvidia/charts/gpu-operator-${GPU_OPERATOR_VERSION}.tgz" \
         || [[ "$(sha256sum < "$chart")" != "$GPU_OPERATOR_CHART_SHA256  -" ]]; then
         rm -f "$chart"

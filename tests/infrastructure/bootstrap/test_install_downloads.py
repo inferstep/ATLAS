@@ -43,6 +43,8 @@ def test_every_curl_forces_https_and_no_download_goes_into_a_shell(path):
     assert commands, f"no curl command was found in {path.name}, so this test reads the script wrongly"
     # `--proto '=https'` stops curl from following a redirect to plain HTTP.
     assert [command for command in commands if "--proto '=https' --tlsv1.2" not in command] == []
+    # `--retry` repeats a download after a short server fault, such as HTTP 503.
+    assert [command for command in commands if "--retry 3" not in command] == []
     assert [command for command in commands if re.search(r"\|\s*(\$SUDO\s+|sudo\s+)?(ba)?sh\b", command)] == []
 
 
