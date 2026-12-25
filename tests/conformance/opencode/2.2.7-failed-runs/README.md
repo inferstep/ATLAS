@@ -57,6 +57,7 @@ Run `python -m pytest tests/infrastructure/supply/test_conformance_privacy.py` t
 
 `positions.json` is a hand-written table with one row for each request.
 `messages` is the number of messages that the request sent.
-`failed` gives the message index of each failed check result, and `stage` and `stop` give the position of the turn.
+`failed` gives the message index of each failed check result.
+`stage` and `stop` give the position of the turn in the removed candidate step (tag `research/4.0/candidate-step`).
 Message indices start at zero in the `messages` array of `17.json`.
-`services/proxy/internal/candidates/turn_test.go` reads both files.
+`services/proxy/internal/candidates/known_test.go` reads both files.

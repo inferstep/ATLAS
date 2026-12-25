@@ -33,6 +33,16 @@ func failedTests(count int) []map[string]any {
 	return messages
 }
 
+// failedTestOfTwoFiles gives the messages of a client that wrote reader.py and total.py and then ran a failing test.
+func failedTestOfTwoFiles() []map[string]any {
+	wroteReader := []map[string]any{
+		{"role": "assistant", "content": nil, "tool_calls": []openai.ToolCall{
+			toolCall("write_reader", "write", map[string]string{"path": "reader.py", "content": modelTotal})}},
+		{"role": "tool", "tool_call_id": "write_reader", "content": "Wrote file successfully: reader.py"},
+	}
+	return append(wroteReader, failedTests(1)...)
+}
+
 // chainRoute gives the route with the evidence chain on, a model that gives reply, and the service.
 func chainRoute(t *testing.T, limits wire.V3Limits, service *standInService, reply openai.AssistantReply, stream bool) *formExchange {
 	t.Helper()
@@ -57,8 +67,8 @@ func TestEvidenceChainFollowsItsStages(t *testing.T) {
 		if len(service.requests) != 1 {
 			t.Fatalf("%d failed checks: the service got %d requests, want 1", failed, len(service.requests))
 		}
-		if sent := service.requests[0]; sent.FirstReply != nil || !reflect.DeepEqual(sent.Turn, &want) {
-			t.Errorf("%d failed checks: the service got first reply %+v and turn %+v, want only the turn %+v", failed, sent.FirstReply, sent.Turn, want)
+		if sent := service.requests[0]; !reflect.DeepEqual(sent.Turn, &want) {
+			t.Errorf("%d failed checks: the service got the turn %+v, want %+v", failed, sent.Turn, want)
 		}
 		got := readClient(t, w.Body.String(), false).message.ToolCalls
 		if argumentsOf(t, got[0])["content"] != serviceTotal {
@@ -87,10 +97,6 @@ func TestEvidenceChainSendsNoRequest(t *testing.T) {
 func TestEvidenceChainLimitsTheRepairs(t *testing.T) {
 	total := toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})
 	reader := toolCall("call_2", "write", map[string]string{"path": "reader.py", "content": modelTotal})
-	// A test failed after the client wrote both files.
-	wroteReader := map[string]any{"role": "assistant", "content": nil, "tool_calls": []openai.ToolCall{reader}}
-	readerResult := map[string]any{"role": "tool", "tool_call_id": "call_2", "content": "Wrote file successfully: reader.py"}
-	messages := append([]map[string]any{wroteReader, readerResult}, failedTests(1)...)
 	for _, tc := range []struct {
 		setting int
 		calls   []openai.ToolCall
@@ -106,7 +112,7 @@ func TestEvidenceChainLimitsTheRepairs(t *testing.T) {
 		limits := wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: tc.setting}
 		x := chainRoute(t, limits, service, openai.AssistantReply{Role: "assistant", ToolCalls: tc.calls}, false)
 
-		x.post(recordedRequest(t, 2, false, messages...))
+		x.post(recordedRequest(t, 2, false, failedTestOfTwoFiles()...))
 
 		var got []int
 		for _, request := range service.requests {

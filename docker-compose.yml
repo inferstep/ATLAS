@@ -183,11 +183,10 @@ services:
       # The saved start of a new session (on by default). The folder is the slot folder of llama-server.
       - ATLAS_SAVED_START=${ATLAS_SAVED_START:-}
       - ATLAS_SAVED_START_FOLDER=/run/atlas-slots
-      # V3 candidate selection (off by default until measured). Empty values keep the in-code defaults.
-      - ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}
+      # Repair of a code write after a failed test (off by default). Empty values keep the in-code defaults.
+      - ATLAS_EVIDENCE_CHAIN=${ATLAS_EVIDENCE_CHAIN:-}
       - ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}
       - ATLAS_V3_MODEL_CALLS=${ATLAS_V3_MODEL_CALLS:-}
-      - ATLAS_V3_CANDIDATES=${ATLAS_V3_CANDIDATES:-}
       - ATLAS_V3_REPAIRS=${ATLAS_V3_REPAIRS:-}
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro

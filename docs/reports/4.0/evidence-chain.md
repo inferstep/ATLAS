@@ -149,6 +149,9 @@ The evidence chain has five parts. Each one uses facts that the client already s
 
 ## The switch
 
+**Note of 2026-12-25:** `ATLAS_CANDIDATES` is removed ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)), and its code is under the tag `research/4.0/candidate-step`.
+The Compose file and the guides now name `ATLAS_EVIDENCE_CHAIN`. The text below is from before that change.
+
 One switch controls the full chain: the field `EvidenceChain` of `ChatCompletions`.
 The endpoint command reads it from `ATLAS_EVIDENCE_CHAIN`, with the default `false`, in the same way as `ATLAS_CANDIDATES`.
 Only `services/proxy/README.md` documents it, as a research setting. The Compose file and the installation guides do not name it.

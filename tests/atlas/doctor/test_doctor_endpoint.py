@@ -90,7 +90,7 @@ def install(tmp_path, monkeypatch, endpoint, engine, docker):
     (root / "secrets" / "endpoint-key").chmod(0o600)
     with open(root / "model.gguf", "wb") as model:
         model.truncate(200 * 1024 * 1024)  # No data on the disk. A smaller model file gives a warning.
-    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_CANDIDATES", "ATLAS_V3_PORT"):
+    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_EVIDENCE_CHAIN", "ATLAS_V3_PORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(doctor, "_find_atlas_root", lambda: str(root))
     monkeypatch.setattr(doctor, "LLAMA_URL", f"http://127.0.0.1:{engine.server_port}")
@@ -376,11 +376,11 @@ def test_a_health_answer_without_a_known_session_store_state_fails(install, endp
 
 
 # ---------------------------------------------------------------------------
-# ATLAS_CANDIDATES switch (V3 service)
+# ATLAS_EVIDENCE_CHAIN switch (V3 service)
 # ---------------------------------------------------------------------------
 
-def test_candidates_off_explicitly_runs_no_v3_checks(install, capfd):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
+def test_evidence_chain_off_explicitly_runs_no_v3_checks(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=false\n")
 
     code, checks, _ = run_doctor(capfd)
 
@@ -389,9 +389,9 @@ def test_candidates_off_explicitly_runs_no_v3_checks(install, capfd):
     assert "health/v3" not in checks
 
 
-def test_candidates_on_checks_v3_container_and_health_after_llama(install, docker, endpoint, capfd):
+def test_evidence_chain_on_checks_v3_container_and_health_after_llama(install, docker, endpoint, capfd):
     (install / ".env").write_text(
-        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={endpoint.server_port}\n")
+        (install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN=true\nATLAS_V3_PORT={endpoint.server_port}\n")
     (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
 
     code, checks, text = run_doctor(capfd)
@@ -409,9 +409,9 @@ def test_candidates_on_checks_v3_container_and_health_after_llama(install, docke
     assert "failed" not in text
 
 
-def test_candidates_on_reports_stopped_v3_container(install, docker, endpoint, capfd):
+def test_evidence_chain_on_reports_stopped_v3_container(install, docker, endpoint, capfd):
     (install / ".env").write_text(
-        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={endpoint.server_port}\n")
+        (install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN=true\nATLAS_V3_PORT={endpoint.server_port}\n")
     (docker / "ps.json").write_text(
         containers("llama-server", "atlas-endpoint") + "\n" + containers("v3-service", state="exited", health=""))
 
@@ -423,13 +423,13 @@ def test_candidates_on_reports_stopped_v3_container(install, docker, endpoint, c
     assert "atlas serve" in text
 
 
-def test_candidates_on_reports_unreachable_v3_health(install, docker, capfd):
+def test_evidence_chain_on_reports_unreachable_v3_health(install, docker, capfd):
     # Bind and close a port so connecting to it fails immediately.
     dead = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
     dead_port = dead.server_port
     dead.server_close()
     (install / ".env").write_text(
-        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={dead_port}\n")
+        (install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN=true\nATLAS_V3_PORT={dead_port}\n")
     (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
 
     code, checks, text = run_doctor(capfd)
@@ -440,13 +440,13 @@ def test_candidates_on_reports_unreachable_v3_health(install, docker, capfd):
     assert "Run `atlas serve`." in text
 
 
-def test_candidates_on_reports_http_500_from_v3_health(install, docker, capfd):
+def test_evidence_chain_on_reports_http_500_from_v3_health(install, docker, capfd):
     v3_server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
     v3_server.answers = {"/health": (500, "error")}
     threading.Thread(target=v3_server.serve_forever, daemon=True).start()
     try:
         (install / ".env").write_text(
-            (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={v3_server.server_port}\n")
+            (install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN=true\nATLAS_V3_PORT={v3_server.server_port}\n")
         (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
 
         code, checks, text = run_doctor(capfd)
@@ -461,14 +461,14 @@ def test_candidates_on_reports_http_500_from_v3_health(install, docker, capfd):
     assert "atlas compose --profile endpoint logs v3-service" in text
 
 
-def test_invalid_candidates_value_records_candidates_config_without_crashing(install, capfd):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=yes\n")
+def test_invalid_evidence_chain_value_records_evidence_chain_config_without_crashing(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=yes\n")
 
     code, checks, text = run_doctor(capfd)
 
     assert code == 1
-    assert checks["candidates_config"]["status"] == "fail"
-    assert "ATLAS_CANDIDATES" in checks["candidates_config"]["message"]
+    assert checks["evidence_chain_config"]["status"] == "fail"
+    assert "ATLAS_EVIDENCE_CHAIN" in checks["evidence_chain_config"]["message"]
     assert "container/llama-server" in checks
     assert "container/atlas-endpoint" in checks
     assert "container/v3-service" not in checks
@@ -476,16 +476,16 @@ def test_invalid_candidates_value_records_candidates_config_without_crashing(ins
     assert "Traceback" not in text
 
 
-def test_invalid_candidates_value_never_leaks_endpoint_key_in_text_or_json(install, capfd):
-    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={KEY}\n")
+def test_invalid_evidence_chain_value_never_leaks_endpoint_key_in_text_or_json(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN={KEY}\n")
 
     code, checks, text = run_doctor(capfd)
 
     assert code == 1
-    assert checks["candidates_config"]["status"] == "fail"
-    assert "ATLAS_CANDIDATES" in checks["candidates_config"]["message"]
-    assert "true" in checks["candidates_config"]["message"]
-    assert "false" in checks["candidates_config"]["message"]
-    assert KEY not in checks["candidates_config"]["message"]
-    assert KEY not in checks["candidates_config"].get("detail", "")
+    assert checks["evidence_chain_config"]["status"] == "fail"
+    assert "ATLAS_EVIDENCE_CHAIN" in checks["evidence_chain_config"]["message"]
+    assert "true" in checks["evidence_chain_config"]["message"]
+    assert "false" in checks["evidence_chain_config"]["message"]
+    assert KEY not in checks["evidence_chain_config"]["message"]
+    assert KEY not in checks["evidence_chain_config"].get("detail", "")
     assert KEY not in text

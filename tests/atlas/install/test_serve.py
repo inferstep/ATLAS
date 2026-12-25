@@ -89,7 +89,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     (root / "secrets" / "endpoint-key").write_text(KEY)
     (root / "secrets" / "endpoint-key").chmod(0o600)
     monkeypatch.chdir(root)
-    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_CANDIDATES"):
+    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_EVIDENCE_CHAIN"):
         monkeypatch.delenv(name, raising=False)
     return root
 
@@ -350,19 +350,19 @@ def test_connect_writes_the_same_address_and_model(install, endpoint, capfd):
 
 
 # ---------------------------------------------------------------------------
-# ATLAS_CANDIDATES switch
+# ATLAS_EVIDENCE_CHAIN switch
 # ---------------------------------------------------------------------------
 
 def test_explicit_false_in_env_starts_only_the_two_services(install, docker):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=false\n")
 
     assert serve.main(["--detach"]) == 0
 
     assert calls(docker) == [START]
 
 
-def test_candidates_on_in_env_starts_v3_service_and_names_it_in_stop_hint(install, docker, capfd):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\n")
+def test_evidence_chain_on_in_env_starts_v3_service_and_names_it_in_stop_hint(install, docker, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=true\n")
 
     assert serve.main([]) == 1
 
@@ -371,17 +371,17 @@ def test_candidates_on_in_env_starts_v3_service_and_names_it_in_stop_hint(instal
     assert "atlas compose --profile endpoint stop llama-server atlas-endpoint v3-service" in err
 
 
-def test_candidates_in_process_env_overrides_env_file_and_empty_falls_through(install, docker, monkeypatch):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
-    monkeypatch.setenv("ATLAS_CANDIDATES", "true")
+def test_evidence_chain_in_process_env_overrides_env_file_and_empty_falls_through(install, docker, monkeypatch):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=false\n")
+    monkeypatch.setenv("ATLAS_EVIDENCE_CHAIN", "true")
 
     assert serve.main(["--detach"]) == 0
 
     assert [call for call in calls(docker) if " up " in call] == [START_WITH_V3]
 
     (docker / "calls").write_text("")
-    (install / ".env").write_text((install / ".env").read_text().replace("ATLAS_CANDIDATES=false", "ATLAS_CANDIDATES=1"))
-    monkeypatch.setenv("ATLAS_CANDIDATES", "")
+    (install / ".env").write_text((install / ".env").read_text().replace("ATLAS_EVIDENCE_CHAIN=false", "ATLAS_EVIDENCE_CHAIN=1"))
+    monkeypatch.setenv("ATLAS_EVIDENCE_CHAIN", "")
 
     assert serve.main(["--detach"]) == 0
 
@@ -393,13 +393,13 @@ def test_candidates_in_process_env_overrides_env_file_and_empty_falls_through(in
     ("0", False), ("f", False), ("F", False), ("false", False), ("FALSE", False), ("False", False),
     ("", False),
 ])
-def test_candidates_enabled_matches_go_parse_bool(install, raw, expected):
-    assert serve.candidates_enabled(str(install), environ={"ATLAS_CANDIDATES": raw}) is expected
+def test_evidence_chain_enabled_matches_go_parse_bool(install, raw, expected):
+    assert serve.evidence_chain_enabled(str(install), environ={"ATLAS_EVIDENCE_CHAIN": raw}) is expected
 
 
 @pytest.mark.parametrize("step", ["_wait_until_ready", "_show_requests"])
-def test_ctrl_c_with_candidates_on_stops_all_three_services(install, docker, monkeypatch, capfd, step):
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\n")
+def test_ctrl_c_with_evidence_chain_on_stops_all_three_services(install, docker, monkeypatch, capfd, step):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=true\n")
 
     def interrupt(*args):
         raise KeyboardInterrupt
@@ -413,21 +413,21 @@ def test_ctrl_c_with_candidates_on_stops_all_three_services(install, docker, mon
 
 
 @pytest.mark.parametrize("bad_value", ["yes", "no", "maybe", "2"])
-def test_invalid_candidates_value_starts_nothing_and_names_the_variable(install, docker, capfd, bad_value):
-    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={bad_value}\n")
+def test_invalid_evidence_chain_value_starts_nothing_and_names_the_variable(install, docker, capfd, bad_value):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN={bad_value}\n")
 
     assert serve.main(["--detach"]) == 1
 
-    check_error(capfd, "ATLAS_CANDIDATES")
+    check_error(capfd, "ATLAS_EVIDENCE_CHAIN")
     assert calls(docker) == []
 
 
-def test_invalid_candidates_value_omits_rejected_value_such_as_endpoint_key(install, docker, capfd):
-    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={KEY}\n")
+def test_invalid_evidence_chain_value_omits_rejected_value_such_as_endpoint_key(install, docker, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_EVIDENCE_CHAIN={KEY}\n")
 
     assert serve.main(["--detach"]) == 1
 
-    check_error(capfd, "ATLAS_CANDIDATES", "true", "false")
+    check_error(capfd, "ATLAS_EVIDENCE_CHAIN", "true", "false")
     assert calls(docker) == []
 
 
@@ -441,13 +441,12 @@ def test_compose_startup_environment_drops_empty_atlas_shell_values(install, doc
         "esac\n"
     )
     (docker / "docker").chmod(0o755)
-    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\nATLAS_V3_PORT=18070\n")
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_EVIDENCE_CHAIN=true\nATLAS_V3_PORT=18070\n")
     empty_keys = (
-        "ATLAS_CANDIDATES",
+        "ATLAS_EVIDENCE_CHAIN",
         "ATLAS_V3_PORT",
         "ATLAS_V3_URL",
         "ATLAS_V3_MODEL_CALLS",
-        "ATLAS_V3_CANDIDATES",
         "ATLAS_V3_REPAIRS",
     )
     for key in empty_keys:

@@ -3,7 +3,7 @@
 
 # ATLAS 아키텍처
 
-ATLAS의 시스템 아키텍처입니다. 2계층 설계입니다. 바깥쪽 엔드포인트(atlas-endpoint)는 코딩 클라이언트와 모델 사이에서 OpenAI Chat Completions 인터페이스를 제공합니다. 안쪽 V3 파이프라인은 켰을 때만 다양한 코드 후보를 생성하고 선택합니다.
+ATLAS의 시스템 아키텍처입니다. 2계층 설계입니다. 바깥쪽 엔드포인트(atlas-endpoint)는 코딩 클라이언트와 모델 사이에서 OpenAI Chat Completions 인터페이스를 제공합니다. 안쪽 V3 파이프라인은 켰을 때만, 클라이언트의 테스트가 실패한 뒤 코드 변경을 수리합니다.
 
 ---
 
@@ -16,7 +16,7 @@ graph LR
 
     subgraph outer["Outer Layer"]
         Endpoint --> LLM["llama-server\n:8080"]
-        Endpoint -->|"only ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
+        Endpoint -->|"only ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
     end
 
     subgraph inner["Inner Layer"]
@@ -71,7 +71,7 @@ Kubernetes에서 ROCm을 지원하려면 `/dev/kfd`와 `/dev/dri`의 `hostPath` 
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 추론(CUDA / ROCm / Metal / Vulkan; SYCL은 로드맵 — §1.1 참고), 문법 제약 JSON |
 | **atlas-endpoint** | 8090 | Go | 코딩 클라이언트와 엔진 사이의 OpenAI Chat Completions 인터페이스. `/v1/chat/completions`, `/v1/models`, `/events`는 클라이언트 키가 필요하고, `/health`, `/ready`, `/version`은 필요 없습니다. §3 참고. |
 | **atlas-tui** | (클라이언트) | Go | 릴리스 4.0 엔드포인트용 선택적 Bubbletea 디버그 도구. 엔드포인트의 `/events`, `/v1/models`, `/v1/chat/completions`만 호출합니다. |
-| **v3-service** | 8070 | Python | V3 파이프라인 HTTP 래퍼(PlanSearch, DivSampling, PR-CoT 등). 엔드포인트는 `ATLAS_CANDIDATES=true`일 때만 호출합니다 |
+| **v3-service** | 8070 | Python | V3 파이프라인 HTTP 래퍼(PR-CoT, Refinement 등). 엔드포인트는 `ATLAS_EVIDENCE_CHAIN=true`일 때만 호출합니다 |
 
 릴리스 3.x는 atlas-proxy(에이전트 루프)와 sandbox(코드 실행기)도 실행했습니다. 릴리스 4.0은 이것들을 제거합니다.
 
@@ -105,7 +105,7 @@ atlas-endpoint는 코딩 클라이언트와 엔진(llama-server) 사이의 서�
 | 에이전트 슬롯 | 켜짐 | 엔진에 두 번째 슬롯이 있으면, 에이전트 턴에 엔진 슬롯을 지정합니다. |
 | 세션 슬롯 | 켜짐 | 각 세션에 전용 엔진 슬롯을 줍니다. 세션은 프롬프트 캐시를 다시 쓸 수 있습니다. |
 | 루프 검사 | 꺼짐 | 반복 출력과 반복 도구 호출을 멈춥니다. |
-| V3 후보 | 꺼짐(`ATLAS_CANDIDATES=true`로 켬) | 검사를 통과한 응답의 코드 쓰기와 편집을 V3 서비스에 보냅니다. §4 참고. |
+| V3 수리 | 꺼짐(`ATLAS_EVIDENCE_CHAIN=true`로 켬) | 클라이언트의 테스트가 실패한 뒤, 검사를 통과한 응답의 코드 쓰기와 편집을 V3 서비스에 보냅니다. §4 참고. |
 
 **설정**
 
@@ -116,9 +116,9 @@ atlas-endpoint는 코딩 클라이언트와 엔진(llama-server) 사이의 서�
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | 클라이언트 키 파일 |
 | `ATLAS_PARALLEL_SLOTS` | `1` (Docker Compose는 `2`를 넘깁니다) | 엔진 슬롯 수 |
 | `ATLAS_PROXY_HOST` / `ATLAS_PROXY_PORT` | `127.0.0.1` / `8090` | 수신 주소와 포트 |
-| `ATLAS_CANDIDATES` | `false` | V3 후보 스위치 |
+| `ATLAS_EVIDENCE_CHAIN` | `false` | 연구용 설정이며 일상 사용을 위한 것이 아닙니다. V3 수리 스위치 |
 | `ATLAS_V3_URL` | `http://localhost:8070` | V3 서비스의 URL |
-| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_CANDIDATES` / `ATLAS_V3_REPAIRS` | `40` / `6` / `2` | 채팅 요청 하나에서 V3가 쓸 수 있는 양의 상한 |
+| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_REPAIRS` | `40` / `2` | 채팅 요청 하나에서 V3가 쓸 수 있는 양의 상한 |
 
 릴리스 3.x에서는 여기서 atlas-proxy가 에이전트 루프를 실행했습니다. 릴리스 4.0은 이를 제거합니다.
 
@@ -126,7 +126,7 @@ atlas-endpoint는 코딩 클라이언트와 엔진(llama-server) 사이의 서�
 
 ## 4. V3 파이프라인 (안쪽 계층)
 
-엔드포인트는 `ATLAS_CANDIDATES=true`일 때만 V3를 호출합니다(기본값은 꺼짐). 이때 엔드포인트는 검사를 통과한 응답의 코드 쓰기와 편집 중 등급 2 이상인 파일을 V3에 보냅니다. 엔드포인트에서 온 요청에 대해 V3는 코드를 실행하지 않고 구문 검사만 합니다. 파이프라인은 네 개의 페이즈를 가지며, 모든 단계에 조기 종료 지점이 있습니다.
+엔드포인트는 `ATLAS_EVIDENCE_CHAIN=true`일 때만 V3를 호출합니다(기본값은 꺼짐). 이때 엔드포인트는 클라이언트의 테스트가 실패한 뒤, 검사를 통과한 응답의 코드 쓰기와 편집 중 등급 2 이상인 파일을 V3에 보냅니다. 엔드포인트에서 온 요청에 대해 V3는 코드를 실행하지 않고 구문 검사만 합니다. 엔드포인트의 요청은 PR-CoT 또는 Refinement에서 시작합니다. 릴리스 4.0에는 후보 단계가 없습니다([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). 엔드포인트는 PR-CoT 이전의 단계를 시작하지 않습니다. 서비스에 그 코드가 아직 있으므로 아래에서 그 단계를 설명합니다.
 
 ### 파이프라인 흐름
 
@@ -288,7 +288,7 @@ sequenceDiagram
 2. 도구가 없는 요청(요약 요청 제외)은 세션 없이 엔진으로 갑니다.
 3. 도구가 있는 요청은 에이전트 턴입니다. 엔드포인트는 세션을 찾고 엔진 슬롯을 고릅니다.
 4. 마스킹이 오래된 도구 결과를 줄입니다. 엔드포인트는 요청을 엔진에 보냅니다.
-5. 형식 검사가 응답의 도구 호출을 확인합니다. `ATLAS_CANDIDATES=true`이면 엔드포인트는 코드 쓰기와 편집을 V3에도 보냅니다.
+5. 형식 검사가 응답의 도구 호출을 확인합니다. `ATLAS_EVIDENCE_CHAIN=true`이면 엔드포인트는 클라이언트의 테스트가 실패한 뒤 코드 쓰기와 편집을 V3에도 보냅니다.
 6. 엔드포인트는 응답을 클라이언트에 돌려주고, 턴을 세션 저장소에 저장합니다.
 7. 클라이언트는 도구를 실행하고, 결과를 다음 요청으로 보냅니다.
 

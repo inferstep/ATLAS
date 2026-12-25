@@ -43,10 +43,9 @@ and falls through. The CLI applies this order
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
 | `ATLAS_V3_PORT` | `8070` | V3 Pipeline service host port |
 | `ATLAS_SAVED_START` | `true` | A new session starts from a saved state of the engine when an earlier session had the same system text and the same tools. `false` turns this off. It needs two or more engine slots and an engine in Docker. The files use at most 2 GiB of host memory ([how it works](../../services/proxy/README.md#the-saved-start-of-a-new-session)). |
-| `ATLAS_CANDIDATES` | `false` | Enables V3 candidate selection in `atlas-endpoint` when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When enabled, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
-| `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of model calls that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
-| `ATLAS_V3_CANDIDATES` | `6` | Maximum number of candidates that `atlas-endpoint` requests from `v3-service` (`1` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
-| `ATLAS_V3_REPAIRS` | `2` | Maximum number of repair passes that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
+| `ATLAS_EVIDENCE_CHAIN` | `false` | A research setting, not for daily use ([what it does](../../services/proxy/README.md)). It is on when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When it is on, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
+| `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of V3 model calls that `atlas-endpoint` allows per chat request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
+| `ATLAS_V3_REPAIRS` | `2` | Maximum number of V3 repairs that `atlas-endpoint` allows per chat request (`0` or more, and at most 2 have an effect). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |
 | `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container. |
 | `ATLAS_PROXY_MEM` | `256m` | Memory cap on the atlas-endpoint container. |
@@ -63,7 +62,7 @@ and falls through. The CLI applies this order
 
 Docker Compose also sets inter-service URLs using Docker networking (e.g., `http://llama-server:8080`). These are fixed inside the Docker network and usually do not need to be configured by users. On macOS Metal, `deploy/compose/docker-compose.macos.yml` keeps the container-side URL at `llama-server:8080` but forwards it to the native host-side `${ATLAS_LLAMA_PORT:-8080}`, so the port can move when 8080 is already occupied.
 
-**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` and the candidate keys `ATLAS_CANDIDATES`, `ATLAS_V3_MODEL_CALLS`, `ATLAS_V3_CANDIDATES` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
+**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` and the V3 keys `ATLAS_EVIDENCE_CHAIN`, `ATLAS_V3_MODEL_CALLS` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
@@ -159,7 +158,7 @@ place. #1146 removed it from the stack. Its settings are in § 8.9.
 | `ATLAS_PROXY_PORT` | `8090` | Port to listen on |
 | `ATLAS_INFERENCE_URL` | `http://localhost:8080` (compose sets `http://llama-server:8080`) | llama-server address |
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | File that holds the API key of the clients. `atlas serve` prints the key. |
-| `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_CANDIDATES` is on |
+| `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_EVIDENCE_CHAIN` is on |
 | `ATLAS_SAVED_START_FOLDER` | (none) (compose sets `/run/atlas-slots`) | Folder of the saved starts. It must be the `SLOT_SAVE_PATH` of llama-server. With no folder, there is no saved start. |
 
 `ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START` and the candidate keys of § 1

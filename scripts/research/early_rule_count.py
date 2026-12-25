@@ -1,7 +1,8 @@
 """Count how often the early rule of the candidate step fires on stored changes, and if the change is wrong then.
 
 docs/reports/4.0/early-rule-count.md registers the rules. TestEarlyRuleReplay in services/proxy/internal/candidates
-makes the file of the changes. The output holds totals only, because the records are private.
+makes the file of the changes. That test is only under the tag research/4.0/candidate-step.
+The output holds totals only, because the records are private.
 
     early_rule_count.py rule CHANGES RULE_RESULT
     early_rule_count.py states RULE_RESULT LEVEL1 MASKING_ON MASKING_OFF NEW_TASKS

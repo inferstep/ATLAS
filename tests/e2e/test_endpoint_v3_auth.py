@@ -2,8 +2,8 @@
 
 Boots the compiled atlas-endpoint binary and the real services/v3-service/main.py
 with ATLAS_SERVICE_TOKEN_FILE enabled (mode 0600), against a local fake engine.
-The code
-of the model does not parse, so V3 must replace it. Verifies:
+A
+test failed before the reply, so V3 must repair the code of the reply. Verifies:
 - matching service token: v3-service accepts /v3/generate, calls the fake engine
   with Authorization: Bearer <service-token>, and atlas-endpoint delivers the V3
   replacement tool call to the client;
@@ -192,11 +192,10 @@ def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_p
         "ATLAS_INFERENCE_URL": f"http://127.0.0.1:{engine_port}",
         "ATLAS_ENDPOINT_KEY_FILE": str(key_path(install)),
         "ATLAS_SERVICE_TOKEN_FILE": str(token_file),
-        "ATLAS_CANDIDATES": "true",
+        "ATLAS_EVIDENCE_CHAIN": "true",
         "ATLAS_V3_URL": f"http://127.0.0.1:{v3_port}",
-        "ATLAS_V3_CANDIDATES": "2",
         "ATLAS_V3_MODEL_CALLS": "10",
-        "ATLAS_V3_REPAIRS": "0",
+        "ATLAS_V3_REPAIRS": "1",
     }
     if stages_off:
         env["ATLAS_V3_STAGES_OFF"] = stages_off
@@ -211,8 +210,9 @@ def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_p
 
 
 def _recorded_chat_payload() -> dict:
-    data = json.loads(RECORDED_REQUEST.read_text())
-    data["messages"] = data["messages"][:4]
+    """The recorded turn up to its first failed run, with pytest in place of the run of the program."""
+    data = json.loads(RECORDED_REQUEST.read_text().replace("python3 total.py", "pytest"))
+    data["messages"] = data["messages"][:8]
     data["stream"] = False
     data.pop("stream_options", None)
     return data
@@ -286,7 +286,7 @@ def test_a_stage_off_still_gets_a_complete_reply_from_the_real_v3_service(endpoi
         _running_http_server(_FakeEngineHandler) as engine,
         _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
         _running_endpoint(endpoint_binary, tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file,
-                          stages_off="plansearch") as ep_port,
+                          stages_off="refinement") as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
 
@@ -299,7 +299,7 @@ def test_a_stage_off_still_gets_a_complete_reply_from_the_real_v3_service(endpoi
     assert args["content"] == V3_CODE
 
     assert len(engine.v3_calls) >= 1, "expected real v3-service to call the fake engine"
-    assert "stage_skipped: plansearch: switched off" in v3_log.read_text()
+    assert "stage_skipped: refinement: switched off" in v3_log.read_text()
     assert "outcome=replaced" in endpoint_log.read_text()
     for secret in (SERVICE_TOKEN, client_key):
         assert secret not in endpoint_log.read_text()

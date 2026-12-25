@@ -29,26 +29,22 @@ The endpoint reads these settings from the environment:
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_SAVED_START | true | The switch of the [saved start](#the-saved-start-of-a-new-session): `true` or `false`. Another value stops the start. |
 | ATLAS_SAVED_START_FOLDER | empty | The folder with the saved starts. It must be the slot folder of the engine (`--slot-save-path`). Docker Compose sets it to `/run/atlas-slots`. With no folder, there is no saved start. |
-| ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
-| ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. The setting does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
-| ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true` or `ATLAS_CANDIDATES=true`. Its gain is not measured ([registration of the round](../../docs/reports/4.0/integrated-round-context-method.md)). |
+| ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. Its gain is not measured. |
+| ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true`. Its gain is not measured ([registration of the round](../../docs/reports/4.0/integrated-round-context-method.md)). |
 | ATLAS_SWITCHES_ON | empty | A research setting, not for daily use: a comma-separated list of switches to turn on for a test. The default is empty, so the setting turns on no switch. The eight names are `PlanElement`, `SessionRuleGate`, `SessionRowRepair`, `MaskingTuned`, `ShortToolView`, `ApplyGate`, `SyntaxCheck` and `LoopChecks`. The text below the table describes each switch. Spaces around a name are allowed. An unknown or empty name stops the start. `PlanElement` needs `ATLAS_CONTEXT_METHOD` with `layer1` or `full`: with `off`, the endpoint does not start. |
-| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three counts below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on, or when `ATLAS_SWITCHES_ON` names `SyntaxCheck`. It reads `ATLAS_V3_STAGES_OFF` below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the two counts below only when `ATLAS_EVIDENCE_CHAIN` is on, or when `ATLAS_SWITCHES_ON` names `SyntaxCheck`. It reads `ATLAS_V3_STAGES_OFF` below only when `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
-| ATLAS_V3_CANDIDATES | 6 | The largest number of candidates of one V3 request: 1 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
 | ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The ten names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. The stages `probe` and `self_tests` do no work for a request of the endpoint, so to name them has no effect on the reply. |
 
-With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
+With `ATLAS_EVIDENCE_CHAIN=true`, the endpoint sends a code file that the model writes or edits after a failed test to the V3 service.
 This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).
 For each other client, the client gets the reply of the model, and the endpoint logs `profile_drift`.
 It also logs `profile_drift` when a successful read, write or edit has a result form that the profile does not have.
-The candidate step then continues, but the text of a file that such a write or edit changed counts as not known.
+The repair then continues, but the text of a file that such a write or edit changed counts as not known.
 The model reply must pass the form checks first. The endpoint sends the calls of one reply in their order.
 When V3 returns a different file, the endpoint puts that file in the same tool call and checks the reply again.
 The client gets one reply. A failure of V3 never fails the chat request: the client then gets the reply of the model.
-With no verifier score, the service makes new candidates on a first request only for a file that fails one of its checks.
-For example, the file does not parse, drops a top-level name of the old file, or calls a name that nothing defines.
 The endpoint sends no request to V3 for text, for other tools, for a file that is not code and for a code file
 with fewer than 10 lines. It sends none for an edit when the messages do not show the text of the file.
 When a reply changes one file two times or more, V3 gets only the last change.
@@ -56,14 +52,14 @@ After six failed check runs in one turn, the endpoint sends no request and the c
 
 While V3 works on a stream request, the client gets the reasoning of V3 as `reasoning_content`, at the time it arrives.
 The client also gets one line `ATLAS: <stage> (candidate <n>)` at each new stage of V3 and at each new model call of V3.
-The numbers continue after the number of the model reply. The draft text of a V3 candidate does not go to the client.
+The numbers continue after the number of the model reply. The draft text of a V3 repair does not go to the client.
 The answer comes after the selection: the content and the tool calls follow the line `ATLAS: selected`.
 A request with `stream: false` gets no reasoning of V3 and no ATLAS line.
 
-The endpoint sets no time limit for V3. The three counts are the limit, and the request ends when the client leaves.
+The endpoint sets no time limit for V3. The counts are the limit, and the request ends when the client leaves.
 A reply with two or more code files divides the model calls in equal parts between its V3 requests.
 With the switch on, the endpoint does not start when the address or a count is wrong.
-With the switch off, the endpoint does not read these five settings and sends V3 no request.
+With the switch off, the endpoint does not read these four settings and sends V3 no repair request.
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
@@ -142,11 +138,6 @@ Each switch needs `FormChecks` and a client that the profile recognizes ([rules,
 
 The switch `LoopChecks` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, the endpoint finds a reply that repeats its text or its tool calls,
 and asks the model for another reply. It shares the two repairs of the form checks ([replay](../../docs/reports/4.0/loop-gate-replay.md)).
-
-The switch `TextGates` is off, and it has no environment variable. With it on, the endpoint reads each final reply that has text and no tool call.
-When the reply promises work and stops, the endpoint asks the model one time for the tool call or the complete answer.
-When the new reply fails a check, the client gets the first reply unchanged.
-The switch needs `FormChecks` ([rules and harm replay](../../docs/reports/4.0/text-gates.md)).
 
 The switch `ShortToolView` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
