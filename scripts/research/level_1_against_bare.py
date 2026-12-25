@@ -33,15 +33,20 @@ MASKING, CUT_REASONING, FORM_REPAIR, TITLE = "masking", "return of cut reasoning
 CUT = "length"
 MASKING_START = 16_384  # Prompt tokens. Masking starts here, or when the prompt is over its budget.
 
+# The names of the numbers that more than one table uses.
+DELIVERED_RUNS, GPU_SECONDS, GENERATED_TOKENS = "Delivered runs", "GPU seconds", "Generated tokens"
+MODEL_CALLS, WALL_SECONDS, MEDIAN_TURN = "Model calls", "Wall seconds", "Median turn (s)"
+PROMPT_TOKENS_READ, DELIVERED_BARE, DELIVERED_LEVEL1 = "Prompt tokens read", "Delivered bare", "Delivered level1"
+
 # The numbers of docs/reports/4.0/integrated-round-evidence-chain.md. The prompt tokens read of `bare` are the
 # published 4417702 and the 173495 of its title requests, which the published count leaves out.
 PUBLISHED = {
-    "bare": {"Delivered runs": "190", "Errors": "6", "GPU seconds": "72740.14", "Generated tokens": "3208308",
-             "Model calls": "6854", "Wall seconds": "78024.9", "Median turn (s)": "4.373",
-             "Prompt tokens read": "4591197"},
-    "level1": {"Delivered runs": "198", "Errors": "0", "GPU seconds": "67864.206", "Generated tokens": "2900197",
-               "Model calls": "6814", "Wall seconds": "73986.7", "Median turn (s)": "4.441",
-               "Prompt tokens read": "7631102"},
+    "bare": {DELIVERED_RUNS: "190", "Errors": "6", GPU_SECONDS: "72740.14", GENERATED_TOKENS: "3208308",
+             MODEL_CALLS: "6854", WALL_SECONDS: "78024.9", MEDIAN_TURN: "4.373",
+             PROMPT_TOKENS_READ: "4591197"},
+    "level1": {DELIVERED_RUNS: "198", "Errors": "0", GPU_SECONDS: "67864.206", GENERATED_TOKENS: "2900197",
+               MODEL_CALLS: "6814", WALL_SECONDS: "73986.7", MEDIAN_TURN: "4.441",
+               PROMPT_TOKENS_READ: "7631102"},
 }
 
 
@@ -218,12 +223,12 @@ def interval(values):
 def arm_totals(runs):
     total = totals(runs)
     return {
-        "Runs": len(runs), "Delivered runs": total["delivered"], "Errors": sum(run.loss == ERROR for run in runs),
-        "GPU seconds": number(total["gpu_s"]), "Delivered runs / GPU hour": number(rate(total)),
-        "Wall seconds": number(total["wall_s"]), "Wall seconds / run": number(total["wall_s"] / len(runs)),
-        "Median turn (s)": number(total["turn_s"]), "Generated tokens": sum(call.generated for run in runs for call in run.calls),
-        "Model calls": sum(len(run.calls) for run in runs),
-        "Prompt tokens read": sum(call.read for run in runs for call in run.calls),
+        "Runs": len(runs), DELIVERED_RUNS: total["delivered"], "Errors": sum(run.loss == ERROR for run in runs),
+        GPU_SECONDS: number(total["gpu_s"]), "Delivered runs / GPU hour": number(rate(total)),
+        WALL_SECONDS: number(total["wall_s"]), "Wall seconds / run": number(total["wall_s"] / len(runs)),
+        MEDIAN_TURN: number(total["turn_s"]), GENERATED_TOKENS: sum(call.generated for run in runs for call in run.calls),
+        MODEL_CALLS: sum(len(run.calls) for run in runs),
+        PROMPT_TOKENS_READ: sum(call.read for run in runs for call in run.calls),
     }
 
 
@@ -264,7 +269,7 @@ def print_task_test(base, new):
 
 def print_seeds(base, new):
     print("\n### Level 1 against bare for each seed\n")
-    table_header(["Seed", "Delivered bare", "Delivered level1", "GPU seconds bare", "GPU seconds level1", RATE])
+    table_header(["Seed", DELIVERED_BARE, DELIVERED_LEVEL1, "GPU seconds bare", "GPU seconds level1", RATE])
     for seed in SEEDS:
         off, on = (totals([run for key, run in arm.items() if key[1] == seed]) for arm in (base, new))
         table_row([seed, off["delivered"], on["delivered"], number(off["gpu_s"]), number(on["gpu_s"]),
@@ -282,7 +287,7 @@ def print_factors(base, new):
     delivered, gpu = on["delivered"] / off["delivered"], off["gpu_s"] / on["gpu_s"]
     print("\n### Factors of the change\n")
     table_header(["Factor", "Value", "Share of the change, on a log scale"])
-    for name, factor in (("Delivered runs", delivered), ("GPU seconds, bare / level1", gpu)):
+    for name, factor in ((DELIVERED_RUNS, delivered), ("GPU seconds, bare / level1", gpu)):
         table_row([name, f"{factor:.4f}", f"{100 * log(factor) / log(delivered * gpu):.0f} %"])
     table_row(["Product", f"{delivered * gpu:.4f}", "100 %"])
 
@@ -295,7 +300,7 @@ def print_engine_time(arms):
         generated, read = sum(call.generated for call in calls), sum(call.read for call in calls)
         columns[arm] = {
             "Seconds to generate text": number(parts["generate"]), "Seconds to read prompts": number(parts["read"]),
-            "Rest": number(parts["rest"]), "GPU seconds": number(parts["total"]),
+            "Rest": number(parts["rest"]), GPU_SECONDS: number(parts["total"]),
             "Milliseconds / generated token": f"{1000 * parts['generate'] / generated:.3f}",
             "Milliseconds / prompt token read": f"{1000 * parts['read'] / read:.3f}",
             "Generated tokens / model call": f"{generated / len(calls):.1f}",
@@ -345,7 +350,7 @@ def print_token_difference(base, new):
 def print_actions(base, new):
     """Compare the pairs with and without each Level 1 action. This is an association, not an effect."""
     print("\n### Level 1 actions in the runs of level1\n")
-    table_header(["Action", "Client requests", "Pairs", "Delivered bare", "Delivered level1",
+    table_header(["Action", "Client requests", "Pairs", DELIVERED_BARE, DELIVERED_LEVEL1,
                   "Generated tokens, change", "GPU seconds, change"])
     rows = []
     for action in (MASKING, CUT_REASONING, FORM_REPAIR):
@@ -378,7 +383,7 @@ def print_first_differences(base, new):
     for key in base:
         places.setdefault(place_of_difference(base[key], new[key]), []).append(key)
     print("\n### The first difference of a pair\n")
-    table_header(["Place", "Pairs", "Delivered bare", "Delivered level1", "Recovered pairs", "Harmed pairs",
+    table_header(["Place", "Pairs", DELIVERED_BARE, DELIVERED_LEVEL1, "Recovered pairs", "Harmed pairs",
                   "Generated tokens, level1 - bare", "GPU seconds, level1 - bare"])
     for place, keys in sorted(places.items()):
         off, on = totals([base[key] for key in keys]), totals([new[key] for key in keys])
@@ -392,7 +397,7 @@ def print_first_differences(base, new):
 def print_prompt_reading(arms):
     """Split the prompt tokens read by the action of masking in the client request, and by the length of the prompt."""
     print("\n### Prompt tokens that the engine read\n")
-    table_header(["Arm", "Kind of call", "Calls", "Prompt tokens read", "Read / call", "Seconds to read"])
+    table_header(["Arm", "Kind of call", "Calls", PROMPT_TOKENS_READ, "Read / call", "Seconds to read"])
     for arm, runs in arms.items():
         calls = [call for run in runs.values() for call in run.calls]
         others = [call for call in calls if call.tools and MASKING not in call.actions]
@@ -420,8 +425,8 @@ def print_error_pairs(base, new):
         pairs = Counter((base[key].loss == DELIVERED, new[key].loss == DELIVERED) for key in keys)
         columns[name] = {
             "Pairs": len(keys), "Tasks": len({task for task, _ in keys}),
-            "Delivered bare": pairs[True, True] + pairs[True, False],
-            "Delivered level1": pairs[True, True] + pairs[False, True],
+            DELIVERED_BARE: pairs[True, True] + pairs[True, False],
+            DELIVERED_LEVEL1: pairs[True, True] + pairs[False, True],
             "Recovered pairs": pairs[False, True], "Harmed pairs": pairs[True, False],
             "Pairs with 3 or more cut replies in sequence in bare": sum(
                 longest_cut_sequence(base[key].client_ends) >= 3 for key in keys),
@@ -464,7 +469,7 @@ def print_cut_sequences(arms):
 def print_groups(base, new, groups):
     """Compare each group with all tasks outside it."""
     print(f"\n### {RATE}, by task group\n")
-    table_header(["Group", "Tasks", "Delivered bare", "Delivered level1", "Change", "95 % interval",
+    table_header(["Group", "Tasks", DELIVERED_BARE, DELIVERED_LEVEL1, "Change", "95 % interval",
                   "Change - change of the tasks outside", "95 % interval of this difference"])
     for name, tasks in groups.items():
         inside = task_totals(base, new, [key for key in base if key[0] in tasks])
