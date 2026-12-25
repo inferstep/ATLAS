@@ -46,7 +46,7 @@ Each account can write only where the service actually needs to.
 
 | Service | Writable at runtime | Why |
 |---|---|---|
-| atlas-endpoint | `/data/endpoint` (the `endpoint-data` volume, also `$HOME`) | The saved sessions of the endpoint. Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. |
+| atlas-endpoint | `/data/endpoint` (the `endpoint-data` volume, also `$HOME`), `/run/atlas-slots` (the `saved-starts` volume, in memory) | The saved sessions of the endpoint, and the saved starts that it shares with llama-server. Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. |
 | v3-service | `/data/telemetry` (the `v3-telemetry` volume; mode 770 and group 1001 in the image, a group compose adds to the service), `$HOME` (`/tmp` under compose) | Stage telemetry JSONL (fail-soft when the path is unwritable, with one line at start that names the repair) plus library caches; everything else the pipeline does is proxied to llama-server. `PYTHONDONTWRITEBYTECODE=1` avoids `.pyc` writes into read-only `/app`. |
 | sandbox | `/workspace` (mount), the per-language tmpfs set (`/home/sandbox/*`, `/tmp`) | Executes untrusted build/test commands; the tmpfs set is where toolchains install per the universal-tmpfs pattern (see tests/infrastructure/sandbox/compose.yml). |
 

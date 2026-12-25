@@ -12,6 +12,8 @@
 
 SLOT_SAVE_PATH="${SLOT_SAVE_PATH:-/tmp/slots}"
 mkdir -p "$SLOT_SAVE_PATH"
+# The saved starts of an earlier engine: this engine can have another model or another build.
+rm -f "$SLOT_SAVE_PATH"/atlas-*.slot
 
 CTX_LENGTH="${CONTEXT_LENGTH:-163840}"
 KV_CACHE_K="${KV_CACHE_TYPE_K:-f16}"

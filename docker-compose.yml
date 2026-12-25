@@ -35,6 +35,7 @@ services:
       # it during dev. Production GHCR pulls work fine without this
       # mount (the COPY'd entrypoint stands on its own).
       - ./services/inference/entrypoint-v3.1.sh:/entrypoint.sh:ro
+      - saved-starts:/run/atlas-slots
     ports:
       - "127.0.0.1:${ATLAS_LLAMA_PORT:-8080}:8080"
     # The model's budget, and why it is UNSET.
@@ -72,6 +73,7 @@ services:
       - MODEL_PATH=/models/${ATLAS_MODEL_FILE:?Set ATLAS_MODEL_FILE in .env or run atlas init}
       - ATLAS_MODEL_NAME=${ATLAS_MODEL_NAME:?Set ATLAS_MODEL_NAME in .env or run atlas init}
       - PORT=8080
+      - SLOT_SAVE_PATH=/run/atlas-slots
       # Context length is TOTAL across all slots. llama-server divides it
       # by PARALLEL_SLOTS for per-slot n_ctx_seq. The compose default of
       # 65536 / 2 slots gives 32,768 tokens for each slot, the release
@@ -178,6 +180,9 @@ services:
       - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
       # Same slot count llama-server gets: with two or more, each session keeps a slot of its own.
       - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
+      # The saved start of a new session (on by default). The folder is the slot folder of llama-server.
+      - ATLAS_SAVED_START=${ATLAS_SAVED_START:-}
+      - ATLAS_SAVED_START_FOLDER=/run/atlas-slots
       # V3 candidate selection (off by default until measured). Empty values keep the in-code defaults.
       - ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}
       - ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}
@@ -187,6 +192,7 @@ services:
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
       - endpoint-data:/data/endpoint
+      - saved-starts:/run/atlas-slots
     ports:
       - "127.0.0.1:${ATLAS_PROXY_PORT:-8090}:8090"
     depends_on:
@@ -203,6 +209,14 @@ services:
 volumes:
   v3-telemetry:
   endpoint-data:
+  # The files of the saved starts. They hold the system text of the user, so they are in memory
+  # and only the user of the two services can read them. llama-server empties the folder at its start.
+  saved-starts:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=2g,mode=0700,uid=${ATLAS_PROXY_UID:-1000},gid=${ATLAS_PROXY_GID:-1000}"
 
 networks:
   atlas:

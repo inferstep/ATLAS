@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,7 +90,11 @@ type ChatCompletions struct {
 	SessionRecall bool
 	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
 	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
-	SyntaxCheck       bool
+	SyntaxCheck bool
+	// SavedStart restores Part 1 of a new session, the system text and the tool definitions, from a file of the engine
+	// (docs/reports/4.0/saved-start-repair.md). It needs SessionSlots, and SavedStartFolder that the engine also uses.
+	SavedStart        bool
+	SavedStartFolder  string   // The slot folder of the engine. Empty: no saved starts.
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.
@@ -157,6 +162,7 @@ type chatFields struct {
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
+	newSession    bool // The session has no slot yet and the request has no reply of the model.
 	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
 	recognized    bool // A client profile has the version of the client. The candidate step needs it.
 	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
@@ -205,7 +211,9 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.slots != nil {
-		fields.slot = h.slots.take(key)
+		slot, held := h.slots.take(key)
+		fields.slot = slot
+		fields.newSession = !held && !slices.ContainsFunc(fields.Messages, func(m openai.Message) bool { return m.Role == "assistant" })
 	}
 	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
@@ -277,7 +285,7 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
 		sent, _ := h.engineBody(ctx, stream.ID, fields, body)
-		resp, err := h.callEngine(ctx, h.withCompiledPrompt(ctx, stream.ID, fields, sent))
+		resp, err := h.callEngine(ctx, h.firstBody(ctx, stream.ID, fields, sent))
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
@@ -309,7 +317,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		return
 	}
 	body, _ = h.engineBody(ctx, id, fields, body) // A masking fault leaves the client body (Level 0).
-	body = h.withCompiledPrompt(ctx, id, fields, body)
+	body = h.firstBody(ctx, id, fields, body)
 	started := time.Now()
 	outcome := "engine_unavailable"
 	var streamErr error

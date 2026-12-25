@@ -45,6 +45,18 @@ def test_llama_server_has_a_home_that_any_user_can_write():
     assert "HOME=/tmp" in compose_services()["llama-server"]["environment"]
 
 
+def test_the_engine_start_removes_the_saved_starts_of_an_earlier_engine(tmp_path):
+    slots = tmp_path / "slots"
+    slots.mkdir()
+    (slots / "atlas-start-1.slot").write_text("old state", encoding="utf-8")
+    (slots / "slot of the user").write_text("other file", encoding="utf-8")
+
+    done, _ = run_entrypoint(tmp_path, "entrypoint-v3.1.sh", tmp_path / "secrets" / "service-token")
+
+    assert done.returncode == 0, done.stderr
+    assert [file.name for file in slots.iterdir()] == ["slot of the user"]
+
+
 @pytest.mark.parametrize("name", ENTRYPOINTS)
 def test_a_readable_token_turns_internal_auth_on(tmp_path, name):
     secrets = tmp_path / "secrets"
