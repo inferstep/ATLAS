@@ -11,11 +11,12 @@ sys.path.insert(0, str(REPO / "scripts" / "research"))
 import level_1_against_bare as comparison
 
 
-def run_of(loss, gpu_s=10, client_ends=()):
+def run_of(loss, gpu_s=10):
     """A finished run with one model call: 8 seconds to generate text, 1 second to read the prompt."""
-    call = comparison.Call(kind="stop", seconds=gpu_s, generate_s=8, read_s=1, generated=400, read=100, actions=frozenset())
+    call = comparison.Call(end="stop", tools=True, seconds=gpu_s, generate_s=8, read_s=1, generated=400, prompt=900,
+                           read=100, actions=frozenset())
     row = {"gpu_s": gpu_s, "wall_s": 12, "generated_tokens": 400}
-    return comparison.Run(row, loss, [2.0], [call], Counter(), list(client_ends), False)
+    return comparison.Run(row, loss, [2.0], [call], Counter(), [], [], set(), False)
 
 
 def test_the_bootstrap_draws_tasks_and_keeps_both_arms_of_a_task_together():
@@ -44,7 +45,7 @@ def test_the_parts_of_the_engine_time_add_up_to_the_gpu_seconds():
     run.calls = [comparison.read_call(answered, ()), comparison.read_call(refused, ())]
 
     assert comparison.engine_time([run]) == {"generate": 2.0, "read": 0.5, "rest": 0.75, "total": 3.25}
-    assert [call.kind for call in run.calls] == ["length", "no reply"]
+    assert [call.end for call in run.calls] == ["length", "no reply"]
 
 
 def test_an_engine_call_belongs_to_the_last_client_request_before_it():
@@ -78,6 +79,21 @@ def test_a_pair_with_an_error_of_the_base_arm_is_not_in_the_other_pairs():
     # With the error pair out, the two arms deliver the same work with the same GPU seconds.
     totals = comparison.add_tasks(comparison.task_totals(base, new, others))
     assert comparison.MEASURES["Delivered runs / GPU hour, change"](*totals) == 0
+
+
+def test_the_first_difference_of_a_pair_is_at_an_action_or_before_each_action():
+    # Each exchange is (request identifier, prompt, reply). Level 1 changed the request B.
+    bare = run_of("delivered")
+    bare.exchanges = [(None, 1, 10), (None, 2, 20)]
+    level1 = run_of("delivered")
+    level1.acted = {"B"}
+
+    level1.exchanges = [("A", 1, 10), ("B", 2, 20)]
+    assert comparison.place_of_difference(bare, level1) == "no difference"
+    level1.exchanges = [("A", 1, 10), ("B", 2, 21)]
+    assert comparison.place_of_difference(bare, level1) == "at an action of Level 1"
+    level1.exchanges = [("A", 1, 11), ("B", 3, 21)]
+    assert comparison.place_of_difference(bare, level1) == "before each action"
 
 
 def test_cut_replies_count_only_in_sequence():

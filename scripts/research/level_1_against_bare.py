@@ -15,11 +15,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from itertools import pairwise, repeat
 from math import log, sqrt
+from multiprocessing import get_context
 from pathlib import Path
 from statistics import stdev
 
-from evidence_chain_loss_classes import DELIVERED, ERROR, loss_class, task_groups
-from evidence_chain_round import LOG_FIELD, from_v3, load_classifier
+from evidence_chain_loss_classes import AT_ACTION, DELIVERED, ERROR, exchange, first_difference, loss_class, task_groups
+from evidence_chain_round import LOG_FIELD, client_requests, from_v3, load_classifier
 from phase0_compare import median_turn_time, number, read_jsonl, sign_test, table_header, table_row, turn_times, turns
 from phase0_relay import reply_parts
 
@@ -29,7 +30,8 @@ DRAWS, RANDOM_SEED = 10_000, 1330  # The values of the registered calculation.
 CAPTURE_LIMIT = 64 * 1024 * 1024
 MASK_OUTCOMES = ("masked", "overflow_masked", "overflow_cut")  # The outcomes in which masking changed the request.
 MASKING, CUT_REASONING, FORM_REPAIR, TITLE = "masking", "return of cut reasoning", "form repair", "title request"
-NO_TOOLS, CUT = "call with no tools", "length"
+CUT = "length"
+MASKING_START = 16_384  # Prompt tokens. Masking starts here, or when the prompt is over its budget.
 
 # The numbers of docs/reports/4.0/integrated-round-evidence-chain.md. The prompt tokens read of `bare` are the
 # published 4417702 and the 173495 of its title requests, which the published count leaves out.
@@ -46,11 +48,13 @@ PUBLISHED = {
 @dataclass
 class Call:
     """One call of the engine."""
-    kind: str            # NO_TOOLS, or how the reply ended: length, tool_calls, stop, no reply
+    end: str             # how the reply ended: length, tool_calls, stop, no reply
+    tools: bool          # false for a title or a summary of the session
     seconds: float       # as the harness measured it
     generate_s: float    # as the engine measured it
     read_s: float        # as the engine measured it
     generated: int       # generated tokens
+    prompt: int          # prompt tokens
     read: int            # prompt tokens that the engine read and did not take from its cache
     actions: frozenset   # the Level 1 actions in the client request of this call
 
@@ -63,6 +67,8 @@ class Run:
     calls: list
     actions: Counter    # the number of client requests with each Level 1 action
     client_ends: list   # how each reply to a work request of the client ended
+    exchanges: list     # the work requests and replies, as hashes, for the first difference of a pair
+    acted: set          # the work requests with masking, a return of cut reasoning or a form repair
     used_v3: bool
 
 
@@ -92,10 +98,10 @@ def read_call(record, actions):
     """Give one engine call. A call that the engine refused has no timings, so all its time is in the rest."""
     timings = next((part["timings"] for part in reversed(reply_parts(record.get("reply", ""))) if "timings" in part),
                    {"predicted_ms": 0, "prompt_ms": 0, "prompt_n": 0})
-    return Call(kind=(record.get("finish_reason") or "no reply") if record["body"].get("tools") else NO_TOOLS,
+    return Call(end=record.get("finish_reason") or "no reply", tools=bool(record["body"].get("tools")),
                 seconds=record.get("elapsed_s", 0), generate_s=timings["predicted_ms"] / 1000,
                 read_s=timings["prompt_ms"] / 1000, generated=record.get("completion_tokens") or 0,
-                read=timings["prompt_n"], actions=frozenset(actions))
+                prompt=record.get("prompt_tokens") or 0, read=timings["prompt_n"], actions=frozenset(actions))
 
 
 def client_request_of(call, requests):
@@ -116,6 +122,8 @@ def read_run(row, records, log_actions):
         row=row, loss=loss_class(row, records), turn_times=turn_times(turns(records)), calls=calls,
         actions=Counter(action for request in requests for action in log_actions.get(request.get("request_id"), ())),
         client_ends=[record["finish_reason"] for record in turns(records) if "finish_reason" in record],
+        exchanges=[exchange(request) for request in client_requests(records)],
+        acted={request["request_id"] for request in requests if log_actions.get(request.get("request_id"), set()) - {TITLE}},
         used_v3=any(map(from_v3, records)))
 
 
@@ -296,15 +304,16 @@ def print_engine_time(arms):
 
 
 def print_reply_ends(arms):
-    kinds = sorted({call.kind for runs in arms.values() for run in runs.values() for call in run.calls})
+    kinds = sorted({(call.tools, call.end) for runs in arms.values() for run in runs.values() for call in run.calls})
     print("\n### Model calls by the end of the reply\n")
     table_header(["End of the reply", *(f"{arm} {name}" for arm in arms for name in ("calls", "generated tokens"))])
-    for kind in kinds:
+    for tools, end in kinds:
         cells = []
         for runs in arms.values():
-            tokens = [call.generated for run in runs.values() for call in run.calls if call.kind == kind]
+            tokens = [call.generated for run in runs.values() for call in run.calls
+                      if (call.tools, call.end) == (tools, end)]
             cells += [len(tokens), sum(tokens)]
-        table_row([kind, *cells])
+        table_row([end if tools else f"{end}, call with no tools", *cells])
 
 
 def print_run_ends(arms):
@@ -338,28 +347,57 @@ def print_actions(base, new):
     print("\n### Level 1 actions in the runs of level1\n")
     table_header(["Action", "Client requests", "Pairs", "Delivered bare", "Delivered level1",
                   "Generated tokens, change", "GPU seconds, change"])
-    for action in (MASKING, CUT_REASONING, FORM_REPAIR, TITLE):
+    rows = []
+    for action in (MASKING, CUT_REASONING, FORM_REPAIR):
         requests = sum(run.actions[action] for run in new.values())
-        with_action = [key for key, run in new.items() if run.actions[action]]
-        without = [key for key in new if key not in with_action]
-        for name, count, keys in ((action, requests, with_action), (f"no {action}", 0, without)):
-            if not keys:
-                continue
-            off, on = totals([base[key] for key in keys]), totals([new[key] for key in keys])
-            table_row([name, count, len(keys), off["delivered"], on["delivered"],
-                       percent(on["generated"] / off["generated"] - 1), percent(on["gpu_s"] / off["gpu_s"] - 1)])
+        rows += [(action, requests, [key for key, run in new.items() if run.actions[action]]),
+                 (f"no {action}", 0, [key for key, run in new.items() if not run.actions[action]])]
+    rows += [("one of the three actions or more", "", [key for key, run in new.items() if run.acted]),
+             ("none of the three actions", 0, [key for key, run in new.items() if not run.acted])]
+    for name, count, keys in rows:
+        off, on = totals([base[key] for key in keys]), totals([new[key] for key in keys])
+        table_row([name, count, len(keys), off["delivered"], on["delivered"],
+                   percent(on["generated"] / off["generated"] - 1), percent(on["gpu_s"] / off["gpu_s"] - 1)])
+    print(f"\nTitle requests: {sum(run.actions[TITLE] for run in new.values())}, "
+          f"in {sum(run.actions[TITLE] > 0 for run in new.values())} runs")
+
+
+def place_of_difference(off, on):
+    """Tell where the run `on` first differs from its pair `off`: at a Level 1 action, before each action, or not decided."""
+    pairs = zip(off.exchanges, on.exchanges)
+    if len(off.exchanges) == len(on.exchanges) and all(one[1:] == other[1:] for one, other in pairs):
+        return "no difference"
+    place = first_difference(off.exchanges, on.exchanges, on.acted)
+    return "at an action of Level 1" if place == AT_ACTION else place
+
+
+def print_first_differences(base, new):
+    places = {}
+    for key in base:
+        places.setdefault(place_of_difference(base[key], new[key]), []).append(key)
+    print("\n### The first difference of a pair\n")
+    table_header(["Place", "Pairs", "Delivered bare", "Delivered level1", "Recovered pairs", "Harmed pairs",
+                  "Generated tokens, level1 - bare", "GPU seconds, level1 - bare"])
+    for place, keys in sorted(places.items()):
+        off, on = totals([base[key] for key in keys]), totals([new[key] for key in keys])
+        pairs = Counter((base[key].loss == DELIVERED, new[key].loss == DELIVERED) for key in keys)
+        table_row([place, len(keys), off["delivered"], on["delivered"], pairs[False, True], pairs[True, False],
+                   on["generated"] - off["generated"], number(on["gpu_s"] - off["gpu_s"])])
+    first = sum(old.exchanges[0][1:] != run.exchanges[0][1:] for old, run in zip(base.values(), new.values()))
+    print(f"\nPairs that differ in the first request or its reply: {first}")
 
 
 def print_prompt_reading(arms):
-    """Split the prompt tokens read by the action of masking in the client request."""
+    """Split the prompt tokens read by the action of masking in the client request, and by the length of the prompt."""
     print("\n### Prompt tokens that the engine read\n")
-    table_header(["Arm", "Model calls", "Calls", "Prompt tokens read", "Read / call", "Seconds to read"])
+    table_header(["Arm", "Kind of call", "Calls", "Prompt tokens read", "Read / call", "Seconds to read"])
     for arm, runs in arms.items():
         calls = [call for run in runs.values() for call in run.calls]
-        with_tools = [call for call in calls if call.kind != NO_TOOLS]
-        for name, part in (("of a request that masking changed", [c for c in with_tools if MASKING in c.actions]),
-                           ("of each other request with tools", [c for c in with_tools if MASKING not in c.actions]),
-                           ("with no tools", [c for c in calls if c.kind == NO_TOOLS])):
+        others = [call for call in calls if call.tools and MASKING not in call.actions]
+        for name, part in (("masking changed the request", [c for c in calls if c.tools and MASKING in c.actions]),
+                           (f"others, {MASKING_START} prompt tokens or more", [c for c in others if c.prompt >= MASKING_START]),
+                           ("others, shorter prompts", [c for c in others if c.prompt < MASKING_START]),
+                           ("no tools", [c for c in calls if not c.tools])):
             if part:
                 read = sum(call.read for call in part)
                 table_row([arm, name, len(part), read, f"{read / len(part):.0f}", number(sum(c.read_s for c in part))])
@@ -385,6 +423,8 @@ def print_error_pairs(base, new):
             "Recovered pairs": pairs[False, True], "Harmed pairs": pairs[True, False],
             "Pairs with 3 or more cut replies in sequence in bare": sum(
                 longest_cut_sequence(base[key].client_ends) >= 3 for key in keys),
+            "Pairs with a return of cut reasoning or a form repair in level1": sum(
+                bool(new[key].actions[CUT_REASONING] or new[key].actions[FORM_REPAIR]) for key in keys),
             "GPU seconds bare": number(sum(base[key].row["gpu_s"] for key in keys)),
             "GPU seconds level1": number(sum(new[key].row["gpu_s"] for key in keys)),
         }
@@ -405,11 +445,13 @@ def print_cut_sequences(arms):
     """Compare what the engine sent with what the client got. A form repair can replace a cut reply before the client."""
     columns = {}
     for arm, runs in arms.items():
-        of_engine = [[call.kind for call in run.calls if call.kind != NO_TOOLS] for run in runs.values()]
+        of_engine = [[call.end for call in run.calls if call.tools] for run in runs.values()]
         of_client = [run.client_ends for run in runs.values()]
         for name, ends in ((f"{arm}, engine", of_engine), (f"{arm}, client", of_client)):
             longest = Counter(min(longest_cut_sequence(run_ends), 3) for run_ends in ends)
             columns[name] = {"Cut replies": sum(run_ends.count(CUT) for run_ends in ends),
+                             "Cut replies directly after a cut reply": sum(
+                                 pair == (CUT, CUT) for run_ends in ends for pair in pairwise(run_ends)),
                              "Runs, longest sequence 0": longest[0], "Runs, longest sequence 1": longest[1],
                              "Runs, longest sequence 2": longest[2], "Runs, longest sequence 3 or more": longest[3]}
     print_columns("Cut replies in sequence", columns)
@@ -533,7 +575,8 @@ def print_power(base, new, changes):
 
 def main():
     round_folder, classifier_folder, suite = (Path(folder) for folder in sys.argv[1:4])
-    with ProcessPoolExecutor(len(ARMS)) as pool:
+    # exchange() uses hash(), which gives equal values only in processes with the same start. "fork" keeps that.
+    with ProcessPoolExecutor(len(ARMS), mp_context=get_context("fork")) as pool:
         arms = dict(zip(ARMS, pool.map(read_arm, repeat(round_folder), ARMS)))
     bare, level1 = arms["bare"], arms["level1"]
     columns = {arm: arm_totals(list(runs.values())) for arm, runs in arms.items()}
@@ -553,6 +596,7 @@ def main():
     print_run_ends(arms)
     print_token_difference(bare, level1)
     print_actions(bare, level1)
+    print_first_differences(bare, level1)
     print_prompt_reading(arms)
 
     others = print_error_pairs(bare, level1)
@@ -560,7 +604,9 @@ def main():
     print_cut_sequences(arms)
 
     classifier, specs = load_classifier(classifier_folder, suite)
-    print_groups(bare, level1, task_groups(bare.values(), classifier, specs))
+    groups = task_groups(bare.values(), classifier, specs)
+    groups["not session scripts"] = {task for task, _ in bare} - groups["session scripts"]
+    print_groups(bare, level1, groups)
     print_without_blocks(arms, print_schedule(round_folder, arms))
     print_power(bare, level1, values[RATE])
 
