@@ -15,7 +15,7 @@ issue.
 
 ATLAS is a local endpoint for coding clients, made of a few services: the Go endpoint
 `atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
-the Python CLI (`atlas/`), the V3 candidate pipeline (`services/v3-service/`)
+the Python CLI (`atlas/`), the V3 repair pipeline (`services/v3-service/`)
 and the llama.cpp images (`services/inference/`).
 `services/sandbox/` holds the sandbox of release 3.x. No install runs it.
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
@@ -173,7 +173,7 @@ type(scope): summary
   a `BREAKING CHANGE:` line in the description
 
 Examples: `fix(proxy): stop the retry loop on a closed stream`,
-`feat(tui): show the V3 candidate count`, `docs(setup): add the ROCm driver step`.
+`feat(tui): show the V3 repair stage`, `docs(setup): add the ROCm driver step`.
 
 Use the same format for your commit messages where you can. The PR title
 is what's kept.
