@@ -8,7 +8,7 @@ The plan element asks the model for a short plan of the work that is left. The e
 
 **The switch `PlanElement` is off, and this page claims no gain.** The research setting `ATLAS_SWITCHES_ON` turns it on for a test.
 The replay below calls no model. It tests only the form of a request and the number of plan calls.
-**Harm and gain are not measured.** Part 2 of the issue measures harm with a model.
+**The gain is not measured.** The harm replay with a model has the outcome [NO HARM](plan-element-replay-results.md), for the earlier form of the packet.
 
 ## Words
 

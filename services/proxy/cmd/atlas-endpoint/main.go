@@ -56,6 +56,9 @@ func run() error {
 		return err
 	}
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
+	if err := setSavedStart(&handler); err != nil {
+		return err
+	}
 	if err := applyResearchSettings(&handler); err != nil {
 		return err
 	}
@@ -113,7 +116,19 @@ func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, ca
 		EngineSlots:        engineSlots,
 		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
+		SavedStart:         true, // GF-1513: its registered test passed (docs/reports/4.0/saved-start-repair.md). ATLAS_SAVED_START turns it off.
 	}
+}
+
+// setSavedStart reads the switch of the saved start, and the folder that the engine also uses.
+func setSavedStart(handler *endpoint.ChatCompletions) error {
+	on, err := strconv.ParseBool(setting("ATLAS_SAVED_START", "true"))
+	if err != nil {
+		return fmt.Errorf("ATLAS_SAVED_START must be true or false: %w", err)
+	}
+	handler.SavedStart = on
+	handler.SavedStartFolder = setting("ATLAS_SAVED_START_FOLDER", "")
+	return nil
 }
 
 // applyResearchSettings sets the switches that only a research setting turns on, and reads the V3 settings that they need.

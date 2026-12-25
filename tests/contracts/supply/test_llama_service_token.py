@@ -7,6 +7,7 @@ that records its arguments.
 """
 
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -43,6 +44,40 @@ def test_llama_server_runs_as_the_same_user_as_the_services_that_read_the_token(
 
 def test_llama_server_has_a_home_that_any_user_can_write():
     assert "HOME=/tmp" in compose_services()["llama-server"]["environment"]
+
+
+@pytest.mark.parametrize("uid", [0, 1000])
+def test_a_root_engine_shares_its_slot_files_with_the_group_of_the_folder(tmp_path, monkeypatch, uid):
+    # A stand-in `id` at the start of PATH gives the entrypoint the uid of this run.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_id = bin_dir / "id"
+    fake_id.write_text(f'#!/bin/bash\nif [ "$1" = "-u" ]; then echo {uid}; fi\n', encoding="utf-8")
+    fake_id.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+    done, seen_args = run_entrypoint(tmp_path, "entrypoint-v3.1.sh", tmp_path / "secrets" / "service-token")
+
+    assert done.returncode == 0, done.stderr
+    slots = tmp_path / "slots"
+    if uid == 0:
+        assert slots.stat().st_mode & stat.S_ISGID
+        # The stand-in server makes the server-args file under the umask of the entrypoint.
+        assert seen_args.stat().st_mode & 0o777 == 0o660
+    else:
+        assert not slots.stat().st_mode & stat.S_ISGID
+
+
+def test_the_engine_start_removes_the_saved_starts_of_an_earlier_engine(tmp_path):
+    slots = tmp_path / "slots"
+    slots.mkdir()
+    (slots / "atlas-start-1.slot").write_text("old state", encoding="utf-8")
+    (slots / "slot of the user").write_text("other file", encoding="utf-8")
+
+    done, _ = run_entrypoint(tmp_path, "entrypoint-v3.1.sh", tmp_path / "secrets" / "service-token")
+
+    assert done.returncode == 0, done.stderr
+    assert [file.name for file in slots.iterdir()] == ["slot of the user"]
 
 
 @pytest.mark.parametrize("name", ENTRYPOINTS)

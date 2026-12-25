@@ -51,6 +51,7 @@ SCHEMA: Dict[str, Field] = {
     # Endpoint V3 candidate selection (services/proxy/cmd/atlas-endpoint/main.go).
     # ATLAS_CANDIDATES accepts only Go strconv.ParseBool forms, not yes/no.
     "ATLAS_CANDIDATES": Field("enum", enum=_GO_BOOLS),
+    "ATLAS_SAVED_START": Field("enum", enum=_GO_BOOLS),
     "ATLAS_V3_MODEL_CALLS": Field("int", min=0),
     "ATLAS_V3_CANDIDATES": Field("int", min=1),
     "ATLAS_V3_REPAIRS": Field("int", min=0),

@@ -27,6 +27,8 @@ The endpoint reads these settings from the environment:
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
+| ATLAS_SAVED_START | true | The switch of the [saved start](#the-saved-start-of-a-new-session): `true` or `false`. Another value stops the start. |
+| ATLAS_SAVED_START_FOLDER | empty | The folder with the saved starts. It must be the slot folder of the engine (`--slot-save-path`). Docker Compose sets it to `/run/atlas-slots`. With no folder, there is no saved start. |
 | ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
 | ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. The setting does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
 | ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true` or `ATLAS_CANDIDATES=true`. Its gain is not measured ([registration of the round](../../docs/reports/4.0/integrated-round-context-method.md)). |
@@ -104,10 +106,11 @@ With it on, that message also has a short card with the facts of each earlier ta
 It also has the sentences of earlier user messages that can be rules for the complete session.
 When the new parts do not fit, the endpoint sends the message without them.
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-session-scope`.
-Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)).
+Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)). A replay for harm has the outcome NO HARM ([result](../../docs/reports/4.0/session-scope-replay-results.md)).
 
 The switch `PlanElement` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
 and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
+Its gain is not measured. A replay for harm with an earlier form of that message has the outcome NO HARM ([result](../../docs/reports/4.0/plan-element-replay-results.md)).
 
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
@@ -154,6 +157,22 @@ The endpoint logs one `client request` line for each `POST /v1/chat/completions`
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
 When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.
 It holds no key, no header, no query and no message text. `atlas serve` shows these lines.
+
+### The saved start of a new session
+
+The switch `SavedStart` is on, and `ATLAS_SAVED_START=false` turns it off. The first request of a session starts with the system text and the tool definitions of the client.
+The engine evaluates this text one time, and the endpoint saves the state of the engine in a file.
+A later session with the same text restores the file, so the engine does not evaluate the text again.
+In the measurement, the median wait for the first token was 0.7 seconds in place of 3.6 seconds, for a start of 5,221 tokens.
+The session that makes the file waits longer: 1.2 seconds in the measurement ([results and limits](../../docs/reports/4.0/saved-start-repair.md)).
+
+- It acts only for a new session, only with two or more engine slots, and only when the slot does not hold the same text already.
+- Another system text, tool definition, model file or engine build gives another file. The endpoint keeps the two newest files.
+- The files hold the system text of the client. Docker Compose keeps them in a memory volume that only the ATLAS user can read, and an engine that runs as root can also read the files. Two files of the measured model have 842 MB. While the endpoint makes a file, the volume needs about 1.5 GB, and its limit is 2 GiB. The system can move pages of this memory to its swap space.
+- The start of the engine empties the folder.
+- After a failed save, the endpoint stops making new files until the next start of the endpoint. A file that already exists still restores.
+- A missing, damaged or refused file never fails a request: the engine then evaluates the complete text. An engine that does not share the folder also evaluates the complete text: an engine outside Docker, for example on macOS, and the K3s install.
+- The request log has the stage `saved_start_file` when the endpoint makes a file, and `saved_start` with the restore time when it restores one.
 
 ## Build
 

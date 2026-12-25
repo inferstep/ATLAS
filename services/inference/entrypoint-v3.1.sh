@@ -12,6 +12,13 @@
 
 SLOT_SAVE_PATH="${SLOT_SAVE_PATH:-/tmp/slots}"
 mkdir -p "$SLOT_SAVE_PATH"
+# The saved starts of an earlier engine: this engine can have another model or another build.
+rm -f "$SLOT_SAVE_PATH"/atlas-*.slot
+# As root, the engine must share its slot files with the group of this folder: the endpoint is in that group and must cut the files.
+if [ "$(id -u)" = "0" ]; then
+  chmod g+s "$SLOT_SAVE_PATH"
+  umask 007
+fi
 
 CTX_LENGTH="${CONTEXT_LENGTH:-163840}"
 KV_CACHE_K="${KV_CACHE_TYPE_K:-f16}"

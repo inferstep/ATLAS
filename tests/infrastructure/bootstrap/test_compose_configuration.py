@@ -154,6 +154,22 @@ def test_atlas_endpoint_forwards_v3_candidate_settings_without_depending_on_v3()
     assert "v3-service" not in endpoint.get("depends_on", {})
 
 
+def test_engine_and_endpoint_share_the_saved_starts_in_memory():
+    # The files hold the system text of the user: no disk, and no other account can read them.
+    yaml = pytest.importorskip("yaml")
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    engine, endpoint = compose["services"]["llama-server"], compose["services"]["atlas-endpoint"]
+
+    volume = compose["volumes"]["saved-starts"]["driver_opts"]
+    assert (volume["type"], volume["device"]) == ("tmpfs", "tmpfs")
+    assert "mode=0700,uid=${ATLAS_PROXY_UID:-1000},gid=${ATLAS_PROXY_GID:-1000}" in volume["o"]
+    assert "saved-starts:/run/atlas-slots" in engine["volumes"]
+    assert "saved-starts:/run/atlas-slots" in endpoint["volumes"]
+    assert "SLOT_SAVE_PATH=/run/atlas-slots" in engine["environment"]
+    assert "ATLAS_SAVED_START_FOLDER=/run/atlas-slots" in endpoint["environment"]
+    assert "ATLAS_SAVED_START=${ATLAS_SAVED_START:-}" in endpoint["environment"]
+
+
 def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empty(tmp_path):
     if not _docker_compose_available():
         if "CI" in os.environ:

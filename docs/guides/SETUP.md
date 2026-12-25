@@ -677,7 +677,7 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Config file | `.env` | `atlas.conf` |
 | Service exposure | Host ports (`8080`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `30070`, and `30080` for the endpoint) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
-| Stateful storage | Named volume (`v3-telemetry`) | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
+| Stateful storage | Named volumes (`v3-telemetry`, `endpoint-data`), and `saved-starts` in memory | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
 | Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
 

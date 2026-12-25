@@ -412,7 +412,8 @@ detect_gpu() {
     HAS_AMD=0
 
     if command -v lspci &>/dev/null; then
-        if lspci 2>/dev/null | grep -qi 'nvidia'; then
+        # Keep the lspci output whole: a pipe into grep -q can read a present card as absent, because pipefail sees the closed pipe.
+        if grep -qi 'nvidia' <<< "$(lspci 2>/dev/null)"; then
             GPU_VENDOR="nvidia"
             HAS_NVIDIA=1
             GPU_NAME=$(lspci 2>/dev/null | grep -i 'nvidia' | head -1 | sed 's/.*: //')
@@ -422,7 +423,7 @@ detect_gpu() {
         # — a bare "ati" matches the "ati" inside "Corporation", which every
         # NVIDIA and Intel lspci line contains, and misdetects them as AMD
         # (GH #129: an RTX 5090 was routed down the ROCm path and failed).
-        elif lspci 2>/dev/null | grep -iE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' | grep -qi .; then
+        elif grep -qiE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' <<< "$(lspci 2>/dev/null)"; then
             GPU_VENDOR="amd"
             HAS_AMD=1
             GPU_NAME=$(lspci 2>/dev/null | grep -iE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' | head -1 | sed 's/.*: //')
@@ -752,7 +753,7 @@ install_nvidia_toolkit() {
 
     # nvidia-smi can work on the host even when the toolkit cannot find the
     # userspace libraries it needs to load into containers.
-    if ! $SUDO ldconfig -p 2>/dev/null | grep -q 'libnvidia-ml\.so\.1'; then
+    if ! grep -q 'libnvidia-ml\.so\.1' <<< "$($SUDO ldconfig -p 2>/dev/null)"; then
         log_warn "libnvidia-ml.so.1 not in ld.so cache — installing missing driver libs."
         install_nvidia_driver_libs || die "could not install NVIDIA driver libraries; see hints above."
         $SUDO ldconfig 2>/dev/null || true
@@ -857,7 +858,7 @@ install_rocm_setup() {
     if [[ "$target_user" != "root" ]]; then
         local missing_groups=""
         for grp in render video; do
-            if ! id -nG "$target_user" 2>/dev/null | tr ' ' '\n' | grep -qx "$grp"; then
+            if ! grep -qx "$grp" <<< "$(id -nG "$target_user" 2>/dev/null | tr ' ' '\n')"; then
                 missing_groups+=" $grp"
             fi
         done
@@ -977,7 +978,7 @@ configure_rhel_extras() {
 
     # nouveau driver conflict check (informational only — we don't blacklist
     # without explicit user opt-in because reboots are disruptive).
-    if [[ $HAS_NVIDIA -eq 1 ]] && lsmod 2>/dev/null | grep -q nouveau; then
+    if [[ $HAS_NVIDIA -eq 1 ]] && grep -q nouveau <<< "$(lsmod 2>/dev/null)"; then
         log_warn "nouveau driver is loaded but you have an NVIDIA GPU."
         log_warn "If GPU performance is poor, blacklist nouveau and reboot:"
         log_warn "  echo 'blacklist nouveau' | $SUDO tee /etc/modprobe.d/blacklist-nouveau.conf"
