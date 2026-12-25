@@ -167,8 +167,9 @@ The session that makes the file waits longer: 1.2 seconds in the measurement ([r
 
 - It acts only for a new session, only with two or more engine slots, and only when the slot does not hold the same text already.
 - Another system text, tool definition, model file or engine build gives another file. The endpoint keeps the two newest files.
-- The files hold the system text of the client. Docker Compose keeps them in a memory volume that only the ATLAS user can read. Two files of the measured model have 842 MB. While the endpoint makes a file, the volume needs about 1.5 GB, and its limit is 2 GiB. The system can move pages of this memory to its swap space.
+- The files hold the system text of the client. Docker Compose keeps them in a memory volume that only the ATLAS user can read, and an engine that runs as root can also read the files. Two files of the measured model have 842 MB. While the endpoint makes a file, the volume needs about 1.5 GB, and its limit is 2 GiB. The system can move pages of this memory to its swap space.
 - The start of the engine empties the folder.
+- After a failed save, the endpoint stops making new files until the next start of the endpoint. A file that already exists still restores.
 - A missing, damaged or refused file never fails a request: the engine then evaluates the complete text. An engine that does not share the folder also evaluates the complete text: an engine outside Docker, for example on macOS, and the K3s install.
 - The request log has the stage `saved_start_file` when the endpoint makes a file, and `saved_start` with the restore time when it restores one.
 

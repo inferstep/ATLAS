@@ -13,6 +13,8 @@ type slotTable struct {
 	uses  int       // Counts the agent requests, in place of a clock.
 
 	files sync.Mutex // Held while a request uses the files of the saved starts.
+
+	saveFailed bool // One failed save stops new files until the next start. The mutex files protects it.
 }
 
 type slotUse struct {
