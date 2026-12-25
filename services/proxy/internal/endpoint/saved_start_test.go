@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -85,17 +86,20 @@ func (e *savingEngine) act(w http.ResponseWriter, action string, slot int, name 
 		_, _ = io.WriteString(w, `{}`)
 		return
 	}
-	if e.folder == "" || action == e.refuses {
+	folder, err := os.OpenRoot(e.folder) // An engine with no slot folder gives an error here.
+	if err != nil || action == e.refuses {
 		http.Error(w, "refused", http.StatusBadRequest)
 		return
 	}
-	file := filepath.Join(e.folder, name)
+	defer func() { _ = folder.Close() }()
 	if action == "save" {
-		_ = os.WriteFile(file, slices.Concat(e.slots[slot], checkpointMark, []byte("checkpoints")), 0o600)
+		file, _ := folder.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		_, _ = file.Write(slices.Concat(e.slots[slot], checkpointMark, []byte("checkpoints")))
+		_ = file.Close()
 		_, _ = fmt.Fprintf(w, `{"n_saved":%d}`, len(e.slots[slot]))
 		return
 	}
-	state, err := os.ReadFile(file)
+	state, err := fs.ReadFile(folder.FS(), name)
 	if err != nil {
 		http.Error(w, "refused", http.StatusBadRequest)
 		return

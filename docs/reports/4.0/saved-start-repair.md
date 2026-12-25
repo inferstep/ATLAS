@@ -227,6 +227,10 @@ A person who changes between work folders, or who has more than two sessions, ca
 | Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
 | Engine flags | The flags of the product: two slots of 32,768 tokens, `-b 1024 -ub 1024`, `--ctx-checkpoints 8`, `-ctk f16 -ctv f16` and `LLAMA_ARG_CACHE_RAM=0` |
 | Script | `scripts/eval/saved_start.py`: `cause`, `state` and `times` for the cause, `score` and `replay` for the scored run, `lines` for the rules |
+| Script version | Booking 2 ran the script of commit `4fb7c59c`, SHA-256 `cd1f0fdff7769ea388e59740a9f18298573025be97edd1bdd90537184dc1dcae`. Booking 1 ran an earlier version that is in no commit, SHA-256 `5b8c645e9709cc15e4cb80ab4ec9d864452c66793aa81c7f742bbc291cea2a63` |
+
+**The changes of the script.** After booking 1, the script got the state check, the final memory line and one function that prepares a slot. The steps of `cause` and `times` stayed the same.
+After booking 2, only the names of the files moved into variables, for a rule of the code scanner.
 
 **The bookings of the graphics card.** The limit of this work is 4 hours in total.
 

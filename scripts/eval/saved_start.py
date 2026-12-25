@@ -195,12 +195,13 @@ def cause(engine, args):
     prompt, count = part_1(engine, requests[0])
     engine.erase(0)
     engine.evaluate(0, prompt)
-    engine.save(0, "complete.bin")
-    engine.save(0, "cut.bin")
-    remove_checkpoints(engine.slot_folder / "cut.bin")
+    complete, cut = "complete.bin", "cut.bin"
+    engine.save(0, complete)
+    engine.save(0, cut)
+    remove_checkpoints(engine.slot_folder / cut)
 
-    paths = [(ERASED, None), (ERASED, None), (ALONE, None), (HELD, None), (RESTORED, "complete.bin"),
-             (RESTORED, "complete.bin"), (RESTORED, "cut.bin")]
+    paths = [(ERASED, None), (ERASED, None), (ALONE, None), (HELD, None), (RESTORED, complete),
+             (RESTORED, complete), (RESTORED, cut)]
     for text, request in enumerate(requests):
         for slot in (0, 1):
             for path, file in paths:
@@ -238,7 +239,7 @@ def times(engine, args):
     request = first_request(guide_text(CAUSE_GUIDES[0]))
     prompt, _ = part_1(engine, request)
     on_disk = engine.slot_folder / "disk.bin"
-    on_disk.symlink_to(args.disk_folder / "disk.bin")  # The engine opens files only in its slot folder.
+    on_disk.symlink_to(args.disk_folder / on_disk.name)  # The engine opens files only in its slot folder.
 
     def one_form(name, checkpoints):
         file = engine.slot_folder / name
@@ -250,7 +251,7 @@ def times(engine, args):
         if not checkpoints:
             remove_checkpoints(file)
         save_ms = milliseconds_since(started)
-        if name == "disk.bin":
+        if name == on_disk.name:
             with file.open("rb") as state:
                 os.fsync(state.fileno())
                 os.posix_fadvise(state.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
@@ -261,7 +262,7 @@ def times(engine, args):
                 "restore_ms": restore_ms, "first_token_ms": first_token_ms, "reused": reused}
 
     for _ in range(args.rounds):
-        for name in ("disk.bin", "memory.bin"):
+        for name in (on_disk.name, "memory.bin"):
             for checkpoints in (True, False):
                 yield with_load(engine, lambda: one_form(name, checkpoints))
 
@@ -327,6 +328,7 @@ def replay(engine, args):
     """Replay stored first requests on three paths. The rows have no text of a request or of a reply."""
     requests = [json.loads(line) for line in args.requests.read_text(encoding="utf-8").splitlines()]
     requests = [{"messages": request["messages"], "tools": request["tools"]} for request in requests]
+    file = "replay.bin"
     saved_prompt = None
     for number, request in enumerate(requests):
         slot, choices = number % 2, {}
@@ -334,13 +336,13 @@ def replay(engine, args):
         if prompt != saved_prompt:
             engine.erase(slot)
             engine.evaluate(slot, prompt)
-            engine.save(slot, "replay.bin")
-            remove_checkpoints(engine.slot_folder / "replay.bin")
+            engine.save(slot, file)
+            remove_checkpoints(engine.slot_folder / file)
             saved_prompt = prompt
         # The session before has the same Part 1 and the user text of another request.
         session_before = {**request, "messages": [request["messages"][0], requests[number - 1]["messages"][1]]}
         for path in (ERASED, HELD, RESTORED):
-            prepare_slot(engine, slot, path, prompt, session_before, "replay.bin")
+            prepare_slot(engine, slot, path, prompt, session_before, file)
             choice, reused = engine.reply(slot, request, 4096)
             content = choice["logprobs"]["content"]
             choices[path] = {"tokens": [token["id"] for token in content], "logprobs": [token["logprob"] for token in content]}
