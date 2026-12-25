@@ -301,7 +301,7 @@ class FailureAnalyzer:
         Args:
             problem: Original problem description.
             candidates: List of failing candidates with errors.
-            original_constraints: Constraints from Phase 1.
+            original_constraints: Constraints of the task.
             llm_call: LLM callable for analysis generation.
             task_id: Task identifier for telemetry.
 

@@ -1,6 +1,0 @@
-{
-  "code": "print(\"total\")\n",
-  "gates_passed": true,
-  "score": -1.5,
-  "deliver_threshold": -1.5
-}

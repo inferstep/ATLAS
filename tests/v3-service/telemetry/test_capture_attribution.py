@@ -58,12 +58,12 @@ def test_candidate_id_is_content_derived_and_stable(tmp_path, monkeypatch):
 
 def test_per_candidate_attribution(tmp_path, monkeypatch):
     cap, path = open_capture(tmp_path, monkeypatch)
-    cap.note_cost(code="A\n", phase="divsampling", tokens=100, latency_ms=10.0)
-    cap.note_cost(code="B\n", phase="divsampling", tokens=250, latency_ms=25.0)
+    cap.note_cost(code="A\n", phase="repair_pr_cot", tokens=100, latency_ms=10.0)
+    cap.note_cost(code="B\n", phase="repair_pr_cot", tokens=250, latency_ms=25.0)
     cap.note_candidate(role="generated", index=0, code="A\n", accepted=True,
-                       record=None, phase="divsampling")
+                       record=None, phase="repair_pr_cot")
     cap.note_candidate(role="generated", index=1, code="B\n", accepted=False,
-                       record=None, phase="divsampling")
+                       record=None, phase="repair_pr_cot")
     cap.close({"total_tokens": 350, "code": ""})
     by_id = {r["candidate_id"]: r for r in records(path)
              if r["type"] == "candidate_evaluation"}
@@ -75,14 +75,14 @@ def test_per_candidate_attribution(tmp_path, monkeypatch):
 def test_shared_overhead_is_named_not_divided(tmp_path, monkeypatch):
     cap, path = open_capture(tmp_path, monkeypatch)
     cap.note_cost(code=None, phase="self_test_gen", tokens=80, latency_ms=8.0)
-    cap.note_cost(code=None, phase="plansearch", tokens=400, latency_ms=40.0)
-    cap.note_cost(code="A\n", phase="divsampling", tokens=100, latency_ms=10.0)
+    cap.note_cost(code=None, phase="refinement", tokens=400, latency_ms=40.0)
+    cap.note_cost(code="A\n", phase="repair_pr_cot", tokens=100, latency_ms=10.0)
     cap.note_candidate(role="generated", index=0, code="A\n", accepted=True,
-                       record=None, phase="divsampling")
+                       record=None, phase="repair_pr_cot")
     cap.close({"total_tokens": 580})
     rec = [r for r in records(path) if r["type"] == "cost_reconciliation"][0]
     assert rec["shared_overhead"]["self_test_gen"]["tokens"] == 80
-    assert rec["shared_overhead"]["plansearch"]["tokens"] == 400
+    assert rec["shared_overhead"]["refinement"]["tokens"] == 400
     assert rec["candidate_tokens"] == 100
     # The shared cost is not smeared across candidates.
     cand = [r for r in records(path) if r["type"] == "candidate_evaluation"][0]
@@ -91,8 +91,8 @@ def test_shared_overhead_is_named_not_divided(tmp_path, monkeypatch):
 
 def test_reconciliation_is_exact_and_names_the_remainder(tmp_path, monkeypatch):
     cap, path = open_capture(tmp_path, monkeypatch)
-    cap.note_cost(code="A\n", phase="divsampling", tokens=100, latency_ms=1.0)
-    cap.note_cost(code=None, phase="probe", tokens=50, latency_ms=1.0)
+    cap.note_cost(code="A\n", phase="repair_pr_cot", tokens=100, latency_ms=1.0)
+    cap.note_cost(code=None, phase="refinement", tokens=50, latency_ms=1.0)
     cap.close({"total_tokens": 150})
     rec = [r for r in records(path) if r["type"] == "cost_reconciliation"][0]
     assert rec["attributed_tokens"] == 150
@@ -104,7 +104,7 @@ def test_reconciliation_reports_an_unattributed_remainder(tmp_path, monkeypatch)
     d = tmp_path / "sub"
     d.mkdir()
     cap, path = open_capture(d, monkeypatch)
-    cap.note_cost(code="A\n", phase="divsampling", tokens=100, latency_ms=1.0)
+    cap.note_cost(code="A\n", phase="repair_pr_cot", tokens=100, latency_ms=1.0)
     cap.close({"total_tokens": 175})
     rec = [r for r in records(path) if r["type"] == "cost_reconciliation"][0]
     assert rec["unattributed_tokens"] == 75
@@ -115,9 +115,9 @@ def test_repair_names_its_parent(tmp_path, monkeypatch):
     cap, path = open_capture(tmp_path, monkeypatch)
     parent = "def f(:\n"
     child = "def f():\n    return 1\n"
-    cap.note_cost(code=parent, phase="divsampling", tokens=100, latency_ms=1.0)
+    cap.note_cost(code=parent, phase="repair_pr_cot", tokens=100, latency_ms=1.0)
     cap.note_candidate(role="generated", index=0, code=parent, accepted=False,
-                       record=None, phase="divsampling")
+                       record=None, phase="repair_pr_cot")
     cap.note_cost(code=child, phase="repair_pr_cot", tokens=60, latency_ms=6.0,
                   parent_code=parent)
     cap.note_candidate(role="repair", index=None, code=child, accepted=True,
@@ -134,7 +134,7 @@ def test_parallel_attribution_never_crosses_candidates(tmp_path, monkeypatch):
     codes = [f"print({i})\n" for i in range(24)]
 
     def worker(i):
-        cap.note_cost(code=codes[i], phase="divsampling",
+        cap.note_cost(code=codes[i], phase="repair_pr_cot",
                       tokens=(i + 1) * 10, latency_ms=float(i))
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(24)]
@@ -144,7 +144,7 @@ def test_parallel_attribution_never_crosses_candidates(tmp_path, monkeypatch):
         t.join()
     for i, c in enumerate(codes):
         cap.note_candidate(role=f"generated-{i}", index=i, code=c,
-                           accepted=True, record=None, phase="divsampling")
+                           accepted=True, record=None, phase="repair_pr_cot")
     total = sum((i + 1) * 10 for i in range(24))
     cap.close({"total_tokens": total})
     by_id = {r["candidate_id"]: r for r in records(path)
@@ -161,7 +161,7 @@ def test_bytes_and_hash_identity_unchanged(tmp_path, monkeypatch):
     import hashlib
     code = "print('x')\n"
     cap.note_candidate(role="generated", index=0, code=code, accepted=True,
-                       record=None, phase="divsampling")
+                       record=None, phase="repair_pr_cot")
     cap.close({"total_tokens": 0})
     r = [x for x in records(path) if x["type"] == "candidate_evaluation"][0]
     assert base64.b64decode(r["code_b64"]).decode() == code

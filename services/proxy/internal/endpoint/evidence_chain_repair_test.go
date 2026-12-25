@@ -60,7 +60,7 @@ func TestEvidenceChainFollowsItsStages(t *testing.T) {
 			want.Failures = append(want.Failures, wire.V3Failure{Code: versionOfTotal(number), Error: failedTestResult})
 		}
 		service := newStandInService(t, newFile(serviceTotal))
-		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, false)
+		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Repairs: 2}, service, modelWrite, false)
 
 		w := x.post(recordedRequest(t, 2, false, failedTests(failed)...)) // The first 2 messages are the system text and the task.
 
@@ -81,7 +81,7 @@ func TestEvidenceChainFollowsItsStages(t *testing.T) {
 func TestEvidenceChainSendsNoRequest(t *testing.T) {
 	for _, failed := range []int{0, 6} {
 		service := newStandInService(t, newFile(serviceTotal))
-		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, false)
+		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Repairs: 2}, service, modelWrite, false)
 
 		w := x.post(recordedRequest(t, 2, false, failedTests(failed)...))
 
@@ -109,7 +109,7 @@ func TestEvidenceChainLimitsTheRepairs(t *testing.T) {
 		{1, []openai.ToolCall{total, reader}, []int{1, 0}},
 	} {
 		service := newStandInService(t, newFile(serviceTotal))
-		limits := wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: tc.setting}
+		limits := wire.V3Limits{ModelCalls: 40, Repairs: tc.setting}
 		x := chainRoute(t, limits, service, openai.AssistantReply{Role: "assistant", ToolCalls: tc.calls}, false)
 
 		x.post(recordedRequest(t, 2, false, failedTestOfTwoFiles()...))
@@ -138,7 +138,7 @@ func TestEvidenceChainKeepsTheReplyOfTheModel(t *testing.T) {
 	} {
 		eachWireFormat(t, func(t *testing.T, stream bool) {
 			service := newStandInService(t, answer)
-			x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, stream)
+			x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Repairs: 2}, service, modelWrite, stream)
 
 			w := x.post(recordedRequest(t, 2, stream, failedTests(1)...))
 
@@ -152,7 +152,7 @@ func TestEvidenceChainKeepsTheReplyOfTheModel(t *testing.T) {
 		})
 	}
 	eachWireFormat(t, func(t *testing.T, stream bool) {
-		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2},
+		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Repairs: 2},
 			&standInService{url: "http://127.0.0.1:1"}, modelWrite, stream) // No service listens on port 1.
 
 		w := x.post(recordedRequest(t, 2, stream, failedTests(1)...))
@@ -182,7 +182,7 @@ func TestEvidenceChainSendsTheStagesOffToTheService(t *testing.T) {
 			service := newStandInService(t, newFile(serviceTotal))
 			h := ChatCompletions{
 				FormChecks: true, EvidenceChain: true, V3URL: service.url,
-				V3Limits:    wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2},
+				V3Limits:    wire.V3Limits{ModelCalls: 40, Repairs: 2},
 				V3StagesOff: tc.off,
 			}
 			x := switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {

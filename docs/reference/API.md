@@ -275,11 +275,11 @@ curl http://localhost:8090/version
 
 ## V3 Pipeline Service (Port 8070)
 
-Runs the full V3 code generation pipeline: the first reply, PlanSearch, DivSampling, Budget Forcing, the parse check, and Phase 3 repair. Normally invoked indirectly through the proxy's `edit_file`/`write_file` tools, but the HTTP surface is stable for direct use.
+Repairs a file after a failed test, with PR-CoT or with the Refinement Loop, and checks each repair with the parse check. The endpoint calls it, but the HTTP surface is stable for direct use.
 
 ### POST /v3/generate
 
-Run the V3 pipeline for a file generation task. Streams progress events as SSE.
+Repair one file from its failed attempts. Streams progress events as SSE.
 
 **Request:**
 ```json
@@ -293,68 +293,64 @@ Run the V3 pipeline for a file generation task. Streams progress events as SSE.
   "tier": 2,
   "working_dir": "/path/to/project",
   "budget_ms": 150000,
-  "first_reply": {"code": "export default function Page() { ... }", "gates_passed": false}
+  "turn": {
+    "start_stage": "pr_cot",
+    "failures": [{"code": "export default function Page() { ... }", "error": "Type error: ..."}]
+  }
 }
 ```
 
-A request without `file_path` and `baseline_code` gets HTTP 400. A request needs `first_reply` or `turn`: a request with no `first_reply` and no `turn` gets HTTP 400 with the error `first_reply or turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` has no effect on a run: see `limits`.
+A request without `file_path` and `baseline_code` gets HTTP 400. A request without `turn` gets HTTP 400 with the error `turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` has no effect on a run: see `limits`.
 
-`stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. With `sandbox_selection` off, the generated candidates are not checked, so the pipeline does not repair or deliver them. Repair uses only the probe or the submitted file, and only when its check failed. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
+`stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"refinement": false}`. The stage names are `pr_cot` and `refinement`. A stage that the object does not name stays on. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `not the stage of the turn`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
 
-`first_reply` is an optional object that gives the model's own first reply to V3. The endpoint sends no request with `first_reply`. The object is, for example `{"code": "print(1)\n", "gates_passed": true, "score": -1.5, "deliver_threshold": -1.5}`. `code` is the file text after the model's call, and `gates_passed` is the result of the caller's response gates. `score` is the turn verifier score of the reply, and `deliver_threshold` is the score that a reply needs. Both are plain numbers in the same unit, and they can be negative. A request with `score` must also have `deliver_threshold`. A value that is not of this shape gets HTTP 400, also an unknown key, a boolean, `NaN` or `Infinity` as a number. When `gates_passed` is true, `score` is at or above `deliver_threshold` and the `early_exit` stage is on, the run stops before any model call. A Python reply must also parse for the run to stop. A Python reply has a `file_path` that ends in `.py`, `.pyw` or `.pyi`, or it has no `file_path`. The response then has `code` byte for byte, `passed` true, `phase_solved` `first_reply` and `candidates_tested` 1. V3 parses a Python reply and checks nothing else, so `evidence` is null and `evidence_unavailable_reason` says why. Any other reply, including a Python reply that does not parse, is the first candidate in place of V3's own probe, and the run continues as usual. The pipeline does not deliver a candidate that does not parse. V3 makes more candidates for this reply only when one of these is true: its `score` is below `deliver_threshold`, `gates_passed` is false, or the reply fails a check of V3. These checks are the parse check, the role check, the check of interactive Python, and the two name checks. The role check refuses a reply that drops a top-level name that `baseline_code` binds. An import counts only when its module is a `.py` file in `project_context`. The name checks read Python only. The structural check refuses a direct call to a name that has no definition in the file or in `project_context`. With `project_context`, the call-graph check also refuses a direct call to a name that the file does not define or import. Such a hard reply gets k 3: the `phase2_allocated` event has k 3 and the reason `the first reply is hard`. Each other reply gets no generation call. The `phase2_allocated` event then has k 1 and the reason `the first reply is not hard`, and the reply comes back as the selection, with `phase_solved` `phase1`. The result is `no_replacement` instead when the reply is equal to `baseline_code` or the `sandbox_selection` stage is off. With the `allocation` stage off, this rule does not apply, and V3 makes the floor of 3 candidates. With `first_reply`, the `probe` stage record says `the first reply was supplied`, unless the request switched the stage off.
+`turn` gives the failed check runs of the client turn. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot` or `refinement`; `failures` is missing, empty or not a list; a failure is not an object; or `code` or `error` is missing, empty or not a string.
 
-A request with `first_reply` never gets the old file back. `baseline_code` is the file before the requested change, so V3 does not check it as a candidate, and the repair stage runs when no candidate passes. When the run ends with no code, or with code that is byte for byte equal to `baseline_code`, the response has `phase_solved` `no_replacement`, `passed` false and an empty `code`. `evidence` is then null, and `evidence_unavailable_reason` names the `no_replacement` result. A change of white space only is a real change, so it is not this result.
+`start_stage` selects the one stage that runs:
 
-`turn` is an optional object for a later request of the same client turn, after one or more failed check runs. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot`, `refinement` or `candidates`; `failures` is missing, empty or not a list; a failure is not an object; `code` or `error` is missing, empty or not a string; or the request also has `first_reply`.
+- `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`.
+- `refinement`: the Refinement Loop gets each failure, oldest first.
 
-A `turn` request runs no probe, no first-reply exit, no probe evaluation and no allocation. The task classification runs as usual. `start_stage` selects the stages that run:
+The record of the other stage says `not the stage of the turn`, unless the request switched that stage off.
 
-- `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`. No other stage makes candidates.
-- `refinement`: the Refinement Loop gets one failing candidate for each failure, oldest first. No other stage makes candidates.
-- `candidates`: PlanSearch and DivSampling make 3 new candidates. Their problem text also has the code and the error of each failure in turn order, and the line `Use a different approach than the failed attempts`. Selection, and repair when no candidate passes, run as in a first request.
-
-The record of each stage that the start stage does not run says `not the stage of the turn`, unless the request switched the stage off. A `turn` request never gets the old file back, as with `first_reply`: `baseline_code` is never a candidate, and a run that ends with no code or with the bytes of `baseline_code` gets `no_replacement`.
+A request never gets the old file back. `baseline_code` is the file before the requested change, so V3 does not check it as a repair. When the run ends with no code, or with code that is byte for byte equal to `baseline_code`, the response has `phase_solved` `no_replacement`, `passed` false and an empty `code`. `evidence` is then null, and `evidence_unavailable_reason` names the `no_replacement` result. A change of white space only is a real change, so it is not this result.
 
 V3 runs no code, and it sends no request to a sandbox. Its check of a candidate is a parse check in the V3 process:
 
-- A Python file (`.py`, `.pyw`, `.pyi`), or a request with no `file_path`: V3 parses the candidate with the built-in `compile`, which runs nothing. A candidate that does not parse is not delivered, and the repair stages get the error text. The entry in `verification_evidence` is `{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}`, or `"status": "failed"` with the error text in `stderr`. The contract record in `evidence` has the strength `syntax`. For a `.py` file, its adapter is `python_compile`. When the check accepts the candidate, `supported` is true and the execution status is `ok`. For a `.py` file whose text contains `import pygame`, `from pygame`, `import tkinter`, `from tkinter`, `import curses`, `from curses`, `import PySide`, `import PyQt`, `Flask(`, `FastAPI(` or `QApplication`, its adapter is `interactive_python_unsupported`. The match ignores case. It allows any whitespace, also a line break, between `import` or `from` and the name, and before a `(`. Each listed text must begin a word, so `MyFlask(` does not match. The match also finds text in comments and strings. For a `.pyw` file, a `.pyi` file and a request with no `file_path`, its adapter is `unsupported`, although the parse check still runs. With these two adapters, `supported` is false, and the execution status is `skipped` when the check accepts the candidate. When the check rejects the candidate, `supported` is false and the execution status is `error` in every case. The check rejects a candidate when the role check, the parse or the check of interactive Python fails. The role check runs only for a `.py`, `.pyw` or `.pyi` file when the request has `baseline_code`. It fails when the candidate drops a top-level name that `baseline_code` binds. An import counts only when its module is a `.py` file in `project_context`. The candidate must then import the name from the same module. The check of interactive Python runs only after the parse passes, and only when the problem text calls the task interactive.
+- A Python file (`.py`, `.pyw`, `.pyi`), or a request with no `file_path`: V3 parses the candidate with the built-in `compile`, which runs nothing. A candidate that does not parse is not delivered, and the Refinement Loop gets the error text. The entry in `verification_evidence` is `{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}`, or `"status": "failed"` with the error text in `stderr`. The contract record in `evidence` has the strength `syntax`. For a `.py` file, its adapter is `python_compile`. When the check accepts the candidate, `supported` is true and the execution status is `ok`. For a `.py` file whose text contains `import pygame`, `from pygame`, `import tkinter`, `from tkinter`, `import curses`, `from curses`, `import PySide`, `import PyQt`, `Flask(`, `FastAPI(` or `QApplication`, its adapter is `interactive_python_unsupported`. The match ignores case. It allows any whitespace, also a line break, between `import` or `from` and the name, and before a `(`. Each listed text must begin a word, so `MyFlask(` does not match. The match also finds text in comments and strings. For a `.pyw` file, a `.pyi` file and a request with no `file_path`, its adapter is `unsupported`, although the parse check still runs. With these two adapters, `supported` is false, and the execution status is `skipped` when the check accepts the candidate. When the check rejects the candidate, `supported` is false and the execution status is `error` in every case. The check rejects a candidate when the role check, the parse or the check of interactive Python fails. The role check runs only for a `.py`, `.pyw` or `.pyi` file when the request has `baseline_code`. It fails when the candidate drops a top-level name that `baseline_code` binds. An import counts only when its module is a `.py` file in `project_context`. The candidate must then import the name from the same module. The check of interactive Python runs only after the parse passes, and only when the problem text calls the task interactive.
 - A file in another language: V3 has no check, so it can deliver the candidate with no check. The entry in `verification_evidence` has `"status": "not_checked"`. The contract record in `evidence` has the adapter `unsupported`, `supported` false and the execution status `skipped`.
 
-V3 makes no self-tests: the `self_tests` stage sends no model call, and its record says `V3 runs no code`. V3 does not compare imports, does not run the agreement check and does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The role check, the structural check and the check of interactive Python still apply, because they run no code. With `sandbox_selection` off, V3 makes no parse check of the generated candidates. The Refinement Loop uses the parse check as its check of each iteration.
+V3 does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The Refinement Loop uses the parse check as its check of each iteration.
 
-V3 scores no candidate ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a score: the `data` of the `selected` event has `index` only, and `winning_score` of the result is 0.0. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection.
+V3 scores no candidate ([ADR 0014](../adr/0014-the-lens-is-removed.md)), so `winning_score` of the result is 0.0. The first repair that passes its check is the result.
 
-A request with `first_reply` or `turn` is a counted request. Three counts bound it, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
+Two counts bound a request, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
 
-- `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry also counts. An embeddings request does not count. Thus a counted request sends at most `model_calls` model calls, 40 by default. The caller's own call for the first reply is not in this number.
-- `candidates`, 1 or more: the candidates of all rounds. With `first_reply`, the supplied reply is candidate 1.
-- `repairs`, 0 or more: the repairs of all rounds. One PR-CoT perspective or one iteration of the Refinement Loop is one repair, and it counts when it starts. PR-CoT takes the repairs first, and the Refinement Loop gets the repairs that are left.
+- `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry also counts.
+- `repairs`, 0 or more: the repairs of the run. One PR-CoT perspective or one iteration of the Refinement Loop is one repair, and it counts when it starts.
 
-The request gets HTTP 400 with a message that starts with `invalid limits: ` in these cases: `limits` is not an object; `limits` has an unknown key; a value is not a whole number, is a boolean or is below its minimum; or the request has neither `first_reply` nor `turn`.
-
-One round has at most 3 candidates. When round 1 of a `first_reply` request and its repairs give no passing candidate, round 2 makes up to 3 more. The problem text of round 2 has the code and the error of each failed candidate, and the line `Use a different approach than the failed attempts`. Round 2 makes no new self-tests and does not test the candidates of round 1 again. It does not run when `sandbox_selection` is off. A `turn` request has one round.
+The request gets HTTP 400 with a message that starts with `invalid limits: ` in these cases: `limits` is not an object; `limits` has an unknown key; or a value is not a whole number, is a boolean or is below 0.
 
 When no model call is left, the run ends with the best result that it has, and not with an error. The record of a stage that did not start can then give one of two more reasons: `no model call left` or `no repair left`.
 
 **Response (SSE stream):**
 ```
-data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "reason": "the first reply is hard"}}
-data: {"stage": "plansearch", "detail": "Generating 2 plans...", "data": {"plans": 2}}
-data: {"stage": "sandbox_test", "detail": "Testing 3 candidates...", "data": {"candidates": 3}}
-data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420}}
-data: {"stage": "sandbox_done", "detail": "1/3 passed", "data": {"passed": 1, "total": 3}}
-data: {"stage": "llm_start", "detail": "call #4", "data": {"call": 4, "max_tokens": 4096, "temperature": 0.7}}
-data: {"stage": "token", "detail": "def "}
-data: {"stage": "token", "detail": "merge_sort("}
-data: {"stage": "llm_end", "detail": "245 tok · 1820ms", "data": {"call": 4, "tokens": 245, "elapsed_ms": 1820}}
+data: {"stage": "task_type", "detail": "algorithmic"}
+data: {"stage": "pr_cot", "detail": "Attempting PR-CoT repair...", "data": {"strategy": "pr_cot", "failing": 1}}
+data: {"stage": "llm_start", "detail": "call #1", "data": {"call": 1, "max_tokens": 2048, "temperature": 0.3}}
+data: {"stage": "reasoning_token", "detail": "The loop", "data": {"call": 1}}
+data: {"stage": "token", "detail": "HYPOTHESIS", "data": {"call": 1}}
+data: {"stage": "llm_end", "detail": "245 tok · 1820ms", "data": {"call": 1, "tokens": 245, "elapsed_ms": 1820}}
+data: {"stage": "smoke_check", "detail": "parse check: passed"}
+data: {"stage": "pr_cot_pass", "detail": "PR-CoT repair succeeded!", "data": {"strategy": "pr_cot", "tokens": 1240}}
 
 event: result
-data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_tested": 3, "winning_score": 0.0, "total_tokens": 12500, "total_time_ms": 4200.0, "verification_evidence": []}
+data: {"code": "...", "passed": true, "phase_solved": "pr_cot", "candidates_tested": 0, "winning_score": 0.0, "total_tokens": 1240, "total_time_ms": 4200.0, "verification_evidence": [{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}]}
 
 data: [DONE]
 ```
 
-`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `first_reply` when the caller's `first_reply` left on the first-reply exit (V3 only parses a Python reply first); `no_replacement` when a request with `first_reply` or `turn` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `none` otherwise.
+`phase_solved` names the stage that made `code`: `pr_cot` or `refinement`. It is `no_replacement` when the run made no file other than the old file, and `code` is then empty. `candidates_tested` is 0, because a repair does not count as a candidate.
 
 Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels).
 
@@ -363,16 +359,15 @@ The endpoint reads this stream in `services/proxy/internal/v3client/client.go`. 
 <details>
 <summary><b>All SSE stage values</b></summary>
 
-The pipeline emits stages as it progresses. Not all stages appear in every run — the pipeline exits early when a candidate passes.
+The pipeline emits stages as it progresses. Not all stages appear in every run.
 
-| Phase | Stages |
+| Part | Stages |
 |-------|--------|
-| **Setup / classification** | `task_type` (interactive/batch classification of the request) |
-| **Probe (Phase 0)** | `smoke_check` (the parse check of a candidate), `interactive_lint`, `probe_sandbox`, `probe_pass`, `probe_evidence` (what the probe's own check showed) |
-| **Generation (Phase 1)** | `phase1` (for a counted request, `data.round` is 1 or 2), `phase2` (allocation), `phase2_allocated`, `plansearch`, `plansearch_done`, `plansearch_error`, `divsampling`, `divsampling_done`, `divsampling_error`, `diagnostic_allocation` (k raised for a measurement), `divsampling_stop` (budget spent) |
-| **Testing / selection (Phase 2)** | `sandbox_test`, `sandbox_pass`, `sandbox_fail`, `sandbox_done`, `role_check` (a candidate dropped a top-level name of the caller's file; it fails), `structural_veto`, `call_graph_veto`, `selected` |
-| **Repair (Phase 3)** | `phase3`, `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed`, `call_chain_context`, `fallback_unverified` (no candidate passed; the caller's baseline is kept), `fallback_all_vetoed` (every candidate was vetoed — no code returned), `budget_exhausted`, `budget_no_verified_candidate` |
-| **LLM streaming** | `llm_start`, `token`, `reasoning_token`, `llm_end` (one bracketed group per internal LLM call — planner, candidate generation, repair, etc.). `reasoning_token` carries one reasoning delta of the model as `detail`. Only a request with `first_reply` or `turn` gets it. |
+| **Setup** | `task_type` (the class of the task, for example `interactive`), `stage_ran` and `stage_skipped` (only when the request has `stages`), `call_chain_context` (the callers and the called functions of the failing function) |
+| **PR-CoT** | `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `budget_exhausted` and `budget_no_verified_candidate` (no model call is left, and the caller keeps its file) |
+| **Refinement Loop** | `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed` |
+| **Checks of a repair** | `smoke_check` (the parse check), `interactive_lint`, `role_check` (the repair dropped a top-level name of the caller's file; it fails) |
+| **LLM streaming** | `llm_start`, `token`, `reasoning_token`, `llm_end` (one group for each model call). `reasoning_token` carries one reasoning delta of the model as `detail`. |
 
 </details>
 

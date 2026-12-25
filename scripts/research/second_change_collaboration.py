@@ -34,16 +34,14 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-from client_results import add_calls, reply_messages
-from first_change_candidates import FIRST, NEW
+from client_results import add_calls, arguments, reply_calls, reply_messages
 from masking_replay import request_hash
-from second_change_candidates import INPUTS, change_positions, sent_record, valid_change
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "eval"))
 from phase0_compare import InputError, sign_test
 
-V4 = "24 v4 tasks"
+FIRST, NEW, V4 = "24 first tasks", "12 new tasks", "24 v4 tasks"
 GROUPS = (FIRST, NEW, V4)
 
 CLASSIFIER_SHA256 = "d0a4eab639ceb3dc9b8ee50cc57ea540e43937ef016ec3722e1254a10a6270a3"
@@ -55,6 +53,14 @@ GF1273_CONTROL_SHA256 = "45c067c3b03d3f8591399fb0e4b6c160f4ae30367db1c0f8d73b212
 CLIENT_IMAGE_7 = "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
 CLIENT_IMAGE_17 = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
 RUN_LIST = "runs.jsonl"
+INPUTS = (  # (stored test, kind of task, arm, SHA-256 of runs.jsonl), in the order of the command line of `count`
+    ("Level 1 check, bare engine", FIRST, "a", "c0f8f084355e392e77878ee19a7bc64878e9f106e7f08ce137b70a9824569c55"),
+    ("Level 1 check, endpoint", FIRST, "b", "592268ac052c1b346e3f544d830d660e44cf3be7aca6f2ac8b6611858529aec7"),
+    ("Masking test, bare engine", FIRST, "a", "9b4be5293800b779935a78bf62bac25199e4aff687eaa130c6a9383a9084e4df"),
+    ("Masking test, masking on", FIRST, "b", "02474382f7c983aeabb5b63a9da51786f2ffd49a44ed2b7eb833f775f704c79b"),
+    ("Masking test, masking off", FIRST, "c", "e14f4e0e3534de4d026cf262222b22da68f347de94f5fd6fd244b6ce8e027a02"),
+    ("Count on the new tasks, endpoint", NEW, "b", "e136ac0fdd5a3089f614e683c888770c686a1923bf86928a0010dda9d4a634e9"),
+)
 
 # The integrated round. The folder gives the arm, because the field `arm` is "B" for level1 and for chain.
 ROUND_MANIFEST_SHA256 = "e87b4f4b64b7a54b4427ee2a17ddad1c89322788efbc95ec903427f5e66b3491"
@@ -118,6 +124,27 @@ def require(condition, message):
 
 
 # --- One second-change request ------------------------------------------------
+
+
+def valid_change(call):
+    """The arguments of a write or edit call that parse and hold a path and a text, or None."""
+    fields = {"write": ("path", "content"), "edit": ("path", "oldString", "newString")}.get(call["name"])
+    values = arguments({"function": call})
+    return values if fields and all(isinstance(values.get(field), str) for field in fields) and values["path"] else None
+
+
+def change_positions(records):
+    """The positions of the work records whose reply has a valid write or edit."""
+    return [position for position, record in enumerate(records)
+            if record["kind"] == "work" and any(map(valid_change, reply_calls(record.get("reply") or "")))]
+
+
+def sent_record(records, position, arm):
+    """The record whose body is sent: in arm a the work record, in arms b and c the first engine call with tools
+    after it. A call that makes a title has no tools and can come first."""
+    if arm == "a":
+        return records[position]
+    return next(later for later in records[position:] if later["kind"] == "engine_call" and later["body"].get("tools"))
 
 
 def reply_calls_with_ids(reply):
@@ -662,21 +689,26 @@ def power_rows(task_counts_of):
         return list(processes.map(power_row, plan))
 
 
+def sensitivity_row(planned):
+    """The C against D power at +10 pp under one other assumption."""
+    group, assumption, counts, acts, all_between = planned
+    gain = power(counts, C_AGAINST_D, 0.10, acts=acts, all_between=all_between)[0]
+    return {"group": group, "assumption": assumption, "gain": gain}
+
+
 def sensitivity_rows(task_counts_of, pooled_group, pooled_groups):
-    """The C against D power at +10 pp under other assumptions. These rows decide nothing."""
+    """The rows under other assumptions, in four processes. They decide nothing."""
     decided = task_counts_of["decided"]
-    rows = []
+    plan = []
     for group in GROUPS:
         counts = decided[group]
-        for name, acts, all_between, used in (("all tasks between", ACTS, True, counts),
-                                              ("the mechanism acts in each request", 1.0, False, counts),
-                                              ("one request for each task", ACTS, False, [1] * len(counts))):
-            gain = power(used, C_AGAINST_D, 0.10, acts=acts, all_between=all_between)[0]
-            rows.append({"group": group, "assumption": name, "gain": gain})
+        plan += [(group, "all tasks between", counts, ACTS, True),
+                 (group, "the mechanism acts in each request", counts, 1.0, False),
+                 (group, "one request for each task", [1] * len(counts), ACTS, False)]
     pooled = [number for group in pooled_groups for number in decided[group]]
-    rows.append({"group": pooled_group, "assumption": "pooled, descriptive only",
-                 "gain": power(pooled, C_AGAINST_D, 0.10)[0]})
-    return rows
+    plan.append((pooled_group, "pooled, descriptive only", pooled, ACTS, False))
+    with ProcessPoolExecutor(max_workers=4) as processes:
+        return list(processes.map(sensitivity_row, plan))
 
 
 def print_power(path):

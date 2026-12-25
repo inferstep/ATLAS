@@ -163,15 +163,14 @@ func setting(name, fallback string) string {
 }
 
 // serviceSettings reads the address of the V3 service and the counts that bound its work.
-// The start values of the counts are those of the V3 service. A repair makes no new candidates, but the service needs
-// a count of 1 or more.
+// The start values of the counts are those of the V3 service.
 func serviceSettings() (string, wire.V3Limits, error) {
 	address := setting("ATLAS_V3_URL", "http://localhost:8070")
 	parsed, err := url.Parse(address)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return "", wire.V3Limits{}, errors.New("ATLAS_V3_URL must be an http or https address")
 	}
-	limits := wire.V3Limits{Candidates: 6}
+	var limits wire.V3Limits
 	for _, count := range []struct {
 		name  string
 		start string
@@ -192,10 +191,7 @@ func serviceSettings() (string, wire.V3Limits, error) {
 // v3Stages is the list of the V3 stage names that a request can switch off.
 // It must hold the same names as STAGES in services/v3-service/stage_telemetry.py.
 // The test tests/contracts/test_v3_stage_names.py checks the two lists.
-var v3Stages = []string{
-	"probe", "budget_forcing", "self_tests", "early_exit", "allocation",
-	"plansearch", "divsampling", "sandbox_selection", "pr_cot", "refinement",
-}
+var v3Stages = []string{"pr_cot", "refinement"}
 
 // v3StagesOff reads ATLAS_V3_STAGES_OFF: a comma-separated list of V3 stage names.
 // It gives false for each name. An empty setting gives an empty map, so each stage stays on.

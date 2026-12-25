@@ -181,7 +181,7 @@ func TestCandidatesReplaceAWriteWithTheFileOfTheService(t *testing.T) {
 		service := newStandInService(t, newFile(serviceTotal))
 		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
 			toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
-		limits := wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+		limits := wire.V3Limits{ModelCalls: 40, Repairs: 2}
 		x := candidateRoute(t, ChatCompletions{V3Limits: limits}, service, reply, stream)
 
 		// After 4 messages the client has read numbers.txt. Then it wrote total.py, and a test failed.
@@ -288,7 +288,7 @@ func TestCandidatesFollowTheCallsOfAReplyInTheirOrder(t *testing.T) {
 			toolCall("call_b", "read", map[string]string{"path": "numbers.txt"}),
 			toolCall("call_c", "write", map[string]string{"path": "total.py", "content": modelTotal}),
 		}}
-		x := candidateRoute(t, ChatCompletions{V3Limits: wire.V3Limits{ModelCalls: 30, Candidates: 6, Repairs: 2}}, service, reply, stream)
+		x := candidateRoute(t, ChatCompletions{V3Limits: wire.V3Limits{ModelCalls: 30, Repairs: 2}}, service, reply, stream)
 
 		w := x.post(recordedRequest(t, 4, stream, failedTestOfTwoFiles()...))
 

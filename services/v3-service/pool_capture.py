@@ -1,6 +1,6 @@
 """The benchmark-only candidate-pool capture. When ATLAS_V3_CAPTURE_POOL
-names a file, _PoolCapture writes the candidate pool and
-the selection to it. When it is not set, the capture opens no file and
+names a file, _PoolCapture writes the repairs of a run and
+its result to it. When it is not set, the capture opens no file and
 decides nothing. pipeline.py opens the capture for each run, and the run
 steps write to it."""
 
@@ -25,8 +25,8 @@ import contract
 # "every suite scored 0/N" pattern unattributable — nothing retained could
 # separate a wrong candidate from a wrong answer key.
 #
-# This writes the pool and the selection
-# identities to one append-only file so the question can be settled offline.
+# This writes each repair to one append-only file so the question can be
+# settled offline.
 # It is a measurement instrument, not a feature: unset means no file is
 # opened, capture decides nothing, and every failure mode disables capture
 # rather than touching the run. Candidate source appears here and nowhere
@@ -67,15 +67,12 @@ class _PoolCapture:
         self.limit_reached = False
         self._lock = threading.Lock()
         self._seen = set()
-        self._selection: Optional[Dict[str, Any]] = None
+        self._out_of_calls = ""
         self._next_index = 0
         self._session_id = ""
-        # Per-candidate cost, keyed by the candidate's own bytes. Keying on the
-        # digest is what makes parallel generation safe: every call site owns
-        # the code it just produced, so no thread can attribute its tokens to a
-        # sibling. Calls that produce no candidate -- the probe, self-test
-        # generation -- are shared overhead and are named as such rather than
-        # divided across candidates.
+        # Per-candidate cost, keyed by the candidate's own bytes. Calls that
+        # produce no candidate are shared overhead and are named as such
+        # rather than divided across candidates.
         self._cost: Dict[str, Dict[str, Any]] = {}
         self._shared: Dict[str, Dict[str, Any]] = {}
         self._parent: Dict[str, str] = {}
@@ -87,11 +84,6 @@ class _PoolCapture:
         self._trace_request_id = ""
         self._v3_invocation_id = ""
         self._instances: Dict[str, str] = {}
-        # Generation happens before the check.  Keep generated
-        # candidates pending until their full evaluation record is written;
-        # if cancellation closes the run first, close() flushes an explicit
-        # unverified observation instead of losing the candidate.
-        self._pending: Dict[Any, Dict[str, Any]] = {}
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -142,9 +134,6 @@ class _PoolCapture:
         if not self.enabled:
             return
         try:
-            for pending in list(self._pending.values()):
-                self.note_candidate(**pending)
-            self._pending.clear()
             if result:
                 code = result.get("code") or ""
                 if code:
@@ -174,9 +163,8 @@ class _PoolCapture:
                        record, phase: str) -> None:
         """One candidate_evaluation record.
 
-        Deduplicated on (role, bytes): candidate zero is evaluated twice by
-        design — once as the probe, once as pool member 0 — and one record
-        per role is the honest count of distinct candidates, not of visits.
+        Deduplicated on (role, bytes): one record per role is the honest
+        count of distinct candidates, not of visits.
         """
         if not self.enabled or not code:
             return
@@ -185,7 +173,6 @@ class _PoolCapture:
         key = (role, digest)
         if key in self._seen:
             return
-        self._pending.pop(key, None)
         self._seen.add(key)
         if index is None:
             index = self._next_index
@@ -219,25 +206,6 @@ class _PoolCapture:
         }
         self.write(payload)
 
-    def note_pending_candidate(self, *, role: str, index, code: str,
-                               phase: str) -> None:
-        """Retain a generated candidate until its check record is available.
-
-        This is capture-only bookkeeping.  A normal run replaces the pending
-        entry with its full candidate evaluation.  Cancellation or another
-        exceptional exit flushes it as explicitly unverified evidence.
-        """
-        if not self.enabled or not code:
-            return
-        digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
-        key = (role, digest)
-        if key in self._seen:
-            return
-        self._pending[key] = {
-            "role": role, "index": index, "code": code,
-            "accepted": False, "record": None, "phase": phase,
-        }
-
     def identify(self, trace_request_id: str, v3_invocation_id: str) -> None:
         """Bind the request and invocation this pool belongs to."""
         self._trace_request_id = trace_request_id or ""
@@ -253,11 +221,9 @@ class _PoolCapture:
     def instance_id(self, role: str, index) -> str:
         """Instance identity, distinct from content identity.
 
-        Two independently generated candidates can hold identical bytes, and a
-        repair can return exactly its parent's bytes; a content hash cannot
-        tell those apart, so lineage keyed on bytes would silently merge them.
-        The index is preassigned at generation time, before parallel
-        completion order can affect it, so this is stable across replay.
+        Two repairs can hold identical bytes, and a repair can return exactly
+        its parent's bytes; a content hash cannot tell those apart, so lineage
+        keyed on bytes would silently merge them.
         """
         return f"{self._v3_invocation_id or 'noinv'}:{role}:{index}"
 
@@ -339,24 +305,9 @@ class _PoolCapture:
             "schema": CAPTURE_SCHEMA,
         })
 
-    def note_pool(self, *, phase: str, pool, selected_index=None,
-                  evidence_index=None, verified_index=None,
-                  status: str = "", reason: str = "", tied: int = 0,
-                  incomparable: int = 0, ineligible: int = 0) -> None:
-        """What the selectable pool was and what each selector picked."""
-        if not self.enabled:
-            return
-        self._selection = {
-            "phase": phase,
-            "pool": [contract.content_hash(c.get("code") or "") for c in pool],
-            "pool_indices": [c.get("index") for c in pool],
-            "selected_index": selected_index, "evidence_index": evidence_index,
-            "verified_index": verified_index,
-            "selection_status": status, "selection_reason": reason,
-            "tied_count": tied, "incomparable_count": incomparable,
-            "ineligible_count": ineligible,
-        }
-
+    def note_out_of_calls(self, reason: str) -> None:
+        """The run had no model call left for its stage."""
+        self._out_of_calls = reason
 
     def write(self, record: Dict[str, Any]) -> bool:
         """Append one complete record, or nothing at all."""
@@ -410,28 +361,25 @@ class _PoolCapture:
         return True
 
     def _write_selection(self, result: Optional[Dict[str, Any]]) -> None:
-        summary = dict(self._selection or {
-            "phase": (result or {}).get("phase_solved", "none"),
-            "pool": [], "pool_indices": [], "selected_index": None,
-            "evidence_index": None, "verified_index": None,
-            "selection_status": "not_run", "selection_reason": "",
-            "tied_count": 0, "incomparable_count": 0, "ineligible_count": 0})
-        summary["type"] = "selection_summary"
-        summary.update(self._identity())
-        summary["session_id"] = self._session_id
-        # Name the instance that was selected, not only its bytes: two
-        # instances can share content, and a summary that says only "this
-        # hash" cannot say which candidate was actually picked.
-        selected_index = summary.get("selected_index")
-        summary["selected_candidate_instance_id"] = (
-            self.instance_id("generated", selected_index) if selected_index is not None else "")
+        """How the run ended. A repair has no pool to select from: the pool
+        fields stay, empty, for the readers of the record."""
         # The service does not know what Go finally wrote. This names the
         # bytes the service RETURNED; the delivered artifact is joined
         # offline from the runner's own authorization telemetry.
         code = (result or {}).get("code") or ""
-        summary["service_returned_candidate_hash"] = \
-            contract.content_hash(code) if code else ""
-        self.write(summary)
+        self.write({
+            "type": "selection_summary",
+            **self._identity(),
+            "session_id": self._session_id,
+            "phase": "budget" if self._out_of_calls else (result or {}).get("phase_solved", "none"),
+            "pool": [], "pool_indices": [], "selected_index": None,
+            "evidence_index": None, "verified_index": None,
+            "selection_status": "budget_exhausted" if self._out_of_calls else "not_run",
+            "selection_reason": self._out_of_calls,
+            "tied_count": 0, "incomparable_count": 0, "ineligible_count": 0,
+            "selected_candidate_instance_id": "",
+            "service_returned_candidate_hash": contract.content_hash(code) if code else "",
+        })
 
     def _write_status(self) -> None:
         status = {"type": "capture_status", **self._identity(),
@@ -446,18 +394,3 @@ class _PoolCapture:
             # reader the file is truncated rather than complete.
             self.limit_reached = True
             self._append(b'{"type":"capture_status","limit_reached":true}\n')
-
-
-def _capture_pool_member(capture: "_PoolCapture", candidate, probe_code: str) -> None:
-    """Record a pool member under the role that explains where it came from.
-
-    Index 0 is candidate zero only when a probe actually produced code; with
-    no probe the pool is generated candidates all the way down, and calling
-    the first of them "candidate zero" would misname the comparison the
-    diagnostic exists to make.
-    """
-    capture.note_candidate(
-        role="candidate_zero" if probe_code and candidate.get("index") == 0 else "generated",
-        index=candidate.get("index"), code=candidate.get("code") or "",
-        accepted=bool(candidate.get("passed")),
-        record=candidate.get("contract_record"), phase="sandbox")

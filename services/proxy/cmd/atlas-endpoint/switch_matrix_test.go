@@ -229,7 +229,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 	defer service.Close()
 
 	handler := productHandler("", engine.URL, serviceToken, 2)
-	handler.V3URL, handler.V3Limits = service.URL, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+	handler.V3URL, handler.V3Limits = service.URL, wire.V3Limits{ModelCalls: 40, Repairs: 2}
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.SavedStartFolder = t.TempDir()
