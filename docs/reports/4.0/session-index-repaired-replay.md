@@ -1,6 +1,8 @@
 # Registration for the harm test of the repaired session index
 
 Registered on 2026-12-25, before any scored call. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195).
+Changed on 2026-12-25 at 12:01 UTC, before the first scored call: [the amendment](#amendment-before-the-first-scored-call) names the machine.
+The test ran on 2026-12-25. [The results page](session-index-repaired-replay-results.md) gives its outcome: NO HARM.
 Part 3b, sections 3b.4 and 3b.6, and Part 8, section 8.2. The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The [session index](session-index.md) puts old parts of a session, the **regions**, into the packet of a long request.
@@ -10,7 +12,7 @@ A [second test](session-index-region-text-results.md) named the text of the regi
 
 Since [#1897](https://github.com/inferstep/ATLAS/pull/1897), the packet has regions only while the current request of the user follows the packet.
 A [count of the long replies](session-index-request-place.md) is the reason for this rule. The count is descriptive, and it was made after the results.
-This page registers a harm test of the repaired form on requests that no earlier replay of the regions used. No result exists yet.
+This page registers a harm test of the repaired form on requests that no earlier replay of the regions used.
 
 ## Question and decision
 

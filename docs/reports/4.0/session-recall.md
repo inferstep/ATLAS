@@ -13,7 +13,8 @@ It acts only when `CompiledPrompt` sends a packet and `SessionRank` is on. Those
 
 **The recall acts only while the current request of the user follows the packet.** When the packet itself has the current request, it gets no region,
 and the recall brings none back. This is the [rule of the session index](session-index.md#when-the-packet-gets-regions) from 2026-12-24.
-Its reason is a [count of the long replies](session-index-request-place.md) in two replays. The harm test of the rule is not done.
+Its reason is a [count of the long replies](session-index-request-place.md) in two replays. The [harm test of the rule](session-index-repaired-replay-results.md) for `SessionRank` gave NO HARM.
+That test does not cover `SessionRecall`.
 
 ## The rules
 
