@@ -946,6 +946,8 @@ The [table of the registration](#consequences) gives the consequence of No diffe
 
 Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) does not permit a removal here. The upper bounds of the intervals are not below the smallest useful gains.
 
+An exploratory page [compares `level1` directly with `bare`](level-1-against-bare.md) on the stored runs, and it changes no outcome of this round.
+
 ### Checks by hand
 
 | Check | Result |
