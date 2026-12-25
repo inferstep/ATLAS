@@ -103,7 +103,7 @@ def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
     known = set(verify.load_gates_module()._gates(("tests/contracts",)))
     picked = {name for _, names in verify.GATES_BY_PATH + verify.SLOW_GATES_BY_PATH for name in names}
     assert picked <= known, sorted(picked - known)
-    for name in picked | {"python-tests", "go-proxy-changed-tests", "code-health"}:
+    for name in picked | {"python-tests", "go-proxy-changed-tests", "code-health", "repeated-text"}:
         assert verify.FIXES.get(name, "").strip(), name
 
 
@@ -209,7 +209,7 @@ def test_verify_full_with_xdist_runs_the_python_tests_in_four_processes(verify, 
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q", "-n", "4")
@@ -219,7 +219,7 @@ def test_verify_full_without_xdist_runs_the_python_tests_in_one_process(verify, 
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: False)
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")
@@ -229,7 +229,21 @@ def test_verify_without_full_runs_the_python_tests_in_one_process_even_with_xdis
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], False)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], False, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_a_changed_python_file_picks_the_repeated_text_check_with_the_merge_base(verify, full):
+    gates = verify.gates_to_run(verify.load_gates_module(), ["services/v3-service/symbols.py"], full, "abc1234")
+
+    command = next(gate.command for gate in gates if gate.name == "repeated-text")
+    assert command == (sys.executable, "scripts/ci/repeated_text.py", "--base", "abc1234")
+
+
+def test_a_change_with_no_python_file_does_not_pick_the_repeated_text_check(verify):
+    gates = verify.gates_to_run(verify.load_gates_module(), ["README.md", "scripts/install.sh"], True, "abc1234")
+
+    assert "repeated-text" not in [gate.name for gate in gates]
