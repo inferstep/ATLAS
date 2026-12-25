@@ -474,9 +474,11 @@ Then a comparison with only one part off is better than a repeat of this one, be
 
 - **Rules, script and test**: commit `0e564578e4aba17759d7b15c4371f01b27f4a8ca`. The first full count came after it. Its output has the SHA-256 `87c44da7eda1081cf62411b9424e3a3334904ed40ac45a29fc52c696065772ca`.
 - **Added tables**: commits `292b127e39e813e57c9c2e9a6d9b5db1b4d51ca6` and `c29e40f734b1fda99cb8253620ea7e189f4f51ae`. [The rules](#added-after-the-first-full-count) list them. No number of the first count changed. One row, the calls with no tools, became two rows.
-- **Present script**: commit `c29e40f734b1fda99cb8253620ea7e189f4f51ae`, SHA-256 `fe7e134a04f680e6501c4110bef070acbfb5673c1a15708f2eb5e35a1cb636c3`.
-- **Output**: SHA-256 `c7f1b2425457e9f56d98420edf495aa692fb7dbcbdc931e5b852c622bab6cfa5`. Two runs of the present script gave the same output.
-- **Records**: the check of all 8,426 files against the list of SHA-256 values of the round passed before the first count and after the last count.
+- **Script of the last count**: commit `c29e40f734b1fda99cb8253620ea7e189f4f51ae`, SHA-256 `fe7e134a04f680e6501c4110bef070acbfb5673c1a15708f2eb5e35a1cb636c3`.
+- **Present script**: commit `f83ee542bc5ae9ba10d7c5af2084355c5f8113b8`, SHA-256 `a4cf119382e53bfb059ae0f1bad1891292c7384962a4b718c04590db147adf56`.
+  After the last count, the author gave each repeated table name one constant in the code, because a code check asked for it. No rule changed.
+- **Output**: SHA-256 `c7f1b2425457e9f56d98420edf495aa692fb7dbcbdc931e5b852c622bab6cfa5`. Two runs of the script of the last count and one run of the present script gave the same output.
+- **Records**: the check of all 8,426 files against the list of SHA-256 values of the round passed before the first count and after the run of the present script.
   This list has the SHA-256 `e87b4f4b64b7a54b4427ee2a17ddad1c89322788efbc95ec903427f5e66b3491`.
 
 The command, in the client image `phase0-client:2.2.7-ripgrep` with no network and with all folders read-only:
