@@ -77,10 +77,7 @@
    - Session slots - each session keeps an engine slot of its own
    - Release 3.x also ran atlas-proxy, a Go agent loop, and a sandbox that ran the code of the model. Release 4.0 removes them ([ADR 0015](docs/adr/0015-the-agent-loop-is-deleted.md), [ADR 0026](docs/adr/0026-atlas-runs-no-code-of-the-model.md)).
 
-3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - multi-phase code generation; turns a single prompt into a verified candidate. The endpoint uses it only when `ATLAS_CANDIDATES=true`.
-   - [PlanSearch](docs/reference/ARCHITECTURE.md#pipeline-flow) - constraint-driven structured planning
-   - [DivSampling](docs/reference/ARCHITECTURE.md#pipeline-flow) - diverse candidates across temperature and strategy
-   - [Budget tiers](docs/reference/ARCHITECTURE.md#pipeline-flow) - a hard first reply gets 3 candidates, another reply 1; the tier sets the prompt and token budget of each
+3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - repairs a code change after a failed test at the client. The endpoint uses it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`.
    - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs failing candidates from the error output of a check
    - [Refinement Loops](docs/reference/ARCHITECTURE.md#pipeline-flow) - check and correct, then repeat
 

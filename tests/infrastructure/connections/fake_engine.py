@@ -35,7 +35,7 @@ HOLD_LIMIT = 30  # seconds: a held V3 call goes on after this time also when no 
 # and changes them under LOCK. RELEASED is set when no V3 call is to wait.
 LOCK = threading.Lock()
 # Each call of /_test/config sets the whole config: a key that the call leaves out gets its value here again.
-START_CONFIG = {"delay": 0.0, "v3_code": "", "v3_code_after_marker": None, "v3_reasoning": "", "endpoint_write": None}
+START_CONFIG = {"delay": 0.0, "v3_code": "", "v3_reasoning": "", "endpoint_write": None}
 CONFIG = dict(START_CONFIG)
 V3_REQUESTS = []
 RELEASED = threading.Event()
@@ -83,14 +83,6 @@ def v3_call(system, user):
     """The stage of one V3 call and the text of its reply, or None for its reply when the call asks for code."""
     return next((stage, reply) for stage, in_system, user_start, reply in V3_CALLS
                 if in_system in system and user.startswith(user_start))
-
-
-def v3_code():
-    """The code of a V3 reply: v3_code_after_marker once a V3 prompt holds its marker, else v3_code. Needs LOCK."""
-    after_marker = CONFIG["v3_code_after_marker"]
-    if after_marker and any(after_marker["marker"] in call["system"] + call["user"] for call in V3_REQUESTS):
-        return after_marker["code"]
-    return CONFIG["v3_code"]
 
 
 class Engine(BaseHTTPRequestHandler):
@@ -167,7 +159,7 @@ class Engine(BaseHTTPRequestHandler):
                                 "request_id": self.headers.get("X-ATLAS-Request-ID", ""),
                                 "invocation_id": self.headers["X-ATLAS-V3-Invocation-ID"]})
             delay, reasoning = CONFIG["delay"], CONFIG["v3_reasoning"]
-            text = text or f"```python\n{v3_code()}```\n"
+            text = text or f"```python\n{CONFIG['v3_code']}```\n"
         if delay > 0:
             time.sleep(delay)
         self.start_stream()

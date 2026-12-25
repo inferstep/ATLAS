@@ -33,9 +33,9 @@ REQUEST_LINE = " INFO client request "
 READY_TIMEOUT_S = 60
 
 
-def candidates_enabled(root: str, environ=None) -> bool:
-    """Return whether ATLAS_CANDIDATES is enabled, matching Go strconv.ParseBool."""
-    raw = config_schema.resolve("ATLAS_CANDIDATES", compose.read_env_file(root), environ=environ)
+def evidence_chain_enabled(root: str, environ=None) -> bool:
+    """Return whether ATLAS_EVIDENCE_CHAIN is enabled, matching Go strconv.ParseBool."""
+    raw = config_schema.resolve("ATLAS_EVIDENCE_CHAIN", compose.read_env_file(root), environ=environ)
     if not raw:
         return False
     if raw in _TRUE_VALUES:
@@ -43,7 +43,7 @@ def candidates_enabled(root: str, environ=None) -> bool:
     if raw in _FALSE_VALUES:
         return False
     raise ValueError(
-        "ATLAS_CANDIDATES has an invalid value; set true, false, 1, 0, t, f, T, F, TRUE, FALSE, True, or False.")
+        "ATLAS_EVIDENCE_CHAIN has an invalid value; set true, false, 1, 0, t, f, T, F, TRUE, FALSE, True, or False.")
 
 
 def compose_env(environ=None):
@@ -54,7 +54,7 @@ def compose_env(environ=None):
 
 def services_for(root: str, environ=None):
     """Return the Docker Compose services that `atlas serve` manages for this install."""
-    return SERVICES_WITH_V3 if candidates_enabled(root, environ=environ) else SERVICES
+    return SERVICES_WITH_V3 if evidence_chain_enabled(root, environ=environ) else SERVICES
 
 
 def _stop_command(services):

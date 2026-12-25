@@ -25,10 +25,10 @@ const chainRepairs = 2
 // improve sends each code write or edit of a reply that passed its checks to the V3 service, in the order
 // of the calls. A file that the service returns takes the place of the call when the new message passes
 // the form check. The client gets one reply: first, or first with one or more of its calls replaced.
-// With Candidates, each code change goes to the service. With EvidenceChain, only a code change after a failed check does.
+// Only a code change after a failed check goes to the service.
 // The service is the limit of the work: there is no deadline here, and the client ends the request when it leaves.
 func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandidate, error) {
-	if !run.usesV3() {
+	if !run.EvidenceChain {
 		return first, nil
 	}
 	if !run.clientMatchesProfile() {
@@ -38,7 +38,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	}
 	tools := verifier.Tools{Map: profiles.Tools, ClientRows: run.Sessions.ClientRows()}
 	messages, calls := run.fields.Messages, first.message.ToolCalls
-	walk := run.newWalk(messages, tools)
+	walk := candidates.NewChainWalk(messages, tools)
 	if position := walk.Position(); position.Stop {
 		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
 		run.Logger.Info("chat request", "request_id", run.id, "stage", "candidates", "duration_ms", 0,
@@ -51,10 +51,6 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		run.Logger.Warn("profile_drift", "request_id", run.id, "class", string(class))
 		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 	}
-	gate := candidates.GateResult{Passed: true} // improve gets only a reply that passed its checks.
-	if run.Score != nil {
-		gate.Score, gate.Threshold = run.Score(first.message)
-	}
 	// shortcut: the service does not report the model calls that it used, so each service request counts
 	// as its whole share. Subtract the real count when the result of the service holds it.
 	callsLeft := run.V3Limits.ModelCalls
@@ -66,10 +62,10 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		limits := run.V3Limits
 		changes := max(1, changeCalls(calls[i:]))
 		limits.ModelCalls = callsLeft / changes
-		limits.Repairs = run.repairsOfCall(repairsLeft, changes)
+		limits.Repairs = min(repairsLeft, max(1, repairsLeft/changes)) // The code changes that remain share the repairs that are left.
 		// The service gets only the last change of a file in the reply: a later call starts from the text
 		// that this call leaves, so a replacement here could make that call fail at the client.
-		request, ok := walk.Request(call, gate, &limits)
+		request, ok := walk.Request(call, &limits)
 		if ok && !changesPath(calls[i+1:], request.FilePath) {
 			maps.Copy(request.Stages, run.V3StagesOff)
 			replaced, answered := run.askService(ctx, chosen, i, request, relay)
@@ -77,7 +73,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 				return formCandidate{}, ctx.Err()
 			}
 			if !answered {
-				return run.afterServiceFailure(first, chosen), nil
+				return first, nil
 			}
 			chosen = replaced
 			callsLeft -= limits.ModelCalls
@@ -86,24 +82,6 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		walk.Deliver(chosen.message.ToolCalls[i])
 	}
 	return chosen, nil
-}
-
-func (run *formRun) usesV3() bool { return run.Candidates || run.EvidenceChain }
-
-func (run *formRun) newWalk(messages []openai.Message, tools verifier.Tools) *candidates.Walk {
-	if run.EvidenceChain {
-		return candidates.NewChainWalk(messages, tools)
-	}
-	return candidates.NewWalk(messages, tools)
-}
-
-// repairsOfCall gives the repairs of the next service request. With Candidates, each request has the whole setting.
-// With EvidenceChain, the code changes of the reply that remain share the repairs that are left.
-func (run *formRun) repairsOfCall(left, changes int) int {
-	if !run.EvidenceChain {
-		return run.V3Limits.Repairs
-	}
-	return min(left, max(1, left/changes))
 }
 
 // askService sends one request to the V3 service and gives the candidate for the client after it:
@@ -147,14 +125,10 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 // "usage" is the number of generated tokens: the log filter of the program masks each key that has "token" in it.
 func (run *formRun) logServiceRequest(request wire.V3GenerateRequest, result *wire.V3GenerateResponse,
 	outcome string, modelCalls int, started time.Time) {
-	form, startStage := "first_reply", ""
-	if request.Turn != nil {
-		form, startStage = "turn", request.Turn.StartStage
-	}
 	if result == nil {
 		result = &wire.V3GenerateResponse{}
 	}
-	run.Logger.Info("candidate request", "request_id", run.id, "form", form, "start_stage", startStage,
+	run.Logger.Info("candidate request", "request_id", run.id, "form", "turn", "start_stage", request.Turn.StartStage,
 		"outcome", outcome, "phase_solved", result.PhaseSolved, "candidates", result.CandidatesTested,
 		"model_calls", modelCalls, "usage", result.TotalTokens, "duration_ms", time.Since(started).Milliseconds())
 }
@@ -184,7 +158,7 @@ func (run *formRun) relayService(number int) v3client.ProgressFn {
 	}
 }
 
-// clientMatchesProfile tells if the candidate step can read the request by the client profile.
+// clientMatchesProfile tells if the repair can read the request by the client profile.
 // A request without tools has nothing that the profile describes.
 func (run *formRun) clientMatchesProfile() bool {
 	return len(run.request.tools) == 0 ||
@@ -254,28 +228,12 @@ func changesPath(calls []openai.ToolCall, path string) bool {
 	return false
 }
 
-// afterServiceFailure gives the reply for the client when the service fails: the reply with the higher
-// score of the turn verifier, or the first reply when a score is not known.
-// partial is the first reply with the calls that the service replaced before it failed.
-func (run *formRun) afterServiceFailure(first, partial formCandidate) formCandidate {
-	if run.Score == nil {
-		return first
-	}
-	firstScore, _ := run.Score(first.message)
-	partialScore, _ := run.Score(partial.message)
-	if firstScore != nil && partialScore != nil && *partialScore > *firstScore {
-		return partial
-	}
-	return first
-}
-
 // withFile gives the candidate with call i replaced by a call that leaves the file of the service result.
 // It gives false when the service has no new file, when no safe call can make that file, or when the
 // new message fails the form check. The other calls, and the ID, the name and the path of call i, stay.
 func (c formCandidate) withFile(i int, request wire.V3GenerateRequest, result *wire.V3GenerateResponse,
 	form gates.Form) (formCandidate, bool) {
-	sameAsFirst := request.FirstReply != nil && request.FirstReply.Code == result.Code
-	if !result.Passed || result.PhaseSolved == "first_reply" || result.PhaseSolved == "no_replacement" || sameAsFirst {
+	if !result.Passed || result.PhaseSolved == "no_replacement" {
 		return c, false
 	}
 	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code, profiles.Tools)

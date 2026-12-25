@@ -136,8 +136,8 @@ the [repository map](#repository-map) if you're looking for code rather than doc
   go to the V3 pipeline. Configuration, data, style, text and shell files are
   T1, and so is a file of fewer than 10 lines. Another file is T2 when it has
   a source or markup extension or shows application logic. When
-  `ATLAS_CANDIDATES=true`, the endpoint sends a write or edit of a T2 file to
-  the pipeline ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
+  `ATLAS_EVIDENCE_CHAIN=true`, the endpoint sends a write or edit of a T2 file
+  to the pipeline for a repair after a failed test ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Tool-call grammar and form check** — llama-server builds a grammar from

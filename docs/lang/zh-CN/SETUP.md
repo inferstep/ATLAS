@@ -413,19 +413,19 @@ atlas doctor -v           # verbose: show detail for each check
 | Host | gpu | 厂商感知的 GPU 运行时：NVIDIA（nvidia-container-toolkit 在 Docker 内运行 nvidia-smi）或 AMD（`/dev/kfd` 直通）；未检测到 GPU 时给出警告 |
 | Host | vulkan | Docker 内可见 Vulkan ICD —— 仅当 `ATLAS_BACKEND=vulkan` |
 | Host | metal-native | 原生 llama-server 二进制存在且可执行 —— 仅当 `ATLAS_BACKEND=metal`（macOS 混合方案） |
-| Stack | candidates_config | `ATLAS_CANDIDATES` 的值不是布尔值。仅在这种情况下显示，并且失败 |
+| Stack | evidence_chain_config | `ATLAS_EVIDENCE_CHAIN` 的值不是布尔值。仅在这种情况下显示，并且失败 |
 | Stack | containers | `docker compose ps` 找不到容器。仅在这种情况下显示，并且失败 |
 | Stack | container/llama-server, container/atlas-endpoint | 容器在运行且健康 |
-| Stack | container/v3-service | 容器在运行且健康。仅当 `ATLAS_CANDIDATES=true` 时运行 |
+| Stack | container/v3-service | 容器在运行且健康。仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行 |
 | Stack | health/llama | llama-server 的 `/health` 返回 ok |
-| Stack | health/v3 | v3-service 的 `/health` 返回 ok。仅当 `ATLAS_CANDIDATES=true` 时运行 |
+| Stack | health/v3 | v3-service 的 `/health` 返回 ok。仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行 |
 | Stack | endpoint_ready | 端点的 `GET /ready` 返回 HTTP 200 |
 | Stack | endpoint_key | 密钥文件（`secrets/endpoint-key`）有效，并且端点接受该密钥 |
 | Stack | session_store | 端点的 `GET /health` 报告它能保存对话。`store_off` 是警告 |
 | Host | model_file | `.env` 中选定的 `ATLAS_MODEL_FILE` 存在且大于 100 MB |
 | Stack | image_skew | 所有 `atlas-*` 镜像在同一标签上 |
 
-`vulkan` 和 `metal-native` 两行仅在配置了该后端时运行。`container/v3-service` 和 `health/v3` 两行仅当 `ATLAS_CANDIDATES=true` 时运行。`candidates_config` 和 `containers` 两行仅在有问题时显示。其余检查始终运行。`--live` 不运行本表中的检查，它只发送一次测试对话。
+`vulkan` 和 `metal-native` 两行仅在配置了该后端时运行。`container/v3-service` 和 `health/v3` 两行仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行。`evidence_chain_config` 和 `containers` 两行仅在有问题时显示。其余检查始终运行。`--live` 不运行本表中的检查，它只发送一次测试对话。
 
 如果你更想手动检查：
 
@@ -527,7 +527,7 @@ llama-server \
   --flash-attn on --fit off
 
 # Terminal 2: V3 Pipeline (optional: the endpoint calls it only when
-# ATLAS_CANDIDATES=true)
+# ATLAS_EVIDENCE_CHAIN=true)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \
 python main.py

@@ -75,10 +75,7 @@
    - 形式チェック - モデルのツールコールの形式を確認し、不正なコールの修復を試みます
    - マスキング - 古いツール結果の本文を1行に置き換えてから、リクエストをエンジンに送ります。クライアントとセッションストアは全履歴を保持します
 
-3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 単一のプロンプトを検証済み候補に変換するマルチフェーズコード生成。エンドポイントは `ATLAS_CANDIDATES=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで候補を確認します。
-   - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 制約駆動の構造化プランニング
-   - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 温度と戦略をまたぐ多様な候補生成
-   - [予算ティア](../../reference/ARCHITECTURE.md#pipeline-flow) - ティアは候補ごとのプロンプトおよびトークンの予算を決めます
+3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - クライアントのテストが失敗した後に、コードの変更を修復します。エンドポイントは、研究用の設定が `ATLAS_EVIDENCE_CHAIN=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで修復の結果を確認します。
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックのエラー出力をもとに失敗した候補を修復
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
 

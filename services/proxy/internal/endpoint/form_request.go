@@ -86,11 +86,6 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 	case "loop":
 		// Do not quote the repeated output. It would show the loop to the model again.
 		fmt.Fprintf(&feedback, "A loop check stopped your last reply: %s. Do not repeat it. Choose a different next step.", failures[0].Reason)
-	case textCheck:
-		feedback.WriteString("Your last reply promises work and then stops, and a reply with no tool call ends your turn. " +
-			"If work is left, make the tool call now. If no work is left, give the complete answer. " +
-			"If your last reply is already a complete answer, send it again. Your last reply follows.\n")
-		feedback.WriteString(*candidate.message.Content)
 	case ruleCheck, rowCheck:
 		feedback.WriteString("Your last reply was not sent, because it goes against this session.\n")
 		for _, failure := range failures {

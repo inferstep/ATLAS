@@ -498,7 +498,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ## V3 Pipeline 问题
 
-本节只适用于 `ATLAS_CANDIDATES=true` 的情况。此时端点会调用 V3 服务。
+本节只适用于 `ATLAS_EVIDENCE_CHAIN=true` 的情况。此时端点会调用 V3 服务。
 
 ### Curses 底行 `addwstr() returned ERR`
 

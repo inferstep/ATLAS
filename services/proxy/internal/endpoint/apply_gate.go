@@ -16,7 +16,7 @@ import (
 const applyCheck = "apply"
 
 // startWalk starts the walk of the apply gate. The walk has no error path, so a test replaces it to force an internal error.
-var startWalk = candidates.NewWalk
+var startWalk = candidates.NewChainWalk
 
 // checkResult is what one check of the apply gate or of the session gate found in a reply.
 type checkResult struct {
@@ -108,7 +108,7 @@ func (run *formRun) recordRejected(results []checkResult, number int) {
 	}
 }
 
-// withoutGateRepair gives the reply from before the text gate, the session gate or the apply gate. The record keeps its finish reason, not the one of the repair.
+// withoutGateRepair gives the reply from before the session gate or the apply gate. The record keeps its finish reason, not the one of the repair.
 func (run *formRun) withoutGateRepair(reply formCandidate) formCandidate {
 	run.record.setFinish(reply.selected.FinishReason)
 	return reply

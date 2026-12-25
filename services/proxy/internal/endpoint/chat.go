@@ -58,9 +58,6 @@ type ChatCompletions struct {
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
 	// an applied change, and it removes a returned note from the request. A research switch, off by default.
 	EvidenceChain bool
-	// TextGates asks the model one time for a new reply when a final reply promises work and stops (#1193).
-	// It needs FormChecks, and it never blocks a reply. A research switch, off by default.
-	TextGates bool
 	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
 	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
 	ApplyGate bool
@@ -101,15 +98,10 @@ type ChatCompletions struct {
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool
-	// Candidates sends each code write or edit of a checked reply to the V3 service (#1151). Off by default.
-	Candidates  bool
-	V3URL       string          // Base URL of the V3 service.
-	V3Key       string          // Internal service token sent to the V3 service. Empty sends no Authorization header.
-	V3Limits    wire.V3Limits   // The counts that bound the V3 work of one chat request.
-	V3StagesOff map[string]bool // V3 stages to switch off for each request, each as false. Empty keeps each stage on.
-	// Score gives the score of the turn verifier for a reply and the deliver threshold, each nil when not known.
-	// nil means no turn verifier: the endpoint has none yet, so only tests set it.
-	Score func(openai.AssistantReply) (score, threshold *float64)
+	V3URL              string          // Base URL of the V3 service.
+	V3Key              string          // Internal service token sent to the V3 service. Empty sends no Authorization header.
+	V3Limits           wire.V3Limits   // The counts that bound the V3 work of one chat request.
+	V3StagesOff        map[string]bool // V3 stages to switch off for each request, each as false. Empty keeps each stage on.
 
 	slots     *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
 	record    *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
@@ -164,7 +156,7 @@ type chatFields struct {
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
 	newSession    bool // The session has no slot yet and the request has no reply of the model.
 	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
-	recognized    bool // A client profile has the version of the client. The candidate step needs it.
+	recognized    bool // A client profile has the version of the client. The repair of the evidence chain needs it.
 	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
 	toolView *toolView
 	unmasked unmaskedRequest // engineBody sets it when a packet can replace the old messages.

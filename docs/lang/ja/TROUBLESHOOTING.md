@@ -495,7 +495,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ## V3 パイプラインの問題
 
-この節は `ATLAS_CANDIDATES=true` のときだけ当てはまります。このとき、エンドポイントは V3 サービスを呼びます。
+この節は `ATLAS_EVIDENCE_CHAIN=true` のときだけ当てはまります。このとき、エンドポイントは V3 サービスを呼びます。
 
 ### Curses の最下行 `addwstr() returned ERR`
 

@@ -753,7 +753,7 @@ jobs:
             echo "ATLAS_MODEL_NAME=toy"
             echo "ATLAS_PROXY_UID=$(id -u)"
             echo "ATLAS_PROXY_GID=$(id -g)"
-            echo "ATLAS_CANDIDATES=true"
+            echo "ATLAS_EVIDENCE_CHAIN=true"
           } > .env
           python -m atlas key --new > /dev/null
           (umask 077; openssl rand -hex 32 > secrets/service-token)

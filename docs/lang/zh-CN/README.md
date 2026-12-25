@@ -75,10 +75,7 @@
    - 格式检查 - 检查模型工具调用的格式，并尝试修复无效的调用
    - 掩码 - 把旧工具结果的正文替换为一行，再把请求发给引擎。客户端和会话存储保留完整历史
 
-3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 多阶段代码生成；把单个提示词转化为经过验证的候选。端点只在 `ATLAS_CANDIDATES=true` 时调用 V3。此时 V3 不运行代码，只用语法解析检查来检查候选。
-   - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 约束驱动的结构化规划
-   - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 跨温度和策略的多样化候选生成
-   - [预算层级](../../reference/ARCHITECTURE.md#pipeline-flow) - 层级决定每个候选的提示和 token 预算
+3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 在客户端的测试失败后修复代码修改。端点只在研究设置 `ATLAS_EVIDENCE_CHAIN=true` 时调用 V3。此时 V3 不运行代码，只用语法解析检查来检查修复。
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据检查的错误输出修复失败的候选
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
 

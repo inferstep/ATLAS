@@ -3,7 +3,7 @@
 
 # ATLAS 架构
 
-ATLAS 的系统架构。采用双层设计。外层端点（atlas-endpoint）在编码客户端与模型之间提供 OpenAI Chat Completions 接口。内层 V3 pipeline 只在开启时生成并选择多样化的代码候选。
+ATLAS 的系统架构。采用双层设计。外层端点（atlas-endpoint）在编码客户端与模型之间提供 OpenAI Chat Completions 接口。内层 V3 pipeline 只在开启时，在客户端的测试失败后修复代码修改。
 
 ---
 
@@ -16,7 +16,7 @@ graph LR
 
     subgraph outer["Outer Layer"]
         Endpoint --> LLM["llama-server\n:8080"]
-        Endpoint -->|"only ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
+        Endpoint -->|"only ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
     end
 
     subgraph inner["Inner Layer"]
@@ -71,7 +71,7 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推理（CUDA / ROCm / Metal / Vulkan；SYCL 在路线图上 —— 见 §1.1）、语法约束的 JSON |
 | **atlas-endpoint** | 8090 | Go | 编码客户端与引擎之间的 OpenAI Chat Completions 接口。`/v1/chat/completions`、`/v1/models`、`/events` 需要客户端密钥；`/health`、`/ready`、`/version` 不需要。见 §3。 |
 | **atlas-tui** | （客户端） | Go | 4.0 版端点的可选 Bubbletea 调试工具；只调用端点的 `/events`、`/v1/models` 和 `/v1/chat/completions`。 |
-| **v3-service** | 8070 | Python | V3 pipeline 的 HTTP 封装（PlanSearch、DivSampling、PR-CoT 等）。端点只在 `ATLAS_CANDIDATES=true` 时调用它 |
+| **v3-service** | 8070 | Python | V3 pipeline 的 HTTP 封装（PR-CoT、Refinement 等）。端点只在 `ATLAS_EVIDENCE_CHAIN=true` 时调用它 |
 
 3.x 版还运行 atlas-proxy（agent 循环）和 sandbox（代码运行器）。4.0 版删除了它们。
 
@@ -105,7 +105,7 @@ atlas-endpoint 是编码客户端与引擎（llama-server）之间的服务器�
 | agent 槽位 | 开 | 引擎有第二个槽位时，为 agent 轮次指定一个引擎槽位。 |
 | 会话槽位 | 开 | 给每个会话一个专用的引擎槽位。会话可以重用其提示缓存。 |
 | 循环检查 | 关 | 停止重复的输出和重复的工具调用。 |
-| V3 候选 | 关（`ATLAS_CANDIDATES=true` 时开） | 把通过检查的回复中的代码写入与编辑发给 V3 服务。见 §4。 |
+| V3 修复 | 关（`ATLAS_EVIDENCE_CHAIN=true` 时开） | 在客户端的测试失败后，把通过检查的回复中的代码写入与编辑发给 V3 服务。见 §4。 |
 
 **设置**
 
@@ -116,9 +116,9 @@ atlas-endpoint 是编码客户端与引擎（llama-server）之间的服务器�
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | 客户端密钥文件 |
 | `ATLAS_PARALLEL_SLOTS` | `1`（Docker Compose 传入 `2`） | 引擎槽位数 |
 | `ATLAS_PROXY_HOST` / `ATLAS_PROXY_PORT` | `127.0.0.1` / `8090` | 监听地址和端口 |
-| `ATLAS_CANDIDATES` | `false` | V3 候选的开关 |
+| `ATLAS_EVIDENCE_CHAIN` | `false` | 研究设置，不用于日常使用。V3 修复的开关 |
 | `ATLAS_V3_URL` | `http://localhost:8070` | V3 服务的 URL |
-| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_CANDIDATES` / `ATLAS_V3_REPAIRS` | `40` / `6` / `2` | 一次聊天请求中 V3 可用量的上限 |
+| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_REPAIRS` | `40` / `2` | 一次聊天请求中 V3 可用量的上限 |
 
 3.x 版在这里由 atlas-proxy 运行 agent 循环。4.0 版删除了它。
 
@@ -126,7 +126,7 @@ atlas-endpoint 是编码客户端与引擎（llama-server）之间的服务器�
 
 ## 4. V3 Pipeline（内层）
 
-端点只在 `ATLAS_CANDIDATES=true` 时调用 V3（默认关闭）。此时，端点把通过检查的回复中 Tier 2 及以上文件的代码写入与编辑发给 V3。对来自端点的请求，V3 不运行代码，只做语法检查。该 pipeline 有四个阶段，且在每个阶段都设有提前退出。
+端点只在 `ATLAS_EVIDENCE_CHAIN=true` 时调用 V3（默认关闭）。此时，在客户端的测试失败后，端点把通过检查的回复中 Tier 2 及以上文件的代码写入与编辑发给 V3。对来自端点的请求，V3 不运行代码，只做语法检查。端点的请求从 PR-CoT 或 Refinement 开始。4.0 版本没有候选步骤（[ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)）：端点不启动 PR-CoT 之前的阶段。下文仍描述这些阶段，因为服务中还有它们的代码。
 
 ### Pipeline 流程
 
@@ -287,7 +287,7 @@ sequenceDiagram
 2. 不带工具的请求（摘要请求除外）不经会话，直接发给引擎。
 3. 带工具的请求是 agent 轮次。端点找到会话，并选择一个引擎槽位。
 4. 遮蔽把旧的工具结果缩短。端点把请求发给引擎。
-5. 格式检查检查回复中的工具调用。`ATLAS_CANDIDATES=true` 时，端点还把代码写入与编辑发给 V3。
+5. 格式检查检查回复中的工具调用。`ATLAS_EVIDENCE_CHAIN=true` 时，在客户端的测试失败后，端点还把代码写入与编辑发给 V3。
 6. 端点把回复返回给客户端，并把该轮次保存到会话存储。
 7. 客户端运行工具，并在下一个请求中发送结果。
 
