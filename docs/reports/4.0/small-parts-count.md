@@ -121,7 +121,7 @@ The author looked for these conditions in the same runs after the count. That lo
 | Part or case | A task gives it a chance when | Can the tasks of the development split v4 have this? |
 | --- | --- | --- |
 | `SyntaxCheck` | The model writes a full Python file that does not parse. V3 has no parser for another language. | Yes, in few tasks: 4 of 60, and 3 of them in undelivered runs. |
-| `SessionRuleGate` | The user types a rule in one of [the two forms](session-gates.md#the-rule-sentences), and the model makes a call against it. | Not as they are now. No typed message of the 60 tasks has one of the two forms. In 51 tasks, a typed message has words such as "do not" in another form. |
+| `SessionRuleGate` | The user types a rule in one of [the two forms](session-gates.md#the-rule-sentences), and the model makes a call against it. | Not as they are now. No typed message of the 60 tasks has one of the two forms. In 28 tasks, a typed message has "never", "do not", "don't" or "must not" in another form. This number leaves out the messages that the client writes itself. |
 | `SessionRowRepair` | The session writes a Python function or class, and a later reply defines the same name in another file. | Possibly. In 53 tasks, a run changed two or more Python files. In no run did the check find a second definition. |
 | `LoopChecks`, repeated output | The model repeats the same text many times in its reply or in the argument of a tool call. | Yes, in few tasks: 3 of 60. No property of a task is known that causes it. |
 | `LoopChecks`, a repeated tool call | The model sends the same call three times in sequence, and the first two results are the same. | Yes, in few tasks: 3 of 60. |
