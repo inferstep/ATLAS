@@ -47,7 +47,7 @@ Release 3.x scored candidates with a learned energy function over the embeddings
 
 ### Structural code reasoning (shipped)
 
-Tree-sitter-backed structural tooling: `structural_edit`, the symbol index, the structural veto on unresolved calls, and the call-graph layer (always on, Python files only). Delivered under [issue #39](https://github.com/inferstep/ATLAS/issues/39).
+Tree-sitter-backed structural tooling: `structural_edit`, the symbol index, and the call-graph layer (always on, Python files only). Delivered under [issue #39](https://github.com/inferstep/ATLAS/issues/39).
 
 - **Sotnikov, D., 2026.** *chiasmus: tree-sitter + solver call graph for code analysis.* GitHub [yogthos/chiasmus](https://github.com/yogthos/chiasmus). Inspiration for the structural code-reasoning layer.
 
