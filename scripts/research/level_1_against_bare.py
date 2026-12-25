@@ -363,12 +363,14 @@ def print_actions(base, new):
 
 
 def place_of_difference(off, on):
-    """Tell where the run `on` first differs from its pair `off`: at a Level 1 action, before each action, or not decided."""
-    pairs = zip(off.exchanges, on.exchanges)
-    if len(off.exchanges) == len(on.exchanges) and all(one[1:] == other[1:] for one, other in pairs):
-        return "no difference"
+    """Tell where the run `on` first differs from its pair `off`: at a Level 1 action, before each action, or not decided.
+    Also tell if the request differs, or only the reply to an equal request."""
+    request_differs = [one[1] != other[1] for one, other in zip(off.exchanges, on.exchanges) if one[1:] != other[1:]]
+    if not request_differs:
+        return "no difference in the common requests"
     place = first_difference(off.exchanges, on.exchanges, on.acted)
-    return "at an action of Level 1" if place == AT_ACTION else place
+    place = "at an action of Level 1" if place == AT_ACTION else place
+    return f"{place}, " + ("in the text of the client" if request_differs[0] else "in the reply to an equal request")
 
 
 def print_first_differences(base, new):

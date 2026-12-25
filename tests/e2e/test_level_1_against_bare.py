@@ -89,11 +89,13 @@ def test_the_first_difference_of_a_pair_is_at_an_action_or_before_each_action():
     level1.acted = {"B"}
 
     level1.exchanges = [("A", 1, 10), ("B", 2, 20)]
-    assert comparison.place_of_difference(bare, level1) == "no difference"
+    assert comparison.place_of_difference(bare, level1) == "no difference in the common requests"
     level1.exchanges = [("A", 1, 10), ("B", 2, 21)]
-    assert comparison.place_of_difference(bare, level1) == "at an action of Level 1"
+    assert comparison.place_of_difference(bare, level1) == "at an action of Level 1, in the reply to an equal request"
     level1.exchanges = [("A", 1, 11), ("B", 3, 21)]
-    assert comparison.place_of_difference(bare, level1) == "before each action"
+    assert comparison.place_of_difference(bare, level1) == "before each action, in the reply to an equal request"
+    level1.exchanges = [("A", 3, 11), ("B", 4, 21)]
+    assert comparison.place_of_difference(bare, level1) == "before each action, in the text of the client"
 
 
 def test_cut_replies_count_only_in_sequence():

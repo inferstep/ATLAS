@@ -40,12 +40,13 @@ The author tested the script on the nine unscored test runs with seed 99. They a
 
 ### Added after the first full count
 
-The author read the output of the first full count, and then added these tables to the script. No earlier number or rule changed.
+The author read the output of the first full count, and then added these numbers to the script. No earlier number or rule changed.
 
 - The row for the tasks that are not session scripts. The rules name this group, but the first script had no row for it.
 - The long prompts that masking did not change. They are the control for the prompt tokens that the engine read.
 - The runs with none of the three actions.
 - The place of the first difference of a pair, with the function of the [loss class page](evidence-chain-loss-classes.md#the-first-difference-of-a-pair).
+  After a second look, the author split it: the text of the client differs, or only the reply to an equal request.
 - The cut replies directly after a cut reply, and the cut replies of calls with no tools.
 
 ### Arms and terms
