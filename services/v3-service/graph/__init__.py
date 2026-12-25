@@ -28,7 +28,6 @@ from .types import CodeGraph
 from .extract import is_python, is_supported
 from .resolve import resolve_imports
 from .cache import FileGraphCache, default_cache
-from .resolve_calls import unresolved_calls
 from .context import repair_context, symbol_neighborhood
 
 
@@ -58,5 +57,4 @@ __all__ = [
     "build_graph",
     "repair_context",
     "symbol_neighborhood",
-    "unresolved_calls",
 ]

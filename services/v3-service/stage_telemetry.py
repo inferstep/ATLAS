@@ -10,9 +10,8 @@ from typing import Any, Dict, List, Optional
 
 _TELEMETRY_DISABLE_VALUES = {"0", "off", "none", "disabled", "false"}
 
-# The stages a request can switch on or off, in the order a run reaches them.
-STAGES = ("probe", "budget_forcing", "self_tests", "early_exit", "allocation",
-          "plansearch", "divsampling", "sandbox_selection", "pr_cot", "refinement")
+# The stages a request can switch on or off. A request starts at one of them.
+STAGES = ("pr_cot", "refinement")
 
 
 def stage_switches(value) -> Dict[str, bool]:
@@ -36,22 +35,13 @@ def stage_switches(value) -> Dict[str, bool]:
 # don't contribute a phase row.
 _STAGE_PHASE = {}
 for _phase, _stages in {
-    "probe": ("probe_sandbox", "probe_pass"),
-    "allocation": ("phase2", "phase2_allocated", "diagnostic_allocation"),
-    "generation": ("phase1", "plansearch", "plansearch_done",
-                   "plansearch_error", "divsampling", "divsampling_done",
-                   "divsampling_error", "divsampling_stop"),
-    "sandbox": ("sandbox_test", "sandbox_pass", "sandbox_fail",
-                "sandbox_done", "smoke_check", "interactive_lint"),
-    "veto": ("structural_veto", "call_graph_veto"),
-    "selection": ("selected",),
-    "repair_pr_cot": ("phase3", "call_chain_context", "pr_cot",
+    "sandbox": ("smoke_check", "interactive_lint"),
+    "repair_pr_cot": ("call_chain_context", "pr_cot",
                       "pr_cot_pass", "pr_cot_failed", "pr_cot_error"),
     "repair_refinement": ("refinement", "refinement_pass",
                           "refinement_failed", "refinement_error",
                           "refinement_verify_failed"),
-    "fallback": ("fallback_all_vetoed", "fallback_unverified",
-                 "budget_exhausted", "budget_no_verified_candidate"),
+    "fallback": ("budget_exhausted", "budget_no_verified_candidate"),
 }.items():
     for _s in _stages:
         _STAGE_PHASE[_s] = _phase

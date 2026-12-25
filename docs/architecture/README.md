@@ -26,7 +26,7 @@ flowchart TB
     end
 
     store[("Session store<br/>append-only files for each session")]
-    v3["V3 service<br/>makes, tests and repairs candidates"]
+    v3["V3 service<br/>repairs a file and checks each repair"]
     engine["Engine: stock llama.cpp<br/>Owns: token generation, the chat template,<br/>the prompt cache"]
 
     client -->|"request"| atlas
@@ -34,7 +34,7 @@ flowchart TB
     atlas -->|"writes and reads"| store
     atlas -->|"chat completion"| engine
     atlas -->|"one run for one turn, in one or more requests"| v3
-    v3 -->|"candidates and repairs"| engine
+    v3 -->|"repairs"| engine
 ```
 
 - A request holds the full transcript and the tools of the client. A reply is text or a call of a tool of

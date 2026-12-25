@@ -62,7 +62,7 @@ func TestEvidenceChainReplay(t *testing.T) {
 		sendResult(w, wire.V3GenerateResponse{PhaseSolved: "no_replacement"})
 	})
 	replay.route = switchedRoute(t, ChatCompletions{FormChecks: true, EvidenceChain: true, V3URL: replay.service.url,
-		V3Limits:          wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2},
+		V3Limits:          wire.V3Limits{ModelCalls: 40, Repairs: 2},
 		TitleSystemPrompt: profiles.TitlePrompt, CompactionPrompts: profiles.Compaction.SummaryPrompts,
 		Sessions: session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction})},
 		func(int, *http.Request) (*http.Response, error) {

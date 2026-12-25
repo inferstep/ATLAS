@@ -197,8 +197,8 @@ def _record_from_imports(node, file_path: str, g: CodeGraph) -> None:
     """The names `from mod import ...` brings in."""
     module_node = node.child_by_field_name("module_name")
     source = _text(module_node) if module_node is not None else ""
-    # `from mod import *` -> record a wildcard so the veto can resolve it to
-    # the module's actual exports (or stay lenient if the module is opaque).
+    # `from mod import *` -> record a wildcard: the names are
+    # those that the module exports.
     if any(node.child(i).type == "wildcard_import" for i in range(node.child_count)):
         g.imports.append(ImportsFact(file=file_path, name="*", source=source))
         return

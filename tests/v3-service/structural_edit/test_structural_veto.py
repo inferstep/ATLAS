@@ -283,7 +283,7 @@ def test_endpoint_project_context_credits_symbol(structural_check_url):
 
 
 def test_html_text_is_misread_as_python_calls():
-    # Why the pipeline gates the veto on language: the Python grammar parses
+    # Why a caller asks this check about Python only: the Python grammar parses
     # an HTML template tolerantly and reports `Time (mins)` as a call.
     html = (
         "<table><tr><th> Time (mins) </th><th> Distance (km) </th></tr></table>\n"

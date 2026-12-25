@@ -35,7 +35,7 @@ The endpoint reads these settings from the environment:
 | ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the two counts below only when `ATLAS_EVIDENCE_CHAIN` is on, or when `ATLAS_SWITCHES_ON` names `SyntaxCheck`. It reads `ATLAS_V3_STAGES_OFF` below only when `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
-| ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The ten names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. The stages `probe` and `self_tests` do no work for a request of the endpoint, so to name them has no effect on the reply. |
+| ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The two names are `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. |
 
 With `ATLAS_EVIDENCE_CHAIN=true`, the endpoint sends a code file that the model writes or edits after a failed test to the V3 service.
 This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).

@@ -227,7 +227,7 @@ class ConstraintRefiner:
         Args:
             problem: Original problem description.
             failure_analysis: Analysis from 3A.
-            original_constraints: Constraints from Phase 1.
+            original_constraints: Constraints of the task.
             llm_call: LLM callable for hypothesis generation.
             task_id: Task identifier for telemetry.
 
