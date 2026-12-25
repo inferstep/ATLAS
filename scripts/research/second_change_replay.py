@@ -22,7 +22,6 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import second_change_collaboration as collab
-from second_change_collaboration import DECIDED, ROUND_DECIDING, V4, require, sha256, write_private
 from client_results import reply_calls
 from masking_replay import request_hash
 from grading import CONCLUSIVE, FAIL, GRADER_ERROR, PASS, grade, read_grader_state, resolve_image
@@ -39,7 +38,7 @@ MANIFEST, SUMMARY, CONTROL = "manifest.jsonl", "selection.json", "control.jsonl"
 GOOD, UNKNOWN, SELECTED = "good", "unknown", "selected"
 NO_CHANGE, NO_FIT, REFUSED, OUTPUT_LIMIT = "no change", "edit does not fit", "refused path", "output limit"
 CHECK_DIFFERS, MET_DIFFERS, GRADER_FAULT = "check differs", "met differs", "grader error"
-CLASSES = (DECIDED, CHECK_DIFFERS, MET_DIFFERS, GRADER_FAULT, NO_CHANGE, NO_FIT, REFUSED, OUTPUT_LIMIT)
+CLASSES = (collab.DECIDED, CHECK_DIFFERS, MET_DIFFERS, GRADER_FAULT, NO_CHANGE, NO_FIT, REFUSED, OUTPUT_LIMIT)
 VISIBLE = "visible against hidden"
 
 
@@ -146,12 +145,12 @@ def control_class(stored, again):
         return GRADER_FAULT
     if again["check"] != stored["check"]:
         return CHECK_DIFFERS
-    return DECIDED if again["met"] == stored["met"] else MET_DIFFERS
+    return collab.DECIDED if again["met"] == stored["met"] else MET_DIFFERS
 
 
 def check_hash(path, expected, label):
-    require(path.is_file(), f"missing {label}")
-    require(sha256(path) == expected, f"the SHA-256 of {label} differs")
+    collab.require(path.is_file(), f"missing {label}")
+    collab.require(collab.sha256(path) == expected, f"the SHA-256 of {label} differs")
 
 
 def inputs(args):
@@ -163,19 +162,20 @@ def inputs(args):
     suite = args.round / "suite"
     check_hash(suite / collab.SUITE_LIST, collab.V4_SUITE_SHA256, "the suite list")
     tasks = {task.id: task for task in load_suite(suite)}
-    rows = [row for row in read_jsonl(args.rows, "private rows") if row["group"] == V4]
+    rows = [row for row in read_jsonl(args.rows, "private rows") if row["group"] == collab.V4]
     requests = {}
-    for name in ROUND_DECIDING:
+    for name in collab.ROUND_DECIDING:
         blind = [row for row in rows if row["source"] == f"Integrated round, {name}"]
         names = {row["task"] for row in blind}
         runs = [run for run in collab.round_runs(args.round, name, tasks) if run["task"] in names]
-        require(len(names) == 24 and len(blind) == len(runs) == 120, f"expected 120 requests on 24 tasks in {name}")
+        collab.require(len(names) == 24 and len(blind) == len(runs) == 120,
+                       f"expected 120 requests on 24 tasks in {name}")
         for row, run in zip(blind, runs):
-            require(row["task"] == run["task"], "the private rows and run list differ")
+            collab.require(row["task"] == run["task"], "the private rows and run list differ")
             path = f"{name}/{run['requests_file']}"
-            requests[path] = {"group": V4, "arm": name, "task": run["task"], "clean": row["clean"],
+            requests[path] = {"group": collab.V4, "arm": name, "task": run["task"], "clean": row["clean"],
                               "sha256": frozen.get("./" + path)}
-    require(len(requests) == 240, "duplicate request file")
+    collab.require(len(requests) == 240, "duplicate request file")
     return tasks, requests
 
 
@@ -215,8 +215,8 @@ def selection(task, records, name):
     if state["good"]:
         return GOOD, None
     body = sent["body"]
-    require("seed" not in body and 0 < body.get("max_completion_tokens", 0) <= 4096,
-            "a selected request has a seed or an unexpected output limit")
+    collab.require("seed" not in body and 0 < body.get("max_completion_tokens", 0) <= 4096,
+                   "a selected request has a seed or an unexpected output limit")
     return SELECTED, {"position": second, "message": message_number(task, records, second),
                       "request": request_hash(body)}
 
@@ -226,14 +226,14 @@ def select(args):
     for name, digest in PACKS.items():
         check_hash(args.packs / f"{name}.tar.gz", digest, f"the {name} pack")
     entries, counts = [], {}
-    for name in ROUND_DECIDING:
+    for name in collab.ROUND_DECIDING:
         groups = {GOOD: [], UNKNOWN: [], SELECTED: []}
         for path, row in requests.items():
             if row["arm"] != name:
                 continue
             records = graded_records(args.round, path, row)
             kind, entry = selection(tasks[row["task"]], records, name)
-            require(kind is not None, f"fewer than 120 second-change requests in {name}")
+            collab.require(kind is not None, f"fewer than 120 second-change requests in {name}")
             groups[kind].append(row["task"])
             if entry:
                 entries.append({"file": path, **row, **entry})
@@ -243,8 +243,8 @@ def select(args):
             counts[name][f"tasks {kind}"] = len(set(names))
     args.private.mkdir(mode=0o700)
     manifest = args.private / MANIFEST
-    write_private(manifest, entries)
-    write_private(args.private / SUMMARY, [{"arms": counts, "manifest": sha256(manifest)}])
+    collab.write_private(manifest, entries)
+    collab.write_private(args.private / SUMMARY, [{"arms": counts, "manifest": collab.sha256(manifest)}])
     return counts
 
 
@@ -257,7 +257,7 @@ def safe_member(member, target):
 def unpack(record, target):
     output = (record.get("observed") or {}).get("output", "")
     match = re.search(r"^packed:(\S+)$", output, re.MULTILINE)
-    require(match, "missing packed folder before the second change")
+    collab.require(match, "missing packed folder before the second change")
     try:
         data = base64.b64decode(match[1], validate=True)
         with tarfile.open(fileobj=io.BytesIO(data)) as archive:
@@ -271,7 +271,7 @@ def unpack(record, target):
 def control_one(entry, task, packed, records):
     position = entry["position"]
     sent = second_request(records, position, entry["arm"])
-    require(sent and request_hash(sent["body"]) == entry["request"], "the selected request differs")
+    collab.require(sent and request_hash(sent["body"]) == entry["request"], "the selected request differs")
     with tempfile.TemporaryDirectory() as tmp:
         original, copy = Path(tmp) / "original", Path(tmp) / "copy"
         unpack(packed[position], original)
@@ -305,37 +305,38 @@ class PackReader(io.FileIO):
 def packed_requests(path, digest, expected):
     """Read only the registered request files. Never extract a path from the outer archive."""
     missing = set(expected)
-    require(path.is_file(), "missing pack")
+    collab.require(path.is_file(), "missing pack")
     with PackReader(path) as stream:
         with tarfile.open(fileobj=stream, mode="r|gz", bufsize=1024 * 1024) as archive:
             for member in archive:
                 name = PurePosixPath(member.name).as_posix()
                 if name in expected:
-                    require(member.isfile() and name in missing, "invalid or duplicate packed request file")
+                    collab.require(member.isfile() and name in missing, "invalid or duplicate packed request file")
                     missing.remove(name)
                     with archive.extractfile(member) as source:
                         yield name, [json.loads(line) for line in source]
         stream.read()  # Include the trailer after the last member.
-        require(stream.digest.hexdigest() == digest, "the SHA-256 of a pack differs")
-    require(not missing, "missing request file in a pack")
+        collab.require(stream.digest.hexdigest() == digest, "the SHA-256 of a pack differs")
+    collab.require(not missing, "missing request file in a pack")
 
 
 def compare_replies(packed, records):
-    require(len(packed) == len(records), "the packed and graded record counts differ")
+    collab.require(len(packed) == len(records), "the packed and graded record counts differ")
     for before, after in zip(packed, records):
-        require(before.get("reply") == after.get("reply"), "a stored reply differs between packed and graded records")
+        collab.require(before.get("reply") == after.get("reply"),
+                       "a stored reply differs between packed and graded records")
 
 
 def control(args):
     tasks, requests = inputs(args)
-    require(resolve_image(GRADER_IMAGE) == GRADER_IMAGE, "missing or different grader image")
+    collab.require(resolve_image(GRADER_IMAGE) == GRADER_IMAGE, "missing or different grader image")
     summary, = read_jsonl(args.private / SUMMARY, "selection counts")
     manifest = args.private / MANIFEST
     check_hash(manifest, summary["manifest"], "the selection manifest")
     entries = read_jsonl(manifest, "selection manifest")
     selected = {entry["file"]: entry for entry in entries}
     classes = {}
-    for name in ROUND_DECIDING:
+    for name in collab.ROUND_DECIDING:
         expected = {path for path, row in requests.items() if row["arm"] == name}
         for path, packed in packed_requests(args.packs / f"{name}.tar.gz", PACKS[name], expected):
             row = requests[path]
@@ -343,28 +344,28 @@ def control(args):
             compare_replies(packed, records)
             if path in selected:
                 classes[path] = control_one(selected[path], tasks[row["task"]], packed, records)
-    require(len(classes) == len(entries), "missing control rows")
+    collab.require(len(classes) == len(entries), "missing control rows")
     controls = [{"entry": i, "class": classes[entry["file"]]} for i, entry in enumerate(entries)]
-    write_private(args.private / CONTROL, controls)
+    collab.write_private(args.private / CONTROL, controls)
     return count_controls(summary["arms"], entries, classes)
 
 
 def count_controls(arms, entries, classes):
-    decided = [entry for entry in entries if classes[entry["file"]] == DECIDED]
+    decided = [entry for entry in entries if classes[entry["file"]] == collab.DECIDED]
     for name, counts in arms.items():
         results = Counter(classes[entry["file"]] for entry in entries if entry["arm"] == name)
-        require(sum(results.values()) == counts[SELECTED], "the number of controls differs from the selection")
+        collab.require(sum(results.values()) == counts[SELECTED], "the number of controls differs from the selection")
         counts["control"] = {key: results[key] for key in CLASSES}
-        counts["decided"] = results[DECIDED]
+        counts["decided"] = results[collab.DECIDED]
         counts["tasks decided"] = len({entry["task"] for entry in decided if entry["arm"] == name})
     return {"arms": arms, "selected": len(entries), "decided": len(decided),
-            collab.TASK_REQUESTS: {"decided": collab.task_counts(decided, None)[V4],
-                                   collab.CLEAN_PAIRS: collab.task_counts(decided, "clean")[V4]}}
+            collab.TASK_REQUESTS: {"decided": collab.task_counts(decided, None)[collab.V4],
+                                   collab.CLEAN_PAIRS: collab.task_counts(decided, "clean")[collab.V4]}}
 
 
 def power(counts):
     by_task = counts[collab.TASK_REQUESTS]
-    require(sum(by_task["decided"]) == counts["decided"] <= counts[SELECTED], "inconsistent decided counts")
+    collab.require(sum(by_task["decided"]) == counts["decided"] <= counts[SELECTED], "inconsistent decided counts")
     valid = 10 * counts["decided"] >= 9 * counts[SELECTED]
     rows = []
     for kind, divisor in collab.FAMILY.items():
@@ -397,7 +398,7 @@ def self_check():
     assert selection(task, records, "bare")[0] == UNKNOWN
 
     state = demands(task, 1, FAIL, "")
-    assert control_class(state, state) == DECIDED
+    assert control_class(state, state) == collab.DECIDED
     assert control_class(state, demands(task, 1, FAIL, "fee: met")) == MET_DIFFERS
     assert control_class(state, demands(task, 1, PASS, "")) == CHECK_DIFFERS
     assert control_class(state, {"check": GRADER_ERROR}) == GRADER_FAULT
@@ -444,14 +445,14 @@ def main():
     if args.self_check:
         self_check()
         return
-    if args.command == "power":
-        result = power(json.loads(args.counts.read_text()))
-    elif args.command == "select":
+    if args.command is None:
+        parser.error("give select, control, power or --self-check")
+    if args.command == "select":
         result = select(args)
     elif args.command == "control":
         result = control(args)
     else:
-        parser.error("give select, control, power or --self-check")
+        result = power(json.loads(args.counts.read_text()))
     print(json.dumps(result, indent=2))
 
 
