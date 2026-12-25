@@ -117,12 +117,14 @@ So the second count is a lower limit. This page compares the meaningful results 
 ## Records and runs of the script
 
 - **Rules commit**: `8d96faed5cbc00da1eb8267741790be7aef85415`, 2026-12-25 at 18:12:06 UTC.
-- **Amendment**: `38211c4cb55d813ad258d329b7f953fbf7e0fdc2`, 2026-12-25 at 18:13:41 UTC. It is the only change of the rules or the script.
+- **Amendment**: `38211c4cb55d813ad258d329b7f953fbf7e0fdc2`, 2026-12-25 at 18:13:41 UTC. It is the only change of the rules.
   The comparison of two runs now also leaves out the status lines of the endpoint. A status line can hold a time, so it can give a false first difference.
   The author had started the script at 18:12:10 UTC and stopped it after about one minute. It had written no output, so the author had seen no number.
 - **First count**: from 18:13:43 to 18:28:56 UTC on 2026-12-25.
-- **Script**: SHA-256 `bdf06abbc742dbdc3bc228a6a9f735afb8187d125a1b3087f64ee78cd432111c`.
-- **Output**: SHA-256 `e3d3d35617711df1ae4d7985f4eea6781e8de46ff94ba8efec5dd5dd87d1df73`. A second run of the script gave the same output.
+- **Script of the first count**: SHA-256 `bdf06abbc742dbdc3bc228a6a9f735afb8187d125a1b3087f64ee78cd432111c`.
+- **Present script**: SHA-256 `100ab2bf8932efe5c72ee8f7cb2c7f37e3beb17f9f06d8727bcedfa2ccc9ce1a`, from commit `747f93e54e8e38df34f31e3e7545ad6b1e0c19d7`.
+  After the count, the author gave each loss class one name in the code, because a code check asked for it. No rule changed.
+- **Output**: SHA-256 `e3d3d35617711df1ae4d7985f4eea6781e8de46ff94ba8efec5dd5dd87d1df73`. A second run of the first script and a run of the present script gave the same output.
 - **Records**: the check of all 8,426 files against the list of SHA-256 values of the round passed.
   This list has the SHA-256 `e87b4f4b64b7a54b4427ee2a17ddad1c89322788efbc95ec903427f5e66b3491`.
 - **Classifier**: `coverage_v4.py` has the SHA-256 `7b93c78c77497360cd8e47ea3279d4fdaef2c9e3cad8f86a1dae28bf488ef371`.
