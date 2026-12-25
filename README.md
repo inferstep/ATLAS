@@ -30,13 +30,13 @@
 
 ## 🌎 What is ATLAS?
 
-**ATLAS is a local endpoint for coding clients that brings frontier-style reasoning and verification to compact open models.** It puts more intelligence in the system around the model (planning, candidate generation, quality scoring, and repair) so smaller models can tackle real software work entirely on your own hardware, without a hosted API or per-token fees.
+**ATLAS is a local endpoint for coding clients that brings frontier-style reasoning and verification to compact open models.** It puts more of the work in the system around the model (tool-call checks, repair of invalid calls, context masking and reuse of the prompt cache) so smaller models can tackle real software work entirely on your own hardware, without a hosted API or per-token fees.
 
 ## 💡 Why ATLAS?
 
-* **Get more from smaller models.** ATLAS adds planning, candidate selection, verification, and repair around the model instead of depending on a single generation.
+* **Get more from smaller models.** ATLAS repairs invalid tool calls and shortens old tool results, so that a long session fits the context window of the model.
 * **Verify before accepting.** The endpoint checks each tool call of the model against the tool of the client, and it repairs an invalid call. The coding client runs the code and the tests.
-* **Spend compute where it matters.** Straightforward edits take a shorter path, while harder tasks receive more candidates, reasoning, and validation.
+* **Reuse finished compute.** With two or more engine slots, each active session keeps its own slot, so the engine can reuse the prompt text that it already processed. A new session can start from a saved engine state.
 * **Run your own model.** Use a compatible GGUF model on NVIDIA, AMD, Apple Silicon, Vulkan, or CPU-supported hardware.
 * **Keep control local.** ATLAS does not intentionally upload your repository or prompts to a hosted model or ATLAS-operated service. ATLAS runs no code of the model: the coding client runs the commands, with the network access that the client gives.
 * **Own the full stack.** ATLAS is open source and self-hosted. It requires no hosted model or third-party model-provider API key; a local per-installation service token authenticates ATLAS services.
@@ -78,7 +78,7 @@
    - Release 3.x also ran atlas-proxy, a Go agent loop, and a sandbox that ran the code of the model. Release 4.0 removes them ([ADR 0015](docs/adr/0015-the-agent-loop-is-deleted.md), [ADR 0026](docs/adr/0026-atlas-runs-no-code-of-the-model.md)).
 
 3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - repairs a code change after a failed test at the client. The endpoint uses it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`.
-   - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs failing candidates from the error output of a check
+   - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs the code change from the error output of a failed check
    - [Refinement Loops](docs/reference/ARCHITECTURE.md#pipeline-flow) - check and correct, then repeat
 
 4. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
