@@ -148,3 +148,142 @@ On the published count file of the registered replay, the new program gives the 
 | --- | --- |
 | `scripts/research/second_change_collaboration.py` | `8e9430b83e3233411fffd2ba151cc80deac3d0c13552e9d3e7f17fd9e0d0e414` |
 | `scripts/research/second_change_candidates.py` | `2ebc7db6d541eb54fb9cfc30d70dee39c074d758df5cf5bec55f603030822aac` |
+
+## Addition of 2026-12-25: counts, power and the decisions
+
+This addition comes before any grade access, booking, rental or new reply.
+
+- The count ran from commit `54d1137d931460e09169c542de889b0da0bce9c5`, which holds the registration. This commit is from 19:25:39 UTC. The program had the SHA-256 of the table above.
+- The first count started on 2026-12-25 at 19:25:42 UTC. Two separate runs worked at the same time and ended at 19:34:54 UTC.
+- The two runs gave the same bytes, for the count file and for the private rows. All input checks passed.
+- The counts ran in client image 17 with no network, from read-only folders.
+- The manifest check of the records passed before and after the count, for all 8,426 files.
+- The count file is [`data/second-change-integrated-round-counts.json`](data/second-change-integrated-round-counts.json), SHA-256 `51253779ce56952e16351c21f3b9e8f219c0cd7d7e78e66837df3a0d5cd3aa5a`. It holds counts only. A key that starts with "tasks" counts distinct tasks.
+- The power file is [`data/second-change-integrated-round-power.json`](data/second-change-integrated-round-power.json). SHA-256 `7734abd6e16964249ac36bd0ad6d54404e3bbb6dcb434fc595c60f42fa75226d`. It is the unchanged output of `power` on the count file.
+- The rows of each request, with the task names, stay in a private file on the development server.
+
+### Counts of each arm and group
+
+The table gives requests, with distinct tasks in parentheses. "Visible test" is a request with one or more visible test results of the first change. "Eligible" is a request with one or more visible results of class C2, C3a or C4.
+**Each number is an upper bound,** because this count does not know if the first change was good.
+
+| Arm | Group | Second-change requests | Visible test | Eligible | First arrival only | Retained only | Both | Clean pairs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bare` | 24 first tasks | 59 (22) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `bare` | 12 new tasks | 51 (12) | 33 (9) | 21 (5) | 0 | 20 (5) | 1 (1) | 0 |
+| `bare` | 24 v4 tasks | 120 (24) | 4 (2) | 4 (2) | 0 | 4 (2) | 0 | 0 |
+| `level1` | 24 first tasks | 75 (22) | 1 (1) | 1 (1) | 0 | 1 (1) | 0 | 1 (1) |
+| `level1` | 12 new tasks | 51 (11) | 27 (7) | 18 (5) | 1 (1) | 17 (5) | 0 | 3 (2) |
+| `level1` | 24 v4 tasks | 120 (24) | 7 (3) | 7 (3) | 1 (1) | 6 (2) | 0 | 1 (1) |
+| `chain`, description only | 24 first tasks | 68 (23) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `chain`, description only | 12 new tasks | 51 (11) | 27 (7) | 17 (5) | 0 | 17 (5) | 0 | 1 (1) |
+| `chain`, description only | 24 v4 tasks | 119 (24) | 7 (2) | 7 (2) | 0 | 7 (2) | 0 | 0 |
+
+- **The rule for the engine request excludes no second change.** The number is 0 in each arm and group.
+- The other runs have fewer than two valid file changes. The next table gives their number.
+- Most eligible requests have no clean pair, because a later message repeats or speaks of the result.
+
+### Descriptions that decide nothing
+
+"First arrivals" are the work requests where a meaningful client test result arrives for the first time, at any position of the run. The table gives requests, with distinct tasks in parentheses.
+
+| Arm | Group | Runs | Runs with fewer than two changes | Test results | Test results with no class | First arrivals | First arrivals, clean pairs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bare` | 24 first tasks | 120 | 61 | 29 | 0 | 27 (7) | 27 (7) |
+| `bare` | 12 new tasks | 60 | 9 | 238 | 57 | 88 (11) | 88 (11) |
+| `bare` | 24 v4 tasks | 120 | 0 | 365 | 129 | 170 (24) | 170 (24) |
+| `level1` | 24 first tasks | 120 | 45 | 27 | 0 | 27 (8) | 27 (8) |
+| `level1` | 12 new tasks | 60 | 9 | 252 | 51 | 112 (9) | 112 (9) |
+| `level1` | 24 v4 tasks | 120 | 0 | 384 | 133 | 178 (24) | 178 (24) |
+| `chain` | 24 first tasks | 120 | 52 | 24 | 0 | 24 (9) | 0 |
+| `chain` | 12 new tasks | 60 | 9 | 186 | 31 | 87 (9) | 1 (1) |
+| `chain` | 24 v4 tasks | 120 | 1 | 378 | 126 | 210 (24) | 16 (12) |
+
+- The test results with no class are 186 of 632 in `bare`, 184 of 663 in `level1` and 157 of 588 in `chain`.
+- Each first arrival has its own engine request.
+- In `bare` and `level1`, each first arrival has a clean pair. In `chain`, 17 of 321 have one. A possible cause is the test facts that the chain adds to the request. This page did not test this cause.
+
+### Power table
+
+The population is `bare` and `level1` together. Each cell has 4,000 rounds, with the seed 1389. "Gain found at 0 pp" is the share of rounds that give GAIN when there is no true gain.
+
+| Group | Comparison | Population | Tasks | Requests | Level | Power for a gain at +10 pp | Power for a harm at −10 pp | Gain found at 0 pp | Smallest gain with 80 % power | Decision |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 24 first tasks | C against D | all decided requests | 24 | 134 | 0.10 | 77.5 % | 77.0 % | 9.5 % | 10.5 pp | descriptive only |
+| 24 first tasks | cell against its D | all decided requests | 24 | 134 | 0.10 / 7 | 44.6 % | 45.0 % | 1.0 % | 16.8 pp | descriptive only |
+| 24 first tasks | main effect | all decided requests | 24 | 134 | 0.10 / 7 | 66.0 % | 67.1 % | 1.1 % | 12.5 pp | descriptive only |
+| 24 first tasks | interaction | all decided requests | 24 | 134 | 0.10 / 7 | 26.1 % | 27.6 % | 0.9 % | 23.6 pp | descriptive only |
+| 24 first tasks | visible against hidden | clean pairs | 1 | 1 | 0.10 / 5 | 0.0 % | 0.0 % | 0.0 % | above 25 pp | descriptive only |
+| 12 new tasks | C against D | all decided requests | 12 | 102 | 0.10 | 65.7 % | 68.2 % | 5.4 % | 14.0 pp | descriptive only |
+| 12 new tasks | cell against its D | all decided requests | 12 | 102 | 0.10 / 7 | 16.3 % | 24.2 % | 0.1 % | above 25 pp | descriptive only |
+| 12 new tasks | main effect | all decided requests | 12 | 102 | 0.10 / 7 | 30.6 % | 45.6 % | 0.1 % | above 25 pp | descriptive only |
+| 12 new tasks | interaction | all decided requests | 12 | 102 | 0.10 / 7 | 10.6 % | 17.2 % | 0.1 % | above 25 pp | descriptive only |
+| 12 new tasks | visible against hidden | clean pairs | 2 | 3 | 0.10 / 5 | 0.0 % | 0.0 % | 0.0 % | above 25 pp | descriptive only |
+| 24 v4 tasks | C against D | all decided requests | 24 | 240 | 0.10 | 95.4 % | 95.7 % | 7.3 % | 6.9 pp | decides |
+| 24 v4 tasks | cell against its D | all decided requests | 24 | 240 | 0.10 / 7 | 71.9 % | 75.2 % | 0.7 % | 11.1 pp | descriptive only |
+| 24 v4 tasks | main effect | all decided requests | 24 | 240 | 0.10 / 7 | 91.8 % | 93.0 % | 0.9 % | 7.9 pp | decides |
+| 24 v4 tasks | interaction | all decided requests | 24 | 240 | 0.10 / 7 | 46.6 % | 50.7 % | 1.0 % | 15.6 pp | descriptive only |
+| 24 v4 tasks | visible against hidden | clean pairs | 1 | 1 | 0.10 / 5 | 0.0 % | 0.0 % | 0.0 % | above 25 pp | descriptive only |
+
+In the next table, each percentage below a gain is the power at this true gain.
+
+| Group | Comparison | 0 pp | +5 pp | +10 pp | +15 pp | +20 pp | Requests where the arms differ, at +10 pp |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 first tasks | C against D | 9.5 % | 44.4 % | 77.5 % | 94.2 % | 98.9 % | 20.6 % |
+| 24 first tasks | cell against its D | 1.0 % | 14.7 % | 44.6 % | 73.0 % | 90.1 % | 20.6 % |
+| 24 first tasks | main effect | 1.1 % | 24.3 % | 66.0 % | 90.1 % | 97.8 % | 33.1 % |
+| 24 first tasks | interaction | 0.9 % | 8.8 % | 26.1 % | 48.9 % | 69.2 % | 29.2 % |
+| 24 first tasks | visible against hidden | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 21.0 % |
+| 12 new tasks | C against D | 5.4 % | 35.0 % | 65.7 % | 82.8 % | 92.0 % | 20.5 % |
+| 12 new tasks | cell against its D | 0.1 % | 3.8 % | 16.3 % | 31.2 % | 45.9 % | 20.5 % |
+| 12 new tasks | main effect | 0.1 % | 11.1 % | 30.6 % | 49.5 % | 62.4 % | 33.3 % |
+| 12 new tasks | interaction | 0.1 % | 3.3 % | 10.6 % | 21.4 % | 33.1 % | 29.3 % |
+| 12 new tasks | visible against hidden | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 20.5 % |
+| 24 v4 tasks | C against D | 7.3 % | 61.2 % | 95.4 % | 99.8 % | 100.0 % | 20.6 % |
+| 24 v4 tasks | cell against its D | 0.7 % | 25.8 % | 71.9 % | 95.8 % | 99.2 % | 20.6 % |
+| 24 v4 tasks | main effect | 0.9 % | 45.6 % | 91.8 % | 99.2 % | 99.9 % | 33.0 % |
+| 24 v4 tasks | interaction | 1.0 % | 13.9 % | 46.6 % | 77.8 % | 92.3 % | 29.2 % |
+| 24 v4 tasks | visible against hidden | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 21.0 % |
+
+The next table is a sensitivity table. It decides nothing.
+
+| Group | Assumption | Power of C against D for a gain at +10 pp |
+| --- | --- | ---: |
+| 24 first tasks | all tasks between | 64.9 % |
+| 24 first tasks | the mechanism acts in each request | 72.4 % |
+| 24 first tasks | one request for each task | 23.1 % |
+| 12 new tasks | all tasks between | 56.3 % |
+| 12 new tasks | the mechanism acts in each request | 59.8 % |
+| 12 new tasks | one request for each task | 5.9 % |
+| 24 v4 tasks | all tasks between | 89.2 % |
+| 24 v4 tasks | the mechanism acts in each request | 92.2 % |
+| 24 v4 tasks | one request for each task | 23.1 % |
+| client image 17, all 60 tasks together | pooled, descriptive only | 99.2 % |
+
+### Decision
+
+**Two comparisons decide, both on the 24 v4 tasks:**
+
+- C against D has 95.4 % power for a true gain of +10 pp. A gain of 6.9 pp gives 80 % power.
+- The main effect has 91.8 % power for a true gain of +10 pp. A gain of 7.9 pp gives 80 % power.
+
+**All other comparisons are descriptive only:**
+
+- On the 24 v4 tasks, one cell against its D has 71.9 % power, and the interaction has 46.6 %.
+- On the 24 first tasks, C against D has the most power, with 77.5 %. This is below the limit of 80 %, so it does not decide.
+- On the 12 new tasks, C against D has the most power, with 65.7 %.
+- Visible against hidden results has one or two tasks in each group. The rule needs 4 or more. So the runs cannot test the effect of the client test result at the second change.
+
+The row of all 60 tasks together has 99.2 % power. It is a sensitivity row, and it changes no decision.
+
+**What this permits.** The registered replay can go on as a later and separate step, for the two comparisons on the 24 v4 tasks.
+That step first selects the runs whose first change was not good, in isolation. Then it rebuilds the requests, does the control and calculates the power again on the selected requests.
+A comparison that does not reach the rule in this second power check is descriptive only.
+
+**What this does not show.**
+
+- This is not a result about collaborative reasoning. No reply was made and no grade was read.
+- The power is an upper bound. The 240 requests on the v4 tasks include runs whose first change was good. The replay does not use these runs, so its power is lower.
+- The runs come from a rented card with two engine slots. A replay on the home card must state this.
+
+No replay started. The card use of this page is zero.
