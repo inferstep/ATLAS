@@ -120,6 +120,7 @@ Decisions of Isaac on 2026-12-24:
 
 Eight switches now have the research setting `ATLAS_SWITCHES_ON`, which turns them on by name for a test. GF-1521 (item A of GF-1514) added it.
 The eight are `PlanElement`, `SessionRuleGate`, `SessionRowRepair`, `MaskingTuned`, `ShortToolView`, `ApplyGate`, `SyntaxCheck` and `LoopChecks`.
+[The count of the small parts](small-parts-count.md) gives the number of tasks in which each of the eight can act.
 GF-1527 (part 2 of GF-1521) makes it possible to start `EvidenceChain` and the context method together.
 That part is needed only when GF-1437 and GF-1498 both give a Gain.
 The [count of the long replies](session-index-request-place.md) is the reason for the newest rule of `SessionRank`. The [harm test of this rule](session-index-repaired-replay-results.md) gave NO HARM, so `SessionRank` can join the integrated round.

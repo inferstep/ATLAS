@@ -1,6 +1,6 @@
 # In how many tasks can each small part act
 
-Rules written on 2026-12-25, before the count. This page has no result yet.
+Rules and count of 2026-12-25. The rules were in a commit before the count.
 [Issue #1199](https://github.com/inferstep/ATLAS/issues/1199) holds the decision that comes after the integrated rounds.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 7, section 7.8).
 
@@ -8,6 +8,10 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 
 A part that acts in too few tasks cannot show a gain in a round. The round then uses its GPU hours and says nothing about the part.
 This page gives the count for each part on the same stored runs. No model answers a request for this page.
+
+**Answer.** Five parts act in four or more tasks: `ShortToolView` (33), `MaskingTuned` (27), `PlanElement` (18), `ApplyGate` (11) and `LoopChecks` (5).
+Three parts are below four: `SyntaxCheck` (3), `SessionRuleGate` (0) and `SessionRowRepair` (0).
+`PlanElement` needs the compiled prompt. `MaskingTuned` acted in no request with a packet.
 
 ## Words
 
@@ -85,6 +89,74 @@ This is a hypothesis. A separate row counts the requests with a packet in which 
 
 The author had not counted an act of a part in the runs of the source before these rules were in a commit.
 
+## Result
+
+| Part and case | Runs with an act | Undelivered runs with an act | Tasks with an act | Tasks with an act in an undelivered run | Class |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `MaskingTuned`, context method off | 138 | 61 | 44 | 27 | four or more |
+| `MaskingTuned`, context method full | 108 | 52 | 41 | 26 | four or more |
+| `MaskingTuned`, context method full, only requests with a packet | 0 | 0 | 0 | 0 | below four |
+| `ShortToolView` | 300 | 102 | 60 | 33 | four or more |
+| `LoopChecks` | 6 | 5 | 6 | 5 | four or more |
+| `LoopChecks`, only repeated output | 3 | 2 | 3 | 2 | below four |
+| `LoopChecks`, only a repeated tool call | 3 | 3 | 3 | 3 | below four |
+| `ApplyGate` | 40 | 21 | 20 | 11 | four or more |
+| `SyntaxCheck` | 9 | 4 | 4 | 3 | below four |
+| `SessionRuleGate`, typed rules | 0 | 0 | 0 | 0 | below four |
+| `SessionRowRepair` | 0 | 0 | 0 | 0 | below four |
+| `PlanElement`, context method full | 75 | 34 | 35 | 18 | four or more |
+
+The 300 runs have 60 tasks and 6,815 stored requests. 102 runs of 33 tasks are undelivered, so 33 is the largest possible main number.
+
+- **The hypothesis on `MaskingTuned` agrees with the count.** With the settings of `full`, 530 requests had a packet. `MaskingTuned` changed none of them. It changed 135 requests with no packet. With the context method off, it changed 665 requests.
+- **`LoopChecks` is near the limit.** It has five tasks only when the two kinds of a loop are added. Each kind alone is below four.
+- **`PlanElement`.** Each of the 75 runs with a packet had a plan in one or more requests. Four of the 530 requests with a packet had no plan. This page does not look for the cause, because it changes no number of the table.
+- **Replies that the endpoint cannot read.** There are 12, in 11 runs. The record of each of them has no reply text, so a check of the reply had nothing to read. The checks of the requests did run.
+
+### The parts and cases below four
+
+The text here removes no part, and it does not say that a part has no use. It says what a task must have.
+The author looked for these conditions in the same runs after the count. That look was not a part of the rules, and it changes no class.
+
+| Part or case | A task gives it a chance when | Can the tasks of the development split v4 have this? |
+| --- | --- | --- |
+| `SyntaxCheck` | The model writes a full Python file that does not parse. V3 has no parser for another language. | Yes, in few tasks: 4 of 60, and 3 of them in undelivered runs. |
+| `SessionRuleGate` | The user types a rule in one of [the two forms](session-gates.md#the-rule-sentences), and the model makes a call against it. | Not as they are now. No typed message of the 60 tasks has one of the two forms. In 51 tasks, a typed message has words such as "do not" in another form. |
+| `SessionRowRepair` | The session writes a Python function or class, and a later reply defines the same name in another file. | Possibly. In 53 tasks, a run changed two or more Python files. In no run did the check find a second definition. |
+| `LoopChecks`, repeated output | The model repeats the same text many times in its reply or in the argument of a tool call. | Yes, in few tasks: 3 of 60. No property of a task is known that causes it. |
+| `LoopChecks`, a repeated tool call | The model sends the same call three times in sequence, and the first two results are the same. | Yes, in few tasks: 3 of 60. |
+| `MaskingTuned` with a packet | The compiled prompt and the switch keep a different number of newest steps. | Probably not. The count agrees with the hypothesis that the program gives the same number for each task. |
+
+### What part 2 must decide
+
+Part 2 of this work registers the integrated round. It must decide these points with the numbers above:
+
+1. **The parts of the round.** `ShortToolView`, `MaskingTuned`, `ApplyGate` and `LoopChecks` pass the start rule on these runs. `PlanElement` passes it only when the compiled prompt is in the combination.
+2. **The three parts below four.** Part 2 can add tasks or typed rules that give them a chance, or it can start the round without such tasks. Without them, the expected class of these parts is "Not tested".
+3. **`MaskingTuned` together with the compiled prompt.** The part then acts only in requests with no packet. Part 2 must decide if this is enough, and it must say so in the registration.
+4. **`LoopChecks`.** Its margin is one task. Part 2 must decide if the round needs more tasks for it.
+
+The results page of the round repeats this count on its own runs. That second count decides the class of each part, and not this page.
+A part with the class "Not tested" leaves release 4.0 only when Isaac approves it by name.
+
+### Order and records
+
+| Fact | Value |
+| --- | --- |
+| Commit of the rules, the replay test, the count script and its test | `aee8501f9e385833475bbee5376cf41f010e4cad`, 2026-12-25 18:39:11 UTC |
+| Start of the first count on the source | 2026-12-25 18:40:01 UTC |
+| Pass 1 | 18:40:01 to 19:18:36 UTC, 300 lines, no fault |
+| Pass 2 | 19:18:36 to 20:08:07 UTC, 300 lines, no fault |
+| Check against the manifest of the round | Passed before pass 1 and after pass 2: 8,426 files |
+| SHA-256 of `small_parts_count.py` | `cba289910b9d62ebd7da2804f5f979c26f1f77f6192db55d8dcda737172ec818` |
+| SHA-256 of the output of pass 1 | `e0c127a9ba4b0a0caa09053003ea31588d740fcefaa733fc88fc9fb6c23e4835` |
+| SHA-256 of the output of pass 2 | `c887eeff4b92aca941b602b54203fd2b0929abab46c143b48ebfc6499409b2a6` |
+| SHA-256 of each output after its lines are sorted | `d3aa4f4aff1511dbe2999e3b3d4a813c6145183ff6cf8531915f1527056f2932`, equal for the two passes |
+
+The runs of a pass end in a different order each time, so only the sorted outputs are equal.
+The two passes used the program and the V3 service of the commit of the rules. The rules have no amendment.
+The records and the outputs stay private.
+
 ## How to repeat the count
 
 The replay test is `TestSmallPartsReplay` in `services/proxy/internal/endpoint/small_parts_replay_test.go`. It writes one JSON line for each run.
@@ -95,7 +167,7 @@ It needs these settings:
 | `ATLAS_COMPILED_PROMPT_REPLAY_RUNS` | The folder of the runs |
 | `ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS` | The output file of the pass |
 | `ATLAS_COMPILED_PROMPT_REPLAY_ENGINE` | The address of a llama.cpp server with the model of the round. It only counts tokens. |
-| `ATLAS_SYNTAX_REPLAY_V3` | The address of the V3 service of this commit, on Python 3.13. It only parses files. |
+| `ATLAS_SYNTAX_REPLAY_V3` | The address of the V3 service, on Python 3.13. It only parses files. |
 
 ```bash
 cd services/proxy
