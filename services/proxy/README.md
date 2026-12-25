@@ -110,6 +110,7 @@ Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scop
 
 The switch `PlanElement` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
 and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
+Its gain is not measured. A replay for harm with an earlier form of that message has the outcome NO HARM ([result](../../docs/reports/4.0/plan-element-replay-results.md)).
 
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
 A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
