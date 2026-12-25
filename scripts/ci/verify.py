@@ -85,6 +85,10 @@ FIXES = {
     "shellcheck": "Fix the line shellcheck names. Its code (SCnnnn) is explained at https://www.shellcheck.net/wiki/.",
     "workflow-yaml": "Fix the YAML at the line shown.",
     "dockerfile-sources": "A Dockerfile copies a path that is not there. Fix the COPY line or add the file.",
+    "repeated-text": (
+        "Define a constant with a clear name for the text and use it in each place. For a frozen file"
+        " whose checksum is published, add an exception with its reason to sonar-project.properties."
+    ),
     "code-health": "Split the function or file it names (docs/project/CODE_STYLE.md). For a stale baseline entry, run `python scripts/ci/code_health.py --update` or lower or delete the entry in .github/code-health-baseline.json.",
 }
 FIXES.update(dict.fromkeys(COMPOSE_GATES, "Run `docker compose -f <files> config` and fix the key it rejects."))
@@ -217,7 +221,7 @@ def hadolint_notes(changed: list[str]) -> list[str]:
     return ["note hadolint (reports, does not fail):"] + ["  " + line for line in lines] if lines else []
 
 
-def gates_to_run(pr, changed: list[str], full: bool) -> list:
+def gates_to_run(pr, changed: list[str], full: bool, merge_base: str) -> list:
     """The gate objects for this change, in the order they run."""
     names, suites = select(changed, full)
     gates = pr._gates(suites or (CONTRACTS_SUITE,))
@@ -231,6 +235,8 @@ def gates_to_run(pr, changed: list[str], full: bool) -> list:
         run.append(pr.Gate("go-proxy-changed-tests", ("go", "test", "-count=1", "-run", pattern, "./..."),
                            cwd=ROOT / "services" / "proxy", available=lambda: shutil.which("go") is not None,
                            unavailable_reason="Go is not installed", env=gates["go-proxy-vet"].env))
+    if any(p.endswith(".py") for p in changed):
+        run.append(pr.Gate("repeated-text", (sys.executable, "scripts/ci/repeated_text.py", "--base", merge_base)))
     if any(p.endswith((".go", ".py")) for p in changed):
         run.append(pr.Gate("code-health", (sys.executable, "scripts/ci/code_health.py")))
     return run
@@ -271,7 +277,7 @@ def main() -> int:
         return 0
     print(f"verify: {len(changed)} changed file(s) against {args.base} (merge base {merge_base[:7]})")
     pr = load_gates_module()
-    failed = run_gates(pr, gates_to_run(pr, changed, args.full))
+    failed = run_gates(pr, gates_to_run(pr, changed, args.full, merge_base))
     for line in skipped_integration(changed):
         print(line)
     print("\n".join(advisory(changed, args.base)) or "ok   advisory checks: nothing to report")
