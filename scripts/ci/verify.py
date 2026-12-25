@@ -47,12 +47,16 @@ SUITES_BY_PATH = (
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
     # The tests of both suites read the workflows, actions and settings under .github/.
     (".github/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
-    # The tests of both suites read files under docs/ and deploy/.
-    ("docs/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
+    # With --full, select() adds the infrastructure tests that can read a page.
+    ("docs/", (CONTRACTS_SUITE,)),
+    # The tests of both suites read files under deploy/.
     ("deploy/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     (PROXY, ("tests/e2e",)),
 )
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
+# A test file that can read a page under docs/ has one of these texts: it names
+# the folder, or it lists all tracked files.
+DOCUMENT_READER_TEXTS = ("docs/", '"docs"', "ls-files")
 # A file that sends a request to the agent must be on this test's list of
 # senders, with the task mode it declares.
 AGENT_ENDPOINT = "/v1/agent"
@@ -132,6 +136,8 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str]]:
     gates = [name for covers, names in rules if any(map(covers, changed)) for name in names]
     suites = [suite for prefix, group in SUITES_BY_PATH if any(p.startswith(prefix) for p in changed)
               for suite in group if full or suite not in SLOW_SUITES]
+    if full and INFRASTRUCTURE_SUITE not in suites and any(p.startswith("docs/") for p in changed):
+        suites += infrastructure_tests_that_read_documents()
     # A changed test file is run itself, whatever its suite. An integration
     # test file is not run here; tests_counted.py's groups run it in CI.
     integration = integration_groups()
@@ -142,6 +148,13 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str]]:
     if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
         suites.append(PLAN_GUARD)
     return list(dict.fromkeys(gates)), list(dict.fromkeys(suites))
+
+
+def infrastructure_tests_that_read_documents() -> list[str]:
+    """The test files of tests/infrastructure that can read a page under docs/."""
+    files = sorted((ROOT / INFRASTRUCTURE_SUITE).rglob("test_*.py"))
+    return [file.relative_to(ROOT).as_posix() for file in files
+            if any(text in file.read_text(encoding="utf-8") for text in DOCUMENT_READER_TEXTS)]
 
 
 def skipped_integration(changed: list[str]) -> list[str]:

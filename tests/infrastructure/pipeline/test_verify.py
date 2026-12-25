@@ -67,8 +67,6 @@ def verify():
                  id="the test that lists the senders is not added when its suite already runs"),
     pytest.param(["docs/project/gates.md"], False, [], ["tests/contracts"],
                  id="a document runs the contract tests"),
-    pytest.param(["docs/project/gates.md"], True, [], ["tests/infrastructure", "tests/contracts"],
-                 id="a document with --full runs both suites that read documents"),
     pytest.param(["docs/project/plan-4.0/x.md"], False, [], ["tests/contracts", PLAN_GUARD],
                  id="a file under the local plan folder runs the plan guard"),
     pytest.param(["docs/project/plan-4.0"], False, [], ["tests/contracts", PLAN_GUARD],
@@ -97,6 +95,17 @@ def verify():
 ])
 def test_a_change_picks_the_gates_and_suites_that_cover_its_files(verify, changed, full, gates, suites):
     assert verify.select(changed, full) == (ALWAYS + gates, suites)
+
+
+def test_a_document_with_full_runs_only_the_infrastructure_tests_that_can_read_it(verify):
+    _, suites = verify.select(["docs/project/gates.md"], True)
+
+    assert "tests/contracts" in suites
+    assert "tests/infrastructure" not in suites
+    # This test reads each tracked file and does not name docs.
+    assert "tests/infrastructure/supply/test_no_committed_secrets.py" in suites
+    assert "tests/infrastructure/nightly/test_nightly_server_unit.py" in suites
+    assert "tests/infrastructure/sandbox/test_execution_resource_contract.py" not in suites
 
 
 def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
