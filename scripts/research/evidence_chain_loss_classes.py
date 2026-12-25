@@ -21,7 +21,8 @@ from grading import GraderState
 from phase0_compare import STRATA, measure, table_header, table_row
 from status_line_history import STATUS_LINE
 
-LOSS_CLASSES = ("error", "delivered", "correct work that a limit ended", "false claim", "limit on wrong work")
+LOSS_CLASSES = ERROR, DELIVERED, LIMIT_ON_CORRECT_WORK, FALSE_CLAIM, LIMIT_ON_WRONG_WORK = (
+    "error", "delivered", "correct work that a limit ended", "false claim", "limit on wrong work")
 LAST_CHECKS = ("none", "no collected test", "failed test", "no class",
                "passed test, meaningful", "passed test, not meaningful")
 ACTIONS = ("block", "repair start", "replaced change", "completion note")
@@ -32,8 +33,8 @@ PLACES = AT_ACTION, BEFORE_ACTIONS, NOT_DECIDED = "at an action of the chain", "
 
 # The numbers of docs/reports/4.0/integrated-round-evidence-chain.md for bare, level1 and chain.
 PUBLISHED = {
-    "error": [6, 0, 1], "delivered": [190, 198, 201], "correct work that a limit ended": [0, 0, 0],
-    "false claim": [80, 84, 76], "limit on wrong work": [24, 18, 22],
+    ERROR: [6, 0, 1], DELIVERED: [190, 198, 201], LIMIT_ON_CORRECT_WORK: [0, 0, 0],
+    FALSE_CLAIM: [80, 84, 76], LIMIT_ON_WRONG_WORK: [24, 18, 22],
     "a meaningful result before the first claim": [162, 161, 164], "test results with no class": [24, 17, 106],
     "bare and level1: harmed, recovered": [21, 29], "level1 and chain: harmed, recovered": [14, 17],
     "replaced repairs": [45],
@@ -56,12 +57,12 @@ def loss_class(row, records):
     """Give the first class of the registered calculation that fits the run."""
     run = measure(row, records)
     if run.unverified:
-        return "error"
+        return ERROR
     if run.delivered:
-        return "delivered"
+        return DELIVERED
     if run.grader_state == GraderState.PASS:
-        return "correct work that a limit ended"
-    return "false claim" if run.false_completion else "limit on wrong work"
+        return LIMIT_ON_CORRECT_WORK
+    return FALSE_CLAIM if run.false_completion else LIMIT_ON_WRONG_WORK
 
 
 def after_last_change(turns):
@@ -205,7 +206,7 @@ def compare_pairs(base, on):
     """Give (name from PAIRS, base run, other run) of the runs with the same task and seed."""
     by_pair = {(run.row["task"], run.row["seed"]): run for run in base}
     pairs = [(by_pair[run.row["task"], run.row["seed"]], run) for run in on]
-    return [(PAIRS[off.loss == "delivered", run.loss == "delivered"], off, run) for off, run in pairs]
+    return [(PAIRS[off.loss == DELIVERED, run.loss == DELIVERED], off, run) for off, run in pairs]
 
 
 # The tables.
@@ -296,7 +297,7 @@ def main():
                   {"Repairs": Counter(HIDDEN_CHECKS[tuple(checks) if checks else None] for _, checks in repairs)})
     print(f"\nRequests with a replaced repair: {len({request_id for request_id, _ in repairs})}")
     print_columns("Last check before a false claim", LAST_CHECKS, {
-        name: Counter(last_check(run.turns) for run in runs if run.loss == "false claim") for name, runs in arms.items()})
+        name: Counter(last_check(run.turns) for run in runs if run.loss == FALSE_CLAIM) for name, runs in arms.items()})
 
     places = {place: Counter() for place in PLACES}
     for name, off, on in compare_pairs(arms["level1"], arms["chain"]):
