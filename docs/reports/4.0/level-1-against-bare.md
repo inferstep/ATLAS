@@ -135,6 +135,7 @@ It compares this place with the stored start times. The start times have no part
 ## Results: Level 1 against bare
 
 This section is exploratory. The numbers come from the [output of the script](#output-of-the-script).
+The other results sections use the same output. Some differences and sums are calculated from its values. Other sources have a link.
 
 | Measure | `bare` | `level1` |
 | --- | ---: | ---: |
