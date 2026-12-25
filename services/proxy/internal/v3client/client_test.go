@@ -278,47 +278,6 @@ func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	}
 }
 
-// The first_reply object goes out in the shape the V3 service reads: the
-// service's own test posts the same fixture. A request without one sends no
-// first_reply key, so the 3.x callers send what they sent before.
-func TestGenerateStreamingSendsTheFirstReply(t *testing.T) {
-	var got []map[string]interface{}
-	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		got = append(got, body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
-	})
-	defer srv.Close()
-	fixture, err := os.ReadFile("../../../v3-service/testdata/first_reply_request.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want interface{}
-	if err := json.Unmarshal(fixture, &want); err != nil {
-		t.Fatal(err)
-	}
-	score := -1.5
-	reply := &wire.V3FirstReply{Code: "print(\"total\")\n", GatesPassed: true, Score: &score, DeliverThreshold: &score}
-
-	for _, req := range []wire.V3GenerateRequest{{FirstReply: reply}, {}} {
-		if _, err := GenerateStreaming(context.Background(), srv.URL, "", req, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if len(got) != 2 {
-		t.Fatalf("%d requests reached the service, want 2", len(got))
-	}
-	if !reflect.DeepEqual(got[0]["first_reply"], want) {
-		t.Errorf("sent first_reply %v, want the fixture %v", got[0]["first_reply"], want)
-	}
-	if v, ok := got[1]["first_reply"]; ok {
-		t.Errorf("a request with no first reply sent first_reply=%v", v)
-	}
-}
-
 // The turn object goes out in the shape the V3 service reads: the service's
 // own test posts the same request file.
 func TestGenerateStreamingSendsTheTurn(t *testing.T) {

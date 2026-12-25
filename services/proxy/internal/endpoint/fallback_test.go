@@ -664,19 +664,20 @@ func checkOverflowCutWithChecks(t *testing.T, stream bool) {
 	}
 }
 
-// With masking, the checks and the candidates on (Level 2), the engine gets the masked body of an overflow
+// With masking, the checks and the evidence chain on (Level 2), the engine gets the masked body of an overflow
 // request. The V3 service gets its request after the reply, with the file text that the client sent.
-func TestOverflowMaskedWithCandidates(t *testing.T) {
-	eachWireFormat(t, checkOverflowMaskedWithCandidates)
+func TestOverflowMaskedWithTheEvidenceChain(t *testing.T) {
+	eachWireFormat(t, checkOverflowMaskedWithTheEvidenceChain)
 }
 
-func checkOverflowMaskedWithCandidates(t *testing.T, stream bool) {
+func checkOverflowMaskedWithTheEvidenceChain(t *testing.T, stream bool) {
 	const removed = "[result removed: read of old.py, 301 lines]"
 	var steps []map[string]any
 	steps = append(steps, numberedRead("call_1", "old.py", 300)...)
 	steps = append(steps, numberedRead("call_2", "b.txt", 1)...)
 	steps = append(steps, numberedRead("call_3", "c.txt", 1)...)
 	steps = append(steps, numberedRead("call_4", "d.txt", 1)...)
+	steps = append(steps, failedTests(1)...)
 	// The first 2 messages of the recorded request are the system prompt and the task.
 	body := recordedRequest(t, 2, stream, steps...)
 	const output = 1024              // max_completion_tokens of the recorded request
@@ -686,7 +687,7 @@ func checkOverflowMaskedWithCandidates(t *testing.T, stream bool) {
 	engine := &recordingEngine{replies: []string{engineWire(t, reply, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
 	service := newStandInService(t, newFile(serviceTotal))
 	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: window,
-		Candidates: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}}, engine)
+		EvidenceChain: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}}, engine)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 
@@ -705,9 +706,9 @@ func checkOverflowMaskedWithCandidates(t *testing.T, stream bool) {
 		t.Errorf("engine got the old result %.60q and %d tokens for a window of %d", messages[3]["content"], len(engine.chats[0]), window)
 	}
 	sent := service.requests[0]
-	if sent.FilePath != "total.py" || sent.FirstReply == nil || sent.FirstReply.Code != modelTotal ||
+	if sent.FilePath != "total.py" || sent.BaselineCode != versionOfTotal(1) || len(sent.Turn.Failures) != 1 ||
 		strings.Count(sent.ProjectContext["old.py"], "private request text") != 300 {
-		t.Errorf("the service got %+v, first reply %+v", sent, sent.FirstReply)
+		t.Errorf("the service got %+v with turn %+v", sent, sent.Turn)
 	}
 	all := drainEvents(t, sub)
 	if len(stageEvents(all, "mask", "overflow_masked")) != 1 || len(stageEvents(all, "level", "level_down")) != 0 {

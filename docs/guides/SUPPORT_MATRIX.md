@@ -100,10 +100,11 @@ sandbox. For its languages, see the
 | Path | Level | Validation |
 |---|---|---|
 | Direct agent of release 3.x (tools, permissions, sandbox verify) | Removed | Release 4.0 does not install it. The coding client owns the tools ([ADR 0015](../adr/0015-the-agent-loop-is-deleted.md)) |
-| V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
+| V3 candidate selection in `atlas-endpoint` | Removed | Release 4.0 makes no candidates ([ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md)) |
+| V3 repair after a failed test (`ATLAS_EVIDENCE_CHAIN`, off by default) | Research-only | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
 | Candidate scoring of release 3.x | Removed | Release 4.0 scores no candidate and does not install a scoring service ([ADR 0014](../adr/0014-the-lens-is-removed.md)) |
 | ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
-| Call-graph reasoning (#39) | Preview | A part of V3 candidate selection (`ATLAS_CANDIDATES`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
+| Call-graph reasoning (#39) | Preview | A part of the V3 repair (`ATLAS_EVIDENCE_CHAIN`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
 | Benchmark/ablation stack (`ATLAS_V3_*`) | Research-only | Never read by the product runtime (contract-tested) |
 | IDE integration (VS Code and JetBrains) | Preview | Both: one file edit on screen on Linux x64 with the built package, the 4.0 endpoint and the real model, in VS Code 1.151.1 and IntelliJ IDEA 2026.1.3 ([report](../reports/4.0/extension-acceptance.md)). Not tested in an editor on macOS or Windows. VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3) |
 

@@ -3,7 +3,7 @@
 # ATLAS Architecture
 
 System architecture for ATLAS V3.1.8. The services are those of release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model.
-The client owns the tools and the workspace. The endpoint can send code changes to the V3 pipeline, which generates more candidates and selects one that passes its checks.
+The client owns the tools and the workspace. After a failed test at the client, the endpoint can send a code change to the V3 pipeline for a repair.
 
 ---
 
@@ -14,7 +14,7 @@ graph LR
     User["User"] --> Client["coding client\n(OpenCode, editor extension)"]
     Client -->|"/v1/chat/completions"| Endpoint["atlas-endpoint\n:8090"]
     Endpoint --> LLM["llama-server\n:8080"]
-    Endpoint -.->|"ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
+    Endpoint -.->|"ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
     V3Service --> LLM
 
     style User fill:#333,color:#fff
@@ -65,7 +65,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
-| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.). The endpoint calls it only when `ATLAS_CANDIDATES=true`. |
+| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PR-CoT, Refinement, etc.). The endpoint calls it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`. |
 
 Release 3.x also ran `atlas-proxy` (the agent loop on `/v1/agent`), `sandbox` (the code runner on host port 30820), and `geometric-lens`.
 [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them from the stack. To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](../guides/OPERATIONS.md#an-upgrade-from-31x).
@@ -86,7 +86,7 @@ The client owns the tools and the workspace. The endpoint runs no tool, and it h
 
 The client runs each tool call and sends the result in its next request.
 
-When `ATLAS_CANDIDATES=true`, the endpoint also sends each code write or edit of a reply that passed its checks to v3-service (`POST /v3/generate`).
+When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint also sends a code write or edit after a failed test to v3-service (`POST /v3/generate`). The reply must pass its checks first.
 The service can return a new file. The endpoint puts that file in the tool call when the new message passes the form check. Section 4 describes the pipeline.
 
 | Route | API key | Purpose |
@@ -107,7 +107,9 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 ## 4. V3 Pipeline (Inner Layer)
 
-The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write or edit of a code file of Tier 2 or above (section 3). The pipeline has four phases with early exits at every stage.
+The endpoint calls the pipeline only when `ATLAS_EVIDENCE_CHAIN=true`, for a write or edit of a code file of Tier 2 or above after a failed test at the client (section 3). Its requests start at PR-CoT or at Refinement.
+
+> **No candidate step in release 4.0.** The endpoint starts no stage before PR-CoT ([ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md)). The service still has the code of these stages: Probe, Allocation, PlanSearch, DivSampling, Budget Forcing and the selection. The text below describes them.
 
 > **No sandbox in release 4.0.** V3 calls no sandbox and runs no code. Its check of a candidate is the parse check: it parses Python in its own process and checks no other language. No install runs a sandbox since #1146.
 
@@ -161,7 +163,7 @@ With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
 
 **Phase 1: Constraint-Driven Generation**
 
-**V3 always runs.** Planning and candidate generation run on every request the routing rules send to them: a file of Tier 2 or above, `ATLAS_CANDIDATES=true` on the endpoint, and a session not iterating on a file it just watched fail. No request field turns either off. `bypass_v3`, `v3_mode` and `feasibility_mode` were removed, and a request that asks for V3 off, planner-only or `enforce` is a 400, never a quiet run under another system. A measurement without V3 takes a research build.
+**No request of the endpoint starts this phase.** It runs for a request with `first_reply`, and the endpoint sends none ([API.md](API.md)). No request field turns the phase off. `bypass_v3`, `v3_mode` and `feasibility_mode` were removed, and a request that asks for V3 off, planner-only or `enforce` is a 400, never a quiet run under another system. A measurement without V3 takes a research build.
 
 - **PlanSearch** generates structurally different implementation plans by extracting distinct constraint sets — one per allocated candidate slot the probe did not already fill (k-1). Its plan-construction and code-generation steps fan out across worker threads (`_fan_out` in `services/v3-service/stages/plan_search.py`), which makes it the only V3 stage that dispatches inference off the request thread. A worker inherits no ContextVar and no local from its parent, so request-scoped state reaches it on the request-scoped `LLMAdapter` — the same carrier as the cancellation scope. That is where the identity each inference call is sent under lives (`LLMAdapter.request_identity`); the header resolver takes no ContextVar fallback, because in a worker a fallback reads as "no request" and silently strips attribution. A PlanSearch call that cannot reach the model at all raises `PlanSearchInfrastructureError` rather than returning a short candidate list: DivSampling still backfills the slots below, and an empty batch and a refused one are otherwise indistinguishable downstream.
 - **DivSampling** applies perturbation diversity: 4 roles (competitive_programmer, systems_engineer, mathematician, pragmatist) + 4 instructions (step_by_step, edge_case_first, complexity_aware, constraint_driven) + 4 styles (functional, pythonic, optimize_iteratively, structured)
@@ -317,7 +319,7 @@ sequenceDiagram
 ```
 
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
-When `ATLAS_CANDIDATES=true`, the endpoint can send a write or edit of a code file to v3-service before it streams the reply (sections 3 and 4).
+When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint can send a write or edit of a code file after a failed test to v3-service before it streams the reply (sections 3 and 4).
 
 The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
 When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.

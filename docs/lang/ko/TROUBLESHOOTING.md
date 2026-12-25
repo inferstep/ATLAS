@@ -518,7 +518,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ## V3 파이프라인 문제
 
-이 절은 `ATLAS_CANDIDATES=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
+이 절은 `ATLAS_EVIDENCE_CHAIN=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
 
 ### Curses 하단 행 `addwstr() returned ERR`
 

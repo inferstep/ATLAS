@@ -532,31 +532,6 @@ func TestARepairCallKeepsThePacketAndItsAddedMessage(t *testing.T) {
 	}
 }
 
-func TestATextRepairKeepsThePacketAndItsAddedMessage(t *testing.T) {
-	engine, chats := startEngineWithReplies(t, streamedReply(t, correctionReply.Content).body, streamedReply(t, inventedSummary).body,
-		streamedReply(t, contentToCome).body, streamedReply(t, fullAnswer).body)
-	server := compactionServer(t, ChatCompletions{
-		Logger: slog.New(slog.DiscardHandler), Masking: true, ContextTokens: 32768, CompiledPrompt: true, FormChecks: true, TextGates: true,
-		Sessions:  session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction}),
-		Transport: engineAt(t, engine),
-	})
-
-	// The text gate reads only the replies of a client whose tools match the profile.
-	tools := `[{"type":"function","function":{"name":"read","parameters":{"type":"object","properties":{"path":{},"offset":{},"limit":{}}}}}]`
-	for _, body := range afterCompaction(t, tools) {
-		sendRecognized(t, server, body)
-	}
-
-	<-chats
-	<-chats
-	first, _ := messagesOf(t, <-chats)
-	repair, packet := messagesOf(t, <-chats)
-	checkCarried(t, packet)
-	if !slices.Equal(repair[:len(repair)-1], first) || !strings.Contains(repair[len(repair)-1], contentToCome) {
-		t.Errorf("the repair call must have the messages of the first call and then its added message:\n%s", strings.Join(repair, "\n"))
-	}
-}
-
 // engineAt sends each engine call to the test engine. compactionServer sets an address that does not exist.
 func engineAt(t *testing.T, engine *httptest.Server) http.RoundTripper {
 	t.Helper()

@@ -14,13 +14,13 @@ func TestContextMethodSetsOnlyItsSwitches(t *testing.T) {
 	full := []string{"CompiledPrompt", "SessionScope", "SessionRank", "SessionRecall"}
 	for value, turnedOn := range map[string][]string{"": nil, "off": nil, "layer1": layer1, "full": full} {
 		t.Setenv("ATLAS_CONTEXT_METHOD", value)
-		want := productHandler("", "", "", 1, candidates{})
+		want := productHandler("", "", "", 1)
 		for _, name := range turnedOn {
 			reflect.ValueOf(&want).Elem().FieldByName(name).SetBool(true)
 		}
 
-		method, err := contextMethodSetting(false, false)
-		got := productHandler("", "", "", 1, candidates{})
+		method, err := contextMethodSetting(false)
+		got := productHandler("", "", "", 1)
 		setContextMethod(&got, method)
 
 		got.ClientKey, want.ClientKey = nil, nil // Functions are never equal.
@@ -38,7 +38,7 @@ func TestNoSwitchIsOnWithoutAResearchSetting(t *testing.T) {
 		if absent {
 			os.Unsetenv("ATLAS_SWITCHES_ON")
 		}
-		got, want := productHandler("", "", "", 1, candidates{}), productHandler("", "", "", 1, candidates{})
+		got, want := productHandler("", "", "", 1), productHandler("", "", "", 1)
 
 		err := applyResearchSettings(&got)
 
@@ -62,7 +62,7 @@ var waitingSwitches = []string{
 func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
 	for _, name := range waitingSwitches {
 		t.Setenv("ATLAS_SWITCHES_ON", " "+name+" ")
-		got, want := productHandler("", "", "", 1, candidates{}), productHandler("", "", "", 1, candidates{})
+		got, want := productHandler("", "", "", 1), productHandler("", "", "", 1)
 		reflect.ValueOf(&want).Elem().FieldByName(name).SetBool(true)
 
 		err := setSwitchesOn(&got)
@@ -101,7 +101,6 @@ func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
 		{[]string{"ATLAS_CONTEXT_METHOD=layer2"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
 		{[]string{"ATLAS_CONTEXT_METHOD=true"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
 		{[]string{"ATLAS_CONTEXT_METHOD=layer1", "ATLAS_EVIDENCE_CHAIN=true"}, "ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true"},
-		{[]string{"ATLAS_CONTEXT_METHOD=full", "ATLAS_CANDIDATES=true"}, "ATLAS_CONTEXT_METHOD must be off when ATLAS_CANDIDATES is true"},
 		{[]string{"ATLAS_SWITCHES_ON=TextGates"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"TextGates\"; ` + knownSwitches},
 		{[]string{"ATLAS_SWITCHES_ON=ApplyGate,,LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
 		{[]string{"ATLAS_SWITCHES_ON=applygate"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"applygate\"; ` + knownSwitches},

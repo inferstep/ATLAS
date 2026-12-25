@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,47 +18,44 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-func TestCandidateSettings(t *testing.T) {
-	const names = "ATLAS_CANDIDATES ATLAS_V3_URL ATLAS_V3_MODEL_CALLS ATLAS_V3_CANDIDATES ATLAS_V3_REPAIRS"
+func TestServiceSettings(t *testing.T) {
+	const names = "ATLAS_V3_URL ATLAS_V3_MODEL_CALLS ATLAS_V3_REPAIRS"
 	for name, tc := range map[string]struct {
-		settings map[string]string
-		want     candidates
-		refused  bool
+		settings   map[string]string
+		wantURL    string
+		wantLimits wire.V3Limits
+		refused    bool
 	}{
-		"no setting: off": {},
-		"off, and the other settings are not read": {
-			settings: map[string]string{"ATLAS_CANDIDATES": "false", "ATLAS_V3_URL": "not an address", "ATLAS_V3_CANDIDATES": "0"}},
-		"on, with the start values of the service": {
-			settings: map[string]string{"ATLAS_CANDIDATES": "true"},
-			want:     candidates{on: true, url: "http://localhost:8070", limits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}}},
-		"on, with the smallest counts": {
-			settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_URL": "http://v3.test:9000/",
-				"ATLAS_V3_MODEL_CALLS": "0", "ATLAS_V3_CANDIDATES": "1", "ATLAS_V3_REPAIRS": "0"},
-			want: candidates{on: true, url: "http://v3.test:9000", limits: wire.V3Limits{ModelCalls: 0, Candidates: 1, Repairs: 0}}},
-		"a switch that is not true or false": {settings: map[string]string{"ATLAS_CANDIDATES": "maybe"}, refused: true},
-		"an address with no scheme":          {settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_URL": "localhost:8070"}, refused: true},
-		"model calls below zero":             {settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_MODEL_CALLS": "-1"}, refused: true},
-		"model calls not whole":              {settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_MODEL_CALLS": "1.5"}, refused: true},
-		"no candidate":                       {settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_CANDIDATES": "0"}, refused: true},
-		"repairs not a number":               {settings: map[string]string{"ATLAS_CANDIDATES": "true", "ATLAS_V3_REPAIRS": "two"}, refused: true},
+		"no setting": {
+			wantURL: "http://localhost:8070", wantLimits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}},
+		"the smallest counts": {
+			settings: map[string]string{"ATLAS_V3_URL": "http://v3.test:9000/", "ATLAS_V3_MODEL_CALLS": "0", "ATLAS_V3_REPAIRS": "0"},
+			wantURL:  "http://v3.test:9000", wantLimits: wire.V3Limits{ModelCalls: 0, Candidates: 6, Repairs: 0}},
+		"an address with no scheme": {settings: map[string]string{"ATLAS_V3_URL": "localhost:8070"}, refused: true},
+		"model calls below zero":    {settings: map[string]string{"ATLAS_V3_MODEL_CALLS": "-1"}, refused: true},
+		"model calls not whole":     {settings: map[string]string{"ATLAS_V3_MODEL_CALLS": "1.5"}, refused: true},
+		"repairs not a number":      {settings: map[string]string{"ATLAS_V3_REPAIRS": "two"}, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, setting := range strings.Fields(names) {
 				t.Setenv(setting, tc.settings[setting])
 			}
 
-			got, err := candidateSettings()
+			url, limits, err := serviceSettings()
 
-			if (err != nil) != tc.refused || got != tc.want {
-				t.Errorf("got %+v, error %v; want %+v, refused %v", got, err, tc.want, tc.refused)
+			if (err != nil) != tc.refused {
+				t.Fatalf("got error %v, want refused %v", err, tc.refused)
+			}
+			if !tc.refused && (url != tc.wantURL || limits != tc.wantLimits) {
+				t.Errorf("got %q %+v, want %q %+v", url, limits, tc.wantURL, tc.wantLimits)
 			}
 		})
 	}
 }
 
-// The command starts with the candidates off, also with a V3 address where no service runs and with a count
-// that the command refuses when the candidates are on. The V3 service gets no request.
-func TestTheEndpointStartsWithTheCandidatesOffAndSendsTheServiceNoRequest(t *testing.T) {
+// The command starts with the evidence chain off, also with a V3 address where no service runs and with a count
+// that the command refuses when the evidence chain is on. The V3 service gets no request.
+func TestTheEndpointStartsWithTheEvidenceChainOffAndSendsTheServiceNoRequest(t *testing.T) {
 	var serviceRequests atomic.Int32
 	service := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { serviceRequests.Add(1) }))
 	defer service.Close()
@@ -69,8 +67,8 @@ func TestTheEndpointStartsWithTheCandidatesOffAndSendsTheServiceNoRequest(t *tes
 	}
 	for name, settings := range map[string][]string{
 		"no switch setting":        {"ATLAS_V3_URL=" + service.URL},
-		"the switch is off":        {"ATLAS_CANDIDATES=false", "ATLAS_V3_URL=" + service.URL, "ATLAS_V3_CANDIDATES=0"},
-		"off and no service there": {"ATLAS_CANDIDATES=false", "ATLAS_V3_URL=" + stopped.URL},
+		"the switch is off":        {"ATLAS_EVIDENCE_CHAIN=false", "ATLAS_V3_URL=" + service.URL, "ATLAS_V3_REPAIRS=two"},
+		"off and no service there": {"ATLAS_EVIDENCE_CHAIN=false", "ATLAS_V3_URL=" + stopped.URL},
 	} {
 		engine, _ := newFakeEngine(t)
 
@@ -144,7 +142,7 @@ func TestTheEndpointSendsTheServiceTokenToTheV3Service(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		data, _ := json.Marshal(wire.V3GenerateResponse{Code: v3Code, Passed: true, PhaseSolved: "phase3"})
+		data, _ := json.Marshal(wire.V3GenerateResponse{Code: v3Code, Passed: true, PhaseSolved: "pr_cot"})
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "event: result\ndata: %s\n\ndata: [DONE]\n\n", data)
 	}))
@@ -154,15 +152,17 @@ func TestTheEndpointSendsTheServiceTokenToTheV3Service(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The first eight messages end with a failed check run. Only a failed test command starts a repair, so the check is pytest here.
+	recording = bytes.ReplaceAll(recording, []byte("python3 total.py"), []byte("pytest"))
 	var request map[string]any
 	if err := json.Unmarshal(recording, &request); err != nil {
 		t.Fatal(err)
 	}
-	request["messages"] = request["messages"].([]any)[:4]
+	request["messages"] = request["messages"].([]any)[:8]
 	request["stream"] = false
 	delete(request, "stream_options")
 
-	endpoint := startEndpoint(t, engine.URL, "ATLAS_CANDIDATES=true", "ATLAS_V3_URL="+v3.URL)
+	endpoint := startEndpoint(t, engine.URL, "ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_URL="+v3.URL)
 	status, reply := send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, request)
 
 	if status != http.StatusOK || !strings.Contains(reply, "int(line)") {
