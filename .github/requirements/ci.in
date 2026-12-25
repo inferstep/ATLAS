@@ -13,8 +13,8 @@ pyyaml
 ruff==0.17.8
 mypy==2.5.0
 yamllint
-# The gate `shellcheck`: CI and a local venv run the same ShellCheck (0.9.0).
-shellcheck-py==0.9.0.6
+# The gate `shellcheck`: CI and a local venv run the same ShellCheck (0.12.0).
+shellcheck-py==0.12.0.1
 
 # The build backend that pyproject.toml names. The job `Interfaces absent`
 # installs ATLAS with it, with pip's --no-build-isolation.

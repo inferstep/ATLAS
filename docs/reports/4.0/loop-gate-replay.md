@@ -1,6 +1,6 @@
 # Replay of the Level 1 loop checks
 
-The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off, and no command sets it.
+The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off by default. The research setting `ATLAS_SWITCHES_ON` can turn it on for a test.
 On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
 The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The counter check needs at least one number with three copies, so it does not cut one long number. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.

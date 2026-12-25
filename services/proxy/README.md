@@ -106,7 +106,7 @@ With it on, that message also has a short card with the facts of each earlier ta
 It also has the sentences of earlier user messages that can be rules for the complete session.
 When the new parts do not fit, the endpoint sends the message without them.
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-session-scope`.
-Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)).
+Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)). A replay for harm has the outcome NO HARM ([result](../../docs/reports/4.0/session-scope-replay-results.md)).
 
 The switch `PlanElement` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
 and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
