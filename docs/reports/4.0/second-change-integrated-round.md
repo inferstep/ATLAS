@@ -296,7 +296,8 @@ The program of this page imported two of these scripts. This addition records wh
 - `scripts/research/second_change_collaboration.py` stays on `dev`, because the later replay uses it.
 - It now holds the input table of `count` and three small functions that it imported before. `second_change_candidates.py` and `first_change_candidates.py` are under the tag `research/4.0/candidate-step`.
 - The sensitivity rows of `power` now also run in four processes.
-- The SHA-256 of the program is now `9580b7e41b79f608261e0dcae3d44ee0cd4879d265e64d2b0ad8ab849279cb92`. The earlier value stays in the text above.
+- Five texts that the program repeated are now constants.
+- The SHA-256 of the program is now `cb45fd5bc5e8fa7aebca92bec122334733b3c243b8d4230fa29dfcc71bfb288e`. The earlier value stays in the text above.
 
 The new program ran again on the same inputs:
 

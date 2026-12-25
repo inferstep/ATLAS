@@ -52,7 +52,7 @@ GF1273_MANIFEST_SHA256 = "1379af933fad8d73bae8a79e0afff4a4286a399ee1fd2a1865d653
 GF1273_CONTROL_SHA256 = "45c067c3b03d3f8591399fb0e4b6c160f4ae30367db1c0f8d73b21251c4fbc84"
 CLIENT_IMAGE_7 = "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
 CLIENT_IMAGE_17 = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
-RUN_LIST = "runs.jsonl"
+RUN_LIST, SUITE_LIST, MANIFEST_FILE = "runs.jsonl", "suite.json", "MANIFEST.sha256"
 INPUTS = (  # (stored test, kind of task, arm, SHA-256 of runs.jsonl), in the order of the command line of `count`
     ("Level 1 check, bare engine", FIRST, "a", "c0f8f084355e392e77878ee19a7bc64878e9f106e7f08ce137b70a9824569c55"),
     ("Level 1 check, endpoint", FIRST, "b", "592268ac052c1b346e3f544d830d660e44cf3be7aca6f2ac8b6611858529aec7"),
@@ -80,6 +80,8 @@ RUN_FIELDS = ("arm", "client_image", "requests_file", "run", "seed", "task")  # 
 
 MEANINGFUL = {"C2", "C3a", "C4"}  # the classes of a meaningful client test result
 VISIBLE_TEST, WHY_NOT_CLEAN, CLEAN_PAIRS = "visible test", "why not clean", "clean pairs"  # keys of the counts
+TOO_FEW_CHANGES, NO_OWN_REQUEST = "runs with fewer than two changes", "second changes with no own request"
+TASK_REQUESTS = "requests of each task"
 PLACEHOLDER = "The result of this command is not shown."
 TOOL_MESSAGE_FIELDS = {"role", "tool_call_id", "content", "name"}
 OUTCOME_LINE = re.compile(r"\d (passed|failed|errors?)\b|Traceback|AssertionError|\bFAILED\b|\bPASSED\b|Error\b")
@@ -287,8 +289,8 @@ def load_classifier(path):
 def stripped_suite(suite, digest, tasks, target):
     """A copy of the start folders, prompts and messages of the tasks, each file checked against suite.json.
     task.json keeps only stratum and runtime. Nothing of the grader or the controls is copied."""
-    require(sha256(suite / "suite.json") == digest, f"{suite} is not the registered suite")
-    entries = {entry["id"]: entry["files"] for entry in json.loads((suite / "suite.json").read_text())["tasks"]}
+    require(sha256(suite / SUITE_LIST) == digest, f"{suite} is not the registered suite")
+    entries = {entry["id"]: entry["files"] for entry in json.loads((suite / SUITE_LIST).read_text())["tasks"]}
     for task in tasks:
         for name, file_sha in entries[task].items():
             if name.startswith(("seed/", "messages/")) or name == "prompt.md":
@@ -352,8 +354,8 @@ def gf1273_rows(classifier, specs, folder, input_folders):
 def v4_rows(classifier, specs, calibration, v4_tasks):
     """The rows of all second changes of the 48 final calibrated bare runs, and the counts of the published
     all-request measure."""
-    require(sha256(calibration / "MANIFEST.sha256") == CALIBRATION_MANIFEST_SHA256, "the record manifest differs")
-    lines = (calibration / "MANIFEST.sha256").read_text().splitlines()
+    require(sha256(calibration / MANIFEST_FILE) == CALIBRATION_MANIFEST_SHA256, "the record manifest differs")
+    lines = (calibration / MANIFEST_FILE).read_text().splitlines()
     frozen = {path: digest for digest, path in (line.split("  ", 1) for line in lines)}
     require(frozen["./final/runs.jsonl"] == sha256(calibration / "final" / RUN_LIST), "the final run list differs")
     runs = run_rows(calibration / "final" / RUN_LIST)
@@ -374,7 +376,7 @@ def v4_rows(classifier, specs, calibration, v4_tasks):
             rows.append(request_row("Calibration of split v4, bare engine", V4, "a", row["task"], records,
                                     observations, texts, duplicates))
         else:
-            published["runs with fewer than two changes"] += 1
+            published[TOO_FEW_CHANGES] += 1
     return rows, published
 
 
@@ -434,7 +436,7 @@ def round_rows(classifier, specs, group_of, folder, name, runs, frozen):
     """The rows of the second changes of one arm folder of the integrated round, and the descriptions of each group."""
     arm = ROUND_ARMS[name]
     rows = []
-    facts = defaultdict(lambda: Counter({"runs with fewer than two changes": 0, "second changes with no own request": 0}))
+    facts = defaultdict(lambda: Counter({TOO_FEW_CHANGES: 0, NO_OWN_REQUEST: 0}))
     arrival_tasks, clean_arrival_tasks = defaultdict(set), defaultdict(set)
     for row in runs:
         path = f"{name}/{row['requests_file']}"
@@ -455,13 +457,13 @@ def round_rows(classifier, specs, group_of, folder, name, runs, frozen):
 
         changes = change_positions(records)
         if len(changes) < 2:
-            facts[group]["runs with fewer than two changes"] += 1
+            facts[group][TOO_FEW_CHANGES] += 1
             continue
         own = records_until_next_work(records, changes[1])
         if answered_request(own, changes[1], arm):
             rows.append(request_row(f"Integrated round, {name}", group, arm, task, own, observations, texts, duplicates))
         else:
-            facts[group]["second changes with no own request"] += 1
+            facts[group][NO_OWN_REQUEST] += 1
     descriptions = [{"arm": name, "group": group, **dict(sorted(facts[group].items())),
                      "tasks first arrivals": len(arrival_tasks[group]),
                      "tasks first arrivals, clean pairs": len(clean_arrival_tasks[group])}
@@ -529,7 +531,7 @@ def count(args):
         "selected requests of the second-change test": {f"{kind}, {name}": number
                                                         for (kind, name), number in sorted(selection.items())},
         "rows": table_rows(rows),
-        "requests of each task": requests_of_each_task(rows),
+        TASK_REQUESTS: requests_of_each_task(rows),
         "version 4, all requests": dict(sorted(published.items())),
         "planning bound": {"requests with a visible first-change test result": len(v4_visible),
                            "tasks": len({row["task"] for row in v4_visible}),
@@ -549,8 +551,8 @@ def round_groups(v3_list, v4_list):
 
 def count_round(args):
     classifier = load_classifier(args.classifier)
-    suite, manifest = args.round / "suite", args.round / "MANIFEST.sha256"
-    group_of = round_groups(args.v3_list, suite / "suite.json")
+    suite, manifest = args.round / "suite", args.round / MANIFEST_FILE
+    group_of = round_groups(args.v3_list, suite / SUITE_LIST)
     require(sha256(manifest) == ROUND_MANIFEST_SHA256, "the manifest of the round is not the registered one")
     frozen = {path: digest for digest, path in (line.split("  ", 1) for line in manifest.read_text().splitlines())}
     runs = {name: round_runs(args.round, name, group_of) for name in ROUND_ARMS}
@@ -568,7 +570,7 @@ def count_round(args):
     print(json.dumps({
         "rows": table_rows(rows),
         "descriptions": descriptions,
-        "requests of each task": requests_of_each_task(deciding),
+        TASK_REQUESTS: requests_of_each_task(deciding),
         "pooled sensitivity": {"group": "client image 17, all 60 tasks together", "groups": GROUPS},
     }, indent=1))
 
@@ -713,7 +715,7 @@ def sensitivity_rows(task_counts_of, pooled_group, pooled_groups):
 
 def print_power(path):
     stored = json.loads(Path(path).read_text())
-    counts = stored["requests of each task"]
+    counts = stored[TASK_REQUESTS]
     pooled = stored.get("pooled sensitivity",  # the counts file of `count` does not have this key
                         {"group": "image 7, first and new tasks together", "groups": [FIRST, NEW]})
     rows = power_rows(counts)
@@ -848,7 +850,7 @@ def check_round_rows():
                           ("a refused engine call", [*work, refused_call, engine_call])):
         rows, facts = rows_of("level1", records)
         assert not rows, name
-        assert facts["second changes with no own request"] == 1, name
+        assert facts[NO_OWN_REQUEST] == 1, name
         assert facts["first arrivals with no own request"] == 1, name
 
     try:
