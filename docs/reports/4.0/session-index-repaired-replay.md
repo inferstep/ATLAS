@@ -192,6 +192,32 @@ The test runs one time. It has no second run with other seeds or another sample.
 - **Cap.** The cap is 8 GPU hours, bookings included. If the cap stops the test, the outcome is INCONCLUSIVE.
 - **Before the last pair**, read only the counts and the faults. Do not start `score`.
 
+## Amendment before the first scored call
+
+Added on 2026-12-25 at 12:00 UTC. No scored call of this test exists at this time.
+It changes no sample, seed, order, measure, rule, engine setting, registered script or GPU cap.
+
+**The gate.** The [harm replay of the held compiled prompt](held-compiled-prompt-replay-results.md) has the outcome NO HARM.
+Its result page was merged on 2026-12-25 as commit `34d0eb35` ([#1910](https://github.com/inferstep/ATLAS/pull/1910)). So this test runs as registered.
+
+**Machine.** All 1,040 replies come from one rented machine.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 67922525, host id 721705, machine id 160487 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3 (`overlayfs` containerd store), 6.8.0-87-generic, 3.10.12 |
+| Price | 0.1370 dollars for each hour |
+
+- **Proof.** The machine passed the two-request proof of [rented-gpu-worker-check.md](rented-gpu-worker-check.md): 2 replies with 11,509 characters, and no difference from the reference of the development server.
+  The SHA-256 of the private proof rows is `b96e20ecbea5990601cd3e5ec4abdd60985095d6cfd463f2572f5adc167bc29c`.
+- **Commit.** The test uses the commit `0f9dd2c2495de886af2353e4a052dab03c3f3f22` of `dev`. It is the merge of this registration ([#1907](https://github.com/inferstep/ATLAS/pull/1907)).
+  On the machine, all 14 registered scripts and the manifest have the registered SHA-256.
+- **Python.** The [commands](#commands) name Python 3.12 on the development server. On the machine, Python 3.10.12 runs the replay command. The score runs on the development server with Python 3.12.
+- **Bookings.** A booking is one run of the booking script on the machine. The bookings of the test count for the cap of 8 GPU hours.
+- **Private data.** The machine gets the manifest, and no rows of an earlier test. We copy the records to the development server, check them and then destroy the machine.
+
 ## Limits
 
 - **Stored sessions.** The requests come from one client and one model file, in sessions with the switch off. With the switch on, the later requests can be different.
