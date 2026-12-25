@@ -7,6 +7,7 @@ docs/reports/4.0/session-index-repaired-replay.md is the registration. It has th
 
 "masking_replay.py select --switch session-rank" writes the first manifest, and "masking_replay.py run" makes the calls.
 select leaves out each request that an earlier replay used, and each copy of another request.
+It also leaves out each request where the switch changes the number of messages, not only the text of the packet.
 score prints the table of the replies, the two estimates with their bounds and the outcome.
 
 The manifests and the rows hold private request text, so the script prints only counts, hashes and the result tables.
@@ -48,10 +49,9 @@ def message_hashes(rounds):
     return hashes
 
 
-def check_bodies(entry):
+def check_bodies(off, regions):
     """Stop when the two bodies differ in more than one region section, or when the packet holds the current request."""
-    off = json.loads(entry["off"])
-    packet, _, _ = region_section(off, json.loads(entry["on"]))
+    packet, _, _ = region_section(off, regions)
     if CURRENT_REQUEST in off["messages"][packet]["content"]:
         raise InputError("the packet of a request holds the current request of the user")
 
@@ -67,14 +67,18 @@ def select(first_manifest, used_rows, held_manifest, manifest):
     used_messages = {messages[request] for request in used}
     kept, kept_messages, left_out = [], set(), Counter()
     for request, entry in eligible.items():  # The order of the first manifest: the round folders, then their runs.
+        off, regions = json.loads(entry["off"]), json.loads(entry["on"])
         if request in used:
             left_out["used"] += 1
         elif messages[request] in used_messages:
             left_out["copy of a used request"] += 1
         elif messages[request] in kept_messages:
             left_out["copy of a kept request"] += 1
+        elif len(off["messages"]) != len(regions["messages"]):
+            # With the regions, the held packet did not fit, so the endpoint made a new packet from more messages.
+            left_out["new packet"] += 1
         else:
-            check_bodies(entry)
+            check_bodies(off, regions)
             kept.append(entry)
             kept_messages.add(messages[request])
 
@@ -86,6 +90,7 @@ def select(first_manifest, used_rows, held_manifest, manifest):
     print(f"used requests left out: {left_out['used']}")
     print(f"copies of a used request left out: {left_out['copy of a used request']}")
     print(f"copies of a kept request left out: {left_out['copy of a kept request']}")
+    print(f"requests with a new packet left out: {left_out['new packet']}")
     print(f"kept requests: {len(kept)}")
     for name in rounds:
         print(f"kept requests of {Path(name).parent.name}/{Path(name).name}: {kept_by_round[name]}")

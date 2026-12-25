@@ -46,17 +46,21 @@ def eligible(folder, run, request, off=BEFORE, on=BEFORE + REGIONS):
     return {"request": request_hash(request), "round": str(folder), "run": run, "off": json.dumps(body(off)), "on": json.dumps(body(on))}
 
 
-def test_select_leaves_out_used_requests_and_copies(tmp_path):
+def test_select_leaves_out_used_requests_copies_and_new_packets(tmp_path):
     used = client_request("used task", "call_1")
     copy_of_used = client_request("used task", "call_2")
     first = client_request("new task", "call_3")
     copy_of_first = client_request("new task", "call_4", output_limit=12288)
     other = client_request("other task", "call_5")
+    with_new_packet = client_request("long task", "call_6")
+    shorter = body(BEFORE + REGIONS)
+    shorter["messages"].pop()  # The new packet holds one more message, so the body has one message less.
     small = round_folder(tmp_path / "round" / "4096", {"run1": [used, first], "run2": [copy_of_used]})
-    large = round_folder(tmp_path / "round" / "12288", {"run1": [copy_of_first, other]})
+    large = round_folder(tmp_path / "round" / "12288", {"run1": [copy_of_first, other, with_new_packet]})
     first_manifest = write_jsonl(tmp_path / "first.jsonl", [
         eligible(small, "run1", used), eligible(small, "run1", first), eligible(small, "run2", copy_of_used),
-        eligible(large, "run1", copy_of_first), eligible(large, "run1", other)])
+        eligible(large, "run1", copy_of_first), eligible(large, "run1", other),
+        eligible(large, "run1", with_new_packet) | {"on": json.dumps(shorter)}])
     used_rows = write_jsonl(tmp_path / "used.jsonl", [{"request": request_hash(used)}])
     held_manifest = write_jsonl(tmp_path / "held.jsonl", [eligible(small, "run1", first)] + [
         {"request": f"held{n}"} for n in range(39)])  # The rule draws all of these 40 requests.
@@ -67,10 +71,11 @@ def test_select_leaves_out_used_requests_and_copies(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith(
-        "eligible requests: 5\n"
+        "eligible requests: 6\n"
         "used requests left out: 1\n"
         "copies of a used request left out: 1\n"
         "copies of a kept request left out: 1\n"
+        "requests with a new packet left out: 1\n"
         "kept requests: 2\n"
         "kept requests of round/4096: 1\n"
         "kept requests of round/12288: 1\n"
