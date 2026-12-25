@@ -11,7 +11,8 @@ The session index splits these old calls into regions. A text match with the cur
 **The switch `SessionRank` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
 It acts only when the endpoint sends a packet and [the current request follows it](#when-the-packet-gets-regions). The switch `CompiledPrompt` is off too.
 The method comes from the [context replay test](context-replay-test.md). There, it is the arm "full method, text match".
-The replay below tests only the form and the facts of a request. A [later replay with a model](session-index-replay-results.md) measured harm. Its outcome is HARM.
+The replay below tests only the form and the facts of a request. A [later replay with a model](session-index-replay-results.md) measured harm of the earlier form. Its outcome is HARM.
+The [harm test of the present form](session-index-repaired-replay-results.md) has the outcome NO HARM.
 
 **Speed is a risk.** The regions can change with each request, so the engine can use less of its saved prompt again.
 In the [time replay](session-index-replay-results.md#time-result), a request with regions was 2.724 seconds slower at the median of the pairs.
@@ -72,7 +73,7 @@ This rule is from 2026-12-24, after the replays on this page.
 
 The reason is a [count of the long replies](session-index-request-place.md) in two replays with a model.
 Regions came with more long replies almost only when the packet had the current request.
-The count is descriptive and does not prove a cause. A registered harm test of the rule is not done.
+The count is descriptive and does not prove a cause. A registered [harm test of the rule](session-index-repaired-replay-results.md) on other requests gave NO HARM.
 
 ## The choice of the regions
 

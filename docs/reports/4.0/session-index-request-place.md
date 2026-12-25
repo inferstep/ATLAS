@@ -53,8 +53,8 @@ Both replays together:
 With `SessionRank` on, the endpoint adds regions only while the newest message that the user typed follows the packet.
 In each other case, the engine gets the same request as with `SessionRank` off, byte for byte. The [session recall](session-recall.md) follows the same rule.
 
-The count supports this rule, but it is not a test of it. The rule has no result with a model: no gain, and no proof that the harm is gone.
-A registered harm test on requests that no earlier replay used must decide that. It is not done. `SessionRank` stays off.
+The count supports this rule, but it is not a test of it. A registered [harm test of the rule](session-index-repaired-replay-results.md) used requests of no earlier replay.
+Its outcome is NO HARM. No test shows a gain of the rule, and `SessionRank` stays off.
 
 ## Limits
 
