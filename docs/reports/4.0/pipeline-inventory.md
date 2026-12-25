@@ -58,6 +58,11 @@ The project owner removed two stages from 4.0: the self-tests and the sandbox te
 The rows of PR-CoT repair and Refinement Loop are eligible for an integrated test after the result of the evidence chain. The other stage rows have "no change", because no result stopped a stage.
 The setting `ATLAS_V3_STAGES_OFF` switches off a named stage for a measurement.
 It is read only when `ATLAS_EVIDENCE_CHAIN` is on, and it changes no default position.
+Both stage flags, `pr_cot` and `refinement`, are off in the product default, because only `EvidenceChain` starts them and it is off.
+When `EvidenceChain` is on and `ATLAS_V3_STAGES_OFF` is empty, which is its default, both stages run.
+The [evidence chain round](integrated-round-evidence-chain.md#results) gave No difference for the whole chain, and no arm measured one stage alone.
+The [cause search by loss class](evidence-chain-loss-classes.md) established no cause.
+No stage is removed without a decision of the project owner.
 
 ## The path of each switch to the release
 
@@ -115,8 +120,8 @@ Decisions of Isaac on 2026-12-24:
 | `plansearch` | It makes candidates from different plans. Each plan narrows the task with its own constraints. | deleted | No live test. | 0 | None. GF-1528 (part 2 of GF-1526, item F of GF-1514) removed it from release 4.0 with the candidate step. | 2026-12-24. The tag `research/4.0/candidate-step` holds the code. |
 | `divsampling` | It varies the prompt of each candidate. The variation makes the candidates different from each other. | deleted | No live test. | 0 | None. GF-1528 (part 2 of GF-1526, item F of GF-1514) removed it from release 4.0 with the candidate step. | 2026-12-24. The tag `research/4.0/candidate-step` holds the code. |
 | `sandbox_selection` | It tests the candidates. It picks a candidate that passes. | deleted | No live test. | 0 | None. GF-1528 (part 2 of GF-1526, item F of GF-1514) removed it from release 4.0 with the candidate step. | 2026-12-24. The tag `research/4.0/candidate-step` holds the code. ATLAS runs no code of the model in 4.0. |
-| `pr_cot` | It repairs the best candidate. It reads that candidate from four perspectives first. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. [Result](integrated-round-evidence-chain.md#results) of the whole chain: No difference. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1461 sets the default position of each V3 stage flag. GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
-| `refinement` | It repeats a repair loop. It analyses the failures and it makes a new candidate. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. [Result](integrated-round-evidence-chain.md#results) of the whole chain: No difference. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1461 sets the default position of each V3 stage flag. GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
+| `pr_cot` | It repairs the best candidate. It reads that candidate from four perspectives first. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. [Result](integrated-round-evidence-chain.md#results) of the whole chain: No difference. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
+| `refinement` | It repeats a repair loop. It analyses the failures and it makes a new candidate. | off. `EvidenceChain` starts it, and `EvidenceChain` is off. | The evidence chain round, GF-1437, as a part of the repair of `EvidenceChain`. [Result](integrated-round-evidence-chain.md#results) of the whole chain: No difference. | GF-1437 plans 72 to 80 GPU hours. Its cap is 95 GPU hours. Shared with `EvidenceChain`. | GF-1524 (item D of GF-1514) turns on `EvidenceChain` after its tests pass. | — |
 
 Eight switches now have the research setting `ATLAS_SWITCHES_ON`, which turns them on by name for a test. GF-1521 (item A of GF-1514) added it.
 The eight are `PlanElement`, `SessionRuleGate`, `SessionRowRepair`, `MaskingTuned`, `ShortToolView`, `ApplyGate`, `SyntaxCheck` and `LoopChecks`.

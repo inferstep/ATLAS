@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .llm_client import extract_code_for_problem, strip_reasoning_leak
+from .llm_client import extract_code_for_problem
 
 from .failure_analysis import (
     FailingCandidate,
@@ -370,20 +370,6 @@ class RefinementLoop:
             f"<|im_start|>user\n{user_content}<|im_end|>\n"
             f"<|im_start|>assistant\n"
         )
-
-    def _extract_code(self, response: str) -> str:
-        """Extract code from LLM response."""
-        import re
-        # Safety net: client returns clean content, but strip any leaked
-        # reasoning block model-agnostically before code extraction.
-        response = strip_reasoning_leak(response)
-        py_blocks = re.findall(r'```python\s*\n(.*?)```', response, re.DOTALL)
-        if py_blocks:
-            return py_blocks[-1].strip()
-        code_blocks = re.findall(r'```\s*\n(.*?)```', response, re.DOTALL)
-        if code_blocks:
-            return code_blocks[-1].strip()
-        return response.strip()
 
     def _log_event(self, event: RefinementLoopEvent) -> None:
         """Append event to JSONL telemetry file."""
