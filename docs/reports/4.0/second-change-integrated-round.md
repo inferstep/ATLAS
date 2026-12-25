@@ -287,3 +287,23 @@ A comparison that does not reach the rule in this second power check is descript
 - The runs come from a rented card with two engine slots. A replay on the home card must state this.
 
 No replay started. The card use of this page is zero.
+
+## Addition of 2026-12-25: the program after the removal of the candidate step
+
+The candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). On the same day, its research scripts left `dev`.
+The program of this page imported two of these scripts. This addition records what changed after the count. No rule, count, power value or decision changes.
+
+- `scripts/research/second_change_collaboration.py` stays on `dev`, because the later replay uses it.
+- It now holds the input table of `count` and three small functions that it imported before. `second_change_candidates.py` and `first_change_candidates.py` are under the tag `research/4.0/candidate-step`.
+- The sensitivity rows of `power` now also run in four processes.
+- The SHA-256 of the program is now `9580b7e41b79f608261e0dcae3d44ee0cd4879d265e64d2b0ad8ab849279cb92`. The earlier value stays in the text above.
+
+The new program ran again on the same inputs:
+
+- `count-round` gave the same count file and the same private rows, byte for byte.
+- `power` gave the power file of this page and the published power file of the registered replay, byte for byte.
+- The manifest check of the records passed again after this count.
+
+The old command `count` did not run again. Its input table and its functions have the same rules as before, and the self-check covers them.
+
+The decision record says that candidate generation stays eligible for later research. So the decisions of this page stay valid.
