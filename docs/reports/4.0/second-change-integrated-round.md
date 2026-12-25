@@ -290,7 +290,7 @@ No replay started. The card use of this page is zero.
 
 ## Addition of 2026-12-25: the program after the removal of the candidate step
 
-The candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). On the same day, its research scripts left `dev`.
+The candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). Its research scripts left `dev` on 2026-12-25 at 19:18 UTC. The commit of the registration came seven minutes later, from a branch that did not have this change yet.
 The program of this page imported two of these scripts. This addition records what changed after the count. No rule, count, power value or decision changes.
 
 - `scripts/research/second_change_collaboration.py` stays on `dev`, because the later replay uses it.
