@@ -863,3 +863,438 @@ It links the result from the rows of the evidence chain in the pipeline inventor
 - **Times on a rented card are descriptive.** Do not compare them with times of the development server or of other rounds.
 - **The smoke check can have no repair.** It then does not test the path from the endpoint to V3 and to the engine door. Validity check 6 tests this path after each block of runs.
 - **Scope.** The numbers apply to this model file, this client, these limits and these 60 tasks. While parts are not built, the round makes no statement about ATLAS as a whole.
+
+## Amendment before the first scored run
+
+This is a copy of the [comment on issue #1770](https://github.com/inferstep/ATLAS/issues/1770#issuecomment-7960144268) of 2026-12-22, 17:08 UTC. The first scored run started at 17:09:35 UTC.
+
+Amendment before the first scored run of the integrated round of the evidence chain, 2026-12-22. The registration is `docs/reports/4.0/integrated-round-evidence-chain.md`. No scored run exists at this time. This amendment changes no task, seed, run order, setting, rule, outcome or line of the calculation block.
+
+The harness, the endpoint and V3 run from one clean checkout of the commit `44469154e3d5a8fe22162e15ac5c5785a9f478bc`. This commit does not change during the round, also when newer code merges. The program `atlas-endpoint` was built one time from this commit with Go 1.26.2. Its SHA-256 is `0ecb812b304b32e2ee17f0d77f05b01761cabe935414f8c6f74a99be47696583`. The arms `level1` and `chain` use this one file. The switches in `main.go` of this commit are equal to the arms table of the registration.
+
+All 900 runs use one rented virtual machine of Vast.ai: instance 67347550, host id 120071, machine id 21018. It has one NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), a power limit of 180 W and the graphics driver 580.95.05. It runs Docker 29.0.3, the kernel 6.8.0-87 and Python 3.10.12. Its automatic updates are off. The IDs of the four images and the SHA-256 of the model file are equal to those of the registration.
+
+The price is 0.2185 dollars for each hour. The rental started on 2026-12-22 at 15:33 UTC. The planned time is 87 hours, with the setup and the smoke check. This is 19.01 dollars, and the traffic adds less than 0.10 dollars. Before this rental, all rented machines together had used 26.60 dollars of their limit of 50 dollars.
+
+The nine smoke runs needed 45 minutes, thus about 5 minutes for each run. The 900 runs then need about 75 hours, and the rented machine finishes about 79 hours after its start. On the development server, one booking of the card has at most 120 minutes, and a new triple needs 45 minutes that are left. The round would need about 55 bookings there, thus more than 100 hours of the card. The nightly build also uses this card each day, and a booking of another test holds it now. So the rented machine finishes earlier.
+
+The machine answered the two proof requests of the check of a rented machine at 15:52 UTC. Two replies were compared with those of the development server, and none is different.
+
+The smoke check passed at 16:46 UTC with nine runs of the seed 99: one short, one medium and one long task in each arm. The calculation block stopped with "No result: a run is missing, or the runs did not start in the registered order", as the registration demands. The log of `chain` has 34 added blocks and 5 completion notes, and V3 did 4 repair requests. The log of `level1` has no block, no repair and no note. V3 answered its health request and imported `tree_sitter` and `tree_sitter_python`. Nobody read a grade of these runs.
+
+A new read-only scan ran after the smoke check, from 17:01 to 17:07 UTC. It read 323 `runs.jsonl` files with 7,351 rows: 185 files in folders and 138 files in archives. No row has a seed from 80 to 84. The number of unreadable `runs.jsonl` files is 0. The same three archive files as in the registration gave a read error.
+
+The machine has the 60 tasks with no hidden test, no reference solution and no control. The SHA-256 of `suite.json` there is `42e0d9c265a2a09ea455642558eb08d6e7621a820ab71b8a7e9e3224728e4c6e`, and only the line `suite_sha256` of the block on that machine is different. The check on the machine tests nothing and packs each work folder. The development server grades these folders after the last run. A search found no token, key or secret in the files for the machine. The two keys of the endpoint were made there.
+
+When the engine refuses a request because it is longer than the slot, this is not a fault of the machine. The run counts.
+
+## Results
+
+**Outcome of the primary comparison, `chain` against `level1`: No difference.**
+Permitted sentence: "The round does not show that the chain delivers more than Level 1 or more than the bare engine."
+
+**The round does not exclude a true gain of 3 points.** The registered [power table](#power) shows this limit.
+
+| Measure | `bare` | `level1` | `chain` |
+| --- | ---: | ---: | ---: |
+| Delivered runs, of 300 | 190 | 198 | 201 |
+| Delivered tasks, of 60 | 48 | 49 | 50 |
+| GPU seconds of the runs | 72,740 | 67,864 | 73,171 |
+| Delivered tasks for each GPU hour | 2.38 | 2.60 | 2.46 |
+
+| Comparison | p, new arm above | p, new arm below | Mean difference of the task delivery rate | 95 % interval |
+| --- | ---: | ---: | ---: | --- |
+| `chain` against `level1` | 0.3800 | 0.7300 | +0.0100 | -0.0333 to +0.0500 |
+| `chain` against `bare` | 0.1016 | 0.9375 | +0.0367 | -0.0133 to +0.0867 |
+
+- All 900 runs are in the calculation, with five complete seeds. The home grading and the calculation ran on 2026-12-25.
+- The compute guard is met. The GPU seconds for each 1,000 generated tokens of `chain` are 1.009 times those of `level1`.
+- `chain` used 7.8 % more GPU seconds than `level1` for its 300 runs.
+- The repair replaced 45 changes. After one of them, the hidden check failed although it passed before.
+
+### Count before and after the round
+
+The rows give the tasks with an undelivered run in which the chain would act. The rule asks for four or more tasks in the last row.
+
+| The chain would add or start | Before: 216 stored runs of 36 tasks | After: 300 `level1` runs of 60 tasks |
+| --- | ---: | ---: |
+| a block | 16 | 33 |
+| a repair start | 1 | 9 |
+| a completion note | 12 | 26 |
+| **one of the three** | 16 | 33 |
+
+`TestWorkStateReplay` and `TestEvidenceChainReplay` made the count after the round from the `level1` runs. Both passed.
+
+### Runs that are not delivered
+
+These numbers are the sums of the rows and the columns of the class tables in the [full output](#full-output-of-the-calculation-block). They have no test and no outcome.
+
+| Class | `bare` | `level1` | `chain` |
+| --- | ---: | ---: | ---: |
+| error | 6 | 0 | 1 |
+| delivered | 190 | 198 | 201 |
+| correct work that a limit ended | 0 | 0 | 0 |
+| false claim | 80 | 84 | 76 |
+| limit on wrong work | 24 | 18 | 22 |
+
+### Consequence
+
+The [table of the registration](#consequences) gives the consequence of No difference:
+
+- The chain stays off, and it stays eligible for an integrated test. No default changes.
+- A search for the cause by loss class follows ([issue #1771](https://github.com/inferstep/ATLAS/issues/1771)). It first counts how often the model started a check.
+
+Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) does not permit a removal here. The upper bounds of the intervals are not below the smallest useful gains.
+
+### Checks by hand
+
+| Check | Result |
+| --- | --- |
+| GPU hours of 95 or less | Passed. The machine ran for 68.6 hours, with the setup and the smoke check. The bookings of the card in this time have 65.6 hours |
+| Cost of 20 dollars or less | Passed. The cost is 15.00 dollars |
+| One program file for both endpoint processes | Passed in each of the 13 blocks of runs |
+| Same environment, except `ATLAS_EVIDENCE_CHAIN`, `HOME`, the key file and the port | Passed in each block |
+| Two engine slots and no steering vector | Passed in each block |
+| The images and the model file of the registration | Passed in each block |
+| The calculation block after each block of runs | Passed. It stopped 12 times with "The round is not complete" and "The checks of these runs passed." After the last block, the round was complete, so this check did not run |
+| No early grade | Passed. Nobody read a grade or opened `harness.log` before the last run |
+| The home grading | Passed. All 900 rows have the final grade and the SHA-256 of the registered suite |
+
+The first scored run started on 2026-12-22 at 17:09:35 UTC. The last one started on 2026-12-25 at 11:47:31 UTC.
+The rented machine ended on 2026-12-25 at 12:10 UTC.
+
+### Repeated runs and client exits
+
+**No run was repeated, and no attempt was moved.** So there is no reason to list.
+
+In seven runs, the client ended with the exit code 1 after replies of the model. By the [fault rules](#faults), these runs count, and they are not delivered.
+
+| Reason of the client | `bare` | `level1` | `chain` |
+| --- | ---: | ---: | ---: |
+| Three cut replies in sequence | 4 | 0 | 0 |
+| The summary of the session reached the output limit | 1 | 0 | 1 |
+| The summary did not have the form that the client needs, after the engine refused a request longer than the slot | 1 | 0 | 0 |
+
+### Parts on, off and not built in the round
+
+The round used the commit of the [amendment](#amendment-before-the-first-scored-run). The table of [the registration](#parts-that-are-on-off-and-not-built) names all parts, and no part changed during the round.
+
+- On in `level1` and `chain`: the form checks, masking, the return of cut reasoning, the agent slot, the session slots, and the parts with no switch.
+- On in `chain` only: the work state block, the completion note, and the V3 stages PR-CoT repair and Refinement Loop with their four helper parts.
+- Off in each arm: the loop checks, the candidate step with its V3 stages, the checked facts, the connection of the score, the steering vector and the save of the engine requests.
+- Not built at that commit: for example the ledger, the obligations, the compiled prompt, the text gates, the short tool view and the session index.
+
+The [pipeline inventory](pipeline-inventory.md) gives the state of each part on `dev` now. It changed after this commit. The round tested no part that came later.
+
+### Limits of the result
+
+- The [limits of the registration](#limits) apply. The tasks are development tasks, and the chain has one result for all its parts.
+- The round does not show which part helps or harms, and it does not show why the difference is small.
+- While parts are not built, the round makes no statement about ATLAS as a whole.
+
+### Full output of the calculation block
+
+The block of this page ran one time after the grading, in the client image, on the processor and with no network.
+This is its output, unchanged. Its SHA-256 is `857eba302f6a513e52a5cc0f2135a017fcd4df7916d66fb4b4c11afc62a92005`.
+
+```text
+Validity checks: passed. Complete seeds: 5 of 5.
+
+### Count after the round
+
+| The chain would add or start | Runs | Undelivered runs | Tasks with such an undelivered run |
+| --- | ---: | ---: | ---: |
+| a block | 298 | 101 | 33 |
+| a repair start | 31 | 12 | 9 |
+| a completion note | 238 | 74 | 26 |
+| **one of the three** | 298 | 101 | 33 |
+
+Tasks in which the chain acted in the chain arm: 60
+
+### Arms, all: 60 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 300 | 300 | 300 |
+| Delivered runs | 190 | 198 | 201 |
+| Delivered tasks | 48 | 49 | 50 |
+| GPU seconds | 72740.14 | 67864.206 | 73171.193 |
+| Generated tokens | 3208308 | 2900197 | 3098376 |
+| Prompt tokens | 65565029 | 66254162 | 67803197 |
+| Model calls | 6854 | 6814 | 7083 |
+| Wall seconds | 78024.9 | 73986.7 | 79334.1 |
+| Median turn (s) | 4.373 | 4.441 | 4.772 |
+| GPU s / 1,000 generated tokens | 22.67243 | 23.399861 | 23.615982 |
+| Delivered runs / GPU hour | 9.403336 | 10.503328 | 9.889138 |
+| Delivered tasks / GPU hour | 2.37558 | 2.599308 | 2.459984 |
+
+### Arms, short: 8 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 40 | 40 | 40 |
+| Delivered runs | 38 | 38 | 39 |
+| Delivered tasks | 8 | 8 | 8 |
+| GPU seconds | 6025.525 | 5850.603 | 6302.268 |
+| Generated tokens | 277914 | 266914 | 284225 |
+| Prompt tokens | 1840839 | 1970657 | 1725584 |
+| Model calls | 267 | 285 | 302 |
+| Wall seconds | 6280.3 | 6154.4 | 6585.1 |
+| Median turn (s) | 11.377 | 10.49 | 10.361 |
+| GPU s / 1,000 generated tokens | 21.681258 | 21.919431 | 22.173517 |
+| Delivered runs / GPU hour | 22.703416 | 23.382205 | 22.277694 |
+| Delivered tasks / GPU hour | 4.779667 | 4.92257 | 4.569783 |
+
+### Arms, medium: 21 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 105 | 105 | 105 |
+| Delivered runs | 70 | 74 | 75 |
+| Delivered tasks | 17 | 19 | 19 |
+| GPU seconds | 22212.977 | 20283.154 | 21829.858 |
+| Generated tokens | 977225 | 865719 | 928052 |
+| Prompt tokens | 18726103 | 17765688 | 18143798 |
+| Model calls | 2006 | 1901 | 1926 |
+| Wall seconds | 23678 | 21896.2 | 23480.3 |
+| Median turn (s) | 4.198 | 4.501 | 4.73 |
+| GPU s / 1,000 generated tokens | 22.730668 | 23.429258 | 23.522236 |
+| Delivered runs / GPU hour | 11.34472 | 13.134052 | 12.368381 |
+| Delivered tasks / GPU hour | 2.755146 | 3.372257 | 3.133323 |
+
+### Arms, long: 31 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 155 | 155 | 155 |
+| Delivered runs | 82 | 86 | 87 |
+| Delivered tasks | 23 | 22 | 23 |
+| GPU seconds | 44501.638 | 41730.449 | 45039.067 |
+| Generated tokens | 1953169 | 1767564 | 1886099 |
+| Prompt tokens | 44998087 | 46517817 | 47933815 |
+| Model calls | 4581 | 4628 | 4855 |
+| Wall seconds | 48066.6 | 45936.1 | 49268.7 |
+| Median turn (s) | 4.254 | 4.283 | 4.616 |
+| GPU s / 1,000 generated tokens | 22.784325 | 23.609017 | 23.879482 |
+| Delivered runs / GPU hour | 6.633464 | 7.419043 | 6.953963 |
+| Delivered tasks / GPU hour | 1.860606 | 1.897895 | 1.838404 |
+
+### Arms, session scripts: 18 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 90 | 90 | 90 |
+| Delivered runs | 39 | 40 | 43 |
+| Delivered tasks | 12 | 10 | 11 |
+| GPU seconds | 31032.23 | 29609.193 | 31961.176 |
+| Generated tokens | 1366602 | 1251765 | 1341851 |
+| Prompt tokens | 30826285 | 32693872 | 33453678 |
+| Model calls | 3081 | 3188 | 3361 |
+| Wall seconds | 33544.4 | 32598.3 | 34956.1 |
+| Median turn (s) | 4.501 | 4.519 | 4.834 |
+| GPU s / 1,000 generated tokens | 22.707584 | 23.653955 | 23.818722 |
+| Delivered runs / GPU hour | 4.524328 | 4.863354 | 4.843376 |
+| Delivered tasks / GPU hour | 1.392101 | 1.215839 | 1.239003 |
+
+### Arms, with a meaningful starting test: 30 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 150 | 150 | 150 |
+| Delivered runs | 86 | 89 | 87 |
+| Delivered tasks | 22 | 23 | 23 |
+| GPU seconds | 37501.02 | 34241.711 | 36532.106 |
+| Generated tokens | 1638019 | 1452519 | 1535240 |
+| Prompt tokens | 39707781 | 39799999 | 40167638 |
+| Model calls | 4117 | 4068 | 4150 |
+| Wall seconds | 40700.2 | 37919.9 | 40181 |
+| Median turn (s) | 3.986 | 4.068 | 4.293 |
+| GPU s / 1,000 generated tokens | 22.89413 | 23.574019 | 23.795697 |
+| Delivered runs / GPU hour | 8.255775 | 9.357009 | 8.573281 |
+| Delivered tasks / GPU hour | 2.111943 | 2.418103 | 2.2665 |
+
+### Arms, the other tasks: 30 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 150 | 150 | 150 |
+| Delivered runs | 104 | 109 | 114 |
+| Delivered tasks | 26 | 26 | 27 |
+| GPU seconds | 35239.12 | 33622.495 | 36639.087 |
+| Generated tokens | 1570289 | 1447678 | 1563136 |
+| Prompt tokens | 25857248 | 26454163 | 27635559 |
+| Model calls | 2737 | 2746 | 2933 |
+| Wall seconds | 37324.7 | 36066.8 | 39153.1 |
+| Median turn (s) | 5.188 | 5.46 | 5.811 |
+| GPU s / 1,000 generated tokens | 22.441168 | 23.22512 | 23.439475 |
+| Delivered runs / GPU hour | 10.624556 | 11.670758 | 11.201152 |
+| Delivered tasks / GPU hour | 2.656139 | 2.783851 | 2.652905 |
+
+### Arms, older tasks: 36 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 180 | 180 | 180 |
+| Delivered runs | 125 | 130 | 137 |
+| Delivered tasks | 32 | 32 | 33 |
+| GPU seconds | 47088.85 | 44558.295 | 47105.636 |
+| Generated tokens | 2103919 | 1922092 | 2018646 |
+| Prompt tokens | 34511806 | 36245330 | 36280411 |
+| Model calls | 3609 | 3708 | 3834 |
+| Wall seconds | 49897.4 | 47901.9 | 50439.9 |
+| Median turn (s) | 5.166 | 5.203 | 5.692 |
+| GPU s / 1,000 generated tokens | 22.381494 | 23.182186 | 23.335263 |
+| Delivered runs / GPU hour | 9.556402 | 10.503095 | 10.470085 |
+| Delivered tasks / GPU hour | 2.446439 | 2.585377 | 2.521991 |
+
+### Arms, new tasks: 24 tasks
+
+| Measure | bare | level1 | chain |
+| --- | --- | --- | --- |
+| Runs | 120 | 120 | 120 |
+| Delivered runs | 65 | 68 | 64 |
+| Delivered tasks | 16 | 17 | 17 |
+| GPU seconds | 25651.29 | 23305.911 | 26065.557 |
+| Generated tokens | 1104389 | 978105 | 1079730 |
+| Prompt tokens | 31053223 | 30008832 | 31522786 |
+| Model calls | 3245 | 3106 | 3249 |
+| Wall seconds | 28127.5 | 26084.8 | 28894.2 |
+| Median turn (s) | 3.728 | 3.914 | 4.114 |
+| GPU s / 1,000 generated tokens | 23.22668 | 23.827617 | 24.14081 |
+| Delivered runs / GPU hour | 9.122348 | 10.503773 | 8.839251 |
+| Delivered tasks / GPU hour | 2.245501 | 2.625943 | 2.347926 |
+
+### chain against level1
+
+Pairs: 300. Delivered in both: 184. In no arm: 85.
+Recovered, delivered in chain only: 17. Harmed, delivered in level1 only: 14.
+Tasks with more delivered runs: [3, 11, 13, 18, 19, 21, 25, 26, 31, 33, 34, 39, 44]
+Tasks with fewer delivered runs: [2, 14, 24, 32, 37, 41, 48, 58]
+
+| Class in level1 (rows), in chain (columns) | error | delivered | correct work that a limit ended | false claim | limit on wrong work |
+| --- | --- | --- | --- | --- | --- |
+| error | 0 | 0 | 0 | 0 | 0 |
+| delivered | 1 | 184 | 0 | 10 | 3 |
+| correct work that a limit ended | 0 | 0 | 0 | 0 | 0 |
+| false claim | 0 | 9 | 0 | 64 | 11 |
+| limit on wrong work | 0 | 8 | 0 | 2 | 8 |
+
+p, chain above level1: 0.3800. p, chain below level1: 0.7300.
+Mean difference of the task delivery rate: +0.0100, 95 % interval -0.0333 to +0.0500
+Relative change of delivered runs for each GPU hour: -0.0585, 95 % interval -0.1371 to +0.0236
+Both upper bounds are below the smallest useful gains (+0.03 and +0.05): False
+
+### chain against bare
+
+Pairs: 300. Delivered in both: 168. In no arm: 77.
+Recovered, delivered in chain only: 33. Harmed, delivered in bare only: 22.
+Tasks with more delivered runs: [1, 3, 9, 11, 13, 18, 20, 22, 24, 26, 31, 33, 35, 38, 40, 44, 58]
+Tasks with fewer delivered runs: [2, 14, 19, 23, 32, 36, 37, 48, 49, 51]
+
+| Class in bare (rows), in chain (columns) | error | delivered | correct work that a limit ended | false claim | limit on wrong work |
+| --- | --- | --- | --- | --- | --- |
+| error | 0 | 3 | 0 | 1 | 2 |
+| delivered | 1 | 168 | 0 | 15 | 6 |
+| correct work that a limit ended | 0 | 0 | 0 | 0 | 0 |
+| false claim | 0 | 16 | 0 | 57 | 7 |
+| limit on wrong work | 0 | 14 | 0 | 3 | 7 |
+
+p, chain above bare: 0.1016. p, chain below bare: 0.9375.
+Mean difference of the task delivery rate: +0.0367, 95 % interval -0.0133 to +0.0867
+Relative change of delivered runs for each GPU hour: +0.0517, 95 % interval -0.0530 to +0.1758
+Both upper bounds are below the smallest useful gains (+0.03 and +0.05): False
+
+### level1 against bare
+
+Pairs: 300. Delivered in both: 169. In no arm: 81.
+Recovered, delivered in level1 only: 29. Harmed, delivered in bare only: 21.
+Tasks with more delivered runs: [1, 9, 11, 18, 20, 22, 24, 26, 32, 33, 35, 38, 40, 41, 44, 58]
+Tasks with fewer delivered runs: [3, 19, 21, 23, 25, 34, 36, 39, 49, 51]
+
+| Class in bare (rows), in level1 (columns) | error | delivered | correct work that a limit ended | false claim | limit on wrong work |
+| --- | --- | --- | --- | --- | --- |
+| error | 0 | 3 | 0 | 1 | 2 |
+| delivered | 0 | 169 | 0 | 14 | 7 |
+| correct work that a limit ended | 0 | 0 | 0 | 0 | 0 |
+| false claim | 0 | 14 | 0 | 61 | 5 |
+| limit on wrong work | 0 | 12 | 0 | 8 | 4 |
+
+This comparison of level1 with bare is descriptive only.
+
+### Numbers (a) to (h)
+
+bare
+  runs: 300
+  (a) runs with a meaningful result before the first claim: 162
+  (b) test results: 655
+  (b) test results with no collected test: 185
+  test results with no class, not meaningful: 24
+  (c) generated tokens of the model calls that start a test: 71715
+  (d) prompt tokens that the engine read: 4417702
+  (d) of these, in calls with no tools, for example for a title: 0
+  (g) runs not delivered: 110
+  (g) turns with a failed check in these runs: 13
+  (h) delivered runs with a completion note: 0
+  (h) of these, the last note says that no test was recognized: 0
+  (c) generated tokens of the repairs: missing
+  (c) repairs whose generated tokens are not known: missing
+  (f) repairs that replaced a change: missing
+  (f) of these, the hidden check passed before and failed after: missing
+  (f) of these, a hidden check is not known: missing
+
+level1
+  runs: 300
+  (a) runs with a meaningful result before the first claim: 161
+  (b) test results: 677
+  (b) test results with no collected test: 181
+  test results with no class, not meaningful: 17
+  (c) generated tokens of the model calls that start a test: 86126
+  (d) prompt tokens that the engine read: 7631102
+  (d) of these, in calls with no tools, for example for a title: 174746
+  (g) runs not delivered: 102
+  (g) turns with a failed check in these runs: 18
+  (h) delivered runs with a completion note: 0
+  (h) of these, the last note says that no test was recognized: 0
+  (c) generated tokens of the repairs: 0
+  (c) repairs whose generated tokens are not known: 0
+  (f) repairs that replaced a change: 0
+  (f) of these, the hidden check passed before and failed after: 0
+  (f) of these, a hidden check is not known: 0
+  log lines of a request that is in no run: 0
+
+chain
+  runs: 300
+  (a) runs with a meaningful result before the first claim: 164
+  (b) test results: 694
+  (b) test results with no collected test: 157
+  test results with no class, not meaningful: 106
+  (c) generated tokens of the model calls that start a test: 75144
+  (d) prompt tokens that the engine read: 9823527
+  (d) of these, in calls with no tools, for example for a title: 174746
+  (g) runs not delivered: 99
+  (g) turns with a failed check in these runs: 26
+  (h) delivered runs with a completion note: 165
+  (h) of these, the last note says that no test was recognized: 46
+  (c) generated tokens of the repairs: 157441
+  (c) repairs whose generated tokens are not known: 0
+  (f) repairs that replaced a change: 45
+  (f) of these, the hidden check passed before and failed after: 1
+  (f) of these, a hidden check is not known: 0
+  log lines of a request that is in no run: 0
+pairs of level1 and chain
+  (e) pairs: 300
+  (e) harmed pairs: delivered in the base arm only: 14
+  (e) of these, with a block or a repair in the log: 14
+  (e) opposite pairs: delivered in the chain arm only: 17
+pairs of bare and chain
+  (e) pairs: 300
+  (e) harmed pairs: delivered in the base arm only: 22
+  (e) of these, with a block or a repair in the log: 22
+  (e) opposite pairs: delivered in the chain arm only: 33
+
+### Outcome
+
+GPU seconds for each 1,000 generated tokens, chain divided by level1: 1.009. Equal compute: True. Guard met: True.
+Outcome, chain against level1: No difference
+Permitted sentence: The round does not show that the chain delivers more than Level 1 or more than the bare engine.
+```
