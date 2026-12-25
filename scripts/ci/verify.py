@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_GATES = ("compose", "compose-rocm", "compose-vulkan", "compose-cpu", "compose-macos")
 PROXY = "services/proxy/"
+DOCS = "docs/"
 INFRASTRUCTURE_SUITE = "tests/infrastructure"
 CONTRACTS_SUITE = "tests/contracts"
 
@@ -48,7 +49,7 @@ SUITES_BY_PATH = (
     # The tests of both suites read the workflows, actions and settings under .github/.
     (".github/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     # With --full, select() adds the infrastructure tests that can read a page.
-    ("docs/", (CONTRACTS_SUITE,)),
+    (DOCS, (CONTRACTS_SUITE,)),
     # The tests of both suites read files under deploy/.
     ("deploy/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     (PROXY, ("tests/e2e",)),
@@ -56,7 +57,7 @@ SUITES_BY_PATH = (
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
 # A test file that can read a page under docs/ has one of these texts: it names
 # the folder, or it lists all tracked files.
-DOCUMENT_READER_TEXTS = ("docs/", '"docs"', "ls-files")
+DOCUMENT_READER_TEXTS = (DOCS, '"docs"', "ls-files")
 # A file that sends a request to the agent must be on this test's list of
 # senders, with the task mode it declares.
 AGENT_ENDPOINT = "/v1/agent"
@@ -136,7 +137,7 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str]]:
     gates = [name for covers, names in rules if any(map(covers, changed)) for name in names]
     suites = [suite for prefix, group in SUITES_BY_PATH if any(p.startswith(prefix) for p in changed)
               for suite in group if full or suite not in SLOW_SUITES]
-    if full and INFRASTRUCTURE_SUITE not in suites and any(p.startswith("docs/") for p in changed):
+    if full and INFRASTRUCTURE_SUITE not in suites and any(p.startswith(DOCS) for p in changed):
         suites += infrastructure_tests_that_read_documents()
     # A changed test file is run itself, whatever its suite. An integration
     # test file is not run here; tests_counted.py's groups run it in CI.
