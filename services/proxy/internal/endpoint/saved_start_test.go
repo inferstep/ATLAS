@@ -31,6 +31,7 @@ type savingEngine struct {
 	folder       string // Empty: the engine started with no slot folder.
 	model, build string
 	refuses      string // The action on a slot that the engine refuses, or "".
+	noRoom       bool   // A save of a slot with tokens fails, as when the file does not fit in the volume.
 	slots        [2][]byte
 	calls        []string // The actions on the slots, the evaluations and the chat requests, in their order.
 	chats        []string // The bodies of the chat requests.
@@ -83,6 +84,10 @@ func (e *savingEngine) act(w http.ResponseWriter, action string, slot int, name 
 	if action == "erase" {
 		e.slots[slot] = nil
 		_, _ = io.WriteString(w, `{}`)
+		return
+	}
+	if action == "save" && e.noRoom && len(e.slots[slot]) > 0 { // The save of the empty slot still works.
+		http.Error(w, "no room", http.StatusBadRequest)
 		return
 	}
 	folder, err := os.OpenRoot(e.folder) // An engine with no slot folder gives an error here.
@@ -275,6 +280,33 @@ func TestSavedStartFaults(t *testing.T) {
 				t.Errorf("files = %q, want none: the endpoint removes a file that the engine cannot use", files)
 			}
 		})
+	}
+}
+
+// One failed save stops new files: the next new session does not try to make a file again.
+func TestSavedStartStopsMakingFilesAfterOneFailedSave(t *testing.T) {
+	engine, _, post, log := savedStartEndpoint(t)
+	engine.noRoom = true
+
+	wantFirst := []string{"erase 0", "save 0", "evaluate 0", "save 0", "chat 0"}
+	if got := post(startTask("A")); !slices.Equal(got, wantFirst) {
+		t.Errorf("the first new session: the engine got %q, want %q", got, wantFirst)
+	}
+	if got := post(startTask("B")); !slices.Equal(got, []string{"chat 1"}) {
+		t.Errorf("the second new session: the engine got %q, want only the chat request on the other slot", got)
+	}
+
+	failed := 0
+	for _, line := range strings.Split(log.String(), "\n") {
+		if strings.Contains(line, `"stage":"saved_start_file"`) && strings.Contains(line, `"outcome":"failed"`) {
+			failed++
+		}
+	}
+	if failed != 1 {
+		t.Errorf("the log holds %d failed saved_start_file stages, want one:\n%s", failed, log)
+	}
+	if files := savedFiles(t, engine.folder); len(files) != 0 {
+		t.Errorf("files = %q, want none", files)
 	}
 }
 

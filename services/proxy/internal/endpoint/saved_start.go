@@ -86,18 +86,9 @@ func (h ChatCompletions) useSavedStart(ctx context.Context, id string, slot int,
 	}
 
 	if _, err := folder.Stat(file); err != nil {
-		if !h.engineUses(ctx, slot, folder) {
+		if !h.makeSavedStartFile(ctx, id, slot, folder, file, tokens) {
 			return
 		}
-		started := time.Now()
-		if err := h.makeSavedStart(ctx, slot, folder, file, tokens); err != nil {
-			_ = folder.Remove(file)
-			if ctx.Err() == nil {
-				h.recordStage(id, "saved_start_file", started, "failed", err)
-			}
-			return
-		}
-		h.recordStage(id, "saved_start_file", started, "complete", nil)
 	}
 
 	started := time.Now()
@@ -109,6 +100,28 @@ func (h ChatCompletions) useSavedStart(ctx context.Context, id string, slot int,
 		return
 	}
 	h.recordStage(id, "saved_start", started, "complete", nil)
+}
+
+// makeSavedStartFile makes a saved start file that does not exist. It gives false when the caller must not restore a file.
+func (h ChatCompletions) makeSavedStartFile(ctx context.Context, id string, slot int, folder *os.Root, file string, tokens []int) bool {
+	// shortcut: one failed save stops new files until the endpoint restarts, try again after a time when a short failure is seen in use
+	if h.slots.saveFailed {
+		return false
+	}
+	if !h.engineUses(ctx, slot, folder) {
+		return false
+	}
+	started := time.Now()
+	if err := h.makeSavedStart(ctx, slot, folder, file, tokens); err != nil {
+		_ = folder.Remove(file)
+		if ctx.Err() == nil {
+			h.slots.saveFailed = true
+			h.recordStage(id, "saved_start_file", started, "failed", err)
+		}
+		return false
+	}
+	h.recordStage(id, "saved_start_file", started, "complete", nil)
+	return true
 }
 
 // startTokens gives the tokens of Part 1, or nil when the prompt of the body cannot start from a file with these tokens.
