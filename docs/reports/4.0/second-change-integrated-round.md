@@ -308,3 +308,82 @@ The new program ran again on the same inputs:
 The old command `count` did not run again. Its input table and its functions have the same rules as before, and the self-check covers them.
 
 The decision record says that candidate generation stays eligible for later research. So the decisions of this page stay valid.
+
+## Addition of 2026-12-25 (UTC) for GF-1566
+
+### Registration before selection
+
+This step tests whether enough requests remain for the [registered replay](second-change-collaboration.md).
+It ends with a second power check. It makes no model call and uses no graphics card.
+
+**Population.** Use only the second changes of `bare` and `level1` on the 24 tasks new in split v4.
+Use the private rows of GF-1389 in run-list order, with client image 17 and seeds 80 to 84.
+Stop unless each arm has 120 second-change requests on these 24 tasks.
+Exclude `chain`, the other 36 tasks and all records of client image 7.
+The stored runs used a rented card with two engine slots. A later replay on the home card has one fixed slot.
+
+**Frozen inputs.** The table gives the SHA-256 of each input. The two pack values agree with `audit/packs.sha256`.
+
+| Input | SHA-256 or full image identifier |
+| --- | --- |
+| Private rows of GF-1389, `rows-4.jsonl` | `b8ec3427321f6ac38da0042581c75f94de240ac8825e35e7c81e173c752a04ae` |
+| `bare/runs.jsonl` | `f35dcb9a8718abf437b37e48e16722c1c1531d6afdc14d25a0bb7d9a81c484b8` |
+| `level1/runs.jsonl` | `e496e5e72aabcc57c215cf753ec57befdb9cbb042f5a990c1f12ef103db50cea` |
+| `MANIFEST.sha256` | `e87b4f4b64b7a54b4427ee2a17ddad1c89322788efbc95ec903427f5e66b3491` |
+| `bare.tar.gz` | `7a783809dab87bca8821b81d54aa07364d9eca02cbabab7e72729fd0db26551a` |
+| `level1.tar.gz` | `3196a9c8e5cc5cf286931a4950f79a68e0cdc31276101ebaba23a495a2b4fbed` |
+| Split v4, `suite.json` | `20a4ab57ddb9f518786761fe58864b2b909ec0f6758d4fc1ea31e65a4d1dfcbc` |
+| Grader image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+
+**Selection.** Run the selection twice in isolation, without a network connection. Compare the hashes of the two private manifests.
+
+1. Find the first two valid changes and the second engine request by the rules above.
+2. Read the stored home grade after the first change. Count only the demands of messages the client had sent by then.
+3. A passing check is good. A failed check is also good if later messages have demands and the folder meets every demand so far.
+4. Count each unknown grade separately. Select only a known grade that is not good.
+
+**Control.** The packed folder replaces the rebuild in the registered next steps.
+The `observed` field of the second work request with a valid change holds the actual folder when that request arrived.
+This avoids running any old shell command again.
+
+1. Stream each pack once. Compare the stored replies with the graded records.
+   Stop on a different hash or reply, a missing request file or a missing packed folder.
+2. For each selected request, unpack that folder with a path filter. Make a temporary copy.
+3. Apply candidate 0, the stored reply to the engine request, to the copy. Grade the change alone with `scripts/eval/grading.py`.
+4. Compare the check result and the number of demands met with the stored grade after the second change.
+   Use the messages sent through that work request. Remove both temporary folders.
+5. Only the class `agrees` decides a request. If more than 1 in 10 selected requests remain undecided across both arms, the group is **Invalid**.
+   An invalid group gets no result and no replay.
+
+**Power.** Combine the decided requests of each task across both arms. Use the decided clean pairs for visible against hidden results.
+Only C against D and the main effect can decide. Each needs at least 4 distinct tasks and at least 80 % power.
+Keep the planning gain of +10 percentage points, 4,000 rounds, seed 1389 and the registered levels.
+The other comparisons stay descriptive. A comparison without requests is unavailable.
+The arms, prompts, call order, selectors and all other replay rules stay the same.
+Start a later replay only for a comparison that decides. Stop if neither decides.
+
+**Who read what.** The plan session parsed whole records and printed only field names, counts and the language field.
+Before selection, the build session read the public reports, the programs and the input hashes.
+It checked the record manifest and the form of paths in both packs. It used invented records for the self-check.
+The selection reads the first grade. The control reads the second grade and runs the grader on the development server.
+Only counts leave that server. The selection manifest and the control rows stay private with file mode `0600`.
+
+**Program.** `scripts/research/second_change_replay.py` uses the row functions and the power simulation of `second_change_collaboration.py`.
+It takes the change, demand and control rules and their required helpers from the tag `research/4.0/candidate-step`,
+commit `34d0eb358bb4bd4a51929a76f82264abeff60592`.
+It uses the existing valid-change parser. It omits the rebuild and command replay.
+
+| Source in `scripts/research/` at the tag | SHA-256 |
+| --- | --- |
+| `first_change_candidates.py` | `0b1e93cc9543f1c266dce5216aa98bd8952a664036ba2f840a2ba4d3efd1ba8a` |
+| `second_change_candidates.py` | `2ebc7db6d541eb54fb9cfc30d70dee39c074d758df5cf5bec55f603030822aac` |
+
+The first two commands need the frozen inputs. Give `select` a new private folder. Give `control` the same folder.
+
+```bash
+program=scripts/research/second_change_replay.py
+python3 -B "$program" select --round "$ROUND" --rows "$ROWS" --packs "$PACKS" --private "$PRIVATE"
+python3 -B "$program" control --round "$ROUND" --rows "$ROWS" --packs "$PACKS" --private "$PRIVATE" > selection.json
+python3 -B "$program" power selection.json > power.json
+python3 -B "$program" --self-check
+```
