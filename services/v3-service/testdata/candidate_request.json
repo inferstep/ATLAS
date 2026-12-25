@@ -21,7 +21,6 @@
   },
   "limits": {
     "model_calls": 20,
-    "candidates": 3,
     "repairs": 1
   }
 }

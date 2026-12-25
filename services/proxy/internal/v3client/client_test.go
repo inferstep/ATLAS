@@ -154,7 +154,7 @@ func TestGenerateStreamingParsesResultAndProgress(t *testing.T) {
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		sseLines(w,
-			`data: {"stage":"plan_search","detail":"3 candidates","data":{"count":3}}`,
+			`data: {"stage":"pr_cot","detail":"3 candidates","data":{"count":3}}`,
 			``,
 			`event: result`,
 			`data: {"code":"print(1)","passed":true,"phase_solved":"phase1","candidates_tested":3}`,
@@ -178,7 +178,7 @@ func TestGenerateStreamingParsesResultAndProgress(t *testing.T) {
 	if result.Code != "print(1)" || !result.Passed {
 		t.Errorf("result = %+v", result)
 	}
-	if len(stages) != 1 || stages[0] != "plan_search" {
+	if len(stages) != 1 || stages[0] != "pr_cot" {
 		t.Errorf("progress stages = %v", stages)
 	}
 	if gotData["count"] != float64(3) {
@@ -205,7 +205,7 @@ func TestGenerateStreamingMissingResultIsAnError(t *testing.T) {
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		sseLines(w,
-			`data: {"stage":"plan_search","detail":"working"}`,
+			`data: {"stage":"pr_cot","detail":"working"}`,
 			``,
 			`data: [DONE]`,
 			``)
@@ -245,7 +245,7 @@ func stalledGenerateServer(t *testing.T) *httptest.Server {
 	release := make(chan struct{})
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w, `data: {"stage":"plan_search","detail":"stalling"}`, ``)
+		sseLines(w, `data: {"stage":"pr_cot","detail":"stalling"}`, ``)
 		select {
 		case <-r.Context().Done():
 		case <-release:
@@ -256,7 +256,7 @@ func stalledGenerateServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// The user presses Ctrl-C during a long PlanSearch.
+// The user presses Ctrl-C during a long run of V3.
 func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	srv := stalledGenerateServer(t)
 	callCtx, cancel := context.WithCancel(context.Background())

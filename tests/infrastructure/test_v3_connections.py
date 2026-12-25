@@ -24,7 +24,6 @@ RECORDING = (ROOT / "tests/conformance/opencode/2.2.7-failed-runs/17.json").read
 SESSION = json.loads(RECORDING.replace("python3 total.py", "pytest"))
 MESSAGES = SESSION["messages"]
 ONE_FAILED_TEST = {**SESSION, "messages": MESSAGES[:8]}
-FIRST_REPLY = ROOT / "services/v3-service/testdata/first_reply_request.json"
 # The write of the engine for the client: line 3 does not close its bracket, so the file does not parse.
 BROKEN_TOTAL = ('def read_numbers(path):\n    with open(path) as handle:\n        return [int(line) for line in handle\n'
                 '\n\ndef main():\n    numbers = read_numbers("numbers.txt")\n    print(sum(numbers))\n\n\nmain()\n')
@@ -75,34 +74,6 @@ def start_config():
     compose("up", "-d", "--no-build", "--wait", "v3-service")
     yield
     configure()
-
-
-def test_a_correct_first_reply_costs_zero_v3_model_calls():
-    """The endpoint sends no first reply, so the test sends the request of this exit to the V3 service itself."""
-    first_reply = json.loads(FIRST_REPLY.read_text(encoding="utf-8"))
-    configure()
-
-    with httpx.Client(base_url=compose_config.service_url("v3", str(ROOT)), timeout=60, trust_env=False,
-                      headers={"Authorization": f"Bearer {token.read_token(str(ROOT))}"}) as http:
-        response = http.post("/v3/generate", json={"file_path": "total.py", "user_message": "Print the total.",
-                                                   "stages": {}, "first_reply": first_reply})
-
-    blocks = response.text.split("\n\n")
-    (result,) = [json.loads(block.removeprefix("event: result\ndata: ")) for block in blocks
-                 if block.startswith("event: result\ndata: ")]
-    events = [json.loads(block.removeprefix("data: ")) for block in blocks if block.startswith("data: {")]
-    ran = [event["data"]["name"] for event in events if event["stage"] == "stage_ran"]
-    skipped = {event["data"]["name"]: event["data"]["reason"] for event in events if event["stage"] == "stage_skipped"}
-    assert first_reply["gates_passed"] is True
-    assert first_reply["score"] == first_reply["deliver_threshold"]
-    assert response.status_code == 200, response.text
-    assert result["phase_solved"] == "first_reply"
-    assert result["passed"] is True
-    assert result["code"] == first_reply["code"]
-    assert result["candidates_tested"] == 1
-    assert ran == ["early_exit"]
-    assert skipped["probe"] == "the first reply was supplied"
-    assert v3_calls() == []
 
 
 def test_repair_after_a_failed_test_streams_live_reasoning_and_replaces_the_file():

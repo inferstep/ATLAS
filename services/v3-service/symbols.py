@@ -179,15 +179,15 @@ def symbol_index(file_map: dict, candidate_symbols: list, max_snippets: int = 3,
 #   2. Imported name (top-of-file imports only, no conditional imports)
 #   3. Python builtin
 #   4. Project-wide symbol (any function/class in any scanned file)
-# Anything that doesn't match → unresolved. Strict: 1+ unresolved → veto.
+# Anything that doesn't match → unresolved. Strict: 1+ unresolved → refused.
 
 # The COMPLETE builtin namespace, derived from the interpreter rather
 # than hand-curated. A previous curated subset was missing real builtins
 # (TimeoutError, ConnectionError, memoryview, breakpoint, ...), and any
-# gap here is a false VETO of valid code — `exit(1)` in a new file was
+# gap here is a false refusal of valid code — `exit(1)` in a new file was
 # rejected as a would-be NameError. Site builtins (exit/quit/help/...)
 # are added explicitly so the set doesn't depend on how this interpreter
-# was started; over-crediting a shadowed builtin only makes the veto
+# was started; over-crediting a shadowed builtin only makes the check
 # more lenient, never blocks valid code.
 import builtins as _builtins_mod
 

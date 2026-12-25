@@ -2,6 +2,8 @@
 
 Registered on 2026-12-17 (UTC). Issues #1192 and #1196. Part 3a, section 3a.4, and Part 5, section 5.7.
 
+**Note of 2026-12-25:** the candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). The program of this page, `scripts/research/first_change_candidates.py`, is under the tag `research/4.0/candidate-step`.
+
 **This page holds no result.** It registers the rules of a test before the test makes a new reply.
 No model call was sent, no candidate was run and no graphics card was used for this page.
 
