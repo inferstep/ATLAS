@@ -13,7 +13,9 @@ The replay below tests only the form and the facts of a request. A later part of
 **Speed is an open risk.** The earlier form of this page made a new packet for almost each request.
 In its [paired replay](compiled-prompt-replay-results.md), a request was 0.618 seconds slower at the median, and the harm result was NO HARM.
 **Both results apply only to the earlier form.** The packet now stays the same for a group of steps, and
-[a section below](#the-packet-stays-the-same-for-a-group-of-steps) has that rule. The time and the harm of the new form are not measured.
+[a section below](#the-packet-stays-the-same-for-a-group-of-steps) has that rule.
+In the [replays of this held form](held-compiled-prompt-replay-results.md), the time outcome is PASS. The median of the paired differences is −1.025 seconds, with the switch on minus off.
+The time rule has no error range, so it does not prove that the held form is faster. The harm outcome is NO HARM. The gain and the delivered tasks are still not measured.
 In the [prompt cache replay](prompt-cache-replay.md), the compiled form of the prototype was 3.233 seconds slower at the median on nine sessions with 8 checkpoints.
 The primary rule of that replay is not resolved.
 
