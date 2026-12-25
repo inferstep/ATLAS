@@ -19,6 +19,7 @@ import evidence_chain_count as chain
 import evidence_chain_round as chain_round
 from grading import GraderState
 from phase0_compare import STRATA, measure, table_header, table_row
+from status_line_history import STATUS_LINE
 
 LOSS_CLASSES = ("error", "delivered", "correct work that a limit ended", "false claim", "limit on wrong work")
 LAST_CHECKS = ("none", "no collected test", "failed test", "no class",
@@ -132,13 +133,15 @@ def meaningful_with_all_tests(run, commands, classifier, spec):
 
 def exchange(request):
     """Give the request identifier, and a hash of what the model read and of what it wrote.
-    The hashes leave out each call identifier and the completion note, because they are not from the model."""
+    The hashes leave out the call identifiers, the completion note and the status lines of the endpoint.
+    The model does not write them, and a status line can hold a time."""
     prompt = [(message["role"], chain_round.NOTE.sub("", message.get("content") or ""),
                [call["function"] for call in message.get("tool_calls") or []]) for message in request["body"]["messages"]]
     parts = [message for _, message in p0.reply_messages(request["reply"])] if request["status"] == 200 else []
     thinking, content = ("".join(part.get(name) or "" for part in parts) for name in ("reasoning_content", "content"))
     calls = p0.reply_calls(request["reply"]) if parts else []
-    return request.get("request_id"), hash(repr(prompt)), hash(repr((thinking, chain_round.NOTE.sub("", content), calls)))
+    reply = STATUS_LINE.sub("", thinking), chain_round.NOTE.sub("", content), calls
+    return request.get("request_id"), hash(repr(prompt)), hash(repr(reply))
 
 
 def first_difference(base, on, acted):

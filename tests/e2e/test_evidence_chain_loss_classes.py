@@ -92,3 +92,14 @@ def test_the_first_difference_of_a_pair_is_at_an_action_only_when_the_reply_to_t
 def test_the_form_of_a_test_result_names_the_sign_and_the_place_of_the_code():
     assert loss_classes.command_form('python3 -c "import sky; assert sky.color() == 4"', "") == "runner, inline code"
     assert loss_classes.command_form("pytest -q", "1 passed") == "runner, file or program"
+
+
+def test_a_status_line_of_the_endpoint_is_no_difference_between_two_replies():
+    def exchange(thinking):
+        reply = json.dumps({"choices": [{"message": {"reasoning_content": thinking, "content": "Done."}}]})
+        return loss_classes.exchange({"status": 200, "body": {"messages": [TYPED]}, "reply": reply})
+
+    first = exchange("\nATLAS: generating (candidate 1), 10 s\nThe sky is red.")
+
+    assert first == exchange("\nATLAS: generating (candidate 1)\nThe sky is red.")
+    assert first != exchange("\nATLAS: generating (candidate 1)\nThe sky is green.")

@@ -61,7 +61,7 @@ tasks with a meaningful starting test and the others, older tasks and new tasks.
 ### The first difference of a pair
 
 The script compares the two runs of a pair request by request. It compares the messages that the model read
-and the reply that it wrote. It leaves out call identifiers and completion notes.
+and the reply that it wrote. It leaves out call identifiers, completion notes and the status lines of the endpoint.
 
 - **At an action of the chain**: the first different reply answers a request with a block or a replaced change.
 - **Before each action**: the first difference comes before the first request with a block or a replaced change.
