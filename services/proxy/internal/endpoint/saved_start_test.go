@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -99,11 +98,13 @@ func (e *savingEngine) act(w http.ResponseWriter, action string, slot int, name 
 		_, _ = fmt.Fprintf(w, `{"n_saved":%d}`, len(e.slots[slot]))
 		return
 	}
-	state, err := fs.ReadFile(folder.FS(), name)
+	file, err := folder.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
 		http.Error(w, "refused", http.StatusBadRequest)
 		return
 	}
+	defer func() { _ = file.Close() }()
+	state, _ := io.ReadAll(file)
 	e.slots[slot] = state
 	_, _ = fmt.Fprintf(w, `{"n_restored":%d}`, len(state))
 }
