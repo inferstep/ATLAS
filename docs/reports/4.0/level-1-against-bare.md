@@ -283,6 +283,47 @@ This comparison does not include the returned reasoning, the slot number or the 
 In 280 of the 300 pairs, the two runs became different before the first action. In 10 pairs, they were different from the first request or its reply.
 So these actions did not start most of the differences. They can still change what comes later.
 
+### The two earlier Level 1 rounds
+
+This section is exploratory. It was added on 2026-12-25, after all results were known. It uses published totals only.
+
+| Round | Runs in each arm | Generated tokens, bare | Generated tokens, Level 1 | Change | Engine hours, bare | Engine hours, Level 1 | Change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Level 1 check](level-1-check-results.md#values-that-each-arm-used) | 72 | 594,676 | 620,410 | +4.3 % | 3.91 | 4.18 | +7.0 % |
+| [Second round](level-1-second-round-results.md#values-that-each-arm-used) | 144 | 1,326,847 | 1,235,335 | -6.9 % | 8.21 | 7.86 | -4.3 % |
+| This page | 300 | 3,208,308 | 2,900,197 | -9.6 % | 20.11 | 18.76 | -6.7 % |
+
+"Engine time" is the prompt time plus the generation time that the engine reports.
+In both earlier rounds, arm A is the bare engine and arm B is the endpoint at Level 1.
+All totals include the title requests.
+
+The direction is not the same in all rounds. The first round has more tokens and more engine time for Level 1.
+The other two rounds have less. The cause is not established.
+
+The settings differ between the rounds:
+
+- **Tasks and seeds.** The first round has 24 tasks with the seeds 20 to 22.
+  The second round has the same 24 tasks with the seeds 50 to 55.
+  This page has 60 tasks with the seeds 80 to 84.
+- **Limits of a run.** The two earlier rounds limit the total tokens (prompt and generated tokens).
+  For example, a short task has 9 calls and 75,000 tokens.
+  The round of this page limits the generated tokens and permits four times the calls
+  ([the limits of a run](generated-token-budget.md#the-limits-of-a-run)).
+- **Client image.** The image of the two earlier rounds has no ripgrep.
+  The image of this page has it ([the client reconciliation page](client-test-evidence-reconciliation.md)).
+- **Endpoint commit.** The endpoint commits are `129674e1`, `1db62c47` and `44469154`.
+- **Engine slots.** In the first round, an agent request named no slot.
+  In the second round, it named slot 0.
+  In the round of this page, `SessionSlots` is also on, and each session keeps a slot of its own.
+- **Other mechanisms.** `ReturnCutReasoning` is on only in the round of this page.
+  The two earlier rounds made no form repair.
+  This round has 33 client requests with a form repair.
+- **Machine.** The first round ran on the development server.
+  Each of the other two rounds ran on a rented machine.
+
+The limits of a run and the client image also change the bare arm.
+So the rows do not compare one setting. The rounds are not added together.
+
 ### Observations, hypotheses and established causes
 
 **Observations.** The records show these facts:
@@ -424,6 +465,7 @@ The script has its own code for the order. It confirms the published numbers of 
 1. **The order is correct.** All 900 runs have their registered place, and no two runs overlap.
 2. **The three arms stay together.** No block ended inside a triple. So a slow or fast block has the same effect on each arm.
 3. **The purpose of the rule is met.** The 12 capture files are all below the limit. The largest has 74,628 bytes, about 0.1 % of the limit.
+   Block 13 has no file, because V3 opens the file only when a repair starts, and the three `chain` runs of this block made no call of V3.
 4. **The arms stay separate.** No run of `bare` or `level1` called V3.
 5. **The speed is the same.** A generated token takes 20.88 to 20.99 milliseconds in each block, in both arms.
 6. **The calculation does not use the blocks.** It reads all capture files together.
