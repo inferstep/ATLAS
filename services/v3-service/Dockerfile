@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 COPY services/v3-service/requirements-lock.txt /tmp/v3-requirements.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/v3-requirements.txt
 
-# V3 pipeline stages (candidate generation, selection, repair)
+# V3 pipeline stages (repair)
 COPY services/v3-service/stages/ /app/stages/
 COPY services/v3-service/main.py /app/main.py
 COPY services/v3-service/adapters.py /app/adapters.py
@@ -40,7 +40,6 @@ COPY services/v3-service/parse_check.py /app/parse_check.py
 COPY services/v3-service/run_steps.py /app/run_steps.py
 COPY services/v3-service/stage_telemetry.py /app/stage_telemetry.py
 COPY services/v3-service/candidate_records.py /app/candidate_records.py
-COPY services/v3-service/vetoes.py /app/vetoes.py
 # contract.py was added and the image kept building without it: this COPY
 # list enumerates modules, so a new one is silently excluded and the service
 # dies at import with the whole suite green. A DELETED one breaks the build

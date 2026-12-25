@@ -30,8 +30,6 @@ FIRST, LAST = REQUEST["turn"]["failures"]
 FIXED_PY = "import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n"
 # Python that does not parse: the parse check of V3 fails it.
 NO_PARSE_PY = "total = = 1\n"
-DIFFERENT_APPROACH = "Use a different approach than the failed attempts"
-NO_RUN = "V3 runs no code"
 
 
 def turn_request(start_stage, **fields):
@@ -45,13 +43,6 @@ def engine_stages():
 
 def prompts_of(stage):
     return [r["user"] for r in FakeEngine.requests if r["stage"] == stage]
-
-
-def stage_outcomes(frames):
-    """Stage name to "ran" or the reason it was skipped, from the stream."""
-    return {event["data"]["name"]: "ran" if event["stage"] == "stage_ran" else event["data"]["reason"]
-            for kind, event in frames
-            if kind == "progress" and event["stage"] in ("stage_ran", "stage_skipped")}
 
 
 @pytest.mark.parametrize("repair_passes", [True, False], ids=["repair passes", "no repair passes"])
@@ -118,45 +109,12 @@ def test_a_refinement_turn_that_passes_returns_the_refined_code(flow):
     assert (response["phase_solved"], response["passed"], response["code"]) == ("refinement", True, FIXED_PY)
 
 
-@pytest.mark.parametrize("start_stage", ["pr_cot", "refinement"])
-def test_a_repair_turn_records_each_stage_that_it_skips(flow, start_stage):
-    frames = post_generate(flow.url, turn_request(start_stage, stages={"probe": False}))
-
-    assert stage_outcomes(frames) == {
-        **{name: "not the stage of the turn" for name in STAGES},
-        "probe": "switched off", "self_tests": NO_RUN, start_stage: "ran"}
-
-
-@pytest.mark.parametrize("stages, generator", [({}, "plansearch"), ({"plansearch": False}, "divsampling")],
-                         ids=["plansearch", "divsampling"])
-def test_a_candidates_turn_generates_3_new_candidates_away_from_the_failures(flow, stages, generator):
-    FakeEngine.code = NO_PARSE_PY
-
-    frames = post_generate(flow.url, turn_request("candidates", stages=stages))
-
-    kind, response = frames[-1]
-    assert kind == "result"
-    assert response["candidates_tested"] == 3
-    assert "probe" not in engine_stages()
-    generator_prompts = prompts_of(generator)
-    assert generator_prompts
-    for prompt in generator_prompts:
-        assert (prompt.index(FIRST["code"]) < prompt.index(FIRST["error"])
-                < prompt.index(LAST["code"]) < prompt.index(LAST["error"]))
-        assert DIFFERENT_APPROACH in prompt.splitlines()
-    outcome = stage_outcomes(frames)
-    assert [outcome[name] for name in ("probe", "early_exit", "allocation")] == ["not the stage of the turn"] * 3
-    assert outcome["sandbox_selection"] == "ran"
-    # The parse check fails each candidate, so repair runs, as in a first request.
-    assert "pr_cot" in engine_stages()
-    assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
-
-
-def test_a_turn_that_ends_on_the_old_bytes_gets_no_replacement(flow):
-    # Each new candidate is the old file, and the old file passes.
+@pytest.mark.parametrize("start_stage", STAGES)
+def test_a_turn_that_ends_on_the_old_bytes_gets_no_replacement(flow, start_stage):
+    # The repair is the old file, and the old file passes.
     FakeEngine.code = FIXED_PY
 
-    frames = post_generate(flow.url, turn_request("candidates", baseline_code=FIXED_PY))
+    frames = post_generate(flow.url, turn_request(start_stage, baseline_code=FIXED_PY))
 
     kind, response = frames[-1]
     assert kind == "result"
@@ -172,7 +130,7 @@ GOOD = {"code": "x = 1\n", "error": "boom"}
     {"turn": "pr_cot"}, {"turn": []}, {"turn": None},
     {"turn": {"start_stage": "pr_cot", "failures": [GOOD], "note": "x"}},
     {"turn": {"failures": [GOOD]}},
-    {"turn": {"start_stage": "probe", "failures": [GOOD]}},
+    {"turn": {"start_stage": "candidates", "failures": [GOOD]}},
     {"turn": {"start_stage": "pr_cot"}},
     {"turn": {"start_stage": "pr_cot", "failures": []}},
     {"turn": {"start_stage": "pr_cot", "failures": GOOD}},
@@ -184,12 +142,10 @@ GOOD = {"code": "x = 1\n", "error": "boom"}
     {"turn": {"start_stage": "pr_cot", "failures": [{"code": "x = 1\n"}]}},
     {"turn": {"start_stage": "pr_cot", "failures": [{**GOOD, "error": ""}]}},
     {"turn": {"start_stage": "pr_cot", "failures": [{**GOOD, "error": None}]}},
-    {"turn": {"start_stage": "pr_cot", "failures": [GOOD]},
-     "first_reply": {"code": "x = 1\n", "gates_passed": False}},
-], ids=["string", "list", "null", "unknown key", "start_stage missing", "start_stage other",
+], ids=["string", "list", "null", "unknown key", "start_stage missing", "start_stage candidates",
         "failures missing", "failures empty", "failures not a list", "failure not an object",
         "failure unknown key", "code missing", "code empty", "code not a string", "error missing",
-        "error empty", "error not a string", "with first_reply"])
+        "error empty", "error not a string"])
 def test_a_bad_turn_is_refused(flow, fields):
     body = {"file_path": "solution.py", "user_message": REQUEST["user_message"], **fields}
     request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
@@ -200,6 +156,21 @@ def test_a_bad_turn_is_refused(flow, fields):
 
     assert refused.value.code == 400
     assert json.loads(refused.value.read())["error"].startswith("invalid turn: ")
+    assert FakeEngine.requests == []
+
+
+@pytest.mark.parametrize("fields", [{}, {"first_reply": {"code": "x = 1\n", "gates_passed": False}}],
+                         ids=["no turn", "only first_reply"])
+def test_a_request_with_no_turn_is_refused(flow, fields):
+    body = {"file_path": "solution.py", "user_message": REQUEST["user_message"], **fields}
+    request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=30)
+
+    assert refused.value.code == 400
+    assert json.loads(refused.value.read()) == {"error": "turn required"}
     assert FakeEngine.requests == []
 
 

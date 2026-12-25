@@ -161,12 +161,12 @@ place. #1146 removed it from the stack. Its settings are in § 8.9.
 | `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_EVIDENCE_CHAIN` is on |
 | `ATLAS_SAVED_START_FOLDER` | (none) (compose sets `/run/atlas-slots`) | Folder of the saved starts. It must be the `SLOT_SAVE_PATH` of llama-server. With no folder, there is no saved start. |
 
-`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START` and the candidate keys of § 1
+`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START` and the V3 keys of § 1
 also apply. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
 
 ## 3. V3 Pipeline Service
 
-Python HTTP service that orchestrates the V3 code generation pipeline (PlanSearch, DivSampling, Budget Forcing, PR-CoT, etc.).
+Python HTTP service that runs the V3 repair stages: PR-CoT and the Refinement Loop.
 
 ### Environment Variables
 
@@ -178,7 +178,7 @@ This table lists only vars unique to the V3 service.
 | `ATLAS_V3_PORT` | `8070` | Port to listen on |
 | `ATLAS_MODEL_NAME` | `local-model` | Neutral fallback request identifier; deployments pass the selected model explicitly |
 | `ATLAS_PLAN_THINKING` | `0` | Enable template-level reasoning during V3 plan generation for models that support it. `0` keeps planner `max_tokens=2048`; `1` raises it to `8192` so reasoning does not consume the plan JSON budget. |
-| `ATLAS_V3_TELEMETRY_DIR` | `/data/telemetry` | Container-side directory for live-pipeline stage telemetry: the same per-stage `*.jsonl` files the bench runner writes (`plan_search_events.jsonl`, `pr_cot_events.jsonl`, …) plus one `pipeline_summary.jsonl` line per task (task id, phases run with outcome and duration, stage records, veto events, final `phase_solved`). Compose mounts the `v3-telemetry` named volume at the default path so lines survive container restarts. Set `0`/`off`/`none` to disable. Fail-soft: an unwritable directory disables telemetry and never affects generation. |
+| `ATLAS_V3_TELEMETRY_DIR` | `/data/telemetry` | Container-side directory for live-pipeline stage telemetry: the same per-stage `*.jsonl` files the bench runner writes (`pr_cot_events.jsonl`, `refinement_loop_events.jsonl`, …) plus one `pipeline_summary.jsonl` line per task (task id, phases run with outcome and duration, stage records, final `phase_solved`). Compose mounts the `v3-telemetry` named volume at the default path so lines survive container restarts. Set `0`/`off`/`none` to disable. Fail-soft: an unwritable directory disables telemetry and never affects generation. |
 | `ATLAS_V3_MAX_INFLIGHT` | `ATLAS_PARALLEL_SLOTS`, else `PARALLEL_SLOTS`, else `4` | How many generations may be in flight against llama-server at once. `1` runs them one at a time. Compose and the K3s template give V3 the same slot count as llama-server. `docker-compose.yml` does not forward this setting itself, so setting it in `.env` does nothing. |
 | `ATLAS_V3_CAPTURE_POOL` | unset (off) | For benchmarks. Absolute path of an append-only JSONL file that records each candidate and its evaluation. `services/v3-service/pool_capture.py` describes the records. |
 
@@ -188,14 +188,9 @@ Compose does not pass these two to V3, so a value in `.env` does not reach it. T
 
 | Setting | Value | Description |
 |---------|-------|-------------|
-| DIVERSITY_TEMPERATURE | 0.8 | Temperature for diverse candidate sampling |
-| PlanSearch plans | 3 (max 7) | Number of structural plans generated |
-| DivSampling perturbations | 12 | 4 roles + 4 instructions + 4 styles |
-| Budget Forcing tiers | 5 | nothink (0), light (1024), standard (2048), hard (4096), extreme (8192) |
 | PR-CoT perspectives | 4 | logical_consistency, information_completeness, biases, alternative_solutions |
 | PR-CoT max rounds | 3 | Maximum repair attempts |
 | Refinement max iterations | 2 | Maximum refinement cycles |
-| Refinement time budget | 120s | Maximum time for refinement loop |
 
 ---
 
@@ -362,7 +357,7 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_MAIN_MODEL` | **required** | Main GGUF filename. Becomes `MODEL_PATH=/models/<name>` inside the container. |
 | `ATLAS_DRAFT_MODEL` | (unset) | Draft model for speculative decoding. **Deliberately inert** — see `ATLAS_ENABLE_SPECULATIVE`. |
 | `ATLAS_CONTEXT_LENGTH` | `16384` | Context window in tokens, TOTAL across all slots (llama-server divides it by `ATLAS_PARALLEL_SLOTS`; at the default `1` slot, total = per-slot). Size it for the model and GPU with `atlas tier fit`; a larger window needs more KV-cache memory. |
-| `ATLAS_PARALLEL_SLOTS` | `1` | Concurrent KV slots. `1` is `atlas.conf.example`'s conservative default; size it with `atlas tier fit`. V3 gets the same count (the K3s template passes it, and `ATLAS_V3_MAX_INFLIGHT` defaults to it), so at `1` every V3 generation, PlanSearch's candidates included, runs one at a time. |
+| `ATLAS_PARALLEL_SLOTS` | `1` | Concurrent KV slots. `1` is `atlas.conf.example`'s conservative default; size it with `atlas tier fit`. V3 gets the same count (the K3s template passes it, and `ATLAS_V3_MAX_INFLIGHT` defaults to it), so at `1` the model calls of V3 run one at a time. |
 
 ### 8.4 Resource limits (Kubernetes pod spec)
 

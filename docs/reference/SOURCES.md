@@ -20,19 +20,18 @@ Research that informs components shipping in the current release.
 The premise behind ATLAS: scaling inference compute on a frozen model can match or exceed a bigger one.
 
 - **Brown et al., 2024.** *Large Language Monkeys: Scaling Inference Compute with Repeated Sampling.* arXiv [2407.21787](https://arxiv.org/abs/2407.21787). Weaker models exceed stronger ones with enough samples — the core motivation for every ATLAS version.
-- **Wang et al., 2023.** *Self-Consistency Improves Chain of Thought Reasoning in Language Models.* [ICLR 2023](https://openreview.net/forum?id=1PL1NIMMrw). Majority voting over sampled CoTs — conceptual predecessor to the V3 Phase 1 candidate pool.
+- **Wang et al., 2023.** *Self-Consistency Improves Chain of Thought Reasoning in Language Models.* [ICLR 2023](https://openreview.net/forum?id=1PL1NIMMrw). Majority voting over sampled CoTs — conceptual predecessor to the candidate step, which release 4.0 does not have.
 - **Lightman et al., 2023.** *Let's Verify Step by Step.* arXiv [2305.20050](https://arxiv.org/abs/2305.20050). Process reward models — conceptual basis for the verification and repair phases.
 
-### V3 Pipeline — Phase 1 (Constraint-Driven Generation, shipped)
+### Candidate step (removed)
 
-- **Wang et al., 2025.** *PlanSearch: Planning as Search over Programs.* ICLR 2025 Spotlight, arXiv [2409.03733](https://arxiv.org/abs/2409.03733). **Primary citation for the PlanSearch component.**
-- **Wang et al., 2025.** *Think Diverse: DivSampling through Perturbation-Based Diversity.* arXiv [2502.11027](https://arxiv.org/abs/2502.11027). **Primary citation for the DivSampling component.**
-- **Muennighoff et al., 2025.** *s1: Simple Test-Time Scaling (Budget Forcing).* arXiv [2501.19393](https://arxiv.org/abs/2501.19393). **Primary citation for the Budget Forcing component.**
-- **Aytes et al., 2025.** *Sketch-of-Thought: Efficient LLM Reasoning with Adaptive Cognitive-Inspired Sketching.* EMNLP 2025, arXiv [2503.05179](https://arxiv.org/abs/2503.05179). Informs compressed reasoning prompts used in V3 thinking tiers.
+[ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md) removed the candidate step. Release 4.0 has no component for these papers. The tag `research/4.0/candidate-step` holds the code.
 
-### V3 Pipeline — Phase 2 (Intelligent Compute, shipped)
-
-- **Li et al. (UC Berkeley), 2025.** *S\*: Test Time Scaling for Code Generation via Distinguishing Inputs.* arXiv [2502.14382](https://arxiv.org/abs/2502.14382). **Primary citation for S\* candidate selection** (replaced the V2 Best-of-K approach).
+- **Wang et al., 2025.** *PlanSearch: Planning as Search over Programs.* ICLR 2025 Spotlight, arXiv [2409.03733](https://arxiv.org/abs/2409.03733). The source of PlanSearch in the candidate step.
+- **Wang et al., 2025.** *Think Diverse: DivSampling through Perturbation-Based Diversity.* arXiv [2502.11027](https://arxiv.org/abs/2502.11027). The source of DivSampling in the candidate step.
+- **Muennighoff et al., 2025.** *s1: Simple Test-Time Scaling (Budget Forcing).* arXiv [2501.19393](https://arxiv.org/abs/2501.19393). The source of Budget Forcing in the candidate step.
+- **Aytes et al., 2025.** *Sketch-of-Thought: Efficient LLM Reasoning with Adaptive Cognitive-Inspired Sketching.* EMNLP 2025, arXiv [2503.05179](https://arxiv.org/abs/2503.05179). Informed the compressed reasoning prompts of the thinking tiers.
+- **Li et al. (UC Berkeley), 2025.** *S\*: Test Time Scaling for Code Generation via Distinguishing Inputs.* arXiv [2502.14382](https://arxiv.org/abs/2502.14382). The source of the S\* selection of a candidate (it replaced the V2 Best-of-K approach).
 
 ### V3 Pipeline — Phase 3 (Verified Iterative Refinement, shipped)
 

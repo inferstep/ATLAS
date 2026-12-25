@@ -687,7 +687,7 @@ func checkOverflowMaskedWithTheEvidenceChain(t *testing.T, stream bool) {
 	engine := &recordingEngine{replies: []string{engineWire(t, reply, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
 	service := newStandInService(t, newFile(serviceTotal))
 	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: window,
-		EvidenceChain: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}}, engine)
+		EvidenceChain: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Repairs: 2}}, engine)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 

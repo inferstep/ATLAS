@@ -27,10 +27,10 @@ func TestServiceSettings(t *testing.T) {
 		refused    bool
 	}{
 		"no setting": {
-			wantURL: "http://localhost:8070", wantLimits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}},
+			wantURL: "http://localhost:8070", wantLimits: wire.V3Limits{ModelCalls: 40, Repairs: 2}},
 		"the smallest counts": {
 			settings: map[string]string{"ATLAS_V3_URL": "http://v3.test:9000/", "ATLAS_V3_MODEL_CALLS": "0", "ATLAS_V3_REPAIRS": "0"},
-			wantURL:  "http://v3.test:9000", wantLimits: wire.V3Limits{ModelCalls: 0, Candidates: 6, Repairs: 0}},
+			wantURL:  "http://v3.test:9000", wantLimits: wire.V3Limits{ModelCalls: 0, Repairs: 0}},
 		"an address with no scheme": {settings: map[string]string{"ATLAS_V3_URL": "localhost:8070"}, refused: true},
 		"model calls below zero":    {settings: map[string]string{"ATLAS_V3_MODEL_CALLS": "-1"}, refused: true},
 		"model calls not whole":     {settings: map[string]string{"ATLAS_V3_MODEL_CALLS": "1.5"}, refused: true},

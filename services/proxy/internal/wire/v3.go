@@ -52,10 +52,9 @@ type V3GenerateRequest struct {
 }
 
 // V3Limits is the limits object of a V3GenerateRequest: the largest number of
-// model calls, candidates and repairs of one request.
+// model calls and repairs of one request.
 type V3Limits struct {
 	ModelCalls int `json:"model_calls"`
-	Candidates int `json:"candidates"`
 	Repairs    int `json:"repairs"`
 }
 

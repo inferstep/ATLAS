@@ -412,7 +412,7 @@ container, meaningful names and labels.
 python scripts/ci/production-readiness.py
 
 # One file
-pytest tests/v3-service/stages/test_plan_search.py -v
+pytest tests/v3-service/stages/test_pr_cot.py -v
 
 # End-to-end acceptance: atlas-endpoint + fake llama-server. No GPU or
 # model needed. The tests build atlas-endpoint themselves, so Go must be

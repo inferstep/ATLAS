@@ -52,18 +52,6 @@ MODEL_CODE = (
 V3_CODE = MODEL_CODE.replace("append(line", "append(int(line))", 1)
 
 
-def _v3_llm_reply(req: dict) -> str:
-    messages = req.get("messages", [])
-    all_text = "\n".join(m.get("content", "") for m in messages if isinstance(m.get("content"), str))
-    if "CONSTRAINTS" in all_text and "Identify" in all_text:
-        return "CONSTRAINT SET 1:\n- parse each line as int\n\nCONSTRAINT SET 2:\n- sum integer values\n"
-    if "Design a solution plan" in all_text:
-        return "PLAN: read each line from numbers.txt, convert to int, and print the sum"
-    if "test cases" in all_text:
-        return "no structured cases"
-    return f"```python\n{V3_CODE}```"
-
-
 class _FakeEngineHandler(BaseHTTPRequestHandler):
     """Serves both atlas-endpoint (chat + masking) and v3-service (SSE completions)."""
 
@@ -126,7 +114,7 @@ class _FakeEngineHandler(BaseHTTPRequestHandler):
 
         self.server.v3_calls.append(self.headers.get_all("Authorization") or [])
         self.server.v3_fields.append(set(req))
-        reply = _v3_llm_reply(req)
+        reply = f"```python\n{V3_CODE}```"
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

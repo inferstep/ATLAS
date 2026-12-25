@@ -49,40 +49,28 @@ def service_token():
 
 
 # The replies to V3 calls that do not ask for code, in the form that services/v3-service/stages reads.
-CONSTRAINTS = ("CONSTRAINT SET 1:\nConstraint: read each line of the file as an integer\n"
-               "CONSTRAINT SET 2:\nConstraint: add the integers in a loop\n")
-PLAN = "Approach: read the integers, then print their sum.\n1. Read each line.\n2. Print the sum."
 HYPOTHESIS = ("HYPOTHESIS 1:\nAPPROACH: convert each line to an integer before the sum\n"
               "RATIONALE: the error comes from a value that is not an integer\n"
               "CONSTRAINTS:\n- NEW: convert each value with int() before the sum\n")
 FAILURE_ANALYSIS = ("Candidate 1: logic\nVIOLATED:\n- each value must be an integer\n"
                     "COMMON: the code adds values that are not integers\n"
                     "NEW_CONSTRAINTS:\n- convert each value with int() before the sum\n")
-# Each kind of V3 call: its stage, words of its system prompt, the start of its user prompt, and its reply
-# (None for code). The first row that a call matches gives its stage and its reply. "" matches each prompt.
+# Each kind of V3 call: its stage, words of its system prompt, and its reply (None for code).
+# The first row that a call matches gives its stage and its reply. "" matches each prompt.
 # The prompts are those of services/v3-service/stages.
 V3_CALLS = [
-    ("self_tests", "generating test cases", "", None),
-    ("pr_cot", "expert code reviewer", "", HYPOTHESIS),
-    ("pr_cot", "Think carefully about the root cause", "", None),
-    ("refinement", "expert debugger", "", FAILURE_ANALYSIS),
-    ("refinement", "constraint engineering expert", "", HYPOTHESIS),
-    ("refinement", "Think through the approach carefully", "", None),
-    ("plansearch", "", "Read this problem carefully", CONSTRAINTS),
-    ("plansearch", "", "Based on these constraints", PLAN),
-    ("plansearch", "", "Implement this plan", None),
-    # The probe sends the problem as it is. DivSampling puts another sentence before it.
-    ("probe", "", "## The request", None),
-    ("probe", "", "Create the file", None),
-    ("divsampling", "expert programmer", "", None),
-    ("unknown", "", "", None),
+    ("pr_cot", "expert code reviewer", HYPOTHESIS),
+    ("pr_cot", "Think carefully about the root cause", None),
+    ("refinement", "expert debugger", FAILURE_ANALYSIS),
+    ("refinement", "constraint engineering expert", HYPOTHESIS),
+    ("refinement", "Think through the approach carefully", None),
+    ("unknown", "", None),
 ]
 
 
-def v3_call(system, user):
+def v3_call(system):
     """The stage of one V3 call and the text of its reply, or None for its reply when the call asks for code."""
-    return next((stage, reply) for stage, in_system, user_start, reply in V3_CALLS
-                if in_system in system and user.startswith(user_start))
+    return next((stage, reply) for stage, in_system, reply in V3_CALLS if in_system in system)
 
 
 class Engine(BaseHTTPRequestHandler):
@@ -153,7 +141,7 @@ class Engine(BaseHTTPRequestHandler):
         """The reply to a call of the V3 service: the text of its stage, after the delay and the hold of the test."""
         system = next((m["content"] for m in body["messages"] if m["role"] == "system"), "")
         user = next((m["content"] for m in body["messages"] if m["role"] == "user"), "")
-        stage, text = v3_call(system, user)
+        stage, text = v3_call(system)
         with LOCK:
             V3_REQUESTS.append({"stage": stage, "user": user, "system": system,
                                 "request_id": self.headers.get("X-ATLAS-Request-ID", ""),

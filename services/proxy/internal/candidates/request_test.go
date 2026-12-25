@@ -81,7 +81,7 @@ func TestNewRequestOfAFailedTurnIsTheSharedRequest(t *testing.T) {
 	messages := failedTurn(t)[:12] // up to the second failed check
 	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
 
-	request, ok := firstRequest(messages, reply, &wire.V3Limits{ModelCalls: 20, Candidates: 3, Repairs: 1})
+	request, ok := firstRequest(messages, reply, &wire.V3Limits{ModelCalls: 20, Repairs: 1})
 
 	if !ok {
 		t.Fatal("got no request")
@@ -320,7 +320,7 @@ func TestChainWalkSendsTheCodeAndTheResultOfEachFailedCheck(t *testing.T) {
 	const firstResult, secondResult = "E   assert '4' == 15\n1 failed\n\nExit code: 1", "E   assert 14 == 15\n1 failed\n\nExit code: 1"
 	messages := slices.Concat([]openai.Message{{Role: "user", Content: json.RawMessage(strconv.Quote(task))}},
 		writeAndTest(1, "print('4')\n", firstResult), writeAndTest(2, "print(14)\n", secondResult))
-	limits := &wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+	limits := &wire.V3Limits{ModelCalls: 40, Repairs: 2}
 	next := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
 
 	got, ok := NewChainWalk(messages, clientTools).Request(next, limits)

@@ -566,7 +566,7 @@ def test_candidates_carry_one_canonical_record():
                    'c["missing_required"]', 'c["evidence"]',
                    '"evidence_strength": probe_result'):
         assert banned not in src, f"parallel candidate field survives: {banned}"
-    assert 'c["contract_record"]' in src
+    assert '"contract_record": record' in src
 
 
 # --- golden fixtures -------------------------------------------------------

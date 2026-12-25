@@ -20,7 +20,7 @@ need:
 
 1. **Release engineering / CI** — able to cut a release from
    `docs/project/RELEASE.md` without help (this is the bus-factor-1 gap).
-2. **V3** — the candidate generation and selection pipeline.
+2. **V3** — the repair pipeline and its parse check.
 3. **Endpoint / protocol** — the Go endpoint, its Chat Completions interface and the SSE contract.
 
 Security contact: GitHub Security Advisories (see

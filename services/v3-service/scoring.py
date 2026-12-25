@@ -52,7 +52,7 @@ def interactive_lint(code: str) -> Tuple[bool, str]:
     `sys.stdin.read(1)` without termios setup parses fine, runs without
     crashing, and silently fails on every keypress. We've seen this in real
     user runs (ISSUES.md PC-034). Detect the most common failure shapes
-    statically before accepting the probe.
+    statically before accepting the code.
 
     Returns (passed, reason). reason is empty when passed.
     """

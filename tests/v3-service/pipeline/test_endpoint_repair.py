@@ -261,7 +261,7 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
         assert failure["code"] == 'print(sum(open("numbers.txt")))\n'
         assert failure["error"] == recorded["messages"][7]["content"]
         assert "first_reply" not in sent
-        assert sent["limits"] == {"model_calls": 40, "candidates": 6, "repairs": 2}
+        assert sent["limits"] == {"model_calls": 40, "repairs": 2}
         assert sent["user_message"] == recorded["messages"][1]["content"]
         assert sent["project_context"] == {"numbers.txt": "4\n5\n6"}
         assert 1 <= len(V3Engine.requests) <= 40
