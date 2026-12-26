@@ -432,8 +432,9 @@ A script that no arm delivers shows no difference between arms.
 
 That the narrow request causes this loss is a hypothesis. It is not established.
 
-**How the gap started.** During the calibration of split v4, a change added the rule for the input rows to the manual of 15 tasks. It also changed their reference solutions, but it changed no request.
-The requests of nine of these tasks already asked for the work. The requests of the six session scripts did not.
+**How the gap started.** During the calibration of split v4, a change added the rule for the input rows to the manual of 15 tasks. It also changed their reference solutions.
+The change edited a few words in the requests of two of these tasks. Neither is a session script. It left the requests of all six session scripts unchanged.
+The requests of the nine other tasks asked for the work after this change. The requests of the six session scripts did not.
 
 **The rule.** The [Task specification](../project/task-specification-4.0.md) now says in section 2: the request asks for the work of each obligation.
 If a file of the starting workspace needs a change that a document states, the request asks for that change, or asks that the result follows all rules of that document.
@@ -495,12 +496,13 @@ It does not prove that the narrow request caused the earlier losses.
 **What stays on its split.** Each published result and each registered round stays on its split, with its numbers and its suite SHA-256. No report pools results of two split versions.
 A new registration names the split that it uses.
 
-**Sessions that read private text.** Three sessions read private task text for this correction.
+**Sessions that read private text.** These sessions read private material for this correction.
 The session that found the missing step read hidden checks and expected values of the six scripts.
 The session that planned this work compared the starting files with the reference report programs. It opened no hidden check.
 The session that made the correction read the requests and manuals, one reference report program, the names of the obligations of the check and the grades of recorded runs. It opened no hidden check.
-A session that reviews the correction can also read the changed texts and the private table.
-These sessions do not tune a mechanism, a selector or a stop rule on these tasks.
+The review session read the six changed requests, the private table, the control results and the calibration records.
+It also read the names of the requirements of the six scripts.
+None of these sessions tunes a mechanism, a selector or a stop rule on these tasks.
 The work for this correction did not read, list or fetch the confirmation split.
 
 ## Scope
