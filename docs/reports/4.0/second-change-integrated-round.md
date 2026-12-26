@@ -589,7 +589,7 @@ The proof replies are not applied, chosen or graded.
 | Start of the first proof call | 2026-12-26 04:45:40 |
 | End of the proof command | 2026-12-26 05:10:34 |
 
-The program did not change after the registration commit. The proof used one booking of the home card for 25.5 minutes.
+The program did not change between the registration commit and the end of the proof. The [correction](#correction-of-the-program-on-2026-12-26-utc) came later. The proof used one booking of the home card for 25.5 minutes.
 It used the first two requests in the visible condition and only the seed 1389999. It sent no scored seed.
 No proof reply was applied, chosen or graded.
 
@@ -631,3 +631,40 @@ The private folder of the replay keeps the proof rows, the engine log and these 
 | --- | --- |
 | `requests.jsonl` | `c594dd67ec7104292c616a9922cf9d10223f589a24eedb1c8afb54266af2c901` |
 | `proof.jsonl` | `447fe3237d4427b481cad1725545628fef740953e03b947bbbe98b3c8c733946` |
+
+### Correction of the program on 2026-12-26 (UTC)
+
+A review after the proof found seven faults in the program. This correction came before the first scored call, apply step, choice or grade.
+It changes no arm, prompt, seed, temperature, output limit, test, level or result kind. The registration commit stays.
+
+- **Request list.** Each command that reads `requests.jsonl` first checks its registered SHA-256. A list with a missing or a second row stops the command.
+- **Archives.** `apply` checks the SHA-256 of both archives before it runs a file or saves a row.
+- **Private states.** Only the owner can read a file of a saved state. The archives gave other users this right.
+  The right of the owner to run a file stays.
+- **Budget of D.** Each try is charged before the next try gets its limit. So the repeat after an engine error gets only the budget that is left.
+  With no budget left, the repeat is not sent. A repeat has its own key, because two arms can give it different limits.
+- **Empty results.** The new class "not sent" is for a call that no budget or allowance permits.
+  When both base prompts are too long, their D has no call. Each of these arms then has the class "context too long".
+  A rate with a zero base is "unavailable". The table of the calls gives the number of prompts that are too long for each call type.
+- **Second full try.** It uses only the runs of the 24 tasks of split v4. These are 120 of the 300 runs in each run list.
+- **Visible against hidden.** The program now gives the five tests of C and the four cells, with their intervals.
+  It also gives intervals for the change of each advantage over D and for the change of the interaction. All are descriptive only.
+- **Shares and totals.** The tables give the shares of the recovered and the harmed requests.
+  For each arm and its D, they give the generated tokens and the remaining difference.
+- **Compute guard.** The program compares the exact rates. A difference of exactly 5 % is inside the guard.
+
+The last command needs one more input:
+
+```bash
+python3 -B "$program" score --folder "$OUT" --first "$FIRST" --round "$ROUND" --rows "$ROWS"
+```
+
+| File | SHA-256 after the correction |
+| --- | --- |
+| `scripts/research/second_change_replies.py` | `f7065a5cb8a403bcfcdb2fff7d8cd9e9f9bd2520066f94319472e243f31b9ebe` |
+
+The other files of the table of the program did not change. The scored calls use the corrected program.
+
+**The proof stays valid.** The corrected program read the 98 saved proof rows again and sent nothing.
+It asked for exactly these 98 calls, with the same body hashes. The estimate stays 63.2 card hours.
+The proof had no engine error, so it does not show a repeat. The self-check tests the repeat with invented replies.

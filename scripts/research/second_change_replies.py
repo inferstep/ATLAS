@@ -2,7 +2,7 @@
 """The second-change replay of collaborative reasoning: send the calls, apply the replies, choose, grade and score.
 
 docs/reports/4.0/second-change-collaboration.md registers the arms, prompts, seeds, selectors, tests and measures.
-The addition for GF-1569 in docs/reports/4.0/second-change-integrated-round.md fixes the open points.
+The additions for GF-1569 in docs/reports/4.0/second-change-integrated-round.md fix the open points.
 Commands, in this order: prepare, run --proof, run, apply, choose, grade, score.
 `run` needs only the folder of `prepare` and an engine address. Each command prints counts, hashes, times and results only.
 """
@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from fractions import Fraction
 from http.client import HTTPException
 import json
+from operator import itemgetter
 import os
 from pathlib import Path
 import random
@@ -34,18 +35,20 @@ from grading import (CONCLUSIVE, GRADER_ERROR, KILL_AFTER_S, START_AND_REMOVAL_S
                      remove_container, resolve_image)
 from phase0 import clear_engine
 from phase0_compare import InputError, delivered, read_jsonl, sign_test
-from phase0_relay import OPEN, read_reply, reply_text, whole_count
+from phase0_relay import OPEN, read_reply, reply_parts, reply_text, whole_count
 from suite import SuiteError
 
 MANIFEST_SHA256 = "01e352a8cfc8feefc13720257e491ea9e3d7cdbf56921d116673f922fe3a6ed0"
 CONTROL_SHA256 = "ceebeadd4e7d5c425a0ae6a98a6690f4000f743e129d14775b0f0cf001389a43"
+# The list that `prepare` wrote before the proof: 200 visible requests and one hidden copy.
+REQUESTS_SHA256 = "c594dd67ec7104292c616a9922cf9d10223f589a24eedb1c8afb54266af2c901"
 # The private files in the folder of the replay.
 REQUESTS, REPLIES, PROOF = "requests.jsonl", "replies.jsonl", "proof.jsonl"
 APPLIED, STATES, CHOICES, GRADES = "applied.jsonl", "states", "choices.jsonl", "grades.jsonl"
 VISIBLE, HIDDEN = "visible", "hidden"
 
 ALLOWANCE = 98_304  # generated tokens of one request and condition
-TRIES = 2
+TRIES = ("", "-repeat")  # what each try of a call adds to the hash of its body
 RUN_LIMIT_S = 60  # one run of the changed file
 PROOF_SEED, PROOF_REQUESTS = 1389999, 2
 SEEDS = {"b1": 1389001, "b2": 1389002, "c1": 1389003, "c2": 1389004, "r1": 1389005, "r2": 1389006,
@@ -66,11 +69,12 @@ ARMS_AND_D = tuple(name for arm in ARMS for name in (arm, f"D({arm})"))
 CANDIDATE_0 = "candidate 0"
 
 CHANGE, CUT, ENGINE_ERROR, CONTEXT = "change", stored.OUTPUT_LIMIT, "engine error", "context too long"
-CLASSES = (CHANGE, stored.NO_CHANGE, stored.NO_FIT, stored.REFUSED, CUT, ENGINE_ERROR, CONTEXT)
+NOT_SENT = "not sent"  # no budget or no allowance was left
+CLASSES = (CHANGE, stored.NO_CHANGE, stored.NO_FIT, stored.REFUSED, CUT, ENGINE_ERROR, CONTEXT, NOT_SENT)
 GAIN, BELOW, NO_DIFFERENCE = "GAIN", "BELOW", "NO DIFFERENCE"
 DRAWS, DRAW_SEED = 10_000, 1389
 NUMBER_COLUMN = " ---: |"  # of a Markdown table
-GUARD = 0.05
+GUARD = Fraction(5, 100)
 
 PASS_LINE = "VERDICT: CORRECT"
 MATERIAL = """Text of the reply:
@@ -128,37 +132,51 @@ def refused_for_context(row):
     return row["status"] == 400 and "exceed_context_size_error" in row["reply"]
 
 
+def reported(row, name):
+    """A token count of the engine, or None when it is not valid."""
+    return whole_count(read_reply(row["reply"])[0].get(name))
+
+
 def has_token_count(row):
-    return refused_for_context(row) or whole_count(read_reply(row["reply"])[0].get("completion_tokens")) is not None
+    return refused_for_context(row) or reported(row, "completion_tokens") is not None
 
 
 def generated_tokens(row, limit):
     """A try with no valid count is charged its output limit. A refused prompt generates nothing."""
     if refused_for_context(row):
         return 0
-    return read_reply(row["reply"])[0]["completion_tokens"] if has_token_count(row) else limit
+    return reported(row, "completion_tokens") if has_token_count(row) else limit
 
 
 def engine_times(row):
     """The times that the engine gives at the end of its stream, or nothing."""
-    lines = [line[5:] for line in row["reply"].splitlines() if line.startswith("data:") and '"timings"' in line]
-    return json.loads(lines[-1])["timings"] if lines else {}
+    times = [part["timings"] for part in reply_parts(row["reply"]) if isinstance(part.get("timings"), dict)]
+    return times[-1] if times else {}
+
+
+def gpu_seconds(row):
+    """The exact sum, so that the comparison with the 5 % guard has no rounding error."""
+    times = engine_times(row)
+    return sum(Fraction(str(times.get(name) or 0)) for name in ("prompt_ms", "predicted_ms")) / 1000
 
 
 class Call:
-    """One call of the replay with its tries. A call with no try was not sent, so it is a failed call."""
+    """One call of the replay. `tries` gives (key, saved row, charged tokens) of each try. With no try, it was not sent."""
 
-    def __init__(self, name, key=None, limit=0, tries=()):
-        self.name, self.key, self.tries = name, key, tries
-        self.reply = next((row["reply"] for row in tries if answered(row)), None)
-        self.tokens = sum(generated_tokens(row, limit) for row in tries)
-        self.prompt_tokens = sum(read_reply(row["reply"])[0].get("prompt_tokens", 0) for row in tries)
-        times = [engine_times(row) for row in tries]
-        self.gpu_s = sum(one.get("prompt_ms", 0) + one.get("predicted_ms", 0) for one in times) / 1000
-        self.elapsed_s = sum(row["elapsed_s"] for row in tries)
+    def __init__(self, name, tries=()):
+        self.name, self.tries = name, tries
+        rows = [row for _, row, _ in tries]
+        self.key, self.reply = next(((key, row["reply"]) for key, row, _ in tries if answered(row)), (None, None))
+        self.tokens = sum(tokens for _, _, tokens in tries)
+        self.prompt_tokens = sum(reported(row, "prompt_tokens") or 0 for row in rows)
+        self.gpu_s = sum(gpu_seconds(row) for row in rows)
+        self.elapsed_s = sum(row["elapsed_s"] for row in rows)
 
     def failure(self):
-        return CONTEXT if any(map(refused_for_context, self.tries)) else ENGINE_ERROR
+        """The class of a call with no reply."""
+        if not self.tries:
+            return NOT_SENT
+        return CONTEXT if any(refused_for_context(row) for _, row, _ in self.tries) else ENGINE_ERROR
 
 
 def not_saved(_name, _key, _body):
@@ -166,33 +184,39 @@ def not_saved(_name, _key, _body):
 
 
 class Calls:
-    """The calls of one request and condition. An equal call is sent one time. `saved` holds the saved tries by the hash
-    of the sent body. `send` makes one more try: without it, a missing try stops the command."""
+    """The calls of one request and condition. An equal call is sent one time. `saved` holds the saved rows by the key of
+    the try. `send` makes one more try: without it, a missing try stops the command."""
 
     def __init__(self, body, saved, send=not_saved, proof=False):
         self.body, self.saved, self.send, self.proof = body, saved, send, proof
-        self.calls, self.used = {}, 0
+        self.tries, self.used = {}, 0
 
-    def ask(self, name, seed, limit=OUTPUT_LIMIT, message=None, **settings):
-        body = {**self.body, **settings, "seed": PROOF_SEED if self.proof else seed,
-                "max_completion_tokens": limit, "id_slot": 0}
+    def ask(self, name, seed, budget=ALLOWANCE, message=None, **settings):
+        """One call, with at most one repeat after an engine error. Each try is charged before the next limit."""
+        body = {**self.body, **settings, "seed": PROOF_SEED if self.proof else seed, "id_slot": 0}
         if message:
             body["messages"] = [*body["messages"], {"role": "user", "content": message}]
-        key = request_hash(body)
-        if key not in self.calls:
-            self.calls[key] = Call(name, key, limit, self.tries(name, key, body, limit))
-        return self.calls[key]
-
-    def tries(self, name, key, body, limit):
-        """At most one repeat after an engine error. No try when it can pass the allowance."""
-        saved, tries = self.saved.get(key, []), []
-        while len(tries) < TRIES and self.used + limit <= ALLOWANCE:
-            row = saved[len(tries)] if len(tries) < len(saved) else self.send(name, key, body)
-            tries.append(row)
-            self.used += generated_tokens(row, limit)
-            if answered(row) or refused_for_context(row):
+        tries = []
+        for addition in TRIES:
+            limit = min(OUTPUT_LIMIT, budget - sum(tokens for _, _, tokens in tries))
+            one = self.one_try(name, addition, {**body, "max_completion_tokens": limit}) if limit > 0 else None
+            if one is None:
                 break
-        return tries
+            tries.append(one)
+            if answered(one[1]) or refused_for_context(one[1]):
+                break
+        return Call(name, tries)
+
+    def one_try(self, name, addition, body):
+        """(key, row, charged tokens) of a try, or None when it can pass the allowance. An equal try is charged one time."""
+        key, limit = request_hash(body) + addition, body["max_completion_tokens"]
+        if key not in self.tries:
+            if self.used + limit > ALLOWANCE:
+                return None
+            row = self.saved[key] if key in self.saved else self.send(name, key, body)
+            self.tries[key] = key, row, generated_tokens(row, limit)
+            self.used += self.tries[key][2]
+        return self.tries[key]
 
 
 # --- The calls of one request -------------------------------------------------
@@ -273,11 +297,11 @@ def path_of_c(made):
 
 
 def d_calls(calls, budget):
-    """The unchanged request again and again while budget is left. The last call is cut at the balance."""
+    """The unchanged request again and again while budget is left. Each try is cut at the balance."""
     made = []
     while budget > 0:
         number = len(made)
-        call = calls.ask(f"d{number + 1}", FIRST_D_SEED + number, limit=min(OUTPUT_LIMIT, budget))
+        call = calls.ask(f"d{number + 1}", FIRST_D_SEED + number, budget)
         made.append(call)
         if not call.tokens:  # not sent, or refused for the context: the next one would end in the same way
             break
@@ -323,7 +347,14 @@ def prepare(args):
     args.folder.mkdir(exist_ok=True)
     collab.write_private(args.folder / REQUESTS, rows)
     print(f"requests: {dict(Counter(row['condition'] for row in rows))}")
-    print(f"SHA-256 of {REQUESTS}: {collab.sha256(args.folder / REQUESTS)}")
+    listed_requests(args.folder)
+    print(f"SHA-256 of {REQUESTS}: {REQUESTS_SHA256}")
+
+
+def listed_requests(folder):
+    """The full registered list, in its order. The hash refuses an omission, a duplicate and a changed body."""
+    stored.check_hash(folder / REQUESTS, REQUESTS_SHA256, "the request list")
+    return read_jsonl(folder / REQUESTS, "requests")
 
 
 # --- run ----------------------------------------------------------------------
@@ -360,21 +391,21 @@ class Sender:
         return row
 
 
-def saved_tries(path):
-    """{call: [first try, repeat]} of the saved rows."""
-    tries = defaultdict(list)
-    if path.exists():
-        for row in read_jsonl(path, "replies"):
-            tries[row["call"]].append(row)
-    return tries
+def saved_rows(path):
+    """{key of the try: its row}."""
+    rows = read_jsonl(path, "replies") if path.exists() else []
+    saved = {row["call"]: row for row in rows}
+    collab.require(len(saved) == len(rows), "a try is saved two times")
+    return saved
 
 
 def run(args):
-    requests, path = read_jsonl(args.folder / REQUESTS, "requests"), args.folder / REPLIES
+    requests, path = listed_requests(args.folder), args.folder / REPLIES
+    runs = len(requests)
     if args.proof:
         path = args.folder / PROOF
         requests = [row for row in requests if row["condition"] == VISIBLE][:PROOF_REQUESTS]
-    saved, stop, seconds = saved_tries(path), time.monotonic() + args.minutes * 60, []
+    saved, stop, seconds = saved_rows(path), time.monotonic() + args.minutes * 60, []
     with path.open("a", encoding="utf-8") as out:
         try:
             for row in requests:
@@ -386,7 +417,6 @@ def run(args):
     print_calls(read_jsonl(path, "replies"))
     print(f"SHA-256 of {path.name}: {collab.sha256(path)}")
     if args.proof and len(seconds) == PROOF_REQUESTS:
-        runs = len(read_jsonl(args.folder / REQUESTS, "requests"))
         print(f"seconds of each proof request: {', '.join(f'{one:.0f}' for one in seconds)}")
         print(f"estimate for {runs} requests and conditions: {mean(seconds) * runs / 3600:.1f} card hours")
 
@@ -404,19 +434,18 @@ def scored_seconds(made, _used, again):
 
 def print_calls(rows):
     """Counts of the tries of each call type."""
-    print("| Call type | Tries | Status | Finish reasons | With a tool call | No token count | Generated tokens |"
-          " Prompt tokens | Reused prompt tokens | Seconds |")
-    print("| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| Call type | Tries | Status | Finish reasons | With a tool call | Context too long | No token count |"
+          " Generated tokens | Prompt tokens | Reused prompt tokens | Seconds |")
+    print("| --- | ---: | --- | --- |" + NUMBER_COLUMN * 7)
     for letter, kind in CALL_TYPES.items():
         own = [row for row in rows if row["name"][0] == letter]
         replies = [read_reply(row["reply"]) for row in own]
-        usage = [reply[0] for reply in replies]
         print(f"| {kind} | {len(own)} | {counts(row['status'] for row in own)}"
               f" | {counts(reply[1] or 'none' for reply in replies)} | {sum(reply[2] for reply in replies)}"
-              f" | {sum(not has_token_count(row) for row in own)}"
-              f" | {sum(one.get('completion_tokens', 0) for one in usage)}"
-              f" | {sum(one.get('prompt_tokens', 0) for one in usage)}"
-              f" | {sum(engine_times(row).get('cache_n', 0) for row in own)}"
+              f" | {sum(map(refused_for_context, own))} | {sum(not has_token_count(row) for row in own)}"
+              f" | {sum(reported(row, 'completion_tokens') or 0 for row in own)}"
+              f" | {sum(reported(row, 'prompt_tokens') or 0 for row in own)}"
+              f" | {sum(engine_times(row).get('cache_n') or 0 for row in own)}"
               f" | {sum(row['elapsed_s'] for row in own):.1f} |")
     erased = Counter((row["request"], row["condition"]) for row in rows if row["erased"])
     reused = {erase: [engine_times(row).get("cache_n") for row in rows if row["erased"] == erase and answered(row)]
@@ -435,8 +464,8 @@ def counts(values):
 
 def saved_requests(folder):
     """Each request row with its internal calls, the calls of each arm and of each D. Stop when a reply is missing."""
-    saved = saved_tries(folder / REPLIES)
-    for row in read_jsonl(folder / REQUESTS, "requests"):
+    saved = saved_rows(folder / REPLIES)
+    for row in listed_requests(folder):
         yield row, *replay_request(Calls(row["body"], saved))
 
 
@@ -459,6 +488,13 @@ def run_in_container(workspace, path):
     return done.returncode, round(time.monotonic() - started, 3)
 
 
+def make_private(folder):
+    """Only the owner gets access. The archive and the container give other modes. The right to run a file stays."""
+    for path in [folder, *folder.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode & 0o700)
+
+
 def apply_reply(reply, record, state):
     """Make the change in a copy of the folder before the second change, then run the changed Python file one time."""
     name, change = stored.class_of_reply(reply)
@@ -473,11 +509,14 @@ def apply_reply(reply, record, state):
     facts = {"class": CHANGE, "path": path, "code": (state / path).read_text(encoding="utf-8", errors="replace")}
     if path.endswith(".py"):
         facts["exit_code"], facts["run_s"] = run_in_container(state, path)
+    make_private(state)
     return facts
 
 
 def apply(args):
     """Apply candidate 0 and each reply that an arm can give. A stopped command continues."""
+    for arm in collab.ROUND_DECIDING:  # before a file runs or a row is saved: the reader checks the hash at its end only
+        stored.check_hash(args.packs / f"{arm}.tar.gz", stored.PACKS[arm], f"the {arm} pack")
     collab.require(resolve_image(collab.CLIENT_IMAGE_17) == collab.CLIENT_IMAGE_17, "missing client image 17")
     replies = defaultdict(dict)
     for row, made, _, again in saved_requests(args.folder):
@@ -525,6 +564,13 @@ def largest_group(calls, applied):
     return (replies or calls)[0]
 
 
+def reply_of_d(made, calls, applied):
+    """The largest group of a D. A D with no budget has no call. It has the prompt of b1, so a refused b1 is its cause."""
+    if calls:
+        return largest_group(calls, applied)
+    return made["b1"] if made["b1"].failure() == CONTEXT else Call("d1")
+
+
 def choose_request(made, again, applied):
     """{arm: {"call": the hash of its call or None, "class": the class of its reply}} for C, each cell and each D."""
     chosen = {"neither": largest_group([made["b1"], made["b2"]], applied),
@@ -532,7 +578,7 @@ def choose_request(made, again, applied):
     chosen["synthesis"] = made["s0"] if made["s0"].reply is not None else chosen["neither"]
     chosen["both"] = made["s1"] if made["s1"].reply is not None else chosen["criticism"]
     chosen[C] = path_of_c(made)[1] or largest_group([made[name] for name in ("b1", "b2", "r1", "r2")], applied)
-    chosen.update({f"D({arm})": largest_group(again[arm], applied) for arm in ARMS})
+    chosen.update({f"D({arm})": reply_of_d(made, again[arm], applied) for arm in ARMS})
     return {arm: {"call": call.key, "class": applied[call.key]["class"]} if call.reply is not None
             else {"call": None, "class": call.failure()} for arm, call in chosen.items()}
 
@@ -597,6 +643,15 @@ def grade_all(args):
 def mean(numbers):
     numbers = list(numbers)
     return sum(numbers) / len(numbers)
+
+
+def rate(amount, base):
+    """The exact rate, or None: with a zero base, or with no amount, it is not defined."""
+    return Fraction(amount) / Fraction(base) if base and amount is not None else None
+
+
+def shown(value, form):
+    return "unavailable" if value is None else format(float(value), form)
 
 
 def good_replies(chosen, grades):
@@ -665,19 +720,42 @@ def outcomes(cases):
     return results
 
 
+def visibility(visible, hidden):
+    """The rows of visible - hidden on the clean pairs, all descriptive only. First the evidence family: a test for C and
+    each cell. Then the change of each advantage over D and of the interaction, with an interval only."""
+    seen = {case["request"]: case["good"] for case in visible}
+    pairs = [{"task": case["task"], "good": (seen[case["request"]], case["good"])}
+             for case in hidden if case["request"] in seen]
+    if not pairs:
+        return []
+
+    def differences(value):
+        return task_means(pairs, lambda pair: value(pair[0]) - value(pair[1]))
+
+    results = []
+    for arm in ARMS:
+        values = differences(itemgetter(arm))
+        results.append((arm, values, sign_test(values), sign_test([-one for one in values]), collab.DESCRIPTIVE_ONLY))
+    for name, _, value in contrasts():
+        if name not in (CRITICISM, SYNTHESIS):
+            results.append((f"Change: {name}", differences(value), None, None, collab.DESCRIPTIVE_ONLY))
+    return results
+
+
 def is_invalid(scored, selected):
     """More than 1 in 10 requests of the group are not decided."""
     return (selected - scored) * 10 > selected
 
 
-def print_outcomes(cases):
+def print_comparisons(results):
     print("\n| Comparison | Mean of the task values | 95 % interval | Tasks with a gain | Tasks with a harm |"
           " Probability of a gain by chance | Probability of a harm by chance | Outcome |")
     print("| --- | ---: | --- | ---: | ---: | ---: | ---: | --- |")
-    for name, values, gain, harm, outcome in outcomes(cases):
+    for name, values, gain, harm, outcome in results:
         low, high = interval(values)
+        chances = "no test | no test" if gain is None else f"{float(gain):.4f} | {float(harm):.4f}"
         print(f"| {name} | {float(mean(values)):+.1%} | {low:+.1%} to {high:+.1%} | {sum(one > 0 for one in values)}"
-              f" | {sum(one < 0 for one in values)} | {float(gain):.4f} | {float(harm):.4f} | {outcome} |")
+              f" | {sum(one < 0 for one in values)} | {chances} | {outcome} |")
 
 
 def print_correctness(cases):
@@ -687,9 +765,10 @@ def print_correctness(cases):
     for arm in (CANDIDATE_0, *ARMS_AND_D):
         shares = task_means(cases, lambda good, arm=arm: good[arm])
         changes = Counter(case["good"][arm] - case["good"][CANDIDATE_0] for case in cases)
+        recovered, harmed = (f"{changes[sign]} ({changes[sign] / len(cases):.1%})" for sign in (1, -1))
         classes = Counter(case["chosen"][arm]["class"] for case in cases)
-        print(f"| {arm} | {float(mean(shares)):.1%} | {mean(case['good'][arm] for case in cases):.1%} | {changes[1]}"
-              f" | {changes[-1]} | " + " | ".join(str(classes[name]) for name in CLASSES) + " |")
+        print(f"| {arm} | {float(mean(shares)):.1%} | {mean(case['good'][arm] for case in cases):.1%}"
+              f" | {recovered} | {harmed} | {' | '.join(str(classes[name]) for name in CLASSES)} |")
 
 
 def print_cost(cases):
@@ -697,40 +776,49 @@ def print_cost(cases):
     print("\n| Arm | Calls | Generated tokens | Prompt tokens | GPU seconds | Latency, s | Good for each 1,000 generated tokens |"
           " Good for each GPU hour | GPU seconds for each 1,000 generated tokens |")
     print("| --- |" + NUMBER_COLUMN * 8)
-    rates = {}
+    tokens, rates, each = {}, {}, len(cases)
     for arm in ARMS_AND_D:
         calls = [call for case in cases for call in case["calls"][arm]]
         good = sum(case["good"][arm] for case in cases)
-        tokens, gpu_s = sum(call.tokens for call in calls), sum(call.gpu_s for call in calls)
-        rates[arm] = gpu_s / tokens * 1000
-        each = len(cases)
-        print(f"| {arm} | {sum(len(call.tries) for call in calls) / each:.1f} | {tokens / each:.0f}"
-              f" | {sum(call.prompt_tokens for call in calls) / each:.0f} | {gpu_s / each:.1f}"
-              f" | {sum(call.elapsed_s for call in calls) / each:.1f} | {good / tokens * 1000:.4f}"
-              f" | {good / gpu_s * 3600:.2f} | {rates[arm]:.2f} |")
+        tokens[arm], gpu_s = sum(call.tokens for call in calls), sum(call.gpu_s for call in calls)
+        rates[arm] = rate(gpu_s * 1000, tokens[arm])
+        print(f"| {arm} | {sum(len(call.tries) for call in calls) / each:.1f} | {tokens[arm] / each:.0f}"
+              f" | {sum(call.prompt_tokens for call in calls) / each:.0f} | {float(gpu_s / each):.1f}"
+              f" | {sum(call.elapsed_s for call in calls) / each:.1f} | {shown(rate(good * 1000, tokens[arm]), '.4f')}"
+              f" | {shown(rate(good * 3600, gpu_s), '.2f')} | {shown(rates[arm], '.2f')} |")
     print("Each cost is the mean of a request.")
     for arm in ARMS:
-        difference = rates[arm] / rates[f"D({arm})"] - 1
-        equal = "the compute was not equal" if abs(difference) > GUARD else "inside the guard"
-        print(f"- {arm} against its D, GPU seconds for each 1,000 generated tokens: {difference:+.1%}, {equal}")
+        own, other = tokens[arm], tokens[f"D({arm})"]
+        print(f"- {arm} against its D: {own} and {other} generated tokens in total, remaining difference {own - other}."
+              f" GPU seconds for each 1,000 generated tokens: {compute_guard(rates[arm], rates[f'D({arm})'])}")
 
 
-def second_try_gain(runs):
-    """The share of runs that are lost while another stored run of the task delivers, as a mean over the other runs."""
-    by_task = defaultdict(list)
-    for row in runs:
+def compute_guard(own, other):
+    """The difference of two rates, and if the compute was equal. A difference of exactly 5 % is inside the guard."""
+    ratio = rate(own, other)
+    if ratio is None:
+        return shown(None, "")
+    equal = "the compute was not equal" if abs(ratio - 1) > GUARD else "inside the guard"
+    return f"{float(ratio - 1):+.2%}, {equal}"
+
+
+def second_try(runs, tasks):
+    """(gain, mean generated tokens) of the stored runs of these tasks. The gain is the share of runs that are lost while
+    another run of the task delivers, as a mean over the other runs."""
+    own, by_task = [row for row in runs if row["task"] in tasks], defaultdict(list)
+    for row in own:
         by_task[row["task"]].append(delivered(row))
-    return mean(0 if won else sum(results) / (len(results) - 1) for results in by_task.values() for won in results)
+    gain = mean(0 if won else sum(results) / (len(results) - 1) for results in by_task.values() for won in results)
+    return gain, mean(row["generated_tokens"] for row in own)
 
 
-def print_second_try(cases, round_folder):
+def print_second_try(cases, round_folder, tasks):
     print("\n| Second full try with a perfect choice, at the generated tokens of the arm | "
           + " | ".join(ARMS) + " |\n| --- |" + NUMBER_COLUMN * len(ARMS))
     for name in collab.ROUND_DECIDING:
         path = round_folder / name / collab.RUN_LIST
         stored.check_hash(path, collab.ROUND_RUNS_SHA256[name], "a run list")
-        runs = read_jsonl(path, "stored runs")
-        gain, run_tokens = second_try_gain(runs), mean(row["generated_tokens"] for row in runs)
+        gain, run_tokens = second_try(read_jsonl(path, "stored runs"), tasks)
         shares = [gain * mean(sum(call.tokens for call in case["calls"][arm]) for case in cases) / run_tokens for arm in ARMS]
         print(f"| Stored runs of `{name}` | " + " | ".join(f"{share:+.1%}" for share in shares) + " |")
 
@@ -739,6 +827,7 @@ def score(args):
     """Print the tables of the registration."""
     choices = saved_choices(args.folder)
     grades = {row["call"]: row for row in read_jsonl(args.folder / GRADES, "grades")}
+    _, group = stored.inputs(args)  # the requests of the 24 tasks of split v4, in a round of 60 tasks
     entries, cases = decided_entries(args), {VISIBLE: [], HIDDEN: []}
     for (row, _, used, again), choice in zip(saved_requests(args.folder), choices, strict=True):
         good = good_replies(choice["chosen"], grades)
@@ -751,14 +840,16 @@ def score(args):
     if is_invalid(len(visible), selected):
         print("Invalid: more than 1 in 10 requests are not decided. The group gets no result.")
         return
-    print_outcomes(visible)
+    print_comparisons(outcomes(visible))
     print_correctness(visible)
     print_cost(visible)
-    print_second_try(visible, args.round)
-    print("\nThe clean pair, descriptive only. The arms with a good reply:")
-    for hidden in cases[HIDDEN]:
-        for case in [*(one for one in visible if one["request"] == hidden["request"]), hidden]:
-            print(f"- {HIDDEN if case is hidden else VISIBLE}: {', '.join(arm for arm in case['good'] if case['good'][arm]) or 'none'}")
+    print_second_try(visible, args.round, {row["task"] for row in group.values()})
+    print("\nVisible against hidden on the clean pairs. The five tests are one family, with Holm at 0.10.")
+    results = visibility(visible, cases[HIDDEN])
+    if results:
+        print_comparisons(results)
+    else:
+        print("unavailable: no clean pair has a result")
     print()
     print_calls(read_jsonl(args.folder / REPLIES, "replies"))
 
@@ -785,6 +876,10 @@ def invented_row(reply, status=200):
     return {"status": status, "reply": reply, "elapsed_s": 3.0}
 
 
+def invented_call(name, reply):
+    return Call(name, [(name, invented_row(reply), 1)])
+
+
 def invented_calls(failed=(), passing=(), **replies):
     """The calls of one request with an engine that fails, passes a check or gives a named reply as the test says."""
     def send(name, _key, _body):
@@ -809,8 +904,9 @@ def invented_applied(calls):
 def chosen_names(calls):
     """{arm: the name of the call that it gives} for these invented calls."""
     made, _, again = replay_request(calls)
-    every = {call.key: call.name for call in calls.calls.values()}
-    chosen = choose_request(made, again, invented_applied(calls.calls.values()))
+    given = [call for call in [*made.values(), *sum(again.values(), [])] if call.reply is not None]
+    every = {call.key: call.name for call in given}
+    chosen = choose_request(made, again, invented_applied(given))
     return {arm: every.get(one["call"], one["class"]) for arm, one in chosen.items()}
 
 
@@ -820,9 +916,9 @@ def check_verdict():
             ("VERDICT: CORRECT.", "stop", False), ("**VERDICT: CORRECT**", "stop", False),
             ("VERDICT: CORRECT\nBut see above.", "stop", False), ("", "stop", False),
             ("VERDICT: CORRECT", "length", False)):
-        check = Call("c1", "key", OUTPUT_LIMIT, [invented_row(invented_reply(text, finish=finish))])
+        check = invented_call("c1", invented_reply(text, finish=finish))
         CHECK.assertEqual(passes(check), expected, text)
-    with_tool_call = Call("c1", "key", OUTPUT_LIMIT, [invented_row(invented_reply(PASS_LINE, CODE))])
+    with_tool_call = invented_call("c1", invented_reply(PASS_LINE, CODE))
     CHECK.assertFalse(passes(with_tool_call))
     CHECK.assertFalse(passes(Call("c1")))
 
@@ -874,11 +970,6 @@ def check_failed_calls():
     names, made = chosen_names(calls), internal_calls(calls)
     CHECK.assertEqual((names["neither"], names["synthesis"], names["criticism"]), ("b2", "b2", "r2"))
     CHECK.assertFalse(any(made[name].tries for name in ("c1", "r1", "k1", "s0", "s1")))
-    # A prompt that is too long gets no repeat and no charge.
-    refused = Calls({"messages": []}, {}, lambda *_: invented_row('{"error": {"type": "exceed_context_size_error"}}', 400))
-    made, _, again = replay_request(refused)
-    CHECK.assertEqual((len(made["b1"].tries), made["b1"].tokens, made["b1"].failure()), (1, 0, CONTEXT))
-    CHECK.assertEqual(again[C], [])
 
 
 def check_forced_cells():
@@ -897,19 +988,63 @@ def check_budget_of_d():
     CHECK.assertEqual([call.tokens for call in again["neither"]], [4000, 3000])
     CHECK.assertIn(("d2", 3000), sent)  # the last call is cut at the balance
     CHECK.assertEqual(len(sent), len(set(sent)))  # the D calls that two arms share are sent one time
-    CHECK.assertIs(again["neither"][0], again["both"][0])
+    CHECK.assertEqual(again["neither"][0].key, again["both"][0].key)
     CHECK.assertEqual(sum(call.tokens for call in again["neither"]), made["b1"].tokens + made["b2"].tokens)
     # A call that can pass the allowance is not sent.
     calls = invented_calls()
     calls.used = ALLOWANCE - OUTPUT_LIMIT + 1
-    CHECK.assertEqual(calls.ask("b1", 1).tries, [])
+    CHECK.assertEqual((calls.ask("b1", 1).tries, calls.ask("b1", 1).failure()), ([], NOT_SENT))
+
+
+def check_repeat_inside_the_budget():
+    """A try with no token count is charged its limit. The repeat gets what is left of the budget, or it is not sent."""
+    for budget, limits in ((200, [200]), (5000, [4096, 904]), (9000, [4096, 4096])):
+        send = mock.Mock(return_value=invented_row("", status=500))
+        call = Calls({"messages": []}, {}, send).ask("d1", 1, budget)
+        CHECK.assertEqual((send.call_count, [tokens for _, _, tokens in call.tries]), (len(limits), limits))
+        CHECK.assertEqual((call.tokens, call.failure()), (sum(limits), ENGINE_ERROR))
+    # Two arms share the first try. Each repeat has the limit of its own arm. A saved row finds the same try again.
+    saved = {}
+    calls = Calls({"messages": []}, {}, lambda _name, key, _body: saved.setdefault(key, invented_row("", status=500)))
+    CHECK.assertEqual([calls.ask("d1", 1, budget).tokens for budget in (5000, 4500, 5000)], [5000, 4500, 5000])
+    CHECK.assertEqual(len(saved), 3)
+    CHECK.assertEqual(Calls({"messages": []}, saved).ask("d1", 1, 4500).tokens, 4500)
+
+
+def printed(function, *values):
+    """The text that a function prints."""
+    with mock.patch("builtins.print") as fake:
+        function(*values)
+    return "\n".join(str(call.args[0]) for call in fake.call_args_list if call.args)
+
+
+def check_empty_results():
+    """A request with a prompt that is too long gets a class in each arm, and tables with no rate."""
+    refused = invented_row('{"error": {"type": "exceed_context_size_error"}}', 400)
+    made, used, again = replay_request(Calls({"messages": []}, {}, lambda *_: refused))
+    CHECK.assertEqual((len(made["b1"].tries), made["b1"].tokens, made["b1"].failure()), (1, 0, CONTEXT))
+    CHECK.assertEqual(again[C], [])
+    chosen = choose_request(made, again, {})
+    CHECK.assertEqual(chosen, {arm: {"call": None, "class": CONTEXT} for arm in ARMS_AND_D})
+    chosen[CANDIDATE_0] = {"call": "q", "class": stored.NO_CHANGE}
+    case = {"task": "t", "good": good_replies(chosen, {}), "chosen": chosen,
+            "calls": {**used, **{f"D({arm})": again[arm] for arm in ARMS}}}
+    CHECK.assertIn("| D(C) | 0.0% | 0.0% | 0 (0.0%) | 0 (0.0%) | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |",
+                   printed(print_correctness, [case]))
+    CHECK.assertEqual(printed(print_cost, [case]).count("unavailable"), 3 * len(ARMS_AND_D) + len(ARMS))
+    # A null token count is charged in the arm and is not a reported number.
+    names = {"name": "b1", "request": "q", "condition": VISIBLE, "erased": False}
+    no_count = invented_row(invented_reply(code=CODE, tokens=None))
+    CHECK.assertEqual(generated_tokens(no_count, 700), 700)
+    table = printed(print_calls, [{**names, **no_count}, {**names, **refused}])
+    CHECK.assertIn("| base | 2 | 200: 1, 400: 1 | none: 1, stop: 1 | 1 | 1 | 1 | 0 | 50 | 0 | 6.0 |", table)
 
 
 def check_largest_group():
     codes = {"b1": CODE, "b2": "y = 1", "r1": "y  =  1  # same tree", "r2": "x=1"}
-    calls = [Call(name, name, 1, [invented_row(invented_reply(code=code))]) for name, code in codes.items()]
-    cut = Call("cut", "cut", 1, [invented_row(invented_reply(code="y = 1", finish="length"))])
-    no_change = Call("none", "none", 1, [invented_row(invented_reply(NO_EDIT))])
+    calls = [invented_call(name, invented_reply(code=code)) for name, code in codes.items()]
+    cut = invented_call("cut", invented_reply(code="y = 1", finish="length"))
+    no_change = invented_call("none", invented_reply(NO_EDIT))
     applied = invented_applied([*calls, cut, no_change])
     CHECK.assertEqual(largest_group(calls, applied).name, "b1")  # a tie goes to the earliest group
     CHECK.assertEqual(largest_group([cut, no_change, *calls[:3]], applied).name, "b2")
@@ -917,17 +1052,22 @@ def check_largest_group():
 
 
 def check_run_and_stop():
-    """A stopped `run` continues at the first missing call. `grade` refuses without all replies and choices."""
+    """A stopped `run` continues at the first missing call. `grade` needs the full list, all replies and choices."""
     body = {"messages": [{"role": "user", "content": "task"}], "tools": []}
     with tempfile.TemporaryDirectory() as tmp:
         args = argparse.Namespace(folder=Path(tmp), engine="http://engine", minutes=1, proof=False)
-        collab.write_private(args.folder / REQUESTS, [{"request": "q", "condition": VISIBLE, "body": body}])
+        requests = [{"request": "q", "condition": condition, "body": {**body, "user": condition}}
+                    for condition in (VISIBLE, HIDDEN)]
+        collab.write_private(args.folder / REQUESTS, requests)
+        registered = collab.sha256(args.folder / REQUESTS)
+        listed = (args.folder / REQUESTS).read_text().splitlines(keepends=True)
         engine = mock.Mock(side_effect=lambda *_: invented_row(invented_reply(NO_EDIT, CODE)))
-        with mock.patch.multiple(__name__, replay=engine, clear_engine=mock.DEFAULT, OPEN=mock.DEFAULT) as fakes, \
+        with mock.patch.multiple(__name__, replay=engine, clear_engine=mock.DEFAULT, OPEN=mock.DEFAULT,
+                                 REQUESTS_SHA256=registered) as fakes, \
                 mock.patch("builtins.print"):
             run(args)
             rows = (args.folder / REPLIES).read_text().splitlines(keepends=True)
-            CHECK.assertEqual((fakes["clear_engine"].call_count, engine.call_count), (1, len(rows)))
+            CHECK.assertEqual((fakes["clear_engine"].call_count, engine.call_count), (2, len(rows)))
             (args.folder / REPLIES).write_text("".join(rows[:4]))
             with CHECK.assertRaisesRegex(InputError, "no saved choices"):
                 grade_all(args)
@@ -935,10 +1075,39 @@ def check_run_and_stop():
             collab.write_private(args.folder / APPLIED, [])
             with CHECK.assertRaisesRegex(InputError, "not all replies are saved"):
                 grade_all(args)
+            for other in (listed[:1], [*listed, listed[0]]):  # an omission, then a duplicate
+                (args.folder / REQUESTS).write_text("".join(other))
+                with CHECK.assertRaisesRegex(InputError, "the request list"):
+                    grade_all(args)
+            (args.folder / REQUESTS).write_text("".join(listed))
             run(args)
         again = read_jsonl(args.folder / REPLIES, "replies")
         CHECK.assertEqual([row["call"] for row in again], [json.loads(row)["call"] for row in rows])
-        CHECK.assertEqual([place for place, row in enumerate(again) if row["erased"]], [0, 4])
+        CHECK.assertEqual([place for place, row in enumerate(again) if row["erased"]], [0, 4, len(rows) // 2])
+
+
+def check_apply():
+    """A wrong archive stops the command before a row is saved. Each file of a saved state is for the owner only."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / "bare.tar.gz").write_bytes(b"another archive")
+        with CHECK.assertRaisesRegex(InputError, "the bare pack"):
+            apply(argparse.Namespace(folder=folder, packs=folder, first=folder))
+        CHECK.assertFalse((folder / APPLIED).exists())
+
+        def unpack(_record, state):
+            state.mkdir()
+            for name, mode in (("a.py", 0o644), ("tool.sh", 0o755)):
+                (state / name).write_text("")
+                (state / name).chmod(mode)
+
+        state = folder / "state"
+        with mock.patch.object(stored, "unpack", unpack), \
+                mock.patch.object(sys.modules[__name__], "run_in_container", return_value=(0, 1.0)):
+            facts = apply_reply(invented_reply(code=CODE), {}, state)
+        CHECK.assertEqual((facts["class"], facts["exit_code"]), (CHANGE, 0))
+        CHECK.assertEqual([oct((state / name).stat().st_mode & 0o777) for name in ("", "a.py", "tool.sh")],
+                          ["0o700", "0o600", "0o700"])
 
 
 def invented_case(task, good_arms):
@@ -968,6 +1137,34 @@ def check_tests():
     CHECK.assertEqual((is_invalid(195, 216), is_invalid(194, 216)), (False, True))
 
 
+def check_visibility():
+    """On a clean pair, C is good only with the visible reply, and its D is good only with the hidden copy."""
+    visible = [{**invented_case("t", (C,)), "request": "q"}, {**invented_case("u", (C,)), "request": "not a clean pair"}]
+    hidden = [{**invented_case("t", (f"D({C})",)), "request": "q"}]
+    results = {name: (values, gain, outcome) for name, values, gain, _, outcome in visibility(visible, hidden)}
+    CHECK.assertEqual(list(results), [*ARMS, *(f"Change: {arm} against D({arm})" for arm in ARMS), "Change: Interaction"])
+    CHECK.assertEqual(results[C], ([1], Fraction(1, 2), collab.DESCRIPTIVE_ONLY))
+    CHECK.assertEqual(results["Change: C against D(C)"], ([2], None, collab.DESCRIPTIVE_ONLY))
+    CHECK.assertEqual(visibility(visible, []), [])
+
+
+def check_guard():
+    """5 % in each direction is inside the guard. One more microsecond is not."""
+    for own_ms, d_ms, equal in ((2.1, 2.0, True), (2.101, 2.0, False), (1.9, 2.0, True), (1.899, 2.0, False)):
+        own, other = (gpu_seconds({"reply": f'data: {{"timings": {{"prompt_ms": {ms}, "predicted_ms": null}}}}\n\n'})
+                      for ms in (own_ms, d_ms))
+        CHECK.assertEqual("inside the guard" in compute_guard(own, other), equal, own_ms)
+    CHECK.assertEqual(compute_guard(None, Fraction(1)), "unavailable")
+
+
+def check_second_try():
+    """A run of a task that is not in the group changes nothing."""
+    runs = [{"task": task, "won": won, "generated_tokens": tokens}
+            for task, won, tokens in (("t", 1, 100), ("t", 0, 300), ("other", 1, 9000), ("other", 0, 9000))]
+    with mock.patch.object(sys.modules[__name__], "delivered", lambda row: row["won"]):
+        CHECK.assertEqual(second_try(runs, {"t"}), (0.5, 200))
+
+
 def self_check():
     check_verdict()
     check_bodies()
@@ -975,9 +1172,15 @@ def self_check():
     check_failed_calls()
     check_forced_cells()
     check_budget_of_d()
+    check_repeat_inside_the_budget()
+    check_empty_results()
     check_largest_group()
     check_run_and_stop()
+    check_apply()
     check_tests()
+    check_visibility()
+    check_guard()
+    check_second_try()
     print("self-check passed")
 
 
@@ -987,7 +1190,7 @@ COMMANDS = {  # command: (function, the input folders and files that it needs)
     "apply": (apply, ("first", "packs")),
     "choose": (choose, ()),
     "grade": (grade_all, ("first", "round", "rows")),
-    "score": (score, ("first", "round")),
+    "score": (score, ("first", "round", "rows")),
 }
 
 
