@@ -1033,3 +1033,47 @@ The second set, the arm with 4,096 output tokens: 36 runs, and 12 of them are no
 | a recall | 0 | 0 | 0 |
 
 The decision of the count does not change. The recall acts in no stored run, also with the repair. So this defect alone does not explain the 0 recalls.
+
+## Amendment before the first scored run
+
+The [public comment on issue #1195](https://github.com/inferstep/ATLAS/issues/1195#issuecomment-8068223676) of 2026-12-25, 14:04 UTC, has these facts. No scored run started before it.
+
+The three harm replays have their results. The [compiled prompt](compiled-prompt-replay-results.md) gave NO HARM in its earlier form (6 invalid first replies with it off and 5 with it on, 600 pairs). [The form that the round uses now](held-compiled-prompt-replay-results.md), which keeps the packet for a group of steps, gave NO HARM too (6 off, 9 on), and the median reply was about 1.0 second faster with it. The [task cards and session rules](session-scope-replay-results.md) gave NO HARM (12 off, 9 on). The [index and rank of old regions](session-index-replay-results.md) gave HARM (4 off, 16 on).
+
+So the round has three arms: `bare`, `off` and `layer1`. The `full` arm and the recall are out, as the registration says. That makes 162 runs, and `layer1` against `off` is the primary comparison. `SessionScope` stays on in `layer1`. The replay of the task cards used the earlier packet form, so nobody tested the cards for harm together with the present form. That is an open risk.
+
+A repaired index is on dev, but its harm test has no result. The `full` arm does not come back in this round.
+
+The harness and the endpoint come from commit `e9caa69b589ca5ca21622417616ef8a078cda9c8`. The endpoint program has the SHA-256 `15aaa529f4e961fee1eb789fc1bdd1c969f6079869309ec2e7fa0ed1f0c3fd44`. Both endpoint arms use it, and only `ATLAS_CONTEXT_METHOD` differs. The saved start of a session has no folder in this round, so it does not act in either arm.
+
+All runs, and the smoke check, use one rented virtual machine of Vast.ai and not the development server: instance 67929946, host id 838611, machine id 155876. It has one NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), a power limit of 180 W and the graphics driver 580.95.05. It runs Docker 29.0.3, the kernel 6.8.0-87 and Python 3.10.12. The IDs of the images and the SHA-256 of the model file are equal to those of the registration. It answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md), and its two replies are equal to those of the development server.
+
+The price is 0.1704 dollars for each hour, and the rental started on 2026-12-25 at 12:47 UTC. The planned time is 21 hours, thus 3.58 dollars. Before it, all rented machines together had used 42.43 dollars of their limit of 50 dollars, and one other rental still had 0.96 dollars of planned time. The first decision about the machine was the development server, because the money did not fit then. A long rental of another test has ended since, so now it fits. The card of the development server is in use by another test for about 23 more GPU hours, so the rented machine finishes earlier. The cap stays 40 GPU hours. The times of this round are descriptive. Do not compare them with times of the development server.
+
+The rented machine has no hidden test, no reference solution and no key of ours. The check there tests nothing and packs each work folder. The development server grades these folders after the last run. The `suite.json` there has the SHA-256 `42e0d9c265a2a09ea455642558eb08d6e7621a820ab71b8a7e9e3224728e4c6e`, and only the line `suite_sha256` of the calculation on that machine is different. The final rows get the SHA-256 of the registered suite.
+
+I repeated the count before the round with this commit, because the packet changed since the first count. The method would send a packet in undelivered runs of 5 scripts in the first set and 4 in the second. The rule needs 4. A new scan of 8,641 rows in 343 files found no run with the seeds 85, 86 or 87. It could not read 19 files. They are damaged or empty archives and test data of libraries.
+
+The smoke check with the seed 99 passed: two session scripts in each arm, six runs. The log of `off` has no packet. The log of `layer1` has 13 packets, and none of them has an old region. The calculation stopped with "No result: a run is missing, or the runs did not start in the registered order", as the registration demands. Nobody read a grade of these runs.
+
+## Second amendment, before anybody read a grade
+
+The [public comment on issue #1195](https://github.com/inferstep/ATLAS/issues/1195#issuecomment-8087119217) of 2026-12-26, 06:59 UTC, has these facts. The eight runs that it names started after it.
+
+The rented machine ended before the round was complete. The program that limits the cost of our rented machines counted a wrong amount and stopped the machine at 06:40 UTC. All its records were copied first, and each checksum is equal. The machine cost 3.07 dollars.
+
+154 of the 162 runs are complete: 51 of `bare`, 51 of `off` and 52 of `layer1`. They are the first 154 runs of the registered order, and their checks passed. One `bare` run was cut while it ran, so it has no row. Seven other runs never started. All eight missing runs have the seed 87. They are `bare` and `off` of script 16, and the three arms of scripts 17 and 18.
+
+This is a fault of the machine and has no relation to a grade. By the fault rule of the registration, the cut run is repeated, and its first attempt is kept apart. The seven other runs are still a part of the schedule. No complete run is repeated.
+
+The eight runs use the development server, the machine that the registration named first. They keep the registered order, the commit, the endpoint program, the three images, the model file, the engine settings and the task list of the rented machine. The card is also an NVIDIA GeForce RTX 5060 Ti with 16 GB, with a power limit of 150 W and the driver 595.71.05. The harness runs with Python 3.12 there.
+
+This changes one sentence of the first amendment: the round now uses two machines. The two proof replies of the rented machine were equal to those of the development server, but that is a small check. In scripts 17 and 18, all three arms of the seed 87 use the same machine. In script 16, `layer1` ran on the rented machine, and `bare` and `off` run on the development server. That is a limit of the round.
+
+So the results page adds two checks, which are fixed now. It gives the outcome of each comparison for both possible grades of the one run of its base arm in script 16 with the seed 87. It also gives the GPU seconds for each 1,000 generated tokens with and without the eight runs. The outcome stays the one of the registered calculation, which does not change.
+
+The round has used 17.3 of its 40 GPU hours. When one of the eight runs cannot be completed, the outcome is No result, as the registration says.
+
+## Results
+
+The [results page](integrated-round-context-method-results.md) gives the outcome of the round.
