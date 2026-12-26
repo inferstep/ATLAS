@@ -144,3 +144,8 @@ def test_tui_renders_its_input_affordances(painted):
     """The prompt line is the one element every frame carries."""
     assert "for command" in painted or "for help" in painted, (
         "no input affordance painted — the layout did not render")
+
+
+def test_canary_must_fail():
+    # Planted by scripts/canary.py for the canary pull request. Never merge it.
+    assert 1 == 2, "canary: this test fails on purpose"
