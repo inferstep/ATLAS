@@ -198,6 +198,23 @@ Seven replies ended at the output limit: 2 of A, 5 of B and none of C.
 **Next.** The endpoint keeps the present ask. No further wording is tried.
 The next hypothesis of the [reading of the false claims](evidence-chain-loss-classes.md#next-experiment) is the effect of a client summary on the block.
 
+## Correction of the script
+
+A review after the results found two faults in the script. They did not change the result.
+
+- **Failed reply.** `run` looked only at the response status. An engine can fail after it sent the status 200, and the script then kept a partial reply.
+  Now a reply needs a finish reason and no error event. If one reply fails, the three arms stay open. `form` and `score` refuse a row with such a reply.
+  A reply that ends at the output limit has a finish reason, and the script keeps it.
+- **New test file.** The script compared only the end of a path. So a new file `tests/app.py` counted as the project file `app.py`.
+  Now it compares the path from the project root with the files before the run.
+  The list of these files in the manifest also had the files of the reference solution. `select` now leaves them out.
+
+The replies came from the original script. It is the file of commit `c42161ba`, with the SHA-256 in the [table of the files](#files).
+The registration, the manifest, the replies and the answers of the readers did not change. There is no new reply and no new reading.
+
+The corrected script read the recorded replies again. All 621 replies have a finish reason and no error event.
+Its tables and its outcome are equal to the original ones. This is also so with a list that has only the files before the run.
+
 ## Limits
 
 - The tasks are development tasks. The hypothesis comes from runs of the same tasks.

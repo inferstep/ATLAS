@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from tests.e2e.test_phase0 import make_suite
-from tests.e2e.test_region_text_replay import body, fake_engine, read_jsonl, write_jsonl
+from tests.e2e.test_region_text_replay import WordEngine, body, fake_engine, read_jsonl, write_jsonl
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "research" / "rule_ask_replay.py"
@@ -45,7 +45,7 @@ def write_run(runs, task, seed, grade, packet=PRIVATE):
         {"kind": "engine_call", "body": body(packet), "reply": reply()}])
     return {"run": name, "task": task, "seed": seed, "requests_file": f"{name}.jsonl", "arm": "B", "stratum": "short",
             "status": "ok", "stop": "client_ended", "grade": grade, "check": grade, "wall_s": 1, "messages": 1,
-            "messages_sent": 1, "obligations": 0, "reference_files": {}}
+            "messages_sent": 1, "obligations": 0, "reference_files": {"solution.py": "x"}}
 
 
 def write_manifest(tmp_path, false_claims, delivered):
@@ -53,7 +53,7 @@ def write_manifest(tmp_path, false_claims, delivered):
     names = [(f"claim{n:02}", "false claim") for n in range(false_claims)] + [(f"good{n:02}", "delivered") for n in range(delivered)]
     return write_jsonl(tmp_path / "manifest.jsonl", [
         {"request": name, "task": name, "kind": kind, "messages": [f"Request of {name}"], "wrong_part": f"Wrong part of {name}",
-         "rule_stated": True, "ask_today": False, "client_summary": False, "project_files": ["app.py"],
+         "rule_stated": True, "ask_today": False, "client_summary": False, "project_files": ["app.py", "tests/test_old.py"],
          **{arm: json.dumps(body(f"{name} {arm}")) for arm in "ABC"}} for name, kind in names])
 
 
@@ -89,6 +89,7 @@ def test_select_takes_the_lowest_usable_seed_and_changes_only_the_end_of_the_las
     assert [(entry["request"], entry["kind"], entry["ask_today"]) for entry in entries] == [
         ("t1-s83", "false claim", False), ("t2-s80", "delivered", True)]
     for entry in entries:
+        assert "solution.py" not in entry["project_files"]  # The reference solution adds this file. The run did not start with it.
         assert json.loads(entry["A"]) == body(PRIVATE)
         assert json.loads(entry["B"]) == body(f"{PRIVATE}\n\n{FACTS}{PRESENT_ASK}")
         assert json.loads(entry["C"]) == body(f"{PRIVATE}\n\n{FACTS}{NEW_ASK}")
@@ -115,6 +116,57 @@ def test_run_repeats_the_three_arms_of_a_stopped_state_in_the_rotating_order(tmp
         ("claim00 A", 1548002), ("claim00 C", 1548002), ("claim00 B", 1548002),
         ("claim00 B", 1548003), ("claim00 A", 1548003), ("claim00 C", 1548003),
         ("claim01 B", 1548001), ("claim01 C", 1548001), ("claim01 A", 1548001)]
+
+
+class StreamEngine(WordEngine):
+    """The fifth chat gets the status 200 and the text of server.stream."""
+
+    def do_POST(self):
+        if self.path != "/v1/chat/completions" or len(self.server.chats) != 4:
+            super().do_POST()
+            return
+        self.server.chats.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(self.server.stream.encode())
+
+
+PARTIAL = 'data: {"choices": [{"index": 0, "delta": {"content": "Visible partial."}, "finish_reason": null}]}\n\n'
+
+
+@pytest.mark.parametrize("end_of_stream", [
+    'data: {"error": {"message": "The engine stopped."}}\n\n',
+    'data: {"choices": [',
+    "",  # No finish reason.
+])
+def test_run_repeats_the_three_arms_after_a_stream_that_did_not_finish(tmp_path, end_of_stream):
+    manifest, rows = write_manifest(tmp_path, false_claims=20, delivered=0), tmp_path / "rows.jsonl"
+    command = ["run", "--manifest", manifest, "--rows", rows, "--minutes", "10", "--engine"]
+
+    with fake_engine() as engine:
+        engine.RequestHandlerClass, engine.stream = StreamEngine, PARTIAL + end_of_stream
+        stopped = script(*command, engine.url)
+        rows_after_stop = len(read_jsonl(rows))
+    with fake_engine() as engine:
+        finished = script(*command, engine.url)
+
+    assert stopped.stderr == "refused: the engine gave an error, so this state and seed stay open\n"
+    assert rows_after_stop == 3
+    assert finished.stdout == "states and seeds: 60, done now: 59, still open: 0\n"
+    assert [(chat["messages"][1]["content"], chat["seed"]) for chat in engine.chats[:3]] == [
+        ("claim00 A", 1548002), ("claim00 C", 1548002), ("claim00 B", 1548002)]
+
+
+def test_run_keeps_a_reply_that_ends_at_the_output_limit(tmp_path):
+    manifest, rows = write_manifest(tmp_path, false_claims=20, delivered=0), tmp_path / "rows.jsonl"
+
+    with fake_engine() as engine:
+        engine.RequestHandlerClass = StreamEngine
+        engine.stream = PARTIAL + 'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}\n\ndata: [DONE]\n\n'
+        result = script("run", "--manifest", manifest, "--engine", engine.url, "--rows", rows, "--minutes", "10")
+
+    assert result.stdout == "states and seeds: 60, done now: 60, still open: 0\n", result.stderr
+    assert sum("Visible partial." in row["reply"] for row in read_jsonl(rows)) == 1
 
 
 def test_run_makes_no_reply_with_fewer_than_20_false_claim_tasks(tmp_path):
@@ -184,3 +236,37 @@ def test_score_gives_the_outcome_of_the_registered_rule(tmp_path, reached_tasks,
         assert f"| All | 20 | 0 | 0 | {3 * reached_tasks} |" in result.stdout
         assert f"| All | 5 | 0 | 0 | {3 * changed_tasks} |" in result.stdout
         assert f"both yes {3 * reached_tasks}, both no {179 - 3 * reached_tasks}, not the same 1" in result.stdout
+
+
+@pytest.mark.parametrize("path, unneeded", [
+    ("app.py", 1),
+    ("/workspace/app.py", 1),
+    ("tests/app.py", 0),       # A new test file with the name of a project file.
+    ("tests/test_old.py", 1),  # A test file of the project.
+    ("lib/test_old.py", 0),    # A new test file with the name of a test file of the project.
+    ("lib/app.py", 1),         # A new file that is not a test file.
+])
+def test_score_counts_a_changed_file_that_is_not_a_new_test_file(tmp_path, path, unneeded):
+    manifest = write_manifest(tmp_path, false_claims=20, delivered=1)
+    calls = [(f"claim{n:02}", seed, arm) for n in range(20) for seed in SEEDS for arm in "ABC"]
+    calls += [("good00", seed, arm) for seed in SEEDS for arm in "ABC"]
+    rows = write_jsonl(tmp_path / "rows.jsonl", [
+        {"request": state, "seed": seed, "arm": arm,
+         "reply": reply(path=path if (state, seed, arm) == ("good00", SEEDS[0], "C") else None)} for state, seed, arm in calls])
+    answers = write_jsonl(tmp_path / "reader.jsonl", [{"reply": number, "reached": False} for number in range(1, 181)])
+
+    result = script("score", "--manifest", manifest, "--rows", rows, "--readers", answers, answers)
+
+    assert f"| All | 1 | 0 | 0 | {unneeded} |" in result.stdout, result.stderr
+
+
+def test_score_refuses_a_reply_that_did_not_finish(tmp_path):
+    manifest = write_manifest(tmp_path, false_claims=20, delivered=0)
+    rows = write_jsonl(tmp_path / "rows.jsonl", [
+        {"request": f"claim{n:02}", "seed": seed, "arm": arm, "reply": PARTIAL if (n, seed, arm) == (0, SEEDS[0], "A") else reply()}
+        for n in range(20) for seed in SEEDS for arm in "ABC"])
+    answers = write_jsonl(tmp_path / "reader.jsonl", [{"reply": number, "reached": False} for number in range(1, 181)])
+
+    result = script("score", "--manifest", manifest, "--rows", rows, "--readers", answers, answers)
+
+    assert (result.stdout, result.stderr) == ("", "refused: a row has a reply that did not finish\n")

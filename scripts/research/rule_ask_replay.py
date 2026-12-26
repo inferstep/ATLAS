@@ -20,6 +20,7 @@ from itertools import permutations
 import json
 from math import comb
 from pathlib import Path
+import posixpath
 import random
 import re
 import sys
@@ -127,7 +128,7 @@ def manifest_entry(run, task, named, bodies):
     return {"request": row["run"], "task": task.id, "kind": run["kind"], "messages": task.messages[:row["messages_sent"]],
             "wrong_part": named["wrong_part"], "rule_stated": named["stated"],
             "ask_today": run["block"].endswith(PRESENT_ASK), "client_summary": after_compaction(request["body"]),
-            "project_files": sorted(project_files | set(row["reference_files"])),
+            "project_files": sorted(project_files),
             **{arm: json.dumps(body, ensure_ascii=False) for arm, body in bodies.items()}}
 
 
@@ -177,6 +178,17 @@ def registered_calls(entries):
     return [(state, seed, ORDERS[n % len(ORDERS)]) for n, (state, seed) in enumerate(pairs)]
 
 
+def is_finished(reply):
+    """The reply has a finish reason and no error event. An engine can fail after it sent the status 200."""
+    frames = [line[5:].strip() for line in reply.split("\n") if line.startswith("data:")]
+    try:
+        events = [json.loads(frame) for frame in frames or [reply] if frame not in ("", "[DONE]")]
+    except ValueError:  # The stream stopped inside a frame.
+        return False
+    choices = [choice for event in events for choice in event.get("choices", [])]
+    return not any("error" in event for event in events) and any(choice.get("finish_reason") for choice in choices)
+
+
 def read_replies(path, entries):
     """The raw reply of each finished call: {(state, seed, arm): reply}."""
     rows = screen.read_jsonl(path, "replay rows") if path.exists() else []
@@ -184,6 +196,8 @@ def read_replies(path, entries):
     registered = {(state, seed, arm) for state, seed, arms in registered_calls(entries) for arm in arms}
     if len(replies) != len(rows) or not set(replies) <= registered:
         raise InputError("a second row for the same call, or a row that the registration does not give")
+    if not all(map(is_finished, replies.values())):
+        raise InputError("a row has a reply that did not finish")
     return replies
 
 
@@ -203,7 +217,7 @@ def run(manifest, engine, rows_file, minutes):
         for arm in arms:
             clear_engine(engine, "")
             new_rows.append({"request": state, "seed": seed, "arm": arm, **replay(engine, entries[state][arm], seed)})
-        if any(row["status"] != 200 for row in new_rows):
+        if any(row["status"] != 200 or not is_finished(row["reply"]) for row in new_rows):
             raise InputError("the engine gave an error, so this state and seed stay open")
         with rows_file.open("a", encoding="utf-8") as out:  # All three rows, or none.
             out.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in new_rows))
@@ -260,7 +274,8 @@ def unneeded_change(reply, project_files):
     for call in client_results.reply_calls(reply):
         path = client_results.arguments({"function": call}).get("path")
         if call["name"] in ("write", "edit") and isinstance(path, str):
-            in_project = any(path == name or path.endswith(f"/{name}") for name in project_files)
+            # The client works in /workspace and gives a relative or an absolute path.
+            in_project = posixpath.relpath(posixpath.join("/workspace", path), "/workspace") in project_files
             if in_project or not TEST_NAME.search(path):
                 return True
     return False
