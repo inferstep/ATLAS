@@ -79,8 +79,8 @@ These risks are known before the round. They do not stop it.
 
 ## Tasks
 
-The 59 tasks of the main set of the private suite tag `phase0-development-split-v7`, commit `NOT SET: tag v7 is not published`.
-The SHA-256 of its `suite.json` is `NOT SET: tag v7 is not published`.
+The 59 tasks of the main set of the private suite tag `phase0-development-split-v7`, commit `1d2886a061b8e1713af2d82f5320b1b33e2d48e0`.
+The SHA-256 of its `suite.json` is `36e9c791653960e9e96989895d046cedde9f7777727591f494ece2dea2eeb3d5`.
 The set has 8 short, 21 medium and 30 long tasks. 18 of the 59 tasks are session scripts.
 The regression group of the suite is not in the round. The confirmation split stays sealed: this round reads no file of it.
 The [page of the development split](../phase0-development-split.md) tells how the split changed after the tag v4.
@@ -176,7 +176,7 @@ The stored counts of the context method come from two other pages:
 | a recall | 0 and 0 of 12 scripts | The same two sets |
 | a packet | 6 of 18 scripts | [The count after the context method round](integrated-round-context-method-results.md#count-before-and-after-the-round) |
 
-- **Some task texts changed after these records.** The records have the requests of the tag v4. The tags [v5](../phase0-development-split.md#correction-of-the-requests-for-split-v5), [v6](../phase0-development-split.md#correction-of-the-requests-for-split-v6) and v7 corrected requests. So the counts of this round can be different.
+- **Some task texts changed after these records.** The records have the requests of the tag v4. The tags [v5](../phase0-development-split.md#correction-of-the-requests-for-split-v5), [v6](../phase0-development-split.md#correction-of-the-requests-for-split-v6) and [v7](../phase0-development-split.md#correction-of-a-request-for-split-v7) corrected requests. So the counts of this round can be different.
 - The count of the old regions is older than the [newest rule of the rank](session-index-request-place.md).
 - The replay sends the requests of stored Level 1 runs. A model that receives a packet or a short tool text can work in another way.
 
@@ -477,7 +477,7 @@ if __name__ == "__main__":
 
 ### Calculation block
 
-The SHA-256 of this block is `d5bdd0b40a7a0cb10df0b8f605becb2c2e8e81070e82fc6bab69051707c9e324`.
+The SHA-256 of this block is `0c13402efd0c6a6f7c9e614bc07abc724bb4f33ee14c8b116ed80a396b55ff6d`.
 It takes the row checks and the rules of a delivered run from `scripts/eval/phase0_compare.py`, and the count from the count block.
 
 ```python
@@ -509,7 +509,7 @@ SEEDS = [88, 89, 90, 91, 92]
 CLIENT = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
 GRADER = "sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b"
 REGISTERED = {
-    "suite_sha256": "a3053a3d3b90414a7d45a5c90acba67e9de0f0c0b4cc002be355363d4b6cc046",
+    "suite_sha256": "36e9c791653960e9e96989895d046cedde9f7777727591f494ece2dea2eeb3d5",
     "model": "default", "context_tokens": 32768, "output_tokens": 4096, "budget": "generated_tokens",
     "client_image": {"ref": CLIENT, "id": CLIENT}, "grader_image": {"ref": GRADER, "id": GRADER},
 }
