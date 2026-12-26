@@ -93,7 +93,9 @@ func messagesOf(t *testing.T, body []byte) (messages []string, packet string) {
 }
 
 func TestCompiledPromptReplacesTheMessagesBeforeTheNewestSteps(t *testing.T) {
-	request := agentRequest(sixSteps(bigResult)...)
+	steps := sixSteps(bigResult)
+	steps[5] = toolStep("call_6", "write", "path", "f.go", "Wrote file successfully: f.go")
+	request := agentRequest(steps...)
 	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
 	server := newChatServer(t, ChatCompletions{
 		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
@@ -105,8 +107,8 @@ func TestCompiledPromptReplacesTheMessagesBeforeTheNewestSteps(t *testing.T) {
 	sent := <-chats
 	messages, packet := messagesOf(t, sent)
 	if !strings.Contains(packet, "# The current request of the user\n\nThe user wrote:\n```\nhello\n```\n") ||
-		!strings.Contains(packet, "make old") {
-		t.Errorf("the packet does not have the request and the command:\n%s", packet)
+		!strings.Contains(packet, "make old") || !strings.Contains(packet, "- \"f.go\": write, changed in the current request\n") {
+		t.Errorf("the packet does not have the request, the command and the changed file:\n%s", packet)
 	}
 	if len(sent) > compiledPromptTokens {
 		t.Errorf("the request has %d tokens", len(sent))

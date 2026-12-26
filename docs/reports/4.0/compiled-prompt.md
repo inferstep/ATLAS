@@ -22,6 +22,9 @@ The round does not show a gain. It tested the two switches together, so it does 
 In the [prompt cache replay](prompt-cache-replay.md), the compiled form of the prototype was 3.233 seconds slower at the median on nine sessions with 8 checkpoints.
 The primary rule of that replay is not resolved.
 
+**These model results are for the file rows without the [phrases for a changed file](#the-phrases-for-a-changed-file).**
+This applies to the time outcome PASS and the harm outcome NO HARM of the held form, and to the integrated round. Nobody repeated them with a model.
+
 ## Words
 
 - A **step** is one assistant message with tool calls and all its results.
@@ -105,7 +108,8 @@ A part with no content is left out. The parts have this order:
 2. **The request of the current task**, when it is older than the kept part.
    When no typed message came after a compaction, the newest carried message is the request of the current task.
 3. **The state table.** It has these rows:
-   - the files that any task changed and the files that the current task read, each with its newest action;
+   - the files that any task changed and the files that the current task read, each with its newest action.
+     The row of a changed file also tells [which request changed it](#the-phrases-for-a-changed-file);
    - the commands of the current task: one row for each command text, with the exit line of its newest run;
    - the open failures of the current task;
    - the obligations of the current task, with the status of the ledger.
@@ -131,12 +135,41 @@ These rules apply to the content:
 The Go package is [`services/proxy/internal/compiler`](../../../services/proxy/internal/compiler/compiler.go). It makes text only: it calls no model, opens no file and writes no log line.
 It reads the ledger and not the messages.
 
+### The phrases for a changed file
+
+This rule is from 2026-12-26. It was committed before [its replay](#the-replay-of-the-phrases-for-a-changed-file).
+
+Each row of a file with a successful write or edit has exactly one of two phrases, directly after the newest action:
+
+- **"changed in the current request"**, when a write or an edit after the newest typed message changed the file.
+- **"changed in an earlier request"**, when only older tasks changed the file.
+
+When both an earlier request and the current one changed the file, the row says "changed in the current request".
+A file that was only read has no phrase. The phrase stays when the newest action is a read. This is an example:
+
+```text
+- "total.py": read, changed in an earlier request, known text below
+```
+
+**After a compaction with no new typed message**, the ledger has no user message. All actions that the client still sends then belong to the current request.
+So the row of each changed file says "changed in the current request".
+
+**The reason.** Before this rule, a row did not tell which request made the change. In one lost run, the model added a test in the current request.
+Later, that step was no longer in the messages. The packet named the file as edited, and the model asked in its thinking if the test was there before.
+This is one observation. It does not show that the missing fact caused the failure.
+
+**No new harm replay.** One phrase in a row changes. The messages, their order and the kept steps do not change.
+So the harm replay does not run again for this rule. This is a judgment and not a measurement.
+The registration of the next integrated round must name it.
+
 ## The limits
 
 - The limits of the [ledger](ledger.md) are the limits of the packet.
 - **After a compaction with no new typed message, the state table has no rows for the files and tests that the request names.**
   The ledger reads only the messages that the client still sends. The carried request is in the packet word for word.
   [The packets after a compaction](#the-packets-after-a-compaction) gives the count and the reason.
+- **The phrases for a changed file come from the write and edit tools only.** A shell command that changes a file gives no such phrase.
+- The phrases do not tell if the file existed before the change or before the session.
 - When the session store carried no message, such a packet has no request of the user. It has only the summary of the client.
 - The packet leaves out the old replies of the model, its old plans, and the results of old searches and reads without a copy.
   The [session index](session-index.md) can add parts of these results behind the switch `SessionRank`, which is off.
@@ -349,3 +382,44 @@ In the rank replay, 51 packets had another end than the packet without the part.
 - The result NO HARM and the times of the [harm and time replay](compiled-prompt-replay-results.md) apply only to the earlier form.
 - The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
 - All records come from one client and one set of tasks.
+
+## The replay of the phrases for a changed file
+
+**The rule of the [phrases](#the-phrases-for-a-changed-file) and this section were committed before this replay.** Date 2026-12-26.
+
+The records, the method, the ten counts that must be 0, the gate and the stop rule are those of [the replay of the held packet](#the-replay-of-the-held-packet).
+The records are not new. The replay calls no model, so it cannot show a gain or harm.
+Only `TestCompiledPromptReplay` runs again. The replays of the parts that use the packet do not.
+
+The phrases make a packet longer. So a packet can go above the limit, and the endpoint can then leave out one more file copy or send no held packet.
+
+## The results of the replay of the phrases: 2026-12-26
+
+**Each count that must be 0 was 0, the replay sent 393 packets, and the gate passed.** So the goal of this replay is reached.
+The replay used commit `dfce553c` and ran one time.
+
+| Count | 2026-12-24, without the phrases | 2026-12-26, with the phrases |
+| --- | ---: | ---: |
+| Each of the ten counts that must be 0 | 0 | 0 |
+| Requests read | 4,321 | 4,321 |
+| Requests that qualify | 407 | 407 |
+| Packets sent | 393 | 393 |
+| Runs with a packet | 57 | 57 |
+| Held packets | 247 | 247 |
+| Packets made from all messages because of the limit | 33 | 33 |
+| Fallback `too_large` | 14 | 14 |
+| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 |
+| Packets whose added parts have more than 8,096 tokens | 4 | 4 |
+| File copies sent | 381 | 381 |
+| File copies left out | 179 | 179 |
+| Held packets with a copy of a file that a later message writes or edits | 7 | 7 |
+| Median tokens of the body, switch off | 14,007 | 14,007 |
+| Median tokens of the body, switch on | 10,535 | 10,548 |
+| Median tokens that the switch adds to a request with a packet | −3,275 | −3,263 |
+| Gate: median characters from the first changed message on, switch off | 4,976 | 4,976 |
+| Gate: the same median, switch on | 2,182 | 2,182 |
+
+**The differences.** Only two values changed: the median with the switch on is 13 tokens larger, and the median of the added tokens is 12 larger.
+The probable cause is the longer rows. Other changes of the proxy are also between the two commits, and the replay did not test them apart.
+
+**What this result does not show.** No model answered a request. So the replay does not show if a model uses the phrases, and it shows no gain and no harm.
