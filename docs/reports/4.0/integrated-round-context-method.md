@@ -1073,3 +1073,7 @@ This changes one sentence of the first amendment: the round now uses two machine
 So the results page adds two checks, which are fixed now. It gives the outcome of each comparison for both possible grades of the one run of its base arm in script 16 with the seed 87. It also gives the GPU seconds for each 1,000 generated tokens with and without the eight runs. The outcome stays the one of the registered calculation, which does not change.
 
 The round has used 17.3 of its 40 GPU hours. When one of the eight runs cannot be completed, the outcome is No result, as the registration says.
+
+## Results
+
+The [results page](integrated-round-context-method-results.md) gives the outcome of the round.
