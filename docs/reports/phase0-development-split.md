@@ -426,7 +426,8 @@ On 2026-12-26, six session scripts of `phase0-development-split-v5` got one more
 **The reason.** The request of these scripts asked for less work than the hidden check tests.
 The manual of each script has a rule for the input rows of the report. The starting report program does not apply this rule.
 The request names other functions to repair and asks to run the report program. It did not say that the report program needs work.
-In the integrated round of the context method, 0 of 54 runs of these scripts delivered. In the [integrated round of the evidence chain](4.0/integrated-round-evidence-chain.md), 89 of 90 runs of these scripts missed the same requirement.
+In the [integrated round of the context method](4.0/integrated-round-context-method-results.md), 0 of 54 runs of these scripts delivered.
+In the stored records of the [integrated round of the evidence chain](4.0/integrated-round-evidence-chain.md), each script has one requirement that almost all of its 15 runs missed: 89 of 90 runs for the six scripts.
 A script that no arm delivers shows no difference between arms.
 
 That the narrow request causes this loss is a hypothesis. It is not established.
