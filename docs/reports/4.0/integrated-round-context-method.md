@@ -1076,4 +1076,4 @@ The round has used 17.3 of its 40 GPU hours. When one of the eight runs cannot b
 
 ## Results
 
-The [results page](integrated-round-context-method-results.md) gives the outcome of the round.
+The [results page](integrated-round-context-method-results.md) gives the outcome of the round. The [cause search by loss class](context-method-loss-classes.md) established no cause of the harmed runs.
