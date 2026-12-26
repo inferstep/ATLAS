@@ -448,3 +448,134 @@ This step made no booking, rental or model call. The replay remains a separate s
 | --- | --- |
 | [Selection and control counts](data/second-change-replay-selection.json) | `0a2b9ad7bf57a95fa00edc3765856784f7ee68acbe4c72173e39351793fe9c0e` |
 | [Power and decisions](data/second-change-replay-power.json) | `cba67535dc7c9eec71f36088d2456d00a960bc55bc3c57ac08f16690c70ec86c` |
+
+## Addition of 2026-12-26 (UTC) for GF-1569
+
+This addition fixes the open points of the replay of the 200 decided requests. It registers the program.
+It is in one commit with the program, before the first model call. A later addition gives this commit and the times.
+
+The [registration](second-change-collaboration.md) gives the arms, prompts, seeds, temperatures, selectors, tests, levels and result kinds.
+This addition changes none of them.
+**Only C against D(C), the main effect of criticism and the main effect of synthesis decide.**
+Each other comparison is descriptive only and gets no outcome word. The Holm family keeps its seven tests.
+
+### The open points
+
+**Input.** The manifest and the control are the files of the first selection of GF-1566, in its private folder.
+
+| Private file of GF-1566 | SHA-256 |
+| --- | --- |
+| `manifest.jsonl` | `01e352a8cfc8feefc13720257e491ea9e3d7cdbf56921d116673f922fe3a6ed0` |
+| `control.jsonl` | `ceebeadd4e7d5c425a0ae6a98a6690f4000f743e129d14775b0f0cf001389a43` |
+
+Only the 200 requests of the class `agrees` run. The other frozen inputs are those of the table of GF-1566 above.
+
+**Order.** The requests run in the order of their request hash. Each request runs in the visible condition.
+The one decided clean pair also runs in the hidden condition, directly after its visible condition. It is descriptive only.
+
+**Engine.** The engine, the model file and the settings are those of the [fixed settings](second-change-candidates.md#fixed-settings).
+The host prompt cache is off. Each call goes to slot 0. One call runs at a time.
+The program erases all slots at the start of each request and condition, and not between its calls.
+
+**Stop and continue.** The program saves each try of a call as one row at once.
+After a stop, it continues at the first missing try. The slots are then empty for that one call. The result page gives the number of such calls.
+Before each call the program asks the engine for its health. When the engine does not answer, the program stops and sends nothing.
+
+**Shared calls.** A call with an equal body, seed and output limit is sent one time in a request and condition.
+Each arm that uses it is charged its full cost.
+
+**Card.** The replay uses the home card only, with at most 120 minutes for each booking.
+The 50-dollar text of the registration is out of date. This replay rents nothing.
+
+**Limit.** The scored calls can use at most 40 booked card hours.
+When the estimate from the proof calls is above 40 hours, a later addition says so. The next part then decides before its first scored call.
+
+**A difference to the stored requests.** The stored requests come from a rented card, where the engine had two slots in use.
+The replay uses the home card and one fixed slot. Candidate 0 keeps its stored reply.
+
+**Grades.** No grade is read before all replies and choices are saved and their hashes are recorded.
+Candidate 0 gets the same apply step, the same run of the changed file and the same grader as each other reply.
+
+### Cases that the registration leaves open
+
+- A call that needs the reply of a failed call is not sent. It is a failed call and costs nothing.
+- After a failed rewrite, the recheck and the synthesis get its base candidate as this version. If this recheck passes, C gives the base candidate.
+- In the last fall-back of C, each reply of b1, b2, r1 and r2 counts one time. A failed rewrite adds nothing.
+- A cut reply is not a failed call. A cut rewrite or synthesis stays the reply of its arm, and it is not good.
+- A reply with an edit that does not fit or a refused path is in no group, because it gives no changed file.
+- A prompt that is too long costs no generated tokens. Each other try with no valid token count is charged its output limit.
+- D stops when a call is not sent or its prompt is too long, because the next call would end in the same way.
+- In the candidate material, the arguments of a tool call are a JSON object. Text that does not parse stays as it is.
+- A try that gives no engine times counts zero GPU seconds. The result page gives the number of tries with no token count.
+- The validity rule counts the 16 requests that the control did not decide. The base is the 216 selected requests.
+- A second full try uses the generated tokens and results in the run lists of the round, apart for `bare` and `level1`.
+
+### Seed scan of 2026-12-26 (UTC)
+
+The scan read each `.jsonl` file in the home folder of the development server, 3,631 files, from 00:45:32 to 00:46:21.
+It searched each `seed` field, also inside quoted text, for the seeds 1389001 to 1389999. **It found 0 hits.** An earlier scan at 00:35:31 also found 0.
+The scan did not open packed archives. A hit in a stored model call would stop the replay until an addition gives other seeds.
+
+### Who read which records before this registration
+
+The build session read the public reports, the programs, the list of names and sizes in the private folders, and the hashes of the inputs.
+It counted the arms, control classes, clean pairs and message numbers of the manifest, and it read the field names of the run lists.
+Its program parsed whole request records, with their grade fields, to write the 201 request bodies. It printed only counts and hashes.
+The seed scan matched text in stored records and printed only counts.
+The build session read no reply text, no grade, no task text and no hidden test. The public counts of delivered runs were known. No rule here uses them.
+
+### The program
+
+`scripts/research/second_change_replies.py` has the commands `prepare`, `run`, `apply`, `choose`, `grade`, `score` and `--self-check`.
+
+- `prepare` writes the 200 visible bodies and the one hidden body to a private file. With this file, `run` needs only an engine address.
+- `run` sends the calls. With `--proof`, it sends only the first two requests, with the seed 1389999, and saves them in a separate file.
+- `apply` makes each change in a copy of the folder before the second change. It runs the changed Python file one time in client image 17.
+  The container has no network, a limit of 60 seconds and a limit of 2 GiB of memory. No old shell command runs again.
+- `choose` saves the reply of each arm by the registered rules and prints the SHA-256 of the choices. It opens no grade.
+- `grade` starts only when the saved choices agree with a full set of saved replies.
+- `score` prints the tables of the registration.
+
+`apply` and `grade` continue after a stop. Each private file has mode `0600`.
+The commands `select`, `control` and `power` of `second_change_replay.py` do not change.
+
+The program has its own copy of small functions from the tag `research/4.0/candidate-step`, at commit `34d0eb358bb4bd4a51929a76f82264abeff60592`.
+They read the engine times, run the changed file, compare two answers, find the largest group and compute the second full try.
+
+| Source in `scripts/research/` at the tag | SHA-256 |
+| --- | --- |
+| `first_change_candidates.py` | `0b1e93cc9543f1c266dce5216aa98bd8952a664036ba2f840a2ba4d3efd1ba8a` |
+| `second_change_candidates.py` | `2ebc7db6d541eb54fb9cfc30d70dee39c074d758df5cf5bec55f603030822aac` |
+
+The program and the files that it uses, at the registration commit:
+
+| File | SHA-256 |
+| --- | --- |
+| `scripts/research/second_change_replies.py` | `6afd8935baf49ab4f3361ee0a0bc91332f08ffbb210427ea9d48de4ad716c7e7` |
+| `scripts/research/second_change_replay.py` | `e64055bb9090cbca4942b60cc621618b8e5763f7dce0fe45778148ed693942d4` |
+| `scripts/research/second_change_collaboration.py` | `cb45fd5bc5e8fa7aebca92bec122334733b3c243b8d4230fa29dfcc71bfb288e` |
+| `scripts/research/masking_replay.py` | `b9637b6cd9c7a42003d362aecdb911b1e4860f4a42b2382bc42e1dcbf1bb1a9c` |
+| `scripts/research/client_results.py` | `4a203ae61b5707cd8b774429cec1431dfebfc31d2ae1dea4963c02c82629c998` |
+| `scripts/eval/grading.py` | `538c7cd4f38d3395fb907e41f8c23c7d141d86ae020c957a52ac5e096c873c64` |
+| `scripts/eval/phase0_compare.py` | `fe2edb2f2b2e53d60ab2f180156539f88566b7f4a6a3af29d075d140c6e47d8c` |
+| `scripts/eval/phase0_relay.py` | `c53beb611e07ee8b42ed5d20cf85d7b7946d54ddb2bb8aee2eec20dad35f76b8` |
+
+```bash
+program=scripts/research/second_change_replies.py
+python3 -B "$program" --self-check
+python3 -B "$program" prepare --folder "$OUT" --first "$FIRST" --round "$ROUND" --rows "$ROWS"
+python3 -B "$program" run --folder "$OUT" --engine "$ENGINE" --minutes "$MINUTES" --proof
+python3 -B "$program" run --folder "$OUT" --engine "$ENGINE" --minutes "$MINUTES"
+python3 -B "$program" apply --folder "$OUT" --first "$FIRST" --packs "$PACKS"
+python3 -B "$program" choose --folder "$OUT"
+python3 -B "$program" grade --folder "$OUT" --first "$FIRST" --round "$ROUND" --rows "$ROWS"
+python3 -B "$program" score --folder "$OUT" --first "$FIRST" --round "$ROUND"
+```
+
+### The estimate of the card hours
+
+The proof sends the ten internal calls and the D calls of the first two requests. All have the seed 1389999.
+In the proof, D calls with equal limits are equal, so the program sends them one time.
+With the scored seeds they differ. So the estimate counts the time of the proof call for each D call that a scored run sends.
+The estimate is the mean time of the two requests, multiplied by 201 requests and conditions. Two requests give a rough estimate only.
+The proof replies are not applied, chosen or graded.
