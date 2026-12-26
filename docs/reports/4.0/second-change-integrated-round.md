@@ -757,3 +757,71 @@ The stored requests come from a rented card with two slots in use. The replay us
 
 The other files of [the table of the program](#the-program-1) did not change. With `--proof`, `run` now sends the first six requests.
 The table of the calls has a new column: the number of replies that end with a verdict line.
+
+### The result of the trial on 2026-12-26 (UTC)
+
+**The setting 2,048 passes. The scored calls can start with this setting.** The fall-back value 1,024 was not tried, so there was one trial.
+
+| Condition | Result | Limit | Passes |
+| --- | ---: | ---: | --- |
+| Checks and rechecks that end with a verdict line | 14 of 15 (93.3 %) | at least 90 % | yes |
+| Estimate for 201 requests and conditions | 37.4 card hours | at most 60 | yes |
+
+| Step | Commit or time (UTC) |
+| --- | --- |
+| Amendment commit, with the changed program | `33d7220bbcb786c29c58b52cb365ab449ddfabc0` |
+| Time of the amendment commit | 2026-12-26 06:58:44 |
+| Start of the first trial call | 2026-12-26 09:01:25 |
+| End of the trial command | 2026-12-26 09:54:43 |
+
+The trial used one booking of the home card for 53.9 minutes, thus 0.9 of the 8 permitted card hours.
+The program did not change between the amendment commit and the end of the trial.
+
+| Call type | Calls | HTTP status 200 | Finish reasons | With a tool call | With a verdict line | Generated tokens | Prompt tokens | Reused prompt tokens | Seconds |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base | 12 | 12 | `tool_calls`: 12 | 12 | 0 | 6,232 | 106,852 | 53,416 | 176.7 |
+| Check | 10 | 10 | `stop`: 10 | 0 | 9 | 16,934 | 91,943 | 88,611 | 389.7 |
+| Rewrite | 12 | 12 | `length`: 1, `tool_calls`: 11 | 11 | 0 | 11,590 | 111,975 | 107,754 | 273.1 |
+| Recheck | 5 | 5 | `stop`: 5 | 0 | 5 | 7,495 | 46,885 | 45,324 | 173.6 |
+| Synthesis | 11 | 11 | `tool_calls`: 11 | 11 | 0 | 10,584 | 104,426 | 98,753 | 249.9 |
+| D | 251 | 251 | `length`: 28, `tool_calls`: 223 | 234 | 0 | 83,824 | 2,324,442 | 2,324,164 | 1,912.8 |
+
+No call needed a repeat, and each call had a token count. The ten internal calls of each request had a reply.
+The first call after each of the six erases reused 0 prompt tokens. Each of the 295 later calls reused a part of its prompt.
+
+| Request of the trial | Internal calls, s | D calls with the scored seeds | D calls, s | Total, s |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 341 | 65 | 480 | 821 |
+| 2 | 304 | 45 | 400 | 704 |
+| 3 | 267 | 124 | 364 | 631 |
+| 4 | 120 | 14 | 229 | 349 |
+| 5 | 399 | 29 | 608 | 1,007 |
+| 6 | 191 | 28 | 317 | 508 |
+
+The start of the engine and the end of each booking are not in the estimate.
+
+**What the counts do not show.**
+
+- The margin is small. With one more check without a verdict line, the share is 86.7 % and the setting fails.
+  Six requests with one seed give a rough rate only. The result page must give this rate for all requests.
+- The six requests have 24 places for a check or a recheck. Equal bodies are sent one time, so only 15 different calls ran. Of the 24 places, 22 have a verdict line.
+- Ten of the 15 calls generated more than 2,048 tokens, from 2,069 to 2,300. The five others generated 330 to 555 tokens.
+  So the text of the ten longer calls is short. The trial does not show if a check is correct or useful.
+- The one call without a verdict line has text and generated 2,069 tokens.
+
+The private folder of the trial keeps these files and the engine log. It has 46 MB.
+
+| Private file | SHA-256 |
+| --- | --- |
+| `requests.jsonl` | `c594dd67ec7104292c616a9922cf9d10223f589a24eedb1c8afb54266af2c901` |
+| `proof.jsonl` of this trial | `bbf3ce93824009e17c37e89650ef6435bdbf807ac2eee3eb8c0d769c94065db9` |
+| `booking.sh` | `6ba4a829e3907707a3b485925c043143ef8faa5071d21ecad7e01ff6bb9243f7` |
+| `engine.log` | `a8d286d8fead6e8ab2451e4fcec2dd487b43a35c49e7eb6bac46e9d1bd043a09` |
+
+The program is the file of [the amendment](#the-program-of-this-amendment), with the same SHA-256. It read the saved rows again, sent nothing and gave the same table.
+The proof rows of GF-1569 did not change. Their SHA-256 is still `447fe3237d4427b481cad1725545628fef740953e03b947bbbe98b3c8c733946`.
+
+**Who read which records.** The build session read the counts and times that the program prints, the field names and settings of the requests, and the hashes.
+It also counted the generated tokens, the places and the verdict lines in the saved trial rows. It saw no count of each verdict.
+It read no reply text, no task text, no grade, no task state and no hidden test.
+No scored seed was sent. No trial reply was applied, chosen or graded.
