@@ -825,3 +825,51 @@ The proof rows of GF-1569 did not change. Their SHA-256 is still `447fe3237d4427
 It also counted the generated tokens, the places and the verdict lines in the saved trial rows. It saw no count of each verdict.
 It read no reply text, no task text, no grade, no task state and no hidden test.
 No scored seed was sent. No trial reply was applied, chosen or graded.
+
+## Addition of 2026-12-26 (UTC) for GF-1578
+
+This addition selects the card for the scored calls, before the first scored call.
+It changes no prompt, seed, temperature, output limit, allowance, arm, test, level, result kind or program.
+
+**The home card is selected.** A rented machine ends the work about 11 to 20 hours earlier. [The rule](#the-new-rules-for-the-scored-calls) asks for at least 24 hours.
+
+### The state on 2026-12-26 at 10:39 UTC
+
+| Fact | Value |
+| --- | --- |
+| Estimate for the scored calls | 37.4 card hours |
+| Active booking of the home card | The calibration round of [the confirmation split](../confirmation-split.md) (GF-636), since about 10:24 UTC |
+| Open card hours of that round | At most 10.3 hours with the active booking. It used 34.7 hours before. Its registration, on the open branch `gf-636`, stops it at 45 hours. |
+| Waiting booking | The last runs of the context method round (GF-1498), at most 2 hours |
+| Nightly test | It holds the home card from about 07:50 to 09:00 UTC each day |
+| Money used for rented machines, all sessions | About 46 of 100 dollars. No machine is live. |
+| Credit | 5.51 dollars |
+
+### Both end times
+
+| Part | Home card, hours | Rented machine, hours |
+| --- | ---: | ---: |
+| Setup and the repeat of two trial requests | 0 | 3.5 |
+| Scored calls | 40.8 to 42 | 37.4 to 40.8 |
+| Other bookings | 12.3 | 0 |
+| Two nightly tests | 2.4 to 6.4 | 0 |
+| Sum | 55.5 to 60.7 | 40.9 to 44.3 |
+| Start of the count, 2026-12-26 UTC | 10:24 | 10:39 |
+| End, 2026-12-28 UTC | 17:54 to 23:06 | 03:33 to 06:57 |
+
+- A booking of 120 minutes has about 110 minutes for calls. So 37.4 hours of calls need 40.8 hours, or 42 hours in 21 full bookings.
+- The larger value of a nightly test includes 2 hours before it, in which no full booking fits.
+- The smallest difference of the end times is 11 hours. The largest is 19.6 hours.
+
+**What the calculation leaves out.** Two later works can also need many hours of a card: the next integrated round (GF-1552), and the rest of the calibration round after its stop.
+Neither has a booking, a registration or a fixed number of hours, so they are not in the queue of this day.
+If one of them uses the home card before the scored calls end, the scored calls end later. The card does not change after the first scored call.
+
+### The run
+
+The scored calls run in bookings of 120 minutes, in a new private folder, with the engine and the settings of the trial.
+The booking script stops the calls at 60 card hours. A stopped run continues at the first missing try.
+The program is that of [the amendment of GF-1574](#the-program-of-this-amendment), from the `dev` commit `59bcffc2d0119ff3f87273840eef29b17338cf61`.
+
+**Who read which records.** Before this addition, the build session read the times of the bookings, the reports of the other sessions, the spend, the credit and the hashes.
+It read no reply text, no task text, no grade, no task state and no hidden test. It sent no scored seed.
