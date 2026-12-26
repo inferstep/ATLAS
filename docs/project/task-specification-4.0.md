@@ -198,6 +198,7 @@ Gate G0 counts deliveries across every scheduled task and seed in each arm. An u
 - If the check compares the work with its own data, make it check that each path resolves inside `/w` (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
 - Compare numbers by value, not by their written form: `5.0` equals `5`. Apply a rule for the written form only when the request gives one. For each task with a whole number in its expected data, run a positive control that writes the number with a decimal point.
 - The request, or a document that it names, states the form of each value that the check compares. Examples of a form are one number, a list, or an object with named keys. A correct reading of the request must not fail because of the form.
+- The request asks for the work of each obligation. If a file of the starting workspace needs a change that a document states, the request asks for that change, or asks that the result follows all rules of that document.
 - Make `grade` executable. Otherwise the harness records a broken check.
 
 For a pass or failure, the harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 183). It keeps up to 200 characters from that line (grading.py, lines 214 to 218). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, lines 17 and 147 to 152; harness README, [The records](../../scripts/eval/README.md#the-records)).
@@ -441,6 +442,7 @@ Before a task enters a split, its author confirms each item:
 - Each obligation has a line in the check output.
 - The check compares numbers by value (section 2). For each task with a whole number in its expected data, the reference answer with a decimal point passed.
 - The request, or a document that it names, states the form of each value that the check compares (section 2).
+- The request asks for the work of each obligation, also for a change of a starting file that only a document states (section 2).
 - The task is ready for calibration (section 6).
 
 ## 10. Decisions
