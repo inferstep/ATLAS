@@ -392,3 +392,34 @@ The records are not new. The replay calls no model, so it cannot show a gain or 
 Only `TestCompiledPromptReplay` runs again. The replays of the parts that use the packet do not.
 
 The phrases make a packet longer. So a packet can go above the limit, and the endpoint can then leave out one more file copy or send no held packet.
+
+## The results of the replay of the phrases: 2026-12-26
+
+**Each count that must be 0 was 0, the replay sent 393 packets, and the gate passed.** So the goal of this replay is reached.
+The replay used commit `dfce553c` and ran one time.
+
+| Count | 2026-12-24, without the phrases | 2026-12-26, with the phrases |
+| --- | ---: | ---: |
+| Each of the ten counts that must be 0 | 0 | 0 |
+| Requests read | 4,321 | 4,321 |
+| Requests that qualify | 407 | 407 |
+| Packets sent | 393 | 393 |
+| Runs with a packet | 57 | 57 |
+| Held packets | 247 | 247 |
+| Packets made from all messages because of the limit | 33 | 33 |
+| Fallback `too_large` | 14 | 14 |
+| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 |
+| Packets whose added parts have more than 8,096 tokens | 4 | 4 |
+| File copies sent | 381 | 381 |
+| File copies left out | 179 | 179 |
+| Held packets with a copy of a file that a later message writes or edits | 7 | 7 |
+| Median tokens of the body, switch off | 14,007 | 14,007 |
+| Median tokens of the body, switch on | 10,535 | 10,548 |
+| Median tokens that the switch adds to a request with a packet | −3,275 | −3,263 |
+| Gate: median characters from the first changed message on, switch off | 4,976 | 4,976 |
+| Gate: the same median, switch on | 2,182 | 2,182 |
+
+**The differences.** Only two values changed: the median with the switch on is 13 tokens larger, and the median of the added tokens is 12 larger.
+The probable cause is the longer rows. Other changes of the proxy are also between the two commits, and the replay did not test them apart.
+
+**What this result does not show.** No model answered a request. So the replay does not show if a model uses the phrases, and it shows no gain and no harm.
