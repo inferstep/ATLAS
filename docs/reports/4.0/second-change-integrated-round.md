@@ -695,3 +695,65 @@ It also came before the first scored call, apply step, choice or grade.
 | File | SHA-256 after the third correction |
 | --- | --- |
 | `scripts/research/second_change_replies.py` | `6eb2333a5f3c4c5fa8e3485d60f15aa77ad04c26c79714ba4d4780e42cc55dd7` |
+
+## Addition of 2026-12-26 (UTC) for GF-1574
+
+This amendment limits the reasoning of the checks and registers a trial of this setting. It also replaces the limit of card hours and the rule for the card.
+It is in one commit with the changed program, before the first trial call. A later addition gives this commit and both times.
+It changes no prompt, seed, temperature, output limit, allowance, arm, test, level or result kind.
+
+### The reason
+
+In [the proof of GF-1569](#the-proof-calls-on-2026-12-26-utc), six of the seven checks and rechecks used all 4,096 tokens for reasoning and gave no text.
+So the rewrites got no criticism, and the replay would not measure criticism. The estimate was also 63.2 card hours, above the limit of 40.
+**No grade was read or used for this decision.** It uses only the finish reasons, the token counts and the times of the proof.
+
+### The setting of the checks
+
+The calls c1, c2, k1 and k2 send `reasoning_budget_tokens` with the value **2,048**. No other call sends this field.
+The output limit of these calls stays 4,096 tokens. So a check has about 2,048 tokens for its text after the reasoning.
+There is one fall-back value, **1,024**. No third value is tried.
+
+### The trial
+
+The trial sends the ten internal calls and the D calls of the first six requests in the visible condition. All have the seed 1389999.
+It runs on the home card through bookings, with the engine and the settings of GF-1569, in a new private folder.
+The proof rows of GF-1569 do not change. No trial reply is applied, chosen or graded, and no scored seed is sent.
+
+A setting passes when both conditions are true:
+
+1. At least 90 % of the different check and recheck calls of the trial end with a verdict line, and not with the finish reason `length`.
+   A verdict line is the last line with text, and it is exactly `VERDICT: CORRECT` or `VERDICT: INCORRECT`. A reply with a tool call does not count.
+2. The estimate for 201 requests and conditions is at most 60 card hours. [The method](#the-method-of-the-estimate) stays, with the mean of six requests.
+
+The program prints the number of both verdicts together. It does not print how many checks give each verdict.
+
+If 2,048 fails a condition, a second dated amendment sets 1,024 before one more trial with the same rule.
+If 1,024 also fails, no scored call starts. The trials use at most 8 booked card hours together.
+
+### The new rules for the scored calls
+
+**Limit.** The scored calls can use at most **60** card hours. This replaces the limit of 40.
+The repeat of trial requests on a rented machine is inside the 60 hours.
+
+**Card.** This rule replaces the rule "home card only":
+
+- Before the first scored call, a dated addition gives both end times, for the home card and for a rented machine, with the queue of that day.
+- The scored calls use a rented machine only when it ends the work at least 24 hours earlier.
+- A rented machine first repeats the first two trial requests. Each reply must be equal to the home reply, by the [comparison of the rented machines](rented-gpu-worker-check.md#comparison).
+  A machine with a different reply is not used.
+- All scored calls stay on one machine. The hidden tests, the grades and all secrets stay on the home server.
+
+### What the result can show
+
+The result of the replay is true only for checks with this reasoning limit.
+The stored requests come from a rented card with two slots in use. The replay uses one fixed slot.
+
+### The program of this amendment
+
+| File | SHA-256 |
+| --- | --- |
+| `scripts/research/second_change_replies.py` | `f4175f98caf280be5b36c6fccbfbf883f1cec78bb14440f5524da61649346c9c` |
+
+The other files of [the table of the program](#the-program-1) did not change. With `--proof`, `run` now sends the first six requests.
+The table of the calls has a new column: the number of replies that end with a verdict line.
