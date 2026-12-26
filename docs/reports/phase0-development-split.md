@@ -453,9 +453,9 @@ It is in the first message that asks to run the report program. No later message
 | Input | Identifier |
 | --- | --- |
 | Private tag | `phase0-development-split-v6` |
-| Private commit | `@@COMMIT@@` |
-| Suite SHA-256, main set, @@MAIN@@ tasks | `@@SHA@@` |
-| Suite SHA-256, regression group, @@REG@@ | `@@REGSHA@@` |
+| Private commit | `31704280f08e76cb7bb1efb027b9b1fc450792cf` |
+| Suite SHA-256, main set, 59 tasks | `a3053a3d3b90414a7d45a5c90acba67e9de0f0c0b4cc002be355363d4b6cc046` |
+| Suite SHA-256, regression group, 1 task | `e434c833a1350f2c433b4569754dfb94fb7365166f22ddaa9ae19b652e922525` |
 | Evaluation harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca` |
 
 No hidden check, expected value, control answer, limit, manual or starting file changed. The 54 other tasks keep every byte. The tags v1 to v5 did not move.
@@ -475,18 +475,33 @@ The offline controls ran on all 60 tasks in the pinned grader and client images,
 
 The last five controls belong to the 24 tasks of split v4. The six corrected scripts are among them.
 
-**The calibration.** @@CALIBRATION@@
+**The calibration.** A changed task is calibrated again, so the bare engine ran the six corrected scripts with the seeds 1 and 2.
+The rules for these runs were in a private commit before the first run.
+
+| Measure | Count |
+| --- | ---: |
+| Valid runs | 12 of 12 |
+| Delivered runs | 4 of 12 |
+| Scripts with a delivered run | 3 of 6 |
+| Runs that ended at a limit | 0 of 12 |
+| Quick passes by section 6 of the task specification | 0 |
+
+There is no quick pass, so the main set and the regression group keep their tasks. No text changed after a result.
+The runs used one booking of 1.14 GPU hours. The limit was 3 GPU hours.
+
+**The calibration is no measurement of a gain.** It has no paired run on the old text and only two seeds.
+It does not prove that the narrow request caused the earlier losses.
 
 **What stays on its split.** Each published result and each registered round stays on its split, with its numbers and its suite SHA-256. No report pools results of two split versions.
 A new registration names the split that it uses.
 
-**Sessions that read private text.** Four sessions read private task text for this correction.
+**Sessions that read private text.** Three sessions read private task text for this correction.
 The session that found the missing step read hidden checks and expected values of the six scripts.
 The session that planned this work compared the starting files with the reference report programs. It opened no hidden check.
-The session that made the correction read the requests and manuals, one reference report program and the names of the obligations of the check. It opened no hidden check.
-The session that reviews the correction reads the changed texts and the private table.
+The session that made the correction read the requests and manuals, one reference report program, the names of the obligations of the check and the grades of recorded runs. It opened no hidden check.
+A session that reviews the correction can also read the changed texts and the private table.
 These sessions do not tune a mechanism, a selector or a stop rule on these tasks.
-No session read, listed or fetched the confirmation split for this work.
+The work for this correction did not read, list or fetch the confirmation split.
 
 ## Scope
 
