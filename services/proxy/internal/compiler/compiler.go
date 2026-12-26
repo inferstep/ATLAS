@@ -148,6 +148,17 @@ func (p Packet) currentTask(place ledger.Place) bool {
 	return len(messages) == 0 || place.Task == messages[len(messages)-1].Task
 }
 
+// currentRequestChanged tells if a write or an edit of the current request changed the file.
+// With no user message, as after a compaction, all actions belong to the current request.
+func (p Packet) currentRequestChanged(file ledger.File) bool {
+	if len(p.Ledger.UserMessages) == 0 {
+		return file.Changed
+	}
+	return slices.ContainsFunc(p.Ledger.Tasks, func(task ledger.Task) bool {
+		return p.currentTask(task.Place) && slices.Contains(task.Written, file.Path)
+	})
+}
+
 // files gives the files that any task changed and the files that the current task read.
 func (p Packet) files() []ledger.File {
 	var files []ledger.File
@@ -178,8 +189,11 @@ func (p Packet) fileRows(shown []ledger.File) []string {
 	var rows []string
 	for _, file := range p.files() {
 		row := fmt.Sprintf("- %q: %s", file.Path, file.Action)
-		if file.Changed && !file.Action.ChangesFile() {
-			row += ", changed before"
+		switch {
+		case p.currentRequestChanged(file):
+			row += ", changed in the current request"
+		case file.Changed:
+			row += ", changed in an earlier request"
 		}
 		if file.CanBeOld {
 			row += ", can be old: a later action could change the file, so read it again before you use it"

@@ -50,7 +50,7 @@ func TestThePacketHasEachPartInItsOrder(t *testing.T) {
 		"\nThe user wrote:\n```\nNow run the tests.\n```\n" +
 		"\n# State table\n" +
 		"\nFiles, with the newest action:\n" +
-		"- \"total.py\": edit, known text below\n" +
+		"- \"total.py\": edit, changed in an earlier request, known text below\n" +
 		"- \"test_total.py\": read, known text below\n" +
 		"\nCommands of the current request, with the newest result of each:\n" +
 		"- \"pytest -q\": Exit code: 1, and a file changed after this run\n" +
@@ -108,9 +108,9 @@ func TestAFileWithNoCurrentTextHasARowAndNoCopy(t *testing.T) {
 		row  string
 	}{
 		{"can be old", ledger.File{Place: at(1, 3), Path: "a.py", Action: toolmap.Write, Changed: true, CanBeOld: true},
-			"- \"a.py\": write, can be old: a later action could change the file, so read it again before you use it\n"},
+			"- \"a.py\": write, changed in the current request, can be old: a later action could change the file, so read it again before you use it\n"},
 		{"a write in the kept part", ledger.File{Place: at(1, 8), Path: "a.py", Action: toolmap.Write, Changed: true},
-			"- \"a.py\": write\n"},
+			"- \"a.py\": write, changed in the current request\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			packet := Packet{Ledger: ledger.Ledger{Files: []ledger.File{tc.file}, Copies: map[string]string{"a.py": "x = 1"}}, KeptFrom: 7}
@@ -120,6 +120,53 @@ func TestAFileWithNoCurrentTextHasARowAndNoCopy(t *testing.T) {
 			}
 			if got := packet.Text(0); !strings.Contains(got, tc.row) {
 				t.Errorf("no row %q in:\n%s", tc.row, got)
+			}
+		})
+	}
+}
+
+func TestTheRowOfAFileTellsWhichRequestChangedIt(t *testing.T) {
+	requests := []ledger.UserMessage{{Place: at(1, 1), Text: "Make a.py."}, {Place: at(2, 10), Text: "Now add a test."}}
+	written := []string{"a.py"}
+	for _, tc := range []struct {
+		name           string
+		messages       []ledger.UserMessage
+		earlierWritten []string // The files that task 1 changed.
+		currentWritten []string // The files that task 2 changed.
+		file           ledger.File
+		row            string
+	}{
+		{"an edit in the current request", requests, nil, written,
+			ledger.File{Place: at(2, 12), Path: "a.py", Action: toolmap.Edit, Changed: true},
+			"- \"a.py\": edit, changed in the current request\n"},
+		{"an edit in an earlier request", requests, written, nil,
+			ledger.File{Place: at(1, 3), Path: "a.py", Action: toolmap.Edit, Changed: true},
+			"- \"a.py\": edit, changed in an earlier request\n"},
+		{"an edit in an earlier request and a read in the current one", requests, written, nil,
+			ledger.File{Place: at(2, 12), Path: "a.py", Action: toolmap.Read, Changed: true},
+			"- \"a.py\": read, changed in an earlier request\n"},
+		{"an edit and then a read in the current request", requests, nil, written,
+			ledger.File{Place: at(2, 14), Path: "a.py", Action: toolmap.Read, Changed: true},
+			"- \"a.py\": read, changed in the current request\n"},
+		{"an edit in both requests", requests, written, written,
+			ledger.File{Place: at(2, 12), Path: "a.py", Action: toolmap.Edit, Changed: true},
+			"- \"a.py\": edit, changed in the current request\n"},
+		{"only a read", requests, nil, nil,
+			ledger.File{Place: at(2, 12), Path: "a.py", Action: toolmap.Read},
+			"- \"a.py\": read\n"},
+		{"a write with no user message, as after a compaction", nil, nil, nil,
+			ledger.File{Place: at(0, 3), Path: "a.py", Action: toolmap.Write, Changed: true},
+			"- \"a.py\": write, changed in the current request\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var tasks []ledger.Task
+			if tc.messages != nil {
+				tasks = []ledger.Task{{Place: at(1, 1), Written: tc.earlierWritten}, {Place: at(2, 10), Written: tc.currentWritten}}
+			}
+			packet := Packet{Ledger: ledger.Ledger{UserMessages: tc.messages, Tasks: tasks, Files: []ledger.File{tc.file}}, KeptFrom: 20}
+
+			if got, want := packet.Text(0), "Files, with the newest action:\n"+tc.row; !strings.HasSuffix(got, want) {
+				t.Errorf("got:\n%s\nwant the end:\n%s", got, want)
 			}
 		})
 	}
@@ -141,7 +188,7 @@ func TestTheCopyWithTheOldestActionGoesFirst(t *testing.T) {
 	if strings.Contains(got, "text of old") || !strings.Contains(got, "text of new") {
 		t.Errorf("the packet has the wrong copy:\n%s", got)
 	}
-	if !strings.Contains(got, "- \"old.py\": read, changed before\n") {
+	if !strings.Contains(got, "- \"old.py\": read, changed in the current request\n") {
 		t.Errorf("the file without its copy has no row:\n%s", got)
 	}
 }
