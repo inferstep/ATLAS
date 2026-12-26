@@ -127,6 +127,8 @@ The author looked for these conditions in the same runs after the count. That lo
 | `LoopChecks`, a repeated tool call | The model sends the same call three times in sequence, and the first two results are the same. | Yes, in few tasks: 3 of 60. |
 | `MaskingTuned` with a packet | The compiled prompt and the switch keep a different number of newest steps. | Probably not. The count agrees with the hypothesis that the program gives the same number for each task. |
 
+[The typed-rule trial](typed-rule-trial.md) decides for the first three rows of the table if new tasks are worth their cost.
+
 ### What part 2 must decide
 
 Part 2 of this work registers the integrated round. It must decide these points with the numbers above:
