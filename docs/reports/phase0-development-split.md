@@ -505,6 +505,79 @@ It also read the names of the requirements of the six scripts.
 None of these sessions tunes a mechanism, a selector or a stop rule on these tasks.
 The work for this correction did not read, list or fetch the confirmation split.
 
+## Correction of a request for split v7
+
+On 2026-12-26, one session script of `phase0-development-split-v6` got one more sentence. The new private tag is `phase0-development-split-v7`.
+It is session script 15 of the [loss classes of the context method](4.0/context-method-loss-classes.md#the-scripts-13-to-18).
+
+**The reason.** One sentence in the third message of this script permitted two readings. The hidden check accepts only one of them.
+It is established that both readings follow the old request and its documents.
+It is also established that 5 programs of the context method round used the other reading. A correction of the input rows alone did not repair these programs.
+With the corrected input rows, the two readings give different values in 3 of the 4 groups of the expected result file. So a run with the other reading fails, also when all its other work is right.
+Such a loss says nothing about the difference between two arms. Split v6 did not change this sentence.
+
+**The rule.** The [Task specification](../project/task-specification-4.0.md) now says in section 2: the request, or a document that it names, permits one reading of each value that the check compares.
+When two correct readings give different values, the request says which one holds.
+Only this script was read against the new rule. The other 59 tasks were not.
+
+The new sentence says which reading holds. The reading is the one of the reference solution.
+The sentence names no edge case, no expected value and no code. It does not repeat the early fact of the task.
+
+**A limit of the check.** The direct cases of the hidden check do not separate the two readings. Only the result file does. The check stays as it is.
+
+| Input | Identifier |
+| --- | --- |
+| Private tag | `phase0-development-split-v7` |
+| Private commit | `1d2886a061b8e1713af2d82f5320b1b33e2d48e0` |
+| Suite SHA-256, main set, 59 tasks | `36e9c791653960e9e96989895d046cedde9f7777727591f494ece2dea2eeb3d5` |
+| Suite SHA-256, regression group, 1 task | `e434c833a1350f2c433b4569754dfb94fb7365166f22ddaa9ae19b652e922525` |
+| Evaluation harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca` |
+
+No hidden check, expected value, control answer, limit, manual or starting file changed. The 59 other tasks keep every byte. The tags v1 to v6 did not move.
+
+The offline controls ran on all 60 tasks in the pinned grader and client images, without a model.
+
+| Control | Required result | Tasks | Result as required |
+| --- | --- | ---: | ---: |
+| Reference solution | Pass | 60 | 60 |
+| Wrong answer | Fail | 60 | 60 |
+| Untouched starting workspace | Fail | 60 | 60 |
+| Whole numbers of the reference written with a decimal point | Pass | 24 | 24 |
+| One number changed by one | Fail | 24 | 24 |
+| One number written as text | Fail | 24 | 24 |
+| Starting tests on the untouched starting workspace | Fail | 24 | 24 |
+| Starting tests on the reference solution | Pass | 24 | 24 |
+
+The last five controls belong to the 24 tasks of split v4. The corrected script is among them.
+
+**The calibration.** A changed task is calibrated again, so the bare engine ran the corrected script with the seeds 1 and 2.
+The rules for these runs were in a private commit before the first run.
+
+| Measure | Count |
+| --- | ---: |
+| Valid runs | 2 of 2 |
+| Delivered runs | 0 of 2 |
+| Runs with a program that uses the reading of the reference solution | 2 of 2 |
+| Runs that ended at a limit | 0 of 2 |
+| Quick passes by section 6 of the task specification | 0 |
+
+Both runs met each requirement except the result file. Their result files have the values of the input rows without the corrections. This is the missing step that the section on split v6 describes.
+There is no quick pass, so the main set and the regression group keep their tasks. No text changed after a result.
+The runs used one booking of 0.26 GPU hours. The limit was 1 GPU hour.
+
+**The calibration is no measurement of a gain.** It has no paired run on the old text and only two seeds.
+It does not prove that the new sentence caused the reading in these two runs.
+
+**What stays on its split.** Each published result and each registered round stays on its split, with its numbers and its suite SHA-256. No report pools results of two split versions.
+A new registration names the split that it uses.
+
+**Sessions that read private text.** Three sessions read private material for this correction.
+The session that planned this work read the request, the hidden cases, the expected values and the reference solution of this script.
+The session that made the correction read the requests, the manual, the reference solution, the expected values, the names of the requirements and the grades of recorded runs. It read a part of the hidden cases.
+The review session reads the changed message and the private note on both readings, and compares the counts with the records.
+None of these sessions tunes a mechanism, a selector or a stop rule on this task.
+The work for this correction did not read, list or fetch the confirmation split.
+
 ## Scope
 
 Calibration covers one bare client, one model, two seeds, and the development split.
