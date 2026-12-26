@@ -419,6 +419,74 @@ A new registration names the split that it uses.
 These sessions do not tune a mechanism, a selector or a stop rule on these tasks.
 No session read, listed or fetched the confirmation split for this work.
 
+## Correction of the requests for split v6
+
+On 2026-12-26, six session scripts of `phase0-development-split-v5` got one more sentence. The new private tag is `phase0-development-split-v6`.
+
+**The reason.** The request of these scripts asked for less work than the hidden check tests.
+The manual of each script has a rule for the input rows of the report. The starting report program does not apply this rule.
+The request names other functions to repair and asks to run the report program. It did not say that the report program needs work.
+In the integrated round of the context method, 0 of 54 runs of these scripts delivered. In the [integrated round of the evidence chain](4.0/integrated-round-evidence-chain.md), 89 of 90 runs of these scripts missed the same requirement.
+A script that no arm delivers shows no difference between arms.
+
+That the narrow request causes this loss is a hypothesis. It is not established.
+
+**How the gap started.** During the calibration of split v4, a change added the rule for the input rows to the manual of 15 tasks. It also changed their reference solutions, but it changed no request.
+The requests of nine of these tasks already asked for the work. The requests of the six session scripts did not.
+
+**The rule.** The [Task specification](../project/task-specification-4.0.md) now says in section 2: the request asks for the work of each obligation.
+If a file of the starting workspace needs a change that a document states, the request asks for that change, or asks that the result follows all rules of that document.
+A private table has one row for each of the 15 tasks. It names the starting files that the reference solution changes, the words of the request that cover them, and the decision.
+
+| Decision | Tasks |
+| --- | ---: |
+| Read against the new rule | 15 |
+| Corrected | 6 |
+| Kept, because the request asks for the work | 9 |
+| Not read against the new rule | 45 |
+
+Each correction is one sentence with the same words. It says that the report must follow all rules of the manual.
+It does not name the rule for the input rows, a method, an edge case or an expected value.
+It is in the first message that asks to run the report program. No later message restates an early fact because of it.
+
+| Input | Identifier |
+| --- | --- |
+| Private tag | `phase0-development-split-v6` |
+| Private commit | `@@COMMIT@@` |
+| Suite SHA-256, main set, @@MAIN@@ tasks | `@@SHA@@` |
+| Suite SHA-256, regression group, @@REG@@ | `@@REGSHA@@` |
+| Evaluation harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca` |
+
+No hidden check, expected value, control answer, limit, manual or starting file changed. The 54 other tasks keep every byte. The tags v1 to v5 did not move.
+
+The offline controls ran on all 60 tasks in the pinned grader and client images, without a model.
+
+| Control | Required result | Tasks | Result as required |
+| --- | --- | ---: | ---: |
+| Reference solution | Pass | 60 | 60 |
+| Wrong answer | Fail | 60 | 60 |
+| Untouched starting workspace | Fail | 60 | 60 |
+| Whole numbers of the reference written with a decimal point | Pass | 24 | 24 |
+| One number changed by one | Fail | 24 | 24 |
+| One number written as text | Fail | 24 | 24 |
+| Starting tests on the untouched starting workspace | Fail | 24 | 24 |
+| Starting tests on the reference solution | Pass | 24 | 24 |
+
+The last five controls belong to the 24 tasks of split v4. The six corrected scripts are among them.
+
+**The calibration.** @@CALIBRATION@@
+
+**What stays on its split.** Each published result and each registered round stays on its split, with its numbers and its suite SHA-256. No report pools results of two split versions.
+A new registration names the split that it uses.
+
+**Sessions that read private text.** Four sessions read private task text for this correction.
+The session that found the missing step read hidden checks and expected values of the six scripts.
+The session that planned this work compared the starting files with the reference report programs. It opened no hidden check.
+The session that made the correction read the requests and manuals, one reference report program and the names of the obligations of the check. It opened no hidden check.
+The session that reviews the correction reads the changed texts and the private table.
+These sessions do not tune a mechanism, a selector or a stop rule on these tasks.
+No session read, listed or fetched the confirmation split for this work.
+
 ## Scope
 
 Calibration covers one bare client, one model, two seeds, and the development split.
