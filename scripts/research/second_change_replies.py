@@ -2,7 +2,7 @@
 """The second-change replay of collaborative reasoning: send the calls, apply the replies, choose, grade and score.
 
 docs/reports/4.0/second-change-collaboration.md registers the arms, prompts, seeds, selectors, tests and measures.
-The additions for GF-1569 in docs/reports/4.0/second-change-integrated-round.md fix the open points.
+The additions for GF-1569 and GF-1574 in docs/reports/4.0/second-change-integrated-round.md fix the open points.
 Commands, in this order: prepare, run --proof, run, apply, choose, grade, score.
 `run` needs only the folder of `prepare` and an engine address. Each command prints counts, hashes, times and results only.
 """
@@ -48,9 +48,10 @@ APPLIED, STATES, CHOICES, GRADES = "applied.jsonl", "states", "choices.jsonl", "
 VISIBLE, HIDDEN = "visible", "hidden"
 
 ALLOWANCE = 98_304  # generated tokens of one request and condition
+CHECK_REASONING = 2048  # reasoning tokens of a check or a recheck: without a limit, most checks gave no text
 TRIES = 2
 RUN_LIMIT_S = 60  # one run of the changed file
-PROOF_SEED, PROOF_REQUESTS = 1389999, 2
+PROOF_SEED, PROOF_REQUESTS = 1389999, 6
 SEEDS = {"b1": 1389001, "b2": 1389002, "c1": 1389003, "c2": 1389004, "r1": 1389005, "r2": 1389006,
          "k1": 1389007, "k2": 1389008, "s0": 1389009, "s1": 1389010}
 TEMPERATURES = {"b1": 0.3, "b2": 0.6, "c1": 0.1, "c2": 0.1, "r1": 0.24, "r2": 0.48, "k1": 0.1, "k2": 0.1,
@@ -76,7 +77,7 @@ DRAWS, DRAW_SEED = 10_000, 1389
 NUMBER_COLUMN = " ---: |"  # of a Markdown table
 GUARD = Fraction(5, 100)
 
-PASS_LINE = "VERDICT: CORRECT"
+PASS_LINE, FAIL_LINE = "VERDICT: CORRECT", "VERDICT: INCORRECT"
 MATERIAL = """Text of the reply:
 {text}
 
@@ -240,11 +241,16 @@ def material(call):
 
 def passes(check):
     """The strict verdict: the last line with text is exactly the pass line."""
-    if check.reply is None:
-        return False
-    _, finish, has_tool_call = read_reply(check.reply)
-    lines = [line for line in reply_text(check.reply).splitlines() if line.strip()]
-    return finish != "length" and not has_tool_call and lines[-1:] == [PASS_LINE]
+    return check.reply is not None and verdict_line(check.reply) == PASS_LINE
+
+
+def verdict_line(reply):
+    """The last line with text when it is exactly a verdict, or None. A cut reply and a tool call give no verdict."""
+    _, finish, has_tool_call = read_reply(reply)
+    lines = [line for line in reply_text(reply).splitlines() if line.strip()]
+    if finish == "length" or has_tool_call or not lines or lines[-1] not in (PASS_LINE, FAIL_LINE):
+        return None
+    return lines[-1]
 
 
 def version(made, number):
@@ -265,7 +271,8 @@ def internal_calls(calls):
                                    temperature=TEMPERATURES[name], **settings)
 
     def check(name, candidate):
-        ask(name, lambda: CHECK_PROMPT.format(material=material(candidate)), [candidate], tool_choice="none")
+        ask(name, lambda: CHECK_PROMPT.format(material=material(candidate)), [candidate], tool_choice="none",
+            reasoning_budget_tokens=CHECK_REASONING)
 
     def rewrite(name, base, its_check):
         ask(name, lambda: REWRITE_PROMPT.format(material=material(base), check=reply_text(its_check.reply)),
@@ -440,14 +447,15 @@ def scored_seconds(made, _used, again):
 def print_calls(rows):
     """Counts of the tries of each call type."""
     print("| Call type | Tries | Status | Finish reasons | With a tool call | Context too long | No token count |"
-          " Generated tokens | Prompt tokens | Reused prompt tokens | Seconds |")
-    print("| --- | ---: | --- | --- |" + NUMBER_COLUMN * 7)
+          " With a verdict line | Generated tokens | Prompt tokens | Reused prompt tokens | Seconds |")
+    print("| --- | ---: | --- | --- |" + NUMBER_COLUMN * 8)
     for letter, kind in CALL_TYPES.items():
         own = [row for row in rows if row["name"][0] == letter]
         replies = [read_reply(row["reply"]) for row in own]
         print(f"| {kind} | {len(own)} | {counts(row['status'] for row in own)}"
               f" | {counts(reply[1] or 'none' for reply in replies)} | {sum(reply[2] for reply in replies)}"
               f" | {sum(map(refused_for_context, own))} | {sum(not has_token_count(row) for row in own)}"
+              f" | {sum(verdict_line(row['reply']) is not None for row in own)}"
               f" | {sum(reported(row, 'completion_tokens') or 0 for row in own)}"
               f" | {sum(reported(row, 'prompt_tokens') or 0 for row in own)}"
               f" | {sum(engine_times(row).get('cache_n') or 0 for row in own)}"
@@ -919,7 +927,7 @@ def chosen_names(calls):
 
 def check_verdict():
     for text, finish, expected in (
-            ("Fine.\nVERDICT: CORRECT\n\n", "stop", True), ("VERDICT: INCORRECT", "stop", False),
+            ("Fine.\nVERDICT: CORRECT\n\n", "stop", True), (FAIL_LINE, "stop", False),
             ("VERDICT: CORRECT.", "stop", False), ("**VERDICT: CORRECT**", "stop", False),
             ("VERDICT: CORRECT\nBut see above.", "stop", False), ("", "stop", False),
             ("VERDICT: CORRECT", "length", False)):
@@ -943,6 +951,8 @@ def check_bodies():
     CHECK.assertNotIn("temperature", sent["d1"])
     CHECK.assertEqual((sent["d1"]["seed"], sent["d2"]["seed"]), (1389101, 1389102))
     CHECK.assertEqual([name for name in sent if "tool_choice" in sent[name]], ["c1", "c2", "k1", "k2"])
+    CHECK.assertEqual({name: body["reasoning_budget_tokens"] for name, body in sent.items()
+                       if "reasoning_budget_tokens" in body}, dict.fromkeys(("c1", "c2", "k1", "k2"), CHECK_REASONING))
     expected = 'Text of the reply:\nDone.\n\nTool calls of the reply, as JSON:\n' \
                '[{"name": "write", "arguments": {"path": "a.py", "content": "x = 1"}}]'
     CHECK.assertIn(f"<proposed_reply>\n{expected}\n</proposed_reply>", sent["c1"]["messages"][-1]["content"])
@@ -1072,7 +1082,12 @@ def check_empty_results():
     no_count = invented_row(invented_reply(code=CODE, tokens=None))
     CHECK.assertEqual(generated_tokens(no_count, 700), 700)
     table = printed(print_calls, [{**names, **no_count}, {**names, **refused}])
-    CHECK.assertIn("| base | 2 | 200: 1, 400: 1 | none: 1, stop: 1 | 1 | 1 | 1 | 0 | 50 | 0 | 6.0 |", table)
+    CHECK.assertIn("| base | 2 | 200: 1, 400: 1 | none: 1, stop: 1 | 1 | 1 | 1 | 0 | 0 | 50 | 0 | 6.0 |", table)
+    # The table counts both verdicts together, and not a cut check.
+    checks = [invented_row(invented_reply(text, finish=finish))
+              for text, finish in ((PASS_LINE, "stop"), (FAIL_LINE, "stop"), (PASS_LINE, "length"), ("Fine.", "stop"))]
+    table = printed(print_calls, [{**names, "name": "c1", **row} for row in checks])
+    CHECK.assertIn("| check | 4 | 200: 4 | length: 1, stop: 3 | 0 | 0 | 0 | 2 | 400 | 200 | 0 | 12.0 |", table)
 
 
 def check_largest_group():
@@ -1283,7 +1298,7 @@ def main():
         if name == "run":
             command.add_argument("--engine", required=True, help="the address of the engine")
             command.add_argument("--minutes", type=float, required=True, help="start no call after this time")
-            command.add_argument("--proof", action="store_true", help="the two proof requests, with the proof seed only")
+            command.add_argument("--proof", action="store_true", help="the first requests, with the proof seed only")
     args = parser.parse_args()
     if args.self_check:
         self_check()
