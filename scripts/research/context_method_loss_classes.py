@@ -117,7 +117,9 @@ def read_run(row, records):
     engine_calls = [record for record in records if record["kind"] == "engine_call"]
     return Run(
         row=row, loss=loss_class(row, records),
-        calls=[(messages_read(call), exchange(call)[2]) for call in engine_calls if call["body"].get("tools")],
+        # A call that the harness refused at a limit has no status and no reply.
+        calls=[(messages_read(call), exchange({"status": None} | call)[2])
+               for call in engine_calls if call["body"].get("tools")],
         costs=[read_call(call, ()) for call in engine_calls],
         packets=sum(bool(packet_of(messages_read(call))) for _, call in answered_requests(records)),
         read_again=files_read_again(records))
