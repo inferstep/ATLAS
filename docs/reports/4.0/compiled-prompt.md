@@ -15,7 +15,10 @@ In its [paired replay](compiled-prompt-replay-results.md), a request was 0.618 s
 **Both results apply only to the earlier form.** The packet now stays the same for a group of steps, and
 [a section below](#the-packet-stays-the-same-for-a-group-of-steps) has that rule.
 In the [replays of this held form](held-compiled-prompt-replay-results.md), the time outcome is PASS. The median of the paired differences is −1.025 seconds, with the switch on minus off.
-The time rule has no error range, so it does not prove that the held form is faster. The harm outcome is NO HARM. The gain and the delivered tasks are still not measured.
+The time rule has no error range, so it does not prove that the held form is faster. The harm outcome is NO HARM.
+The [integrated round of the context method](integrated-round-context-method-results.md) measured the delivered runs with `CompiledPrompt` and `SessionScope` on together.
+The outcome is No difference: 20 of 54 runs were delivered with the two switches on, and 25 of 54 with the two switches off.
+The round does not show a gain. It tested the two switches together, so it does not show the effect of the compiled prompt alone.
 In the [prompt cache replay](prompt-cache-replay.md), the compiled form of the prototype was 3.233 seconds slower at the median on nine sessions with 8 checkpoints.
 The primary rule of that replay is not resolved.
 
