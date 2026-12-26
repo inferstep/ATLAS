@@ -426,7 +426,7 @@ docker compose up -d llama-server --no-deps --force-recreate
 如果 `atlas tier fit` 报告 **DOES NOT FIT**，说明模型本身对这张卡太大了 —— 输出会给出能放下的最大量化文件大小。按优先级：
 
 1. **改用同一模型更小的量化**（例如用 Q4_K_M 代替 Q6_K —— 在 16 GB 显存以下通常是质量/GiB 的最佳取舍）。
-2. **减少并行 slot**：`atlas tier fit --slots 1 --write` 可以释放每 slot 的 KV 最小占用（会失去 `/demo` 分屏和 V3 并行候选，单流使用不受影响）。
+2. **减少并行 slot**：`atlas tier fit --slots 1 --write` 可以释放每 slot 的 KV 最小占用（单流使用不受影响）。
 3. **选择更小的模型。** 见下方尺寸表。
 
 ### 我的 GPU 能放下什么？

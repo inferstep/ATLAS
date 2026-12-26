@@ -338,6 +338,87 @@ The second revision round added a log of data corrections to the 15 tasks of the
 The registration page gives the reasons.
 The bookings took 24,078 seconds, or 6.6883 GPU hours, of the cap of 12 GPU hours. The total under [Resource use](#resource-use) does not include these bookings.
 
+## Correction of the requests for split v5
+
+On 2026-12-25, 12 of the 60 requests of `phase0-development-split-v4` got a correction. The new private tag is `phase0-development-split-v5`.
+
+**The reason.** Some requests did not state the form of a value that the hidden check compares. Examples of a form are one number, a list, or an object with named keys.
+A run could then read the request correctly, write correct values in another form, and fail.
+The [cause search of the evidence chain round](4.0/evidence-chain-loss-classes.md) found the first four of these requests.
+The [integrated round of the evidence chain](4.0/integrated-round-evidence-chain.md) shows the effect. A program converted only the form of each final result file and compared it with the check again.
+
+| Arm of the integrated round | Runs that fail only because of the form |
+| --- | ---: |
+| Bare client | 9 |
+| Level 1 | 8 |
+| Evidence chain | 8 |
+| **Sum** | **25** |
+
+This count has a limit. The program knows only the conversions that its author wrote, and it reads only final result files. It cannot tell how a run continues after a clear request.
+Of the 25 runs, 13 are runs of one task. The numbers of the three arms are almost equal, so the count gives no reason to change the result of that round.
+
+**The rule.** The [Task specification](../project/task-specification-4.0.md) now says in section 2: the request, or a document that it names, states the form of each value that the check compares.
+The author read the request, each later message, each named document and the hidden check of all 60 tasks. A private table has one row for each task with the decision and its reason.
+
+| Decision | Tasks |
+| --- | ---: |
+| Read | 60 |
+| Corrected | 12 |
+| Kept, because the request, a named document or a named module states the form | 48 |
+
+The rule decides, and not the recorded runs. The 25 runs belong to five tasks. The seven other corrected tasks have no run in this count.
+Each correction states only the container, the kind of value or its meaning, for example "the number of" or "as an object". It gives no method, no edge case and no expected value.
+
+| Input | Identifier |
+| --- | --- |
+| Private tag | `phase0-development-split-v5` |
+| Private commit | `2cf86b26136662dddefbd9fbf7ac9e27fd6b050e` |
+| Suite SHA-256, main set, 59 tasks | `c449acd379655740c1479ac087413096014efb9b51936faebcb57fffd32c0a67` |
+| Suite SHA-256, regression group, 1 task | `e434c833a1350f2c433b4569754dfb94fb7365166f22ddaa9ae19b652e922525` |
+| Suite SHA-256 in the calibration records, all 60 tasks | `b5bc50c8cd5ab577e938889f2e62c4443cf54a976e9425f9dadf20e2d7ee6893` |
+| Evaluation harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca` |
+
+No hidden check, expected value, control answer or limit changed. The 48 other tasks keep every byte. The tags v1, v2, v3 and v4 did not move.
+Three of the corrected texts are in documents that the token count includes. The model tokenizer counted them again. Each grew by 15 to 23 tokens, and no task changed its size group.
+
+The offline controls ran on all 60 tasks in the pinned grader and client images, without a model.
+
+| Control | Required result | Tasks | Result as required |
+| --- | --- | ---: | ---: |
+| Reference solution | Pass | 60 | 60 |
+| Wrong answer | Fail | 60 | 60 |
+| Untouched starting workspace | Fail | 60 | 60 |
+| Whole numbers of the reference written with a decimal point | Pass | 24 | 24 |
+| One number changed by one | Fail | 24 | 24 |
+| One number written as text | Fail | 24 | 24 |
+| Starting tests on the untouched starting workspace | Fail | 24 | 24 |
+| Starting tests on the reference solution | Pass | 24 | 24 |
+
+The last five controls belong to the 24 tasks of split v4. Three of the 12 corrected tasks are among them.
+
+**The calibration.** The bare client ran each corrected task with seeds 1 and 2. The rules were in the private note before the first run.
+The harness, the images, the model file and the options are those of the calibration of split v4. The 24 runs used 8,729 seconds (2.4 hours) of the graphics card in two bookings. The median run took 4.33 minutes.
+
+| Size | Corrected tasks | Valid runs | Delivered runs |
+| --- | ---: | ---: | ---: |
+| Medium | 6 | 12 of 12 | 9 |
+| Long | 6 | 12 of 12 | 5 |
+| **Sum** | **12** | **24 of 24** | **14** |
+
+Six tasks delivered with both seeds, two with one seed and four with no seed.
+In all 24 runs, each result file that the run wrote has the kinds of value that the hidden check needs. Three runs wrote no result file. The 10 failed runs failed on a wrong value or on a missing file.
+This is a check of the corrections. It is not a measurement of a gain, because no run on split v4 is its pair.
+
+One long task is a quick pass: both seeds delivered, and each run used at most a quarter of both limits. By section 6 of the task specification, it moves from the main set to a regression group.
+No task replaces it. So the main set of split v5 has 59 tasks, and the regression group has one task. The files of this task did not change after its calibration.
+
+**What stays on split v4.** Each published result and each registered round stays on split v4, with its numbers and its suite SHA-256. No report pools results of split v4 and split v5.
+A new registration names the split that it uses.
+
+**Sessions that read hidden checks.** Four sessions read hidden checks for this correction: the session that found the first four tasks, the session that planned this work, the session that made the correction, and the session that reviews it.
+These sessions do not tune a mechanism, a selector or a stop rule on these tasks.
+No session read, listed or fetched the confirmation split for this work.
+
 ## Scope
 
 Calibration covers one bare client, one model, two seeds, and the development split.

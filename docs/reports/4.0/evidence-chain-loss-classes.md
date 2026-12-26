@@ -12,7 +12,7 @@ This page uses stored records only. No run is new.
 - The chain acted in 299 of its 300 runs. But a check before the first claim is in 209 of its runs, and in 202 runs of `level1`.
 - In 54 of the 76 false claims of `chain`, the last check was a test that passed.
 - In 24 of 26 false claims that the author read, no check looked at the wrong part of the work.
-- The ask of the chain stops after any test that ran. It does not ask which rule of the request the test covers.
+- The ask of the chain stops after any test that ran, or after three shell commands since the last change. It does not ask which rule of the request the test covers.
 
 The last point is a fact about the program. That it causes the lost runs is a hypothesis.
 The page ends with [one experiment](#next-experiment) that can test it.
@@ -358,6 +358,9 @@ The classes are in the order of their size in `chain`.
 **Observations.**
 
 - The last check was a passed test in 54 runs. The other 22 runs have no test command.
+- In an extra count, 21 of these 22 runs had the ask at least one time. At the last request, 11 had the ask, 5 had a block with no ask, and 6 had no block.
+- In the 5 runs with no ask, the log shows no test command after the last change. So the limit of three shell commands had ended the ask.
+- In the 6 runs with no block, the last request holds a summary by the client.
 - 75 runs had a block, 9 had a repair start and 66 had a completion note.
 - In 24 of the 26 runs of the sample, no check looked at the wrong part. In 19, the wrong part is a stated rule of the request.
 - Six runs of the sample miss the same kind of rule, which is in a file of the project. In all six, the model had read that file in its second or third request.
@@ -374,7 +377,7 @@ The classes are in the order of their size in `chain`.
 - The missed rule was no longer in the messages at the end of the run. The records of this page do not test this.
 
 **Established causes.** None. The records do not show a cause for this class.
-Two facts about the program are established, but not their effect on the outcome: any collected test ends the ask, and a summary can remove the facts of the block.
+Three facts about the program are established, but not their effect on the outcome: any collected test ends the ask, [three shell commands since the last change](evidence-chain.md#the-request-for-a-relevant-test) also end it, and a summary can remove the facts of the block.
 
 ### Limit on wrong work: 22 runs
 

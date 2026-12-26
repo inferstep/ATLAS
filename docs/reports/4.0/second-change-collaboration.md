@@ -4,6 +4,8 @@ Registered on 2026-12-21 (UTC). Board item GF-1389, stage 1A. Part 3a, section 3
 
 **Note of 2026-12-25:** the candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). The program of this page, `scripts/research/second_change_collaboration.py`, is under the tag `research/4.0/candidate-step`.
 
+**Correction of 2026-12-25:** the program is on `dev` again, because a later replay uses it. The page of the [integrated round](second-change-integrated-round.md) records what changed in it. The tag keeps the version of this page.
+
 **This page holds no result.** It registers the rules of a replay before the replay makes a new reply.
 No model call was sent, no grade was read and no graphics card was used for this page.
 
