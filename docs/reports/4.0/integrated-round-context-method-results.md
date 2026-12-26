@@ -118,7 +118,7 @@ The development server was slower. Without the eight runs, `layer1` is still 0.9
 The [table of the registration](integrated-round-context-method.md#consequences) gives the consequence of no Gain in the primary comparison:
 
 - `CompiledPrompt`, `SessionScope`, `SessionRank` and `SessionRecall` stay off, and they stay eligible for an integrated test. No default changes.
-- The next step is a search for the cause by [loss class](integrated-round-context-method.md#loss-classes).
+- The next step is a search for the cause by [loss class](integrated-round-context-method.md#loss-classes). The [cause search](context-method-loss-classes.md) established no cause of the harmed runs.
 - Issue #1195 stays open, because the arm `full` did not run.
 
 **Nothing is removed.** Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) looks at the upper bounds of the two intervals against `off`.
