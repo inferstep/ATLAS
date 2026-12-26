@@ -138,16 +138,15 @@ def test_compose_renders_the_three_services_with_old_endpoint_lens_profiles():
     assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
 
 
-def test_atlas_endpoint_forwards_v3_candidate_settings_without_depending_on_v3():
+def test_atlas_endpoint_forwards_v3_settings_without_depending_on_v3():
     yaml = pytest.importorskip("yaml")
     endpoint = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
     env = endpoint["environment"]
 
     for entry in (
-        "ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}",
+        "ATLAS_EVIDENCE_CHAIN=${ATLAS_EVIDENCE_CHAIN:-}",
         "ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}",
         "ATLAS_V3_MODEL_CALLS=${ATLAS_V3_MODEL_CALLS:-}",
-        "ATLAS_V3_CANDIDATES=${ATLAS_V3_CANDIDATES:-}",
         "ATLAS_V3_REPAIRS=${ATLAS_V3_REPAIRS:-}",
     ):
         assert entry in env
@@ -181,20 +180,18 @@ def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empt
     env_file.write_text(
         "ATLAS_MODEL_FILE=placeholder.gguf\n"
         "ATLAS_MODEL_NAME=placeholder\n"
-        "ATLAS_CANDIDATES=true\n"
+        "ATLAS_EVIDENCE_CHAIN=true\n"
         "ATLAS_V3_PORT=18070\n"
         "ATLAS_V3_URL=http://v3-custom:8070\n"
         "ATLAS_V3_MODEL_CALLS=12\n"
-        "ATLAS_V3_CANDIDATES=4\n"
         "ATLAS_V3_REPAIRS=1\n"
     )
     caller_env = dict(
         os.environ,
-        ATLAS_CANDIDATES="",
+        ATLAS_EVIDENCE_CHAIN="",
         ATLAS_V3_PORT="",
         ATLAS_V3_URL="",
         ATLAS_V3_MODEL_CALLS="",
-        ATLAS_V3_CANDIDATES="",
         ATLAS_V3_REPAIRS="",
     )
     completed = subprocess.run(
@@ -212,10 +209,9 @@ def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empt
     assert completed.returncode == 0, completed.stderr
     services = json.loads(completed.stdout)["services"]
     endpoint_env = services["atlas-endpoint"]["environment"]
-    assert endpoint_env["ATLAS_CANDIDATES"] == "true"
+    assert endpoint_env["ATLAS_EVIDENCE_CHAIN"] == "true"
     assert endpoint_env["ATLAS_V3_URL"] == "http://v3-custom:8070"
     assert endpoint_env["ATLAS_V3_MODEL_CALLS"] == "12"
-    assert endpoint_env["ATLAS_V3_CANDIDATES"] == "4"
     assert endpoint_env["ATLAS_V3_REPAIRS"] == "1"
     assert str(services["v3-service"]["ports"][0]["published"]) == "18070"
 

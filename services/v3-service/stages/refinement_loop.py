@@ -1,15 +1,14 @@
 """V3 Refinement Loop (Feature 3E) — Iterative Constraint Refinement.
 
 Orchestrates the full observe→hypothesize→validate→generate→test→learn cycle.
-When Phase 1+2 candidates all fail, the loop:
+The loop starts from the failed attempts of a request:
   1. Analyzes failures (3A)
   2. Generates refined constraints (3B)
   3. Generates code from best hypothesis
   4. Tests in sandbox
   5. Learns from the result (fail → iterate)
 
-When the loop exhausts its iterations unsolved, the caller (pipeline
-orchestrator / bench runner) moves on to its next repair strategy.
+When the loop exhausts its iterations unsolved, the run has no replacement.
 
 Config: [refinement_loop] in atlas.conf
 Telemetry: telemetry/refinement_loop_events.jsonl
@@ -22,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .llm_client import extract_code_for_problem, strip_reasoning_leak
+from .llm_client import extract_code_for_problem
 
 from .failure_analysis import (
     FailingCandidate,
@@ -189,8 +188,8 @@ class RefinementLoop:
 
         Args:
             problem: Original problem description.
-            failing_candidates: Candidates that failed Phase 1+2.
-            original_constraints: Constraints from Phase 1.
+            failing_candidates: The failed attempts of the request.
+            original_constraints: Constraints of the task.
             llm_call: LLM callable for analysis and refinement.
             sandbox_run: Sandbox callable for testing.
             code_gen: Code generation callable.
@@ -371,20 +370,6 @@ class RefinementLoop:
             f"<|im_start|>user\n{user_content}<|im_end|>\n"
             f"<|im_start|>assistant\n"
         )
-
-    def _extract_code(self, response: str) -> str:
-        """Extract code from LLM response."""
-        import re
-        # Safety net: client returns clean content, but strip any leaked
-        # reasoning block model-agnostically before code extraction.
-        response = strip_reasoning_leak(response)
-        py_blocks = re.findall(r'```python\s*\n(.*?)```', response, re.DOTALL)
-        if py_blocks:
-            return py_blocks[-1].strip()
-        code_blocks = re.findall(r'```\s*\n(.*?)```', response, re.DOTALL)
-        if code_blocks:
-            return code_blocks[-1].strip()
-        return response.strip()
 
     def _log_event(self, event: RefinementLoopEvent) -> None:
         """Append event to JSONL telemetry file."""

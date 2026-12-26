@@ -1,0 +1,47 @@
+{
+  "valid": true,
+  "rounds": 4000,
+  "seed": 1389,
+  "rows": [
+    {
+      "comparison": "C against D",
+      "tasks": 22,
+      "requests": 200,
+      "level": "1/10",
+      "power": 0.92525,
+      "decision": "decides"
+    },
+    {
+      "comparison": "cell against its D",
+      "tasks": 22,
+      "requests": 200,
+      "level": "1/70",
+      "power": 0.65875,
+      "decision": "descriptive only"
+    },
+    {
+      "comparison": "main effect",
+      "tasks": 22,
+      "requests": 200,
+      "level": "1/70",
+      "power": 0.861,
+      "decision": "decides"
+    },
+    {
+      "comparison": "interaction",
+      "tasks": 22,
+      "requests": 200,
+      "level": "1/70",
+      "power": 0.412,
+      "decision": "descriptive only"
+    },
+    {
+      "comparison": "visible against hidden",
+      "tasks": 1,
+      "requests": 1,
+      "level": "1/50",
+      "power": 0.0,
+      "decision": "descriptive only"
+    }
+  ]
+}

@@ -35,8 +35,8 @@ if __name__ == '__main__':
 }
 
 func TestClassifyFileTierTinyConfigStaysT1(t *testing.T) {
-	// Single-line .gitignore / 5-line shell wrapper — V3 has nothing to
-	// diversify on, must stay T1 to avoid wasted pipeline cost.
+	// Single-line .gitignore / 5-line shell wrapper — there is too little for a
+	// V3 run to help with, must stay T1 to avoid wasted pipeline cost.
 	if got := ClassifyFileTier(".gitignore", "node_modules\n.env\n"); got != Tier1Simple {
 		t.Errorf(".gitignore = %v, want T1", got)
 	}

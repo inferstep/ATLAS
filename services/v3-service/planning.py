@@ -586,9 +586,8 @@ def _sample_plans(llm, prompt: str, plan_max_tokens: int, n_candidates: int,
     """One candidate plan per temperature, each parsed, normalised and scored:
     (plan, score, reasons), with plan None for a candidate that failed."""
     candidates: List[Tuple[Optional[dict], float, List[str]]] = []
-    # Diverse sampling via temperature spread. Cheap version of V3's
-    # PlanSearch — three samples at 0.3 / 0.5 / 0.7 give us breadth
-    # without the full plansearch infrastructure.
+    # Diverse sampling via temperature spread. Three samples at
+    # 0.3 / 0.5 / 0.7 give us breadth.
     temperatures = [0.3, 0.5, 0.7][:n_candidates]
     for i, temp in enumerate(temperatures):
         emit("plan_candidate", f"candidate {i+1}/{n_candidates} (temp={temp})",

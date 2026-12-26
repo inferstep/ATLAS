@@ -414,19 +414,19 @@ atlas doctor -v           # verbose: show detail for each check
 | Host | gpu | 벤더 인식 GPU 런타임: NVIDIA(nvidia-container-toolkit이 Docker 안에서 nvidia-smi 실행) 또는 AMD(`/dev/kfd` 패스스루); GPU가 감지되지 않으면 경고 |
 | Host | vulkan | Docker 안에서 Vulkan ICD가 보이는지 — `ATLAS_BACKEND=vulkan`일 때만 |
 | Host | metal-native | 네이티브 llama-server 바이너리가 존재하고 실행 가능한지 — `ATLAS_BACKEND=metal`(macOS 하이브리드)일 때만 |
-| Stack | candidates_config | `ATLAS_CANDIDATES` 값이 참/거짓 값이 아닙니다. 이때만 표시되며, 실패합니다 |
+| Stack | evidence_chain_config | `ATLAS_EVIDENCE_CHAIN` 값이 참/거짓 값이 아닙니다. 이때만 표시되며, 실패합니다 |
 | Stack | containers | `docker compose ps`가 컨테이너를 찾지 못합니다. 이때만 표시되며, 실패합니다 |
 | Stack | container/llama-server, container/atlas-endpoint | 컨테이너가 실행 중이고 healthy입니다 |
-| Stack | container/v3-service | 컨테이너가 실행 중이고 healthy입니다. `ATLAS_CANDIDATES=true`일 때만 실행합니다 |
+| Stack | container/v3-service | 컨테이너가 실행 중이고 healthy입니다. `ATLAS_EVIDENCE_CHAIN=true`일 때만 실행합니다 |
 | Stack | health/llama | llama-server의 `/health`가 ok를 반환합니다 |
-| Stack | health/v3 | v3-service의 `/health`가 ok를 반환합니다. `ATLAS_CANDIDATES=true`일 때만 실행합니다 |
+| Stack | health/v3 | v3-service의 `/health`가 ok를 반환합니다. `ATLAS_EVIDENCE_CHAIN=true`일 때만 실행합니다 |
 | Stack | endpoint_ready | 엔드포인트의 `GET /ready`가 HTTP 200을 반환합니다 |
 | Stack | endpoint_key | 키 파일(`secrets/endpoint-key`)이 유효하고, 엔드포인트가 그 키를 수락합니다 |
 | Stack | session_store | 엔드포인트의 `GET /health`가 대화를 저장할 수 있다고 보고합니다. `store_off`는 경고입니다 |
 | Host | model_file | `.env`에서 선택된 `ATLAS_MODEL_FILE`이 존재하고 100MB 초과 |
 | Stack | image_skew | 모든 `atlas-*` 이미지가 같은 태그입니다 |
 
-`vulkan`과 `metal-native` 행은 그 백엔드를 설정했을 때만 실행합니다. `container/v3-service`와 `health/v3` 행은 `ATLAS_CANDIDATES=true`일 때만 실행합니다. `candidates_config`와 `containers` 행은 문제가 있을 때만 표시됩니다. 나머지 점검은 항상 실행합니다. `--live`는 이 표의 점검을 실행하지 않습니다. 테스트 채팅을 한 번만 보냅니다.
+`vulkan`과 `metal-native` 행은 그 백엔드를 설정했을 때만 실행합니다. `container/v3-service`와 `health/v3` 행은 `ATLAS_EVIDENCE_CHAIN=true`일 때만 실행합니다. `evidence_chain_config`와 `containers` 행은 문제가 있을 때만 표시됩니다. 나머지 점검은 항상 실행합니다. `--live`는 이 표의 점검을 실행하지 않습니다. 테스트 채팅을 한 번만 보냅니다.
 
 직접 확인하고 싶다면:
 
@@ -527,7 +527,7 @@ llama-server \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
   --flash-attn on --fit off
 
-# Terminal 2: V3 Pipeline (선택: 엔드포인트는 ATLAS_CANDIDATES=true일 때만
+# Terminal 2: V3 Pipeline (선택: 엔드포인트는 ATLAS_EVIDENCE_CHAIN=true일 때만
 # V3를 호출합니다)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \

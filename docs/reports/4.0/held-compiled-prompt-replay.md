@@ -1,13 +1,14 @@
 # Registration for the paired replay of the held compiled prompt
 
 Registered on 2026-12-24, before any scored call of the held form. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184).
+The replays ran on 2026-12-24 and 2026-12-25. The [results page](held-compiled-prompt-replay-results.md) gives the outcomes: PASS for the time replay and NO HARM for the harm replay.
 Part 3, section 3.7, Part 5, section 5.4 (rule F6 and experiment P0-6) and Part 8, section 8.2.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The [compiled prompt](compiled-prompt.md) replaces the old part of a long session with one message, the **packet**.
 Its [first replay](compiled-prompt-replay-results.md) gave NO HARM, but a request was 0.618 seconds slower at the median.
 Rule F6 permits one repair of the layout and one more replay. The repair is on `dev`: the packet now stays the same for a group of 5 steps.
-This page registers that second replay. No result exists yet.
+This page registers that second replay.
 
 There are two replays, and each one sends stored requests to the engine with the compiled prompt off and on:
 

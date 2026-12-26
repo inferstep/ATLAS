@@ -446,7 +446,7 @@ docker compose up -d llama-server --no-deps --force-recreate
 `atlas tier fit`이 **DOES NOT FIT**을 보고하면 모델 자체가 이 카드에 너무 큽니다 — 출력에 들어갈 수 있는 최대 양자화 파일 크기가 표시됩니다. 우선순위 순서:
 
 1. **같은 모델의 더 작은 양자화 사용** (예: Q6_K 대신 Q4_K_M — 16 GB VRAM 미만에서는 보통 품질/GiB 면에서 최선의 선택).
-2. **병렬 슬롯 줄이기**: `atlas tier fit --slots 1 --write`로 슬롯당 KV 최소값이 확보됩니다(`/demo` 분할 창과 V3 병렬 후보는 사용할 수 없지만 단일 스트림 사용은 가능).
+2. **병렬 슬롯 줄이기**: `atlas tier fit --slots 1 --write`로 슬롯당 KV 최소값이 확보됩니다(단일 스트림 사용은 가능).
 3. **더 작은 모델 선택.** 아래 사이징 표를 참고하세요.
 
 ### 내 GPU에는 무엇이 들어가는가?
@@ -518,7 +518,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ## V3 파이프라인 문제
 
-이 절은 `ATLAS_CANDIDATES=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
+이 절은 `ATLAS_EVIDENCE_CHAIN=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
 
 ### Curses 하단 행 `addwstr() returned ERR`
 

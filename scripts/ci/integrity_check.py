@@ -58,7 +58,7 @@ GATE_FILES = (
     "scripts/ci/integrity_check.py", "scripts/ci/code_health.py", "scripts/ci/production-readiness.py",
     "scripts/ci/fix_tests.py", "scripts/ci/name_guard.py", "scripts/ci/retired_names.txt",
     "scripts/ci/import_boundary.py",
-    "scripts/ci/interfaces_absent.py",
+    "scripts/ci/interfaces_absent.py", "scripts/ci/repeated_text.py",
     "scripts/ci/checks_ran.py", "scripts/ci/change_base.py", "scripts/ci/queue_run.py", "scripts/ci/go_test_build.py",
     "scripts/ci/verify.py", "scripts/canary.py",
     "scripts/ci/dockerfile_lint.py", "scripts/ci/check_dockerfile_sources.py", "scripts/ci/check_min_python.py",

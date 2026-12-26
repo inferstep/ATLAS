@@ -48,12 +48,11 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_PROXY_PORT": Field("port"),
     "ATLAS_V3_PORT": Field("port"),
     "ATLAS_V3_URL": Field("str"),
-    # Endpoint V3 candidate selection (services/proxy/cmd/atlas-endpoint/main.go).
-    # ATLAS_CANDIDATES accepts only Go strconv.ParseBool forms, not yes/no.
-    "ATLAS_CANDIDATES": Field("enum", enum=_GO_BOOLS),
+    # Repair after a failed test (services/proxy/cmd/atlas-endpoint/main.go).
+    # ATLAS_EVIDENCE_CHAIN accepts only Go strconv.ParseBool forms, not yes/no.
+    "ATLAS_EVIDENCE_CHAIN": Field("enum", enum=_GO_BOOLS),
     "ATLAS_SAVED_START": Field("enum", enum=_GO_BOOLS),
     "ATLAS_V3_MODEL_CALLS": Field("int", min=0),
-    "ATLAS_V3_CANDIDATES": Field("int", min=1),
     "ATLAS_V3_REPAIRS": Field("int", min=0),
     # Container-side stage-telemetry dir for the live V3 pipeline
     # (telemetry/*.jsonl + per-task pipeline summary); 0/off disables.
@@ -94,6 +93,10 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_TUI_LOG": Field("str"),
     "ATLAS_TUI_MOUSE": Field("str"),
     # Removed keys: ignored on read, flagged as deprecated on validate.
+    "ATLAS_CANDIDATES": Field("str",
+        deprecated="removed; the candidate step left release 4.0"),
+    "ATLAS_V3_CANDIDATES": Field("str",
+        deprecated="removed; the candidate step left release 4.0"),
     "ATLAS_ENABLE_TRAINING": Field("bool",
         deprecated="removed; training is always available"),
     "ATLAS_REGISTRY": Field("str",

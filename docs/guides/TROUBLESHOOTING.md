@@ -478,8 +478,7 @@ In order of preference:
 1. **Use a smaller quant of the same model** (e.g. Q4_K_M instead of Q6_K —
    usually the best quality-per-GiB trade below 16 GB VRAM).
 2. **Reduce parallel slots**: `atlas tier fit --slots 1 --write` frees the
-   per-slot KV minimum (drops `/demo` split-pane and V3 parallel candidates,
-   single-stream use still works).
+   per-slot KV minimum (single-stream use still works).
 3. **Pick a smaller model.** See the sizing table below.
 
 ### What fits on my GPU?
@@ -568,9 +567,9 @@ To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](OPERAT
 
 ---
 
-## V3 Candidate Issues
+## V3 Repair Issues
 
-This entry applies only when `ATLAS_CANDIDATES=true`.
+This entry applies only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`.
 
 ### Curses Bottom-Row `addwstr() returned ERR`
 
@@ -592,15 +591,12 @@ except curses.error:
 
 ### V3 Pipeline Takes Several Minutes
 
-When `ATLAS_CANDIDATES=true`, this is normal for T2 files. The V3 pipeline makes multiple LLM calls:
-- **Probe only (best case):** ~10-15 seconds (1 generation + 1 score + 1 test)
-- **Phase 1 generation:** ~1-2 minutes (PlanSearch + DivSampling + scoring)
-- **Phase 3 repair:** ~2-5 minutes (PR-CoT + Refinement, if needed)
+When the research setting `ATLAS_EVIDENCE_CHAIN` is `true`, this is normal for T2 files after a failed test. A repair (PR-CoT or Refinement) makes multiple LLM calls and takes ~2-5 minutes.
 
 To get faster (but lower quality) results:
 - Keep files under 10 lines (stays T1, no V3) — recognized code extensions at 10+ lines go T2 regardless of complexity
 - Reduce logic complexity (fewer functions, control flow)
-- V3 only fires when truly needed — simple files are written instantly
+- V3 only fires after a failed test at the client — other files are written instantly
 
 ### High RAM Usage
 

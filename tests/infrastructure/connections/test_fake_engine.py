@@ -107,9 +107,9 @@ def test_a_request_with_no_token_or_a_wrong_token_gets_401(engine, method, path,
 def test_each_v3_call_gets_the_reply_of_its_stage_and_is_recorded_not_printed(engine, capsys):
     send(engine, "POST", "/_test/config", {"v3_code": "print(1)\n"})
 
-    _, constraints = send(engine, "POST", "/v1/chat/completions", v3_body(
-        "You are an expert programmer. Respond directly and concisely.",
-        "Read this problem carefully. Identify 2 distinct CONSTRAINTS"), v3_headers("call-1"))
+    _, failures = send(engine, "POST", "/v1/chat/completions", v3_body(
+        "You are an expert debugger. Analyze code failures precisely.", "Code that FAILED:\nprint(0)"),
+        v3_headers("call-1"))
     _, analysis = send(engine, "POST", "/v1/chat/completions", v3_body(
         "You are an expert code reviewer. Analyze code failures precisely.", "Code that FAILED:\nprint(0)"),
         v3_headers("call-2"))
@@ -117,28 +117,13 @@ def test_each_v3_call_gets_the_reply_of_its_stage_and_is_recorded_not_printed(en
                      v3_headers("call-3"))
     _, recorded = send(engine, "GET", "/_test/v3-requests")
 
-    assert deltas(constraints)[0][0]["content"] == fake_engine.CONSTRAINTS
+    assert deltas(failures)[0][0]["content"] == fake_engine.FAILURE_ANALYSIS
     assert deltas(analysis)[0][0]["content"] == fake_engine.HYPOTHESIS
     assert deltas(repair)[0][0]["content"] == "```python\nprint(1)\n```\n"
     assert [(call["stage"], call["request_id"], call["invocation_id"]) for call in json.loads(recorded)] == [
-        ("plansearch", "chatcmpl-test", "call-1"), ("pr_cot", "chatcmpl-test", "call-2"),
+        ("refinement", "chatcmpl-test", "call-1"), ("pr_cot", "chatcmpl-test", "call-2"),
         ("pr_cot", "chatcmpl-test", "call-3")]
     assert capsys.readouterr().out == ""
-
-
-def test_the_code_after_the_marker_replaces_the_code_once_a_v3_prompt_holds_the_marker(engine):
-    send(engine, "POST", "/_test/config", {"v3_code": "print(1\n",
-                                           "v3_code_after_marker": {"marker": "Code that FAILED:", "code": "print(1)\n"}})
-
-    _, before = send(engine, "POST", "/v1/chat/completions", v3_body(REPAIR_SYSTEM, "Write total.py."),
-                     v3_headers("call-1"))
-    send(engine, "POST", "/v1/chat/completions", v3_body(REPAIR_SYSTEM, "Code that FAILED:\nprint(1\n"),
-         v3_headers("call-2"))
-    _, after = send(engine, "POST", "/v1/chat/completions", v3_body(REPAIR_SYSTEM, "Write total.py."),
-                    v3_headers("call-3"))
-
-    assert deltas(before)[0][0]["content"] == "```python\nprint(1\n```\n"
-    assert deltas(after)[0][0]["content"] == "```python\nprint(1)\n```\n"
 
 
 def test_a_held_v3_call_sends_its_reasoning_and_waits_for_the_release(engine):

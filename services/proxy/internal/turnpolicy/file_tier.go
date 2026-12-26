@@ -61,8 +61,8 @@ func ClassifyFileTier(filePath, content string) Tier {
 		return Tier1Simple
 	}
 
-	// Trivially tiny files → T1 always. Below 10 lines there's nothing
-	// for V3 to meaningfully diversify on (the prior 50-line floor was
+	// Trivially tiny files → T1 always. Below 10 lines there's too little
+	// for a V3 run to help with (the prior 50-line floor was
 	// too conservative — flask app.py with 7 routes is 33 lines and is
 	// exactly the kind of file V3 should help with).
 	if lines < 10 {
@@ -78,8 +78,8 @@ func ClassifyFileTier(filePath, content string) Tier {
 
 	// Source-code and markup extensions get the benefit of the doubt
 	// at T2 even without obvious logic-pattern matches — naming a file
-	// foo.py / foo.go / foo.html is itself a strong signal that V3's
-	// diverse candidate generation is worth the cost. HTML / JSX templates
+	// foo.py / foo.go / foo.html is itself a strong signal that a V3
+	// run is worth the cost. HTML / JSX templates
 	// are usually short, so any file at ≥10 lines with a recognized
 	// code/markup extension goes T2.
 	codeExts := map[string]bool{
@@ -100,7 +100,7 @@ func ClassifyFileTier(filePath, content string) Tier {
 }
 
 // hasLogicIndicators checks if content contains signs of real application logic
-// that would benefit from V3 pipeline's diverse candidate generation.
+// that would benefit from a V3 run.
 func hasLogicIndicators(content string) bool {
 	// Count logic indicators
 	indicators := 0

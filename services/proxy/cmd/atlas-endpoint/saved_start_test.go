@@ -6,7 +6,7 @@ func TestTheSavedStartIsOnUnlessItsSettingIsFalse(t *testing.T) {
 	t.Setenv("ATLAS_SAVED_START_FOLDER", "/run/atlas-slots")
 	for value, want := range map[string]bool{"": true, "true": true, "false": false} {
 		t.Setenv("ATLAS_SAVED_START", value)
-		handler := productHandler("", "", "", 1, candidates{})
+		handler := productHandler("", "", "", 1)
 
 		err := setSavedStart(&handler)
 
@@ -18,7 +18,7 @@ func TestTheSavedStartIsOnUnlessItsSettingIsFalse(t *testing.T) {
 
 func TestAWrongSavedStartSettingIsAnError(t *testing.T) {
 	t.Setenv("ATLAS_SAVED_START", "sometimes")
-	handler := productHandler("", "", "", 1, candidates{})
+	handler := productHandler("", "", "", 1)
 	if err := setSavedStart(&handler); err == nil {
 		t.Error("the setting was accepted")
 	}

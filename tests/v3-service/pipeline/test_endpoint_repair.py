@@ -1,13 +1,14 @@
-"""The endpoint with the candidates switch on and off, through POST /v1/chat/completions.
+"""The endpoint with the evidence chain on and off, through POST /v1/chat/completions.
 
 The atlas-endpoint command of services/proxy runs on a local port. Its
 model is a fake engine that answers each chat request with one write of
 total.py. That file has a seeded defect: it does not parse.
 
 The V3 service is the real Python service of test_stage_switches.py, with
-its own fake engine. With the switch on, the endpoint sends the write to
-the service. The service checks the file with its parse check, makes a new
-file and the endpoint puts it in the same tool call. With the switch off,
+its own fake engine. The last message of the request is a failed test.
+With the switch on, the endpoint sends the write to the service. PR-CoT
+makes a new file, the service checks it with its parse check, and the
+endpoint puts it in the same tool call. With the switch off,
 the client gets the write of the model and the service gets no request.
 
 ATLAS 4.0 runs no code of the model (ADR 0026). The fixture `connections`
@@ -39,8 +40,8 @@ flow = test_stage_switches.flow
 connections = test_no_run.connections
 
 REPO = Path(__file__).resolve().parents[3]
-# A recorded request of OpenCode 2.2.7. Its last message is a new question of the user,
-# so the six failed check runs before it do not count for this turn.
+# A recorded turn of OpenCode 2.2.7. Its first 8 messages end with the first failed run of total.py.
+# The test puts pytest in place of that run, because only a failed test command starts a repair.
 RECORDING = REPO / "tests" / "conformance" / "opencode" / "2.2.7-failed-runs" / "17.json"
 CLIENT_KEY = "test-client-key"
 # The reasoning of each model call of the service. It is in no file and in no reply of the two engines.
@@ -202,8 +203,9 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
     service_address = flow.url.removesuffix("/v3/generate")
     settings = {"ATLAS_V3_URL": service_address}
     if switch is not None:
-        settings["ATLAS_CANDIDATES"] = switch
-    recorded = json.loads(RECORDING.read_text())
+        settings["ATLAS_EVIDENCE_CHAIN"] = switch
+    recorded = json.loads(RECORDING.read_text().replace("python3 total.py", "pytest"))
+    recorded["messages"] = recorded["messages"][:8]
     recorded["stream"] = stream
     process, address = run_endpoint(endpoint_binary, tmp_path, model_engine, settings)
 
@@ -254,10 +256,13 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
         assert len(service_requests) == 1
         sent = service_requests[0]
         assert sent["file_path"] == "total.py"
-        assert sent["first_reply"] == {"code": DEFECT_TOTAL, "gates_passed": True}
-        assert "turn" not in sent
-        assert sent["limits"] == {"model_calls": 40, "candidates": 6, "repairs": 2}
-        assert sent["user_message"] == "Which error did the last run show?"
+        assert sent["turn"]["start_stage"] == "pr_cot"
+        (failure,) = sent["turn"]["failures"]
+        assert failure["code"] == 'print(sum(open("numbers.txt")))\n'
+        assert failure["error"] == recorded["messages"][7]["content"]
+        assert "first_reply" not in sent
+        assert sent["limits"] == {"model_calls": 40, "repairs": 2}
+        assert sent["user_message"] == recorded["messages"][1]["content"]
         assert sent["project_context"] == {"numbers.txt": "4\n5\n6"}
         assert 1 <= len(V3Engine.requests) <= 40
         assert workspace["total.py"] == FIXED_TOTAL

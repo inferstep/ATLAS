@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
@@ -44,17 +43,32 @@ func recordedMessages(t *testing.T) []openai.Message {
 	return body.Messages
 }
 
+// failedTurn gives the recorded turn with pytest in place of the program run, because only a failed test command starts a repair.
+// It leaves out messages 8 to 11, which repeat the first run. The first failed check is message 7 and the second is message 11.
+func failedTurn(t *testing.T) []openai.Message {
+	t.Helper()
+	recorded := recordedMessages(t)
+	turn := slices.Concat(recorded[:8], recorded[12:])
+	for i, message := range turn {
+		if len(message.ToolCalls) == 1 && message.ToolCalls[0].Function.Name == "shell" {
+			turn[i].ToolCalls = callReply("shell", `{"command":"pytest"}`).ToolCalls
+			turn[i].ToolCalls[0].ID = message.ToolCalls[0].ID
+		}
+	}
+	return turn
+}
+
 func callReply(tool, arguments string) openai.AssistantReply {
 	return openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
 		{ID: "call_new", Type: "function", Function: openai.FunctionCall{Name: tool, Arguments: arguments}}}}
 }
 
 // firstRequest gives the V3 request for the first call of a reply. A reply with no call gives no request.
-func firstRequest(messages []openai.Message, reply openai.AssistantReply, gate GateResult, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
+func firstRequest(messages []openai.Message, reply openai.AssistantReply, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
 	if len(reply.ToolCalls) == 0 {
 		return wire.V3GenerateRequest{}, false
 	}
-	return NewWalk(messages, clientTools).Request(reply.ToolCalls[0], gate, limits)
+	return NewChainWalk(messages, clientTools).Request(reply.ToolCalls[0], limits)
 }
 
 // The V3 service reads the same file in tests/v3-service/pipeline/test_turn_stage.py.
@@ -64,11 +78,10 @@ func TestNewRequestOfAFailedTurnIsTheSharedRequest(t *testing.T) {
 	var want map[string]any
 	readJSON(t, "../../../v3-service/testdata/candidate_request.json", &want)
 	want["stages"] = map[string]any{}
-	messages := recordedMessages(t)[:16] // up to the second failed check
+	messages := failedTurn(t)[:12] // up to the second failed check
 	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
 
-	request, ok := firstRequest(messages, reply, GateResult{Passed: true},
-		&wire.V3Limits{ModelCalls: 20, Candidates: 3, Repairs: 1})
+	request, ok := firstRequest(messages, reply, &wire.V3Limits{ModelCalls: 20, Repairs: 1})
 
 	if !ok {
 		t.Fatal("got no request")
@@ -86,62 +99,31 @@ func TestNewRequestOfAFailedTurnIsTheSharedRequest(t *testing.T) {
 	}
 }
 
-func TestNewRequestOfAFirstReply(t *testing.T) {
-	score, threshold := 1.5, -0.5
-	reply := callReply("write", `{"path":"./total.py","content":`+strconv.Quote(newTotal)+`}`)
-	for _, tc := range []struct {
-		name string
-		gate GateResult
-		want wire.V3FirstReply
-	}{
-		{"passed gates with a score", GateResult{true, &score, &threshold},
-			wire.V3FirstReply{Code: newTotal, GatesPassed: true, Score: &score, DeliverThreshold: &threshold}},
-		{"failed gates", GateResult{}, wire.V3FirstReply{Code: newTotal}},
-		{"a score with no threshold", GateResult{true, &score, nil}, wire.V3FirstReply{Code: newTotal, GatesPassed: true}},
-		{"a threshold with no score", GateResult{true, nil, &threshold}, wire.V3FirstReply{Code: newTotal, GatesPassed: true}},
-	} {
-		// After 4 messages the client has read numbers.txt, and no message shows total.py.
-		got, ok := firstRequest(recordedMessages(t)[:4], reply, tc.gate, nil)
+func TestNewRequestOfAnEditHasTheTextBeforeTheEdit(t *testing.T) {
+	const written = "print(sum(open(\"numbers.txt\")))\n"
+	messages := failedTurn(t)[:8] // up to the first failed check
+	reply := callReply("edit", `{"path":"./total.py","oldString":`+strconv.Quote(written)+`,"newString":`+strconv.Quote(newTotal)+`}`)
 
-		want := wire.V3GenerateRequest{FilePath: "./total.py", ProjectContext: map[string]string{"numbers.txt": "4\n5\n6"},
-			UserMessage: task, Tier: 2, FirstReply: &tc.want, Stages: map[string]bool{}}
-		if !ok || !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: got %+v, %v, want %+v", tc.name, got, ok, want)
-		}
-		data, err := json.Marshal(got)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var keys map[string]any
-		if err := json.Unmarshal(data, &keys); err != nil {
-			t.Fatal(err)
-		}
-		if stages, sent := keys["stages"]; !sent || len(stages.(map[string]any)) != 0 {
-			t.Errorf("%s: the request has stages %v, want the empty object", tc.name, stages)
-		}
-		if _, sent := keys["limits"]; sent {
-			t.Errorf("%s: the request has limits, but the caller gave none", tc.name)
-		}
+	got, ok := firstRequest(messages, reply, nil)
+
+	if !ok || got.Turn == nil || got.Turn.StartStage != "pr_cot" || len(got.Turn.Failures) != 1 {
+		t.Fatalf("got %+v, %v, want a repair request with one failure", got, ok)
 	}
-}
-
-func TestNewRequestOfAnEditHasTheTextAfterTheEdit(t *testing.T) {
-	messages := recordedMessages(t)[:6] // after the first write of total.py
-	reply := callReply("edit", `{"path":"total.py","oldString":"print(sum(open(\"numbers.txt\")))\n","newString":`+
-		strconv.Quote(newTotal)+`}`)
-
-	got, ok := firstRequest(messages, reply, GateResult{Passed: true}, nil)
-
-	if !ok || got.FirstReply == nil || got.Turn != nil {
-		t.Fatalf("got %+v, %v, want a request with a first reply only", got, ok)
+	if got.FilePath != "./total.py" || got.BaselineCode != written || got.Turn.Failures[0].Code != written {
+		t.Errorf("got path %q, baseline %q and failed code %q", got.FilePath, got.BaselineCode, got.Turn.Failures[0].Code)
 	}
-	if got.BaselineCode != "print(sum(open(\"numbers.txt\")))\n" || got.FirstReply.Code != newTotal {
-		t.Errorf("got baseline %q and reply %q", got.BaselineCode, got.FirstReply.Code)
+	if want := map[string]string{"numbers.txt": "4\n5\n6"}; got.UserMessage != task || !maps.Equal(got.ProjectContext, want) {
+		t.Errorf("got task %q and other files %q, want %q", got.UserMessage, got.ProjectContext, want)
 	}
 }
 
 func TestNewRequestGivesNoRequest(t *testing.T) {
-	messages := recordedMessages(t)
+	failed := failedTurn(t)[:8] // up to the first failed check
+	sixFailed := failed
+	for number := range 5 {
+		sixFailed = slices.Concat(sixFailed, writeAndTest(number, "print(14)\n", "1 failed\n\nExit code: 1"))
+	}
+	unknown := slices.Concat(failed, changedByACommand())
 	write := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
 	text := "The program is complete."
 	for _, tc := range []struct {
@@ -149,47 +131,51 @@ func TestNewRequestGivesNoRequest(t *testing.T) {
 		messages []openai.Message
 		reply    openai.AssistantReply
 	}{
-		{"a text reply", messages[:4], openai.AssistantReply{Role: "assistant", Content: &text}},
-		{"a call of another tool", messages[:4], callReply("shell", `{"command":"python3 total.py"}`)},
-		{"a file that is not a code file", messages[:4],
+		{"a text reply", failed, openai.AssistantReply{Role: "assistant", Content: &text}},
+		{"a call of another tool", failed, callReply("shell", `{"command":"python3 total.py"}`)},
+		{"a file that is not a code file", failed,
 			callReply("write", `{"path":"notes.md","content":`+strconv.Quote(newTotal)+`}`)},
-		{"a short code file", messages[:4], callReply("write", `{"path":"total.py","content":"print(15)\n"}`)},
-		{"a write with no path", messages[:4], callReply("write", `{"content":`+strconv.Quote(newTotal)+`}`)},
-		{"an edit of a file with no known text", messages[:4],
+		{"a short code file", failed, callReply("write", `{"path":"total.py","content":"print(15)\n"}`)},
+		{"a write with no path", failed, callReply("write", `{"content":`+strconv.Quote(newTotal)+`}`)},
+		{"an edit of a file with no known text", unknown,
 			callReply("edit", `{"path":"total.py","oldString":"print","newString":`+strconv.Quote(newTotal)+`}`)},
-		{"an edit that does not apply", messages[:6],
+		{"an edit that does not apply", failed,
 			callReply("edit", `{"path":"total.py","oldString":"absent","newString":`+strconv.Quote(newTotal)+`}`)},
-		{"a turn with six failed checks", messages[:32], write},
+		{"a turn with six failed checks", sixFailed, write},
 	} {
-		if got, ok := firstRequest(tc.messages, tc.reply, GateResult{Passed: true}, nil); ok {
+		if got, ok := firstRequest(tc.messages, tc.reply, nil); ok {
 			t.Errorf("%s: got %+v, want no request", tc.name, got)
 		}
 	}
 }
 
+// changedByACommand gives the messages of a command that changes total.py, so its text is not known after them.
+func changedByACommand() []openai.Message {
+	return []openai.Message{
+		{Role: "assistant", ToolCalls: callReply("shell", `{"command":"sed -i s/open/print/ total.py"}`).ToolCalls},
+		{Role: "tool", ToolCallID: "call_new", Content: json.RawMessage(`"done"`)},
+	}
+}
+
 // A command changes total.py between the write and its failed check, so the failed text is not known.
 func TestNewRequestLeavesOutAFailureWithNoKnownText(t *testing.T) {
-	recorded := recordedMessages(t)
-	command := callReply("shell", `{"command":"sed -i s/open/print/ total.py"}`)
-	messages := slices.Concat(recorded[:6],
-		[]openai.Message{{Role: "assistant", ToolCalls: command.ToolCalls},
-			{Role: "tool", ToolCallID: "call_new", Content: json.RawMessage(`"done"`)}},
-		recorded[6:8])
-	if failed := TurnPosition(messages, clientTools).Failed; len(failed) != 1 {
+	turn := failedTurn(t)
+	messages := slices.Concat(turn[:6], changedByACommand(), turn[6:8])
+	if failed := ChainPosition(messages, clientTools).Failed; len(failed) != 1 {
 		t.Fatalf("got failed checks %v, want one", failed)
 	}
 	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
 
-	got, ok := firstRequest(messages, reply, GateResult{Passed: true}, nil)
+	got, ok := firstRequest(messages, reply, nil)
 
-	if !ok || got.Turn != nil || got.FirstReply == nil || got.FirstReply.Code != newTotal {
-		t.Errorf("got %+v, %v, want a request with a first reply only", got, ok)
+	if ok {
+		t.Errorf("got %+v, want no request: no failed text is known", got)
 	}
 
-	got, ok = firstRequest(slices.Concat(messages, recorded[12:16]), reply, GateResult{Passed: true}, nil)
+	got, ok = firstRequest(slices.Concat(messages, turn[8:12]), reply, nil)
 
-	if !ok || got.Turn == nil || got.FirstReply != nil {
-		t.Fatalf("got %+v, %v, want a request with a turn only", got, ok)
+	if !ok || got.Turn == nil {
+		t.Fatalf("got %+v, %v, want a repair request", got, ok)
 	}
 	if got.Turn.StartStage != "refinement" || len(got.Turn.Failures) != 1 || got.Turn.Failures[0].Code != got.BaselineCode {
 		t.Errorf("got turn %+v, want a refinement turn with the second failure only", got.Turn)
@@ -204,7 +190,7 @@ func TestNewRequestNeverTakesAClientRowAsTheTask(t *testing.T) {
 	for _, start := range clientTools.ClientRows {
 		row := openai.Message{Role: "user", Content: json.RawMessage(strconv.Quote(start + " more text"))}
 
-		got, ok := firstRequest(append(recordedMessages(t)[:4], row), reply, GateResult{Passed: true}, nil)
+		got, ok := firstRequest(append(failedTurn(t)[:8], row), reply, nil)
 
 		if !ok || got.UserMessage != task || !maps.Equal(got.ProjectContext, map[string]string{"numbers.txt": "4\n5\n6"}) {
 			t.Errorf("%q: got %+v, %v", start, got, ok)
@@ -216,22 +202,19 @@ func TestWalkGivesALaterCallTheTextThatAnEarlierCallLeaves(t *testing.T) {
 	write := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
 	run := callReply("shell", `{"command":"python3 total.py"}`).ToolCalls[0]
 	edit := callReply("edit", `{"path":"total.py","oldString":"numbers.append(int(line))","newString":"numbers.append(float(line))"}`).ToolCalls[0]
-	walk := NewWalk(recordedMessages(t)[:4], clientTools)
+	walk := NewChainWalk(failedTurn(t)[:8], clientTools)
 
-	first, firstOK := walk.Request(write, GateResult{Passed: true}, nil)
+	first, firstOK := walk.Request(write, nil)
 	walk.Deliver(write)
-	_, runOK := walk.Request(run, GateResult{Passed: true}, nil)
+	_, runOK := walk.Request(run, nil)
 	walk.Deliver(run)
-	second, secondOK := walk.Request(edit, GateResult{Passed: true}, nil)
+	second, secondOK := walk.Request(edit, nil)
 
 	if !firstOK || runOK || !secondOK {
 		t.Fatalf("requests: write %v, shell %v, edit %v; want true, false, true", firstOK, runOK, secondOK)
 	}
-	if first.FirstReply.Code != newTotal || second.BaselineCode != newTotal {
-		t.Errorf("the edit must start from the text of the write: got baseline %q", second.BaselineCode)
-	}
-	if want := strings.Replace(newTotal, "int(line)", "float(line)", 1); second.FirstReply.Code != want {
-		t.Errorf("first reply of the edit: got %q, want %q", second.FirstReply.Code, want)
+	if first.BaselineCode == newTotal || second.BaselineCode != newTotal {
+		t.Errorf("only the edit starts from the text of the write: got baselines %q and %q", first.BaselineCode, second.BaselineCode)
 	}
 }
 
@@ -239,10 +222,10 @@ func TestWalkGivesALaterCallTheTextThatAnEarlierCallLeaves(t *testing.T) {
 func TestWalkGivesNoRequestForAnEditAfterAnEditOfUnknownText(t *testing.T) {
 	blind := callReply("edit", `{"path":"total.py","oldString":"print","newString":"return"}`).ToolCalls[0]
 	edit := callReply("edit", `{"path":"total.py","oldString":"return","newString":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
-	walk := NewWalk(recordedMessages(t)[:4], clientTools)
+	walk := NewChainWalk(slices.Concat(failedTurn(t)[:8], changedByACommand()), clientTools)
 
 	walk.Deliver(blind)
-	got, ok := walk.Request(edit, GateResult{Passed: true}, nil)
+	got, ok := walk.Request(edit, nil)
 
 	if ok {
 		t.Errorf("got %+v, want no request", got)
@@ -278,7 +261,7 @@ func TestCheckEditFollowsTheEditRuleOfTheClient(t *testing.T) {
 		{"empty old text", "a", `{"path":"notes.md","oldString":"","newString":"c"}`, EditCheck{}},
 		{"no new text", "a", `{"path":"notes.md","oldString":"x"}`, EditCheck{}},
 	} {
-		walk := NewWalk(nil, clientTools)
+		walk := NewChainWalk(nil, clientTools)
 		walk.Deliver(callReply("write", `{"path":"notes.md","content":`+strconv.Quote(tc.text)+`}`).ToolCalls[0])
 
 		got := walk.CheckEdit(callReply("edit", tc.edit).ToolCalls[0])
@@ -304,7 +287,7 @@ func TestCheckEditUsesTheTextThatTheEarlierCallsLeave(t *testing.T) {
 		{"a command that can change files", callReply("shell", `{"command":"sed -i s/old/new/ notes.md"}`).ToolCalls, EditCheck{}},
 		{"a command that only reads", callReply("shell", `{"command":"cat notes.md"}`).ToolCalls, EditCheck{Checked: true}},
 	} {
-		walk := NewWalk(nil, clientTools)
+		walk := NewChainWalk(nil, clientTools)
 		walk.Deliver(callReply("write", `{"path":"notes.md","content":"old"}`).ToolCalls[0])
 		for _, call := range tc.calls {
 			walk.Deliver(call)
@@ -337,10 +320,10 @@ func TestChainWalkSendsTheCodeAndTheResultOfEachFailedCheck(t *testing.T) {
 	const firstResult, secondResult = "E   assert '4' == 15\n1 failed\n\nExit code: 1", "E   assert 14 == 15\n1 failed\n\nExit code: 1"
 	messages := slices.Concat([]openai.Message{{Role: "user", Content: json.RawMessage(strconv.Quote(task))}},
 		writeAndTest(1, "print('4')\n", firstResult), writeAndTest(2, "print(14)\n", secondResult))
-	limits := &wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+	limits := &wire.V3Limits{ModelCalls: 40, Repairs: 2}
 	next := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
 
-	got, ok := NewChainWalk(messages, clientTools).Request(next, GateResult{Passed: true}, limits)
+	got, ok := NewChainWalk(messages, clientTools).Request(next, limits)
 
 	want := wire.V3GenerateRequest{FilePath: "total.py", BaselineCode: "print(14)\n", ProjectContext: map[string]string{},
 		UserMessage: task, Tier: 2, Limits: limits, Stages: map[string]bool{},
@@ -362,7 +345,7 @@ func TestChainWalkGivesNoRequestWithoutAFailedCheckOfAKnownFile(t *testing.T) {
 	} {
 		next := callReply("write", `{"path":"`+tc.path+`","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
 
-		got, ok := NewChainWalk(tc.messages, clientTools).Request(next, GateResult{Passed: true}, nil)
+		got, ok := NewChainWalk(tc.messages, clientTools).Request(next, nil)
 
 		if ok {
 			t.Errorf("%s: got the request %+v, want none", name, got)

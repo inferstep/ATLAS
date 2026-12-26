@@ -489,6 +489,87 @@ How part 7 gets that state:
 - During the grading, no other work on the server builds, saves or loads a container image, or downloads or copies a model file. The board has no tool that prevents such work. The session of part 7 must look for it before the grading, and grade again after a record with a write load.
 - A booking of the graphics card does not give that state. It reserves only the graphics card, and it does not stop the disk writes of other sessions.
 
+## Forms of the checked values
+
+A request can leave the form of a value open, for example one number, a list or an object with named keys.
+A correct reading of such a request can then fail the hidden check.
+The private development split had requests with this gap, so this check looked for the same gap in the frozen pool.
+It used the rule on the form of a value in [section 2 of the task specification](../project/task-specification-4.0.md#2-outcomes-and-controls).
+
+| Group | Tasks read | Messages read | Tasks corrected | Tasks kept because the form is an early or carried fact |
+| --- | --- | --- | --- | --- |
+| Short | 55 | 55 | 0 | 0 |
+| Medium | 60 | 60 | 0 | 0 |
+| Long, one message | 60 | 60 | 0 | 0 |
+| Long, session script | 25 | 96 | 0 | 0 |
+| All | 200 | 271 | 0 | 0 |
+
+In each of the 200 tasks, a text or named code states the form of each value that the check compares.
+That text is the request, a document that the request names, or code that the request names and keeps.
+
+**Method.** Ten helper sessions read one block of tasks each: the messages, the named documents and the hidden check.
+They wrote a private row for each task, with the values, the place that states each form and the decision.
+The session of this check then read all 55 short requests again.
+It also read 30 medium and long tasks again with their documents and their checks. These were the closest cases and random picks.
+No second reading changed a decision.
+
+**Result for the pool.** No task needs a correction, so no new tag exists.
+The tag `confirmation-candidates-v1` and its commit stay the valid state of the pool.
+No file of the pool changed. The controls of the freeze stay valid, and none of them ran again.
+`load_suite` of `scripts/eval/suite.py` accepts the suite, and it lists 200 tasks.
+
+**Effect on the calibration.** Each calibration row on the tag `confirmation-candidates-v1` stays valid with regard to this check.
+No task needs new runs with seeds 1 and 2 because of this check.
+No second version of the pool exists, so no calibration run used one.
+
+**Separation.** The sessions of this check tuned no mechanism, and they must not tune one later.
+They read no row, grade, log or record of the calibration.
+
+**Limits of this check.**
+
+- It is a reading. No model ran a task, and no check ran.
+- One session read each task in full. Another reader can possibly find a form unclear that this check accepted.
+- The reading looked only for the form of a value. It did not calculate the expected values again.
+- One check has a rounding tie in its hidden data. The usual floating-point answer passes, but an exact decimal answer fails. This is not a gap in a form, so this check changed nothing. The section [Candidate left out of the selection](#candidate-left-out-of-the-selection) gives the decision.
+
+## Candidate left out of the selection
+
+One medium candidate is left out of the main set and of the regression group.
+
+**Reason.** One expected value of its hidden check comes from a sum that is exactly on a half.
+The document of the task says that a half goes up.
+The floating-point sum is a little below the half, so the check expects the lower number.
+An exact decimal answer follows the document and fails.
+
+**Rule.** [Section 7 of the task specification](../project/task-specification-4.0.md#7-splits-visibility-and-registration) lets a candidate into the main set only when it meets sections 1 to 5.
+Section 2 describes the check, and this check can fail a correct answer.
+
+**Options.** The options were to leave the task out, to repair its data or to keep it.
+The choice is to leave it out.
+A repair gives the suite a new hash, while the calibration needs one hash for all rows.
+A repair also needs a new tag, new controls and two new runs.
+Keeping the task accepts a check that is known to be wrong.
+The cost of the choice is one spare place.
+
+**Date.** The decision date is 2026-12-26. The decision used no row, grade or log of the calibration.
+The calibration was already running, so a run of this task can exist.
+
+**Effect on the selection.** Remove the rows of this candidate before the ranking, and then apply the registered rules.
+
+| Group | Candidates | Spare places | Places in the main set |
+| --- | --- | --- | --- |
+| Short | 55 | 15 | 40 |
+| Medium | 59 | 9 | 50 |
+| Long, one message | 60 | 10 | 50 |
+| Long, session script | 25 | 5 | 20 |
+| All | 199 | 39 | 160 |
+
+The calibration keeps its 400 runs.
+The tag `confirmation-candidates-v1` and the suite hash do not change.
+The selection script needs this change, so the report of the selection gives a new SHA-256 for it.
+
+**Record.** Commit `80a3c102337f22b2d8668a4fd48b8d624a0ec88d` of the branch `confirmation-split` in the private repository holds the record.
+
 ## Decisions
 
 Part 8, section 8.9 of the plan sets how the author decides each open point.
