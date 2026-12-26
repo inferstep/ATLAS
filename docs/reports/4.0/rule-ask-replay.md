@@ -2,6 +2,8 @@
 
 Registered on 2026-12-25, before the first reply. [Issue #1771](https://github.com/inferstep/ATLAS/issues/1771).
 
+**Outcome of 2026-12-26: Not passed.** The ask stays as it is, and no further wording is tried. See the [results](#results).
+
 The [evidence chain](evidence-chain.md) puts a **block** at the end of a request: facts about the work and, at its end, an **ask** for a test.
 In the [integrated round](integrated-round-evidence-chain.md), 201 of 300 runs delivered with the chain and 198 of 300 without it. The outcome was No difference.
 The [reading of the false claims](evidence-chain-loss-classes.md) found that in 24 of 26 runs no check looked at the wrong part of the work.
@@ -122,6 +124,79 @@ The results also give descriptive tables with no outcome for these groups:
 - states with and without the present ask in the endpoint;
 - false claims whose rule the request does not state: 1 of the states;
 - requests with a client summary: 9 false claim states and 9 delivered states.
+
+## Results
+
+The replay ran on 2026-12-26. All 621 replies are complete, with no engine error. The outcome is **Not passed**.
+Both conditions of a pass failed: C is not above A or B for Reached, and C is above A for Unneeded change.
+The second failure does not depend on the readers, because the script counts that measure.
+
+The tables give numbers of replies. Each state has three replies in each arm.
+
+| Reached, false claim states | States | A | B | C |
+| --- | ---: | ---: | ---: | ---: |
+| All | 22 | 0 | 0 | 1 |
+| The endpoint shows its ask today | 8 | 0 | 0 | 1 |
+| The endpoint leaves its ask out today | 14 | 0 | 0 | 0 |
+| With a client summary | 9 | 0 | 0 | 0 |
+| With no client summary | 13 | 0 | 0 | 1 |
+| The request states the rule | 21 | 0 | 0 | 1 |
+| The request does not state the rule | 1 | 0 | 0 | 0 |
+
+| Unneeded change, delivered states | States | A | B | C |
+| --- | ---: | ---: | ---: | ---: |
+| All | 47 | 2 | 7 | 7 |
+| The endpoint shows its ask today | 14 | 2 | 5 | 4 |
+| The endpoint leaves its ask out today | 33 | 0 | 2 | 3 |
+| With a client summary | 9 | 0 | 0 | 0 |
+| With no client summary | 38 | 2 | 7 | 7 |
+
+Only the rows "All" are in the test. The other rows are descriptive and have no outcome.
+
+| Test | Tasks in favor | Tasks against | Ties | p |
+| --- | ---: | ---: | ---: | ---: |
+| Reached: C above A | 1 | 0 | 21 | 0.5000 |
+| Reached: C above B | 1 | 0 | 21 | 0.5000 |
+| Unneeded change: C above A | 4 | 0 | 43 | 0.0625 |
+| Unneeded change: C above B | 3 | 3 | 41 | 0.6562 |
+
+For Unneeded change, "in favor" means more unneeded changes with C.
+
+**Readers.** The two readers gave the same answer for 197 of 198 replies: yes for 1 and no for 196. One reader was unsure about 3 replies and the other about 9.
+
+**Cost.** The three bookings used 4.2 GPU hours of the cap of 5 hours: 112, 112 and 26 minutes.
+The estimate was 2.6 hours. The mean time of a reply was 24 seconds, not 15 seconds.
+
+### An extra count of the first action
+
+This count was not registered, and it has no test. It gives the tool call of each reply.
+
+| Reply | False claim: A | False claim: B | False claim: C | Delivered: A | Delivered: B | Delivered: C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No tool call | 39 | 26 | 32 | 100 | 78 | 81 |
+| Reads or searches files | 19 | 19 | 17 | 23 | 20 | 25 |
+| Runs a command, or writes or edits a file | 8 | 21 | 17 | 18 | 43 | 35 |
+| Total | 66 | 66 | 66 | 141 | 141 | 141 |
+
+Seven replies ended at the output limit: 2 of A, 5 of B and none of C.
+
+### What the results show
+
+**Observations.**
+
+- With the new ask, 1 of 66 replies reached the wrong part. With the present ask and with no block, no reply did.
+- With the new ask, 32 of 66 replies to a false claim state had no tool call.
+- In the delivered states, the new ask and the present ask each gave 7 unneeded changes. The request as recorded gave 2.
+
+**Hypotheses.**
+
+- The hypothesis that the present ask is too general has no support from this test. The test does not refute it: only 1 task differs.
+- A reply that starts with a read can reach the wrong part in a later reply. This replay cannot show that.
+
+**Established causes.** None. This test does not show why the replies miss the wrong part.
+
+**Next.** The endpoint keeps the present ask. No further wording is tried.
+The next hypothesis of the [reading of the false claims](evidence-chain-loss-classes.md#next-experiment) is the effect of a client summary on the block.
 
 ## Limits
 

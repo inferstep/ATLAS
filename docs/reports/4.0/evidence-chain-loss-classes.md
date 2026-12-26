@@ -422,7 +422,7 @@ This item repairs neither of them. Each one gets its own work item.
 
 ## Next experiment
 
-The page [Replay of an ask that names the rules of the request](rule-ask-replay.md) registers this experiment and gives its results.
+The page [Replay of an ask that names the rules of the request](rule-ask-replay.md) registers this experiment and gives its results. The outcome is Not passed, so the ask stays as it is.
 
 **Question.** Does an ask that names the rules of the request lead the model to a rule that no check covers?
 
