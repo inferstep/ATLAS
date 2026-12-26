@@ -1055,3 +1055,21 @@ The rented machine has no hidden test, no reference solution and no key of ours.
 I repeated the count before the round with this commit, because the packet changed since the first count. The method would send a packet in undelivered runs of 5 scripts in the first set and 4 in the second. The rule needs 4. A new scan of 8,641 rows in 343 files found no run with the seeds 85, 86 or 87. It could not read 19 files. They are damaged or empty archives and test data of libraries.
 
 The smoke check with the seed 99 passed: two session scripts in each arm, six runs. The log of `off` has no packet. The log of `layer1` has 13 packets, and none of them has an old region. The calculation stopped with "No result: a run is missing, or the runs did not start in the registered order", as the registration demands. Nobody read a grade of these runs.
+
+## Second amendment, before anybody read a grade
+
+The [public comment on issue #1195](https://github.com/inferstep/ATLAS/issues/1195#issuecomment-8087119217) of 2026-12-26, 06:59 UTC, has these facts. The eight runs that it names started after it.
+
+The rented machine ended before the round was complete. The program that limits the cost of our rented machines counted a wrong amount and stopped the machine at 06:40 UTC. All its records were copied first, and each checksum is equal. The machine cost 3.07 dollars.
+
+154 of the 162 runs are complete: 51 of `bare`, 51 of `off` and 52 of `layer1`. They are the first 154 runs of the registered order, and their checks passed. One `bare` run was cut while it ran, so it has no row. Seven other runs never started. All eight missing runs have the seed 87. They are `bare` and `off` of script 16, and the three arms of scripts 17 and 18.
+
+This is a fault of the machine and has no relation to a grade. By the fault rule of the registration, the cut run is repeated, and its first attempt is kept apart. The seven other runs are still a part of the schedule. No complete run is repeated.
+
+The eight runs use the development server, the machine that the registration named first. They keep the registered order, the commit, the endpoint program, the three images, the model file, the engine settings and the task list of the rented machine. The card is also an NVIDIA GeForce RTX 5060 Ti with 16 GB, with a power limit of 150 W and the driver 595.71.05. The harness runs with Python 3.12 there.
+
+This changes one sentence of the first amendment: the round now uses two machines. The two proof replies of the rented machine were equal to those of the development server, but that is a small check. In scripts 17 and 18, all three arms of the seed 87 use the same machine. In script 16, `layer1` ran on the rented machine, and `bare` and `off` run on the development server. That is a limit of the round.
+
+So the results page adds two checks, which are fixed now. It gives the outcome of each comparison for both possible grades of the one run of its base arm in script 16 with the seed 87. It also gives the GPU seconds for each 1,000 generated tokens with and without the eight runs. The outcome stays the one of the registered calculation, which does not change.
+
+The round has used 17.3 of its 40 GPU hours. When one of the eight runs cannot be completed, the outcome is No result, as the registration says.
