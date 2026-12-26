@@ -572,10 +572,62 @@ python3 -B "$program" grade --folder "$OUT" --first "$FIRST" --round "$ROUND" --
 python3 -B "$program" score --folder "$OUT" --first "$FIRST" --round "$ROUND"
 ```
 
-### The estimate of the card hours
+### The method of the estimate
 
 The proof sends the ten internal calls and the D calls of the first two requests. All have the seed 1389999.
 In the proof, D calls with equal limits are equal, so the program sends them one time.
 With the scored seeds they differ. So the estimate counts the time of the proof call for each D call that a scored run sends.
 The estimate is the mean time of the two requests, multiplied by 201 requests and conditions. Two requests give a rough estimate only.
 The proof replies are not applied, chosen or graded.
+
+### The proof calls on 2026-12-26 (UTC)
+
+| Step | Commit or time (UTC) |
+| --- | --- |
+| Registration commit, with this addition and the program | `2d50a09309612f6b8265437faaaf758302c1c427` |
+| Time of the registration commit | 2026-12-26 00:50:06 |
+| Start of the first proof call | 2026-12-26 04:45:40 |
+| End of the proof command | 2026-12-26 05:10:34 |
+
+The program did not change after the registration commit. The proof used one booking of the home card for 25.5 minutes.
+It used the first two requests in the visible condition and only the seed 1389999. It sent no scored seed.
+No proof reply was applied, chosen or graded.
+
+| Call type | Calls | HTTP status 200 | Finish reasons | With a tool call | Generated tokens | Prompt tokens | Reused prompt tokens | Seconds |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Base | 4 | 4 | `tool_calls`: 4 | 4 | 1,464 | 29,646 | 14,821 | 42.5 |
+| Check | 4 | 4 | `length`: 4 | 0 | 16,384 | 31,235 | 29,636 | 372.1 |
+| Rewrite | 4 | 4 | `tool_calls`: 4 | 4 | 4,205 | 31,067 | 29,638 | 97.0 |
+| Recheck | 3 | 3 | `length`: 2, `stop`: 1 | 0 | 10,543 | 23,495 | 22,330 | 238.5 |
+| Synthesis | 4 | 4 | `tool_calls`: 4 | 4 | 3,966 | 32,216 | 29,646 | 91.8 |
+| D | 79 | 79 | `length`: 10, `tool_calls`: 69 | 75 | 28,846 | 585,780 | 585,695 | 646.0 |
+
+No call needed a repeat, and each call had a token count. The ten internal calls of each request ran.
+In the second request, one recheck had the same body as its first check, because the proof uses one seed. So the program sent it one time.
+
+**The reuse is correct.** The first call after each of the two erases reused 0 prompt tokens. Each of the 96 later calls reused a part of its prompt.
+
+**Six of the seven checks and rechecks stopped at the output limit, with no text.** They used all 4,096 tokens for reasoning.
+By the registered rules, a cut check fails and its text goes to the rewrite. This text was empty, so the four rewrites of the proof got no criticism.
+No check and no recheck passed. So C used its nine calls in both requests.
+Two requests cannot give the rate for the 200 requests. If the rate is high, the replay does not test criticism, because the rewrites see none.
+
+### The estimate of the card hours
+
+| Request of the proof | Internal calls, s | D calls with the scored seeds | D calls, s | Total, s |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 452 | 90 | 645 | 1,097 |
+| 2 | 483 | 75 | 683 | 1,166 |
+
+The mean of the two totals, multiplied by 201 requests and conditions, gives **63.2 card hours**.
+The two requests alone give 61 and 65 hours. The start of the engine and the end of each booking are not in this number.
+
+**The estimate is above the limit of 40 booked card hours.** The next part decides before its first scored call.
+It must also decide on the cut checks before that call. This addition changes no prompt, output limit, seed or rule.
+
+The private folder of the replay keeps the proof rows, the engine log and these hashes. It has 26 MB.
+
+| Private file | SHA-256 |
+| --- | --- |
+| `requests.jsonl` | `c594dd67ec7104292c616a9922cf9d10223f589a24eedb1c8afb54266af2c901` |
+| `proof.jsonl` | `447fe3237d4427b481cad1725545628fef740953e03b947bbbe98b3c8c733946` |
