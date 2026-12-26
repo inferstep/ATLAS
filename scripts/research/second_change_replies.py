@@ -48,7 +48,7 @@ APPLIED, STATES, CHOICES, GRADES = "applied.jsonl", "states", "choices.jsonl", "
 VISIBLE, HIDDEN = "visible", "hidden"
 
 ALLOWANCE = 98_304  # generated tokens of one request and condition
-TRIES = ("", "-repeat")  # what each try of a call adds to the hash of its body
+TRIES = 2
 RUN_LIMIT_S = 60  # one run of the changed file
 PROOF_SEED, PROOF_REQUESTS = 1389999, 2
 SEEDS = {"b1": 1389001, "b2": 1389002, "c1": 1389003, "c2": 1389004, "r1": 1389005, "r2": 1389006,
@@ -184,8 +184,9 @@ def not_saved(_name, _key, _body):
 
 
 class Calls:
-    """The calls of one request and condition. An equal call is sent one time. `saved` holds the saved rows by the key of
-    the try. `send` makes one more try: without it, a missing try stops the command."""
+    """The calls of one request and condition. An equal try is sent one time, as a first try or as a repeat of any call.
+    `saved` holds the saved rows by the key of the try. `send` makes one more try: without it, a missing try stops the
+    command."""
 
     def __init__(self, body, saved, send=not_saved, proof=False):
         self.body, self.saved, self.send, self.proof = body, saved, send, proof
@@ -197,9 +198,13 @@ class Calls:
         if message:
             body["messages"] = [*body["messages"], {"role": "user", "content": message}]
         tries = []
-        for addition in TRIES:
+        for _ in range(TRIES):
             limit = min(OUTPUT_LIMIT, budget - sum(tokens for _, _, tokens in tries))
-            one = self.one_try(name, addition, {**body, "max_completion_tokens": limit}) if limit > 0 else None
+            body["max_completion_tokens"] = limit
+            key = request_hash(body)
+            if tries and tries[0][0] == key:  # the same body failed in this call: send it again
+                key += "-repeat"
+            one = self.one_try(name, key, body) if limit > 0 else None
             if one is None:
                 break
             tries.append(one)
@@ -207,10 +212,10 @@ class Calls:
                 break
         return Call(name, tries)
 
-    def one_try(self, name, addition, body):
+    def one_try(self, name, key, body):
         """(key, row, charged tokens) of a try, or None when it can pass the allowance. An equal try is charged one time."""
-        key, limit = request_hash(body) + addition, body["max_completion_tokens"]
         if key not in self.tries:
+            limit = body["max_completion_tokens"]
             if self.used + limit > ALLOWANCE:
                 return None
             row = self.saved[key] if key in self.saved else self.send(name, key, body)
@@ -303,7 +308,7 @@ def d_calls(calls, budget):
         number = len(made)
         call = calls.ask(f"d{number + 1}", FIRST_D_SEED + number, budget)
         made.append(call)
-        if not call.tokens:  # not sent, or refused for the context: the next one would end in the same way
+        if not call.tokens or call.failure() == CONTEXT:  # not sent, or refused: the next one would be too
             break
         budget -= call.tokens
     return made
@@ -829,7 +834,9 @@ def score(args):
     grades = {row["call"]: row for row in read_jsonl(args.folder / GRADES, "grades")}
     _, group = stored.inputs(args)  # the requests of the 24 tasks of split v4, in a round of 60 tasks
     entries, cases = decided_entries(args), {VISIBLE: [], HIDDEN: []}
-    for (row, _, used, again), choice in zip(saved_requests(args.folder), choices, strict=True):
+    closed = list(saved_requests(args.folder))
+    collab.require(len(closed) == len(choices), "the number of choices differs from the number of requests")
+    for (row, _, used, again), choice in zip(closed, choices):
         good = good_replies(choice["chosen"], grades)
         if good is not None:
             calls = {**used, **{f"D({arm})": again[arm] for arm in ARMS}}
@@ -1011,6 +1018,34 @@ def check_repeat_inside_the_budget():
     CHECK.assertEqual(Calls({"messages": []}, saved).ask("d1", 1, 4500).tokens, 4500)
 
 
+def check_shared_tries():
+    """The repeat of D(C) and the first try of D(neither) have an equal body, so it is sent one time, in either order."""
+    for budgets in ((5000, 904), (904, 5000)):
+        saved = {}
+
+        def send(_name, key, body, saved=saved):
+            limit = body["max_completion_tokens"]
+            saved[key] = invented_row("", 500) if limit == OUTPUT_LIMIT else invented_row(invented_reply(CODE, tokens=limit))
+            return saved[key]
+
+        for calls in (Calls({"messages": []}, {}, send), Calls({"messages": []}, saved)):  # then after a restart
+            made = {budget: calls.ask("d1", FIRST_D_SEED, budget) for budget in budgets}
+            CHECK.assertEqual((made[5000].key, made[5000].tokens, made[904].tokens), (made[904].key, 5000, 904))
+            CHECK.assertEqual((len(saved), calls.used), (2, 5000))
+    # A failed try with an equal limit gets a real repeat.
+    send = mock.Mock(side_effect=[invented_row("", 500), invented_row(invented_reply(CODE))])
+    call = Calls({"messages": []}, {}, send).ask("d1", FIRST_D_SEED, 9000)
+    CHECK.assertEqual((send.call_count, call.tokens, call.key), (2, OUTPUT_LIMIT + 100, call.tries[0][0] + "-repeat"))
+
+
+def check_refused_repeat_of_d():
+    """D stops when the repeat finds that the prompt is too long. The charge of the first try stays."""
+    refused = invented_row('{"error": {"type": "exceed_context_size_error"}}', 400)
+    send = mock.Mock(side_effect=[invented_row("", 500), refused])
+    made = d_calls(Calls({"messages": []}, {}, send), 2 * OUTPUT_LIMIT)
+    CHECK.assertEqual([(call.name, call.tokens, call.failure()) for call in made], [("d1", OUTPUT_LIMIT, CONTEXT)])
+
+
 def printed(function, *values):
     """The text that a function prints."""
     with mock.patch("builtins.print") as fake:
@@ -1084,6 +1119,46 @@ def check_run_and_stop():
         again = read_jsonl(args.folder / REPLIES, "replies")
         CHECK.assertEqual([row["call"] for row in again], [json.loads(row)["call"] for row in rows])
         CHECK.assertEqual([place for place, row in enumerate(again) if row["erased"]], [0, 4, len(rows) // 2])
+
+
+def check_score():
+    """The command line of `score` reads the files of the earlier steps and prints each table."""
+    requests = [{"request": "q", "condition": condition, "body": {"messages": [], "tools": [], "user": condition}}
+                for condition in (VISIBLE, HIDDEN)]
+    runs = [{"task": "t", "status": "ok", "generated_tokens": 100, "grade": grade} for grade in ("pass", "fail")]
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        collab.write_private(folder / REQUESTS, requests)
+        collab.write_private(folder / stored.MANIFEST, [{}])
+        for name in collab.ROUND_DECIDING:
+            (folder / name).mkdir()
+            collab.write_private(folder / name / collab.RUN_LIST, runs)
+        run_list_sha256 = collab.sha256(folder / "bare" / collab.RUN_LIST)
+        # Each try gives the same change. It is good, and candidate 0 made no change.
+        saved, applied, grades = {}, [{"call": "q", "class": stored.NO_CHANGE}], []
+
+        def send(name, key, _body):
+            saved[key] = {**invented_row(invented_reply(code=CODE)), "call": key, "name": name, "request": "q",
+                          "condition": VISIBLE, "erased": False}
+            applied.append({"call": key, "class": CHANGE, "path": "a.py", "code": CODE})
+            grades.append({"call": key, "check": "pass", "good": True})
+            return saved[key]
+
+        for request in requests:
+            replay_request(Calls(request["body"], {}, send))
+        for name, rows in ((REPLIES, saved.values()), (APPLIED, applied), (GRADES, grades)):
+            collab.write_private(folder / name, rows)
+        argv = ["program", "score", "--folder", tmp, "--first", tmp, "--round", tmp, "--rows", tmp]
+        with mock.patch.multiple(__name__, REQUESTS_SHA256=collab.sha256(folder / REQUESTS),
+                                 decided_entries=lambda _: {"q": {"task": "t"}}), \
+                mock.patch.object(stored, "inputs", return_value=({}, {"r": {"task": "t"}})), \
+                mock.patch.dict(collab.ROUND_RUNS_SHA256, bare=run_list_sha256, level1=run_list_sha256), \
+                mock.patch.object(sys, "argv", argv):
+            printed(choose, argparse.Namespace(folder=folder))
+            text = printed(main)
+    for expected in ("requests scored: 1 of 1, tasks: 1", "| C | 100.0% | 100.0% | 1 (100.0%) | 0 (0.0%) | 1 |",
+                     "- C against its D:", "| Stored runs of `level1` |", "| Change: Interaction | +0.0% |", "| base | "):
+        CHECK.assertIn(expected, text)
 
 
 def check_apply():
@@ -1173,10 +1248,13 @@ def self_check():
     check_forced_cells()
     check_budget_of_d()
     check_repeat_inside_the_budget()
+    check_shared_tries()
+    check_refused_repeat_of_d()
     check_empty_results()
     check_largest_group()
     check_run_and_stop()
     check_apply()
+    check_score()
     check_tests()
     check_visibility()
     check_guard()

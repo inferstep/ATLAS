@@ -642,7 +642,7 @@ It changes no arm, prompt, seed, temperature, output limit, test, level or resul
 - **Private states.** Only the owner can read a file of a saved state. The archives gave other users this right.
   The right of the owner to run a file stays.
 - **Budget of D.** Each try is charged before the next try gets its limit. So the repeat after an engine error gets only the budget that is left.
-  With no budget left, the repeat is not sent. A repeat has its own key, because two arms can give it different limits.
+  With no budget left, the repeat is not sent. The second correction below changes the key of a repeat.
 - **Empty results.** The new class "not sent" is for a call that no budget or allowance permits.
   When both base prompts are too long, their D has no call. Each of these arms then has the class "context too long".
   A rate with a zero base is "unavailable". The table of the calls gives the number of prompts that are too long for each call type.
@@ -659,12 +659,30 @@ The last command needs one more input:
 python3 -B "$program" score --folder "$OUT" --first "$FIRST" --round "$ROUND" --rows "$ROWS"
 ```
 
-| File | SHA-256 after the correction |
+| File | SHA-256 after the first correction |
 | --- | --- |
 | `scripts/research/second_change_replies.py` | `f7065a5cb8a403bcfcdb2fff7d8cd9e9f9bd2520066f94319472e243f31b9ebe` |
 
-The other files of the table of the program did not change. The scored calls use the corrected program.
+The other files of the table of the program did not change. The scored calls use the program of the second correction.
 
 **The proof stays valid.** The corrected program read the 98 saved proof rows again and sent nothing.
 It asked for exactly these 98 calls, with the same body hashes. The estimate stays 63.2 card hours.
 The proof had no engine error, so it does not show a repeat. The self-check tests the repeat with invented replies.
+
+### Second correction of the program on 2026-12-26 (UTC)
+
+A second review found three more faults. This correction also came before the first scored call, apply step, choice or grade.
+It changes no arm, prompt, seed, temperature, output limit, test, level or result kind.
+
+- **Python 3.9.** `score` stopped on the home server, because it used a function of Python 3.10. Now it compares the number of choices and requests itself.
+  The self-check now runs the command line of `score` with invented visible and hidden records. It passed on the home server with Python 3.9.25.
+- **Equal tries.** A repeat with a lower output limit and the first try of another arm can have an equal body. The program sent this body two times.
+  Now it sends the body one time, in either order and also after a restart. Each arm is still charged its own tries.
+  Only a repeat with the same body as the failed try is sent again.
+- **Stop of D.** When the repeat finds that the prompt is too long, D now stops. The charge of the failed first try stays.
+
+| File | SHA-256 after the second correction |
+| --- | --- |
+| `scripts/research/second_change_replies.py` | `05930488982fc776dc6f6570769b7ed161a56a81c47338afb3d148aedbc5a1bd` |
+
+The other files did not change. This program also asked for exactly the 98 saved proof calls and sent nothing. The estimate stays 63.2 card hours.
