@@ -3,6 +3,7 @@
 Registered on 2026-12-21, before the first calibration run.
 Part 5, section 5.5, Part 7, sections 7.4 and 7.5, and Part 8, section 8.2 of the 4.0 plan.
 The plan files are not in this repository. This page cites the 4.0 plan by part and section only.
+On 2026-12-25, a later tag corrected 12 requests of this split: [Correction of the requests for split v5](../phase0-development-split.md#correction-of-the-requests-for-split-v5). This page stays on split v4.
 
 This registration fixes the candidate suite, the power justification, the bare-arm calibration protocol, the replacement rules and the client-evidence coverage count for extending the development split from 36 tasks (`phase0-development-split-v3`) to 60 tasks (`phase0-development-split-v4`).
 No calibration run has started at this commit.

@@ -529,6 +529,19 @@ It holds no file name, no command and no result text.
 Two runs of the same task and seed can also differ with no change of the system. So the number of harmed runs is only a gross count.
 The round must give the opposite pairs beside it.
 
+**Number (a) in a later round.** The classifier gives no class to an inline command with `assert`.
+It also gives no class to a test program with no 'test' in its name.
+So number (a) of the integrated round is [too low, most of all for `chain`](evidence-chain-loss-classes.md#no-class).
+The published numbers and the files of the classifier do not change, because published pages name the files by SHA-256.
+A later round that reports number (a) also gives two more values for each arm.
+These are the count when the classifier selects each test, and the number of test results with no class.
+[`scripts/research/evidence_chain_round.py`](../../../scripts/research/evidence_chain_round.py) prints the number of test results with no class.
+The count with each test selected comes from `summarize()` in [`scripts/research/evidence_chain_loss_classes.py`](../../../scripts/research/evidence_chain_loss_classes.py), in the field `meaningful_with_all`.
+The script of the later round imports this function. It does not run the file as a program, because that program stops when a total differs from the totals of the integrated round.
+The count with each test selected is a lower limit, so a later round does not compare the arms by number (a).
+A round that must compare the arms by this number first makes a corrected copy of the classifier.
+The copy has a new version and a new SHA-256, and the registration of the round names it before the first scored run.
+
 ## The parts and their acceptance
 
 Each part gets its own plan, which starts from this page.

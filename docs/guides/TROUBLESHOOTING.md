@@ -478,8 +478,7 @@ In order of preference:
 1. **Use a smaller quant of the same model** (e.g. Q4_K_M instead of Q6_K —
    usually the best quality-per-GiB trade below 16 GB VRAM).
 2. **Reduce parallel slots**: `atlas tier fit --slots 1 --write` frees the
-   per-slot KV minimum (drops `/demo` split-pane,
-   single-stream use still works).
+   per-slot KV minimum (single-stream use still works).
 3. **Pick a smaller model.** See the sizing table below.
 
 ### What fits on my GPU?

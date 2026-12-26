@@ -942,9 +942,11 @@ These numbers are the sums of the rows and the columns of the class tables in th
 The [table of the registration](#consequences) gives the consequence of No difference:
 
 - The chain stays off, and it stays eligible for an integrated test. No default changes.
-- A search for the cause by loss class follows ([issue #1771](https://github.com/inferstep/ATLAS/issues/1771)). It first counts how often the model started a check.
+- A [search for the cause by loss class](evidence-chain-loss-classes.md) follows ([issue #1771](https://github.com/inferstep/ATLAS/issues/1771)). It first counts how often the model started a check.
 
 Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) does not permit a removal here. The upper bounds of the intervals are not below the smallest useful gains.
+
+An exploratory page [compares `level1` directly with `bare`](level-1-against-bare.md) on the stored runs, and it changes no outcome of this round.
 
 ### Checks by hand
 
