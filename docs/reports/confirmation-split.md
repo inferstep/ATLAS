@@ -530,7 +530,45 @@ They read no row, grade, log or record of the calibration.
 - It is a reading. No model ran a task, and no check ran.
 - One session read each task in full. Another reader can possibly find a form unclear that this check accepted.
 - The reading looked only for the form of a value. It did not calculate the expected values again.
-- One check has a rounding tie in its hidden data. The usual floating-point answer passes, but an exact decimal answer fails. This is not a gap in a form, so this check changed nothing. A separate work item covers it.
+- One check has a rounding tie in its hidden data. The usual floating-point answer passes, but an exact decimal answer fails. This is not a gap in a form, so this check changed nothing. The section [Candidate left out of the selection](#candidate-left-out-of-the-selection) gives the decision.
+
+## Candidate left out of the selection
+
+One medium candidate is left out of the main set and of the regression group.
+
+**Reason.** One expected value of its hidden check comes from a sum that is exactly on a half.
+The document of the task says that a half goes up.
+The floating-point sum is a little below the half, so the check expects the lower number.
+An exact decimal answer follows the document and fails.
+
+**Rule.** [Section 7 of the task specification](../project/task-specification-4.0.md#7-splits-visibility-and-registration) lets a candidate into the main set only when it meets sections 1 to 5.
+Section 2 describes the check, and this check can fail a correct answer.
+
+**Options.** The options were to leave the task out, to repair its data or to keep it.
+The choice is to leave it out.
+A repair gives the suite a new hash, while the calibration needs one hash for all rows.
+A repair also needs a new tag, new controls and two new runs.
+Keeping the task accepts a check that is known to be wrong.
+The cost of the choice is one spare place.
+
+**Date.** The decision date is 2026-12-26. The decision used no row, grade or log of the calibration.
+The calibration was already running, so a run of this task can exist.
+
+**Effect on the selection.** Remove the rows of this candidate before the ranking, and then apply the registered rules.
+
+| Group | Candidates | Spare places | Places in the main set |
+| --- | --- | --- | --- |
+| Short | 55 | 15 | 40 |
+| Medium | 59 | 9 | 50 |
+| Long, one message | 60 | 10 | 50 |
+| Long, session script | 25 | 5 | 20 |
+| All | 199 | 39 | 160 |
+
+The calibration keeps its 400 runs.
+The tag `confirmation-candidates-v1` and the suite hash do not change.
+The selection script needs this change, so the report of the selection gives a new SHA-256 for it.
+
+**Record.** Commit `80a3c102337f22b2d8668a4fd48b8d624a0ec88d` of the branch `confirmation-split` in the private repository holds the record.
 
 ## Decisions
 
