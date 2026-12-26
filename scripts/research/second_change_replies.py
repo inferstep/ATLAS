@@ -31,8 +31,8 @@ import second_change_collaboration as collab
 import second_change_replay as stored
 from client_results import reply_calls
 from masking_replay import OUTPUT_LIMIT, replay, request_hash
-from grading import (CONCLUSIVE, GRADER_ERROR, KILL_AFTER_S, START_AND_REMOVAL_S, grade, read_grader_state,
-                     remove_container, resolve_image)
+from grading import (CONCLUSIVE, KILL_AFTER_S, START_AND_REMOVAL_S, grade, read_grader_state, remove_container,
+                     resolve_image)
 from phase0 import clear_engine
 from phase0_compare import InputError, delivered, read_jsonl, sign_test
 from phase0_relay import OPEN, read_reply, reply_parts, reply_text, whole_count

@@ -663,7 +663,7 @@ python3 -B "$program" score --folder "$OUT" --first "$FIRST" --round "$ROUND" --
 | --- | --- |
 | `scripts/research/second_change_replies.py` | `f7065a5cb8a403bcfcdb2fff7d8cd9e9f9bd2520066f94319472e243f31b9ebe` |
 
-The other files of the table of the program did not change. The scored calls use the program of the second correction.
+The other files of the table of the program did not change. The scored calls use the program of the last correction below.
 
 **The proof stays valid.** The corrected program read the 98 saved proof rows again and sent nothing.
 It asked for exactly these 98 calls, with the same body hashes. The estimate stays 63.2 card hours.
@@ -686,3 +686,12 @@ It changes no arm, prompt, seed, temperature, output limit, test, level or resul
 | `scripts/research/second_change_replies.py` | `05930488982fc776dc6f6570769b7ed161a56a81c47338afb3d148aedbc5a1bd` |
 
 The other files did not change. This program also asked for exactly the 98 saved proof calls and sent nothing. The estimate stays 63.2 card hours.
+
+### Third correction of the program on 2026-12-26 (UTC)
+
+A code scan found an import that the program does not use. This correction removes it and changes nothing else in the program.
+It also came before the first scored call, apply step, choice or grade.
+
+| File | SHA-256 after the third correction |
+| --- | --- |
+| `scripts/research/second_change_replies.py` | `6eb2333a5f3c4c5fa8e3485d60f15aa77ad04c26c79714ba4d4780e42cc55dd7` |
