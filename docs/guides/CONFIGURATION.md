@@ -310,6 +310,7 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `ATLAS_ROOT` | (unset) | Absolute path of the ATLAS checkout, for a CLI that is installed outside a checkout. Shell environment only: a value in `.env` has no effect. See [CLI.md § The ATLAS checkout](../reference/CLI.md#the-atlas-checkout). |
 | `ATLAS_PROXY_URL` | `http://localhost:${ATLAS_PROXY_PORT:-8090}` | atlas-endpoint address (used by `atlas doctor` and honored by the TUI as its `--proxy` default) |
 | `ATLAS_MODELS_DIR` | `./models` | Host directory holding GGUF model files (used by `atlas doctor` and `atlas model`). |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename inside `ATLAS_MODELS_DIR`. |

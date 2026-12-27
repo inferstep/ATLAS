@@ -13,11 +13,21 @@ from typing import Optional
 from atlas import compose as compose_config
 
 
+class NoCheckout(Exception):
+    """No ATLAS checkout belongs to this command. The message tells the user what to set."""
+
+
+def _is_checkout(folder: str) -> bool:
+    # The same two paths as in scripts/atlas-bootstrap.sh: many projects have a docker-compose.yml.
+    return (os.path.isfile(os.path.join(folder, "docker-compose.yml"))
+            and os.path.isdir(os.path.join(folder, "services", "proxy")))
+
+
 def checkout_root(start: str) -> Optional[str]:
     """The nearest checkout that contains start."""
     cur = os.path.abspath(start)
     while True:
-        if os.path.isfile(os.path.join(cur, "docker-compose.yml")):
+        if _is_checkout(cur):
             return cur
         parent = os.path.dirname(cur)
         if parent == cur:
@@ -26,18 +36,32 @@ def checkout_root(start: str) -> Optional[str]:
 
 
 def atlas_root() -> str:
-    """The repo root (the directory holding docker-compose.yml). Resolved from
-    this file first so commands work from any cwd, then by walking up from the
-    cwd; falls back to the cwd.
+    """The checkout that holds this package, else the one that ATLAS_ROOT names.
+
+    The working folder has no effect, so a command cannot read the settings or
+    start the services of a project that the user only happens to be in.
     """
-    return checkout_root(os.path.dirname(__file__)) or checkout_root(os.getcwd()) or os.getcwd()
+    package_parent = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    if _is_checkout(package_parent):
+        return package_parent
+    setting = os.environ.get("ATLAS_ROOT", "")
+    if os.path.isabs(setting) and _is_checkout(setting):
+        return setting
+    raise NoCheckout(
+        "no ATLAS checkout found. Set ATLAS_ROOT to the absolute path of your ATLAS checkout, "
+        "for example: export ATLAS_ROOT=\"$HOME/ATLAS\". "
+        "The checkout must hold the file docker-compose.yml and the folder services/proxy.")
 
 
 # The compose .env at the resolved repo root. It is the Docker deployment's
 # source of truth, so the model/dir checks below reflect what is actually
 # configured even when the shell doesn't export ATLAS_MODEL_FILE. Parsing
 # lives in compose.read_env_file — one .env parser for the whole CLI.
-_ENV = compose_config.read_env_file(atlas_root())
+# Without a checkout, the shell environment and the defaults apply.
+try:
+    _ENV = compose_config.read_env_file(atlas_root())
+except NoCheckout:
+    _ENV = {}
 
 
 def _env_int(name: str, default: int) -> int:

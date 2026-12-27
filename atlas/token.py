@@ -9,7 +9,7 @@ Resolution order (first hit wins):
   1. ATLAS_SERVICE_TOKEN_FILE — explicit path (containers use the
      read-only mount /run/atlas-secrets/service-token)
   2. service-token in the key folder of the host: ATLAS_SECRETS_DIR,
-     or <repo root>/secrets (compose.key_folder)
+     or secrets/ in the checkout of atlas.env.atlas_root
 
 Absent/unreadable file => "" => no internal-auth header is sent
 (services accept unauthenticated internal requests when the file is
@@ -26,7 +26,7 @@ import urllib.request
 from typing import Optional, Tuple
 
 from atlas import compose
-from atlas.env import atlas_root as _find_root
+from atlas.env import NoCheckout, atlas_root as _find_root
 
 HEADER = "Authorization"
 
@@ -41,11 +41,10 @@ def token_path(atlas_root: Optional[str] = None) -> str:
 
 def read_token(atlas_root: Optional[str] = None) -> str:
     """The installation token, or "" when unconfigured."""
-    path = token_path(atlas_root)
     try:
-        with open(path) as fh:
+        with open(token_path(atlas_root)) as fh:
             return fh.read().strip()
-    except OSError:
+    except (OSError, NoCheckout):
         return ""
 
 

@@ -6,7 +6,6 @@ no terminal and starts no program.
 """
 
 import http.client
-import os
 import sys
 import urllib.error
 import urllib.request
@@ -45,11 +44,16 @@ def _print_usage(stream=None) -> None:
 
 
 def _dispatch_subcommand(name: str, argv: List[str]) -> int:
-    if name == "compose":
-        return _run_compose(argv)
     import importlib
-    module = importlib.import_module(f"atlas.commands.{name}")
-    return module.main(argv)
+    from atlas.env import NoCheckout
+    try:
+        if name == "compose":
+            return _run_compose(argv)
+        module = importlib.import_module(f"atlas.commands.{name}")
+        return module.main(argv)
+    except NoCheckout as e:
+        print(f"atlas {name}: {e}", file=sys.stderr)
+        return 1
 
 
 def _run_compose(argv: List[str]) -> int:
@@ -59,10 +63,6 @@ def _run_compose(argv: List[str]) -> int:
     from atlas import compose as compose_config
     from atlas import env as cli_env
     atlas_dir = cli_env.atlas_root()
-    if not os.path.isfile(os.path.join(atlas_dir, "docker-compose.yml")):
-        print("atlas compose: no docker-compose.yml found — run from an "
-              "ATLAS checkout.", file=sys.stderr)
-        return 1
     try:
         cmd = compose_config.command(atlas_dir, argv)
     except FileNotFoundError as e:

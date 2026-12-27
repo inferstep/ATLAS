@@ -59,8 +59,11 @@ def service_port(
         if values is None:
             # Function-local: atlas.env imports this module, so the repo-root
             # resolver can only be reached lazily from here.
-            from atlas.env import atlas_root as _resolve_root
-            values = read_env_file(atlas_root or _resolve_root())
+            from atlas.env import NoCheckout, atlas_root as _resolve_root
+            try:
+                values = read_env_file(atlas_root or _resolve_root())
+            except NoCheckout:
+                values = {}
         port = values.get(port_key)
     return port or default_port
 

@@ -49,11 +49,12 @@ def _mock_gpu_probe(monkeypatch):
 
 @pytest.fixture
 def atlas_root(tmp_path, monkeypatch):
-    """A fake ATLAS checkout (a folder with docker-compose.yml), made the
+    """A fake ATLAS checkout (docker-compose.yml and services/proxy), made the
     current directory so the wizard finds it."""
     root = tmp_path / "atlas_root"
     root.mkdir()
     (root / "docker-compose.yml").write_text("# fake compose for tests\n")
+    (root / "services" / "proxy").mkdir(parents=True)
     monkeypatch.chdir(root)
     return root
 
@@ -426,7 +427,8 @@ def test_dry_run_touches_no_files(atlas_root, capsys):
     rc = init.main(["--yes", "--skip-download", "--dry-run", "--no-color"])
     assert rc == 0
     assert "(dry-run)" in capsys.readouterr().out
-    assert os.listdir(atlas_root) == ["docker-compose.yml"]
+    assert sorted(os.listdir(atlas_root)) == ["docker-compose.yml", "services"]
+    assert [path.name for path in (atlas_root / "services").rglob("*")] == ["proxy"]
 
 
 def test_json_output_shape_is_stable(atlas_root, capsys):
@@ -830,13 +832,16 @@ def test_reconfigure_with_nothing_to_back_up_writes_no_backup(atlas_root):
 # ---------------------------------------------------------------------------
 
 def test_refuses_outside_an_atlas_checkout(tmp_path, monkeypatch, capsys):
-    """No docker-compose.yml in the current directory or any parent: refuse
+    """No checkout in the current directory or any parent: refuse
     up front instead of writing .env into a random folder."""
-    # pytest's tmp_path and its parents have no docker-compose.yml.
+    # pytest's tmp_path and its parents are no checkout.
     monkeypatch.chdir(tmp_path)
     rc = init.main(["--yes", "--skip-download", "--no-color"])
     assert rc == 1
-    assert "no docker-compose.yml found" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"no ATLAS checkout found in {tmp_path}" in out
+    assert "docker-compose.yml" in out
+    assert "services/proxy" in out
     assert os.listdir(tmp_path) == []
 
 
@@ -1031,7 +1036,7 @@ def test_dry_run_with_a_loose_secrets_dir_and_no_yes_is_refused_before_the_dry_r
     assert f"Fix: chmod 700 {secrets_dir}" in out
     assert "(dry-run)" not in out
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o755"
-    assert sorted(os.listdir(atlas_root)) == ["docker-compose.yml", "secrets"]
+    assert sorted(os.listdir(atlas_root)) == ["docker-compose.yml", "secrets", "services"]
     assert os.listdir(secrets_dir) == []
 
 

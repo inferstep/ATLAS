@@ -8,7 +8,6 @@ a specific immutable tag.
 """
 
 import argparse
-import os
 import sys
 from typing import List, Optional
 
@@ -28,9 +27,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     atlas_root = cli_env.atlas_root()
-    if not os.path.isfile(os.path.join(atlas_root, "docker-compose.yml")):
-        print("atlas rollback: run from an ATLAS checkout.", file=sys.stderr)
-        return 1
 
     restore_3x_env = False
     if not args.to:

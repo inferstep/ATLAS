@@ -317,9 +317,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.to = normalized
 
     atlas_root = cli_env.atlas_root()
-    if not os.path.isfile(os.path.join(atlas_root, "docker-compose.yml")):
-        print("atlas upgrade: run from an ATLAS checkout.", file=sys.stderr)
-        return 1
 
     previous = eng.read_env_tag(atlas_root)
     on_failure = "auto-restore on failure"

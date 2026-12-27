@@ -1027,8 +1027,10 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
 def _print_no_checkout(color: bool) -> None:
     """Explain that the wizard runs only inside an ATLAS checkout."""
     _safe_print(f"{RED if color else ''}atlas init: "
-                f"no docker-compose.yml found in {os.getcwd()} or any "
+                f"no ATLAS checkout found in {os.getcwd()} or any "
                 f"parent directory.{RESET if color else ''}")
+    _safe_print("  A checkout holds the file docker-compose.yml and the "
+                "folder services/proxy.")
     _safe_print("  The wizard writes .env and secrets/ relative to your "
                 "ATLAS checkout. cd into the repo (or clone it: "
                 "git clone https://github.com/inferstep/ATLAS.git) "
