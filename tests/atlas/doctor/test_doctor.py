@@ -332,6 +332,42 @@ def test_doctor_runs_the_host_checks_then_the_endpoint_checks(monkeypatch, tmp_p
     assert given["run_checks"] == (str(tmp_path), services)
 
 
+# --- the Vulkan check: its message tells that it installs packages ----------
+
+@pytest.mark.parametrize("docker_result, status", [
+    pytest.param((0, "deviceName = Radeon", ""), "pass", id="a-device"),
+    pytest.param((0, "", ""), "warn", id="no-device-name"),
+    pytest.param((1, "", "Could not find any Vulkan ICD"), "warn", id="no-driver"),
+    pytest.param((1, "", "permission denied"), "fail", id="no-access"),
+    pytest.param((1, "", "apt-get failed"), "fail", id="another-error"),
+])
+def test_vulkan_check_tells_that_it_installs_packages(monkeypatch, capsys, docker_result, status):
+    monkeypatch.setattr(doctor.os.path, "exists", lambda path: path == "/dev/dri")
+    monkeypatch.setattr(doctor, "_run", lambda command, timeout: docker_result)
+    notice = "this check tries to install Vulkan packages when it runs"
+
+    result = doctor._check_vulkan_via_docker()
+
+    assert result.status == status
+    doctor._emit([result], SimpleNamespace(json=False, verbose=False), color=False)
+    assert notice in capsys.readouterr().out
+    doctor._emit([result], SimpleNamespace(json=True, verbose=False), color=False)
+    assert notice in json.loads(capsys.readouterr().out)["checks"][0]["message"]
+
+
+def test_vulkan_check_without_a_display_device_does_not_start_docker(monkeypatch):
+    docker_calls = []
+    monkeypatch.setattr(doctor.os.path, "exists", lambda path: False)
+    monkeypatch.setattr(doctor, "_run", lambda *args, **kwargs: docker_calls.append(args))
+
+    result = doctor._check_vulkan_via_docker()
+
+    assert docker_calls == []
+    assert result.status == "warn"
+    assert "no /dev/dri on host" in result.message
+    assert "install Vulkan packages" not in result.message
+
+
 # --- _emit(): the summary, the verdict and the exit code --------------------
 
 def _results(*statuses):

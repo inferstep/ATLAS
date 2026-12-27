@@ -711,8 +711,10 @@ install_nvidia_toolkit() {
         return
     fi
 
+    local nvidia_image="nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d"
+
     # Already installed and working?
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi &>/dev/null; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi &>/dev/null; then
         log_ok "nvidia-container-toolkit already configured (Docker can see GPU)"
         return
     fi
@@ -764,12 +766,12 @@ install_nvidia_toolkit() {
 
     # Verify (using DOCKER_PREFIX since user may not be in docker group yet).
     local verify_log="$ATLAS_RUN_DIR/atlas-nvidia-verify.log"
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi >"$verify_log" 2>&1; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi >"$verify_log" 2>&1; then
         log_ok "nvidia-container-toolkit verified — Docker can see GPU"
         return
     fi
     sleep 5
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi >"$verify_log" 2>&1; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi >"$verify_log" 2>&1; then
         log_ok "nvidia-container-toolkit verified — Docker can see GPU"
         return
     fi
@@ -785,7 +787,7 @@ install_nvidia_toolkit() {
         log_info "Trying CDI mode as a fallback…"
         $SUDO mkdir -p /etc/cdi
         if $SUDO nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml >/dev/null 2>&1; then
-            if $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi &>/dev/null; then
+            if $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all "$nvidia_image" nvidia-smi &>/dev/null; then
                 log_ok "CDI mode works (legacy mode does not). Compose may need updating to use CDI."
                 log_info "  See: https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/docs/cdi.md"
                 return
@@ -873,12 +875,13 @@ install_rocm_setup() {
 
     # 4. Verify by running a ROCm test container — does Docker actually
     # see the GPU through /dev/kfd + /dev/dri?
+    local rocm_image="rocm/rocm-terminal:6.4@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014"
     log_info "Verifying ROCm container access (pulls rocm/rocm-terminal first time, ~2 GB)…"
     local verify_log="$ATLAS_RUN_DIR/atlas-rocm-verify.log"
     if $DOCKER_PREFIX docker run --rm \
             --device=/dev/kfd --device=/dev/dri \
             --group-add video --group-add render \
-            rocm/rocm-terminal:latest rocm-smi >"$verify_log" 2>&1; then
+            "$rocm_image" rocm-smi >"$verify_log" 2>&1; then
         log_ok "ROCm runtime verified — Docker can see AMD GPU"
         return
     fi
@@ -888,7 +891,7 @@ install_rocm_setup() {
     log_err "Common fixes:"
     log_err "  1. ls -l /dev/kfd /dev/dri/render*  (check group ownership)"
     log_err "  2. id -nG  (confirm 'render' and 'video' are listed; re-login if not)"
-    log_err "  3. docker pull rocm/rocm-terminal:latest  (if the pull failed)"
+    log_err "  3. docker pull $rocm_image  (if the pull failed)"
     die "ROCm not visible to Docker. See diagnostic above."
 }
 

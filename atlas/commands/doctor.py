@@ -206,7 +206,8 @@ def _check_nvidia_via_docker() -> CheckResult:
     # Use the smallest CUDA base image available to keep the check fast.
     rc, out, err = _run([
         "docker", "run", "--rm", "--gpus", "all",
-        "nvidia/cuda:12.0.0-base-ubuntu22.04",
+        "nvidia/cuda:12.0.0-base-ubuntu22.04"
+        "@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d",
         "nvidia-smi", "--query-gpu=name", "--format=csv,noheader",
     ], timeout=120)
     if rc != 0:
@@ -238,7 +239,8 @@ def _check_amd_via_docker() -> CheckResult:
         "docker", "run", "--rm",
         "--device=/dev/kfd", "--device=/dev/dri",
         "--group-add", "video", "--group-add", "render",
-        "rocm/rocm-terminal:latest",
+        "rocm/rocm-terminal:6.4"
+        "@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014",
         "rocm-smi", "--showproductname",
     ], timeout=180)  # +60s headroom for the first-time image pull (~2 GB)
     if rc != 0:
@@ -289,11 +291,14 @@ def _check_vulkan_via_docker() -> CheckResult:
             "On Linux: install kernel modules for your GPU + ensure "
             "the render-node devices exist. On a Mac: Docker cannot use "
             "the GPU; run `atlas init --reconfigure` for the Metal setup.")
+    # The digest fixes the image, but not the packages that apt installs in it.
+    notice = " (this check tries to install Vulkan packages when it runs)"
     rc, out, err = _run([
         "docker", "run", "--rm",
         "--device=/dev/dri",
         "--group-add", "video", "--group-add", "render",
-        "ubuntu:22.04",
+        "ubuntu:22.04"
+        "@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
         "bash", "-c",
         # apt-install Mesa Vulkan stack + run vulkaninfo summary. Cap
         # output so a verbose ICD enum doesn't blow our 300-char detail
@@ -308,15 +313,15 @@ def _check_vulkan_via_docker() -> CheckResult:
         if "permission denied" in joined or "no such device" in joined:
             return CheckResult("vulkan", "fail",
                 "Vulkan device passthrough failed — check render/video "
-                "group membership on the host",
+                "group membership on the host" + notice,
                 (err or out).strip()[:300])
         if "could not find any vulkan" in joined:
             return CheckResult("vulkan", "warn",
                 "Vulkan loader found no ICDs (no GPU drivers visible to "
-                "the container; lavapipe CPU fallback would still work)",
+                "the container; lavapipe CPU fallback would still work)" + notice,
                 (err or out).strip()[:300])
         return CheckResult("vulkan", "fail",
-            "vulkaninfo failed inside the test container",
+            "vulkaninfo failed inside the test container" + notice,
             (err or out).strip()[:300])
     # Pull a one-line summary out of vulkaninfo's `deviceName = ...` rows.
     devices = [ln.split("=")[-1].strip() for ln in out.splitlines()
@@ -324,10 +329,10 @@ def _check_vulkan_via_docker() -> CheckResult:
     if not devices:
         return CheckResult("vulkan", "warn",
             "vulkaninfo ran but no deviceName lines — Vulkan stack is "
-            "responsive but couldn't enumerate physical devices",
+            "responsive but couldn't enumerate physical devices" + notice,
             out.strip()[:200])
     summary = "; ".join(d[:60] for d in devices[:3])
-    return CheckResult("vulkan", "pass", f"[vulkan] {len(devices)} ICD(s): {summary}")
+    return CheckResult("vulkan", "pass", f"[vulkan] {len(devices)} ICD(s): {summary}" + notice)
 
 
 def _check_metal_native(atlas_root: Optional[str] = None) -> CheckResult:

@@ -91,10 +91,10 @@ sudo systemctl restart docker
 コンテナ内から GPU が見えることを確認します:
 ```bash
 # Docker
-docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 
 # Podman
-podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 ```
 
 ### `libnvidia-ml.so.1: cannot open shared object file`
@@ -108,7 +108,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
 
 **意味:** ホストには NVIDIA の*カーネルモジュール*がある（そのため `nvidia-smi` は動く）が、*ユーザー空間のドライバライブラリ*がコンテナツールキットの期待する場所にありません。RHEL/Rocky/Alma のミニマルインストールでは `nvidia-driver-cuda-libs` パッケージがデフォルトでは入りません。Debian/Ubuntu では通常、ドライバ更新後の古い `ldconfig` キャッシュが原因です。
 
-**修正手順** — 順番に試し、`docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi` が動いたら止めてください:
+**修正手順** — 順番に試し、`docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi` が動いたら止めてください:
 
 1. **ldconfig の更新 + docker の再起動:**
    ```bash
@@ -152,7 +152,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
    ```bash
    sudo mkdir -p /etc/cdi
    sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
-   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi
+   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
    ```
 
 `atlas-bootstrap.sh` スクリプトは現在、ステップ 1、2（RHEL/Rocky/Alma とサブスクリプションパスを自動判別）、4 を自動的に実行します。ステップ 3 は Debian/Ubuntu 上で、実行中のドライババージョンに合わせた `libnvidia-compute-NN` により自動処理されます。
@@ -271,14 +271,33 @@ docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml u
 
 ```bash
 docker login
-docker pull rocm/rocm-terminal:latest
+docker pull rocm/rocm-terminal:6.4@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014
 ```
 
-doctor の ROCm チェックは常に `rocm/rocm-terminal:latest` を使用します。`ATLAS_ROCM_TAG` が固定するのは llama-server の ROCm ビルドの*ビルドベース*イメージ（`rocm/dev-ubuntu-*`）であって、doctor のチェック用イメージではありません:
+doctor とインストーラーは、ROCm チェックにこのイメージを使用します。`ATLAS_ROCM_TAG` を設定しても、このイメージは変わりません。この設定は、推論を実行する llama-server の ROCm ビルドの*ビルドベース*イメージ（`rocm/dev-ubuntu-*`）を指定します:
 
 ```bash
 ATLAS_ROCM_TAG=6.2-complete docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml build llama-server
 ```
+
+### GPU チェック用イメージの更新
+
+`atlas doctor` と `scripts/atlas-bootstrap.sh` は、各 GPU チェック用イメージをバージョンとダイジェストで指定するため、どのユーザーでも同じイメージになります。doctor の Vulkan チェックは、実行時に Ubuntu のパッケージもインストールします。ダイジェストはこれらのパッケージを固定しないため、パッケージのバージョンは変わることがあります。
+
+ダイジェストを更新する手順:
+
+1. バージョン付きの各タグを調べます:
+
+   ```bash
+   docker buildx imagetools inspect nvidia/cuda:12.0.0-base-ubuntu22.04
+   docker buildx imagetools inspect rocm/rocm-terminal:6.4
+   docker buildx imagetools inspect ubuntu:22.04
+   ```
+
+2. プラットフォームを確認します。`Manifests` の一覧があるイメージでは `Platform` の行を読み、`unknown/unknown` は無視します。NVIDIA と Ubuntu のイメージには `linux/amd64` と `linux/arm64` が必要です。AMD のイメージには一覧がありません。`architecture`（`amd64`）と `os`（`linux`）を確認するには、`docker buildx imagetools inspect rocm/rocm-terminal:6.4 --format '{{json .Image}}'` を実行します。
+3. `Manifests` の一覧にあるダイジェストではなく、最上位の `Digest` をコピーします。
+4. 新しいダイジェストを `atlas/commands/doctor.py` に設定します。NVIDIA と AMD の場合は、`scripts/atlas-bootstrap.sh` と、4 つの `TROUBLESHOOTING.md` ガイド（`docs/guides/`、`docs/lang/ja/`、`docs/lang/ko/`、`docs/lang/zh-CN/`）のコマンドにも設定します。
+5. `python -m pytest tests/infrastructure/supply/test_dependency_pinning.py` を実行します。このテストは、doctor とインストーラーが同じイメージを使用することを確認します。
 
 ### 初回ビルドの失敗 (CUDA が見つからない)
 
