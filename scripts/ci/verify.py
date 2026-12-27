@@ -26,6 +26,7 @@ PROXY = "services/proxy/"
 DOCS = "docs/"
 INFRASTRUCTURE_SUITE = "tests/infrastructure"
 CONTRACTS_SUITE = "tests/contracts"
+E2E_SUITE = "tests/e2e"
 
 # Which gates of scripts/ci/production-readiness.py cover which changed files.
 # The two under "always" take a fraction of a second and guard the tree as a whole.
@@ -42,8 +43,8 @@ GATES_BY_PATH = (
 SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test",)),)
 # The pytest suites that cover a source folder. Slow suites run with --full.
 SUITES_BY_PATH = (
-    # Some tests of the infrastructure suite copy, import or read the atlas package.
-    ("atlas/", ("tests/atlas", INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
+    # Some tests of the infrastructure and end-to-end suites copy, import, run or read the atlas package.
+    ("atlas/", ("tests/atlas", INFRASTRUCTURE_SUITE, CONTRACTS_SUITE, E2E_SUITE)),
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
@@ -53,9 +54,9 @@ SUITES_BY_PATH = (
     (DOCS, (CONTRACTS_SUITE,)),
     # The tests of both suites read files under deploy/.
     ("deploy/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
-    (PROXY, ("tests/e2e",)),
+    (PROXY, (E2E_SUITE,)),
 )
-SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
+SLOW_SUITES = (INFRASTRUCTURE_SUITE, E2E_SUITE)
 # A test file that can read a page under docs/ has one of these texts: it names
 # the folder, or it lists all tracked files.
 DOCUMENT_READER_TEXTS = (DOCS, '"docs"', "ls-files")
