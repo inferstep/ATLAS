@@ -238,6 +238,7 @@ def _bootstrap_migrate(cwd, shell_owner=None):
               'log_info() { echo "INFO $*"; }\n'
               'log_ok() { echo "OK $*"; }\n'
               'log_warn() { echo "WARN $*"; }\n'
+              'run_as_target() { "$@"; }\n'
               + _bootstrap_function("env_file_value")
               + _bootstrap_function("migrate_legacy_ghcr_owner")
               + "migrate_legacy_ghcr_owner\n")

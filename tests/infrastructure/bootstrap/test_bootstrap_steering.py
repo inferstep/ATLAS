@@ -26,7 +26,8 @@ def test_host_gid_gives_the_number_or_else_the_name():
 def persist_backend(folder):
     functions = "\n".join(shell_function(name) for name in (
         "env_file_value", "set_env_file_value", "host_gid", "persist_backend_selection"))
-    subprocess.run(["bash", "-c", f"TARGET_USER=root\nGPU_VENDOR=amd\nlog_ok() {{ :; }}\n{functions}\npersist_backend_selection"],
+    stand_ins = 'log_ok() { :; }\nrun_as_target() { "$@"; }'
+    subprocess.run(["bash", "-c", f"TARGET_USER=root\nGPU_VENDOR=amd\n{stand_ins}\n{functions}\npersist_backend_selection"],
                    cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)}, check=True)
 
 

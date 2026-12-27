@@ -998,7 +998,13 @@ configure_rhel_extras() {
 # find KEY= at the start of a line in ./.env. Each other line keeps its text.
 # End the last line, so a step that appends a key does not join it to that line.
 # A file that needs no change is not written, so a read-only .env still works.
+# An older install through sudo left a .env of root: give it to the user first.
+# chown -h changes a link itself, not the file that the link names.
 prepare_env_file() {
+    if [[ "$(stat -c '%u' .env)" != "$TARGET_UID" ]]; then
+        $SUDO chown -h "$TARGET_UID:$TARGET_GID" .env \
+            || die ".env belongs to another user. Fix: sudo chown -h $TARGET_UID:$TARGET_GID .env, then run the script again."
+    fi
     local keys='ATLAS_[A-Z0-9_]+|COMPOSE_PROFILES|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV]'
     local tmp
     tmp=$(mktemp)
@@ -1107,7 +1113,7 @@ ensure_repo_and_env() {
         if [[ ! -f .env.example ]]; then
             die ".env.example not found — broken checkout?"
         fi
-        cp .env.example .env
+        run_as_target cp .env.example .env
         log_ok "Created .env from .env.example (edit ATLAS_MODELS_DIR if needed)"
     fi
 

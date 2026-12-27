@@ -13,6 +13,7 @@ import pytest
 STEPS = Path(__file__).resolve().parents[3] / "scripts" / "install" / "bootstrap-checkout-steps.sh"
 DEFAULT_LAYOUT = "ATLAS_CTX_SIZE=65536\n"
 LOGS = 'log_info() { echo "INFO $*"; }\nlog_ok() { echo "OK $*"; }\nlog_warn() { echo "WARN $*"; }\n'
+AS_TARGET = 'run_as_target() { "$@"; }\n'
 
 
 def function_text():
@@ -27,7 +28,7 @@ def run_step(folder, env_text, fit_status=0):
     stand_in = folder / "python3"
     stand_in.write_text(f'#!/bin/bash\necho "$*" >> python3.log\nexit {fit_status}\n', encoding="utf-8")
     stand_in.chmod(0o755)
-    script = "set -euo pipefail\n" + LOGS + function_text() + "size_engine_for_gpu\n"
+    script = "set -euo pipefail\n" + LOGS + AS_TARGET + function_text() + "size_engine_for_gpu\n"
     return subprocess.run(["bash", "-c", script], cwd=folder, env={"PATH": f"{folder}:/usr/bin:/bin"},
                           capture_output=True, text=True, timeout=20)
 

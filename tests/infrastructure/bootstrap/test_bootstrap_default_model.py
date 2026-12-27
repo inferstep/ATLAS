@@ -25,6 +25,7 @@ def select_model(folder):
         "log_info() { :; }",
         "log_ok() { :; }",
         'die() { echo "$*" >&2; exit 1; }',
+        'run_as_target() { "$@"; }',
         shell_function("env_file_value"),
         shell_function("set_env_file_value"),
         shell_function("ensure_default_model_selected"),
