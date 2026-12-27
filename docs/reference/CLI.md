@@ -533,6 +533,7 @@ Notes:
 - **Models dir resolution:** `--models-dir` flag → `ATLAS_MODELS_DIR` shell env → `ATLAS_MODELS_DIR` in the checkout's Docker `.env` → `<atlas_root>/models`. Relative `ATLAS_MODELS_DIR` values resolve against the ATLAS root (the compose deployment's frame of reference), not your cwd; a relative `--models-dir` resolves against your cwd.
 - **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is verified (SHA-256 when registered, size otherwise) and promoted in place; a `.part` that fails verification is deleted with retry guidance.
 - **`install <name> --require-fit`** stops before the download with exit code `1` when the model does not fit the graphics memory by estimate. It prints the memory that the model needs and the budget of the GPU. Both figures are estimates, not measurements. When no GPU memory is detected, the install continues. The one-command install uses this option.
+- **File name of `install --url`.** The name comes from the link or from `--file`. It can have letters, digits, spaces and the signs `. _ - + ( )`. It starts with a letter, a digit or an underscore, and it ends in `.gguf`. ATLAS refuses another name before the download, with exit code `1`.
 
 ---
 
