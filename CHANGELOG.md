@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### The first install checks the release images
+
+With `ATLAS_BOOTSTRAP_REF=vX.Y.Z` and cosign 3 or newer, the bootstrap checks the
+image signatures and stops when the check fails. Without a release, it says that
+nothing checks the install.
+
 ### Planned endpoint for 4.0.0
 
 ATLAS will provide an OpenAI Chat Completions endpoint between a coding client and a local model.

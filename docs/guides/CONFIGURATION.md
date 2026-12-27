@@ -314,7 +314,7 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 | `ATLAS_GPU_VENDOR` | (auto-detected) | Process-env override read by `atlas init` / `atlas tier` on multi-vendor hosts: `nvidia`, `amd`, `apple`, `intel`. Auto-detect picks the largest-VRAM GPU. Not read from `.env`. |
 | `ATLAS_API_KEY` | (unset) | The client key of the endpoint, which `atlas key` prints. `atlas chat` reads it, and runs `atlas key` when it is not set. The TUI reads it and does not start without it. |
 | `ATLAS_UPGRADE_PULL_TIMEOUT` | `3600` | Timeout (seconds) `atlas upgrade` allows for pulling the target images before the staged upgrade aborts and restores the previous release. |
-| `ATLAS_UPGRADE_SKIP_VERIFY` | (unset) | Set `1` to skip the keyless cosign signature verification `atlas upgrade` and `atlas rollback` run on each target image before applying (skipped, with a note, when `cosign` is not installed). |
+| `ATLAS_UPGRADE_SKIP_VERIFY` | (unset) | Set `1` to skip the keyless cosign signature verification that `atlas upgrade` and `atlas rollback` run on each target image before applying, and that `atlas-bootstrap.sh` runs before it installs a release (skipped, with a note, when `cosign` is not installed). |
 
 The CLI sends no generation parameters of its own; interactive generation runs through the endpoint (§ 2). The CLI and the endpoint send no stop sequences (the V3 service stops on four newlines) — llama-server applies the GGUF's own chat template (`--jinja`).
 
