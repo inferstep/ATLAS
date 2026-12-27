@@ -206,8 +206,8 @@ def _check_nvidia_via_docker() -> CheckResult:
     # Use the smallest CUDA base image available to keep the check fast.
     rc, out, err = _run([
         "docker", "run", "--rm", "--gpus", "all",
-        "nvidia/cuda:12.0.0-base-ubuntu22.04"
-        "@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d",
+        ("nvidia/cuda:12.0.0-base-ubuntu22.04"
+         "@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d"),
         "nvidia-smi", "--query-gpu=name", "--format=csv,noheader",
     ], timeout=120)
     if rc != 0:
@@ -239,8 +239,8 @@ def _check_amd_via_docker() -> CheckResult:
         "docker", "run", "--rm",
         "--device=/dev/kfd", "--device=/dev/dri",
         "--group-add", "video", "--group-add", "render",
-        "rocm/rocm-terminal:6.4"
-        "@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014",
+        ("rocm/rocm-terminal:6.4"
+         "@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014"),
         "rocm-smi", "--showproductname",
     ], timeout=180)  # +60s headroom for the first-time image pull (~2 GB)
     if rc != 0:
@@ -297,8 +297,8 @@ def _check_vulkan_via_docker() -> CheckResult:
         "docker", "run", "--rm",
         "--device=/dev/dri",
         "--group-add", "video", "--group-add", "render",
-        "ubuntu:22.04"
-        "@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+        ("ubuntu:22.04"
+         "@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f"),
         "bash", "-c",
         # apt-install Mesa Vulkan stack + run vulkaninfo summary. Cap
         # output so a verbose ICD enum doesn't blow our 300-char detail
