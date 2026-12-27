@@ -524,6 +524,7 @@ atlas model list                        # known models + install status
 atlas model recommend                   # best registry model for this hardware (tier probe + registry)
 atlas model install <name>              # download a registry model (SHA-256 verified)
 atlas model install --url <hf-gguf-url> # download an unregistered GGUF (drop-in / BYO)
+atlas model install --url <hf-gguf-url> --sha256 <hash> # the same, and check the file against its hash
 atlas model verify <name>               # re-hash an installed model against the registry
 atlas model remove <name>               # delete a model file from the models dir
 ```
@@ -531,7 +532,10 @@ atlas model remove <name>               # delete a model file from the models di
 Notes:
 
 - **Models dir resolution:** `--models-dir` flag → `ATLAS_MODELS_DIR` shell env → `ATLAS_MODELS_DIR` in the checkout's Docker `.env` → `<atlas_root>/models`. Relative `ATLAS_MODELS_DIR` values resolve against the ATLAS root (the compose deployment's frame of reference), not your cwd; a relative `--models-dir` resolves against your cwd.
-- **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is verified (SHA-256 when registered, size otherwise) and promoted in place; a `.part` that fails verification is deleted with retry guidance.
+- **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is checked and moved into place. With an expected SHA-256, only the hash decides. Without one, a size within 5 % of the reported total is enough. A size match shows a complete download, not correct bytes, so the result is `not verified`. A `.part` that fails the check is deleted with retry guidance.
+- **Hash results.** `verified (sha256)` means that the hash of the whole file matches the expected hash. `not verified` means that no such comparison passed. `atlas model list` marks each model that has `[no expected SHA256]`.
+- **`install --url <url> --sha256 <hash>`** takes the expected hash of an unregistered file: 64 hexadecimal digits, in either case. A download with another hash is removed, and the command exits with `1`. A registry model always uses its registry hash, so `--sha256` is refused with a model name.
+- **Existing files.** Without `--yes`, `install` compares an existing file with its expected hash, shows the result, leaves the file and exits with `1`. With `--yes`, it replaces the file only after the download passes its checks. `atlas init` and the one-command install check a model file before they use it again. They stop when the hash is wrong or the file cannot be read, and they leave the file as it is.
 - **`install <name> --require-fit`** stops before the download with exit code `1` when the model does not fit the graphics memory by estimate. It prints the memory that the model needs and the budget of the GPU. Both figures are estimates, not measurements. When no GPU memory is detected, the install continues. The one-command install uses this option.
 - **File name of `install --url`.** The name comes from the link or from `--file`. It can have letters, digits, spaces and the signs `. _ - + ( )`. It starts with a letter, a digit or an underscore, and it ends in `.gguf`. ATLAS refuses another name before the download, with exit code `1`.
 

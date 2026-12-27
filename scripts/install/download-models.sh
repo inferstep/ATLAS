@@ -88,6 +88,21 @@ for m in json.load(sys.stdin)["models"]:
 ' "$registry_name"
 }
 
+# Compares a file that is already present with its registry hash, and prints the
+# result. Fails on a mismatch or when the file cannot be read.
+check_present_model() {
+    PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 - "$1" <<'PY'
+import sys
+
+from atlas.commands import model_download, model_registry
+
+path = sys.argv[1]
+known = model_registry.by_model_file(path)
+expected = known.sha256 if known else None
+sys.exit(0 if model_download.existing_file_allows_use(path, expected, color=False) else 1)
+PY
+}
+
 main() {
     load_config
 
@@ -112,7 +127,12 @@ main() {
 
     if [[ -n "$model_file" && -f "$models_path/$model_file" ]]; then
         # Idempotent re-runs: bootstrap calls this on every install.
-        log_info "$model_file already present, skipping download"
+        log_info "$model_file already present, checking it"
+        if ! check_present_model "$models_path/$model_file"; then
+            log_error "The file was not changed. Correct or remove $models_path/$model_file,"
+            log_error "then run the install again."
+            return 1
+        fi
     elif [[ -n "${ATLAS_MODEL_URL:-}" ]]; then
         # Explicit URL wins — an unregistered / BYO model.
         log_info "Installing from ATLAS_MODEL_URL (unregistered model)"
@@ -147,7 +167,6 @@ main() {
         log_error "Model file not present after install: $models_path/${model_file:-?}"
         exit 1
     fi
-    log_info "Model verified: $model_file"
 
     # Default-model symlink. Relative target (both live in models_path) so the
     # link survives the directory being reached via a different path — e.g. a

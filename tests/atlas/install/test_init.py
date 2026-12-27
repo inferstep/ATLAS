@@ -9,15 +9,21 @@ it picks for each kind of GPU.
 import argparse
 import errno
 import grp
+import hashlib
 import json
 import os
 import stat
+from dataclasses import replace
 
 import pytest
 
 from atlas import compose, endpoint_key
-from atlas.commands import init, tier
+from atlas.commands import init, model_registry, tier
 from atlas.commands import key as key_command
+
+# A file of zeros, just over the 100 MiB that setup needs to see an installed model.
+SPARSE_MODEL_SIZE = 101 * 1024 * 1024
+SPARSE_MODEL_SHA256 = hashlib.sha256(bytes(SPARSE_MODEL_SIZE)).hexdigest()
 
 # The end of the output for each backend that runs the engine in Docker.
 NEXT_STEPS_WITH_DOCKER = (
@@ -1205,6 +1211,67 @@ def test_an_8_gb_card_asks_once_and_defaults_to_no(
     assert rc == expected_rc
     assert prompts == ["  Use gemma-4-12b-it-Q4_K_M? [y/N] "]
     assert (atlas_root / ".env").is_file() is files_written
+
+
+@pytest.mark.parametrize("expected_sha, expected_rc, result", [
+    pytest.param(SPARSE_MODEL_SHA256, 0, "  verified (sha256)", id="match"),
+    pytest.param("f" * 64, 1, "SHA256 mismatch", id="mismatch"),
+    pytest.param(None, 0, "  not verified", id="no-expected-hash"),
+])
+def test_an_installed_model_is_checked_before_its_reuse(
+        atlas_root, monkeypatch, capsys, model_install_calls, expected_sha, expected_rc, result):
+    entry = replace(model_registry.first_installable(), sha256=expected_sha)
+    monkeypatch.setattr(model_registry, "REGISTRY", [entry])
+    model_file = atlas_root / "models" / entry.model_file
+    model_file.parent.mkdir()
+    with model_file.open("wb") as stream:
+        stream.truncate(SPARSE_MODEL_SIZE)
+
+    rc = init.main(["--yes", "--no-color"])
+
+    assert rc == expected_rc
+    assert result in capsys.readouterr().out
+    assert model_install_calls == []
+    assert model_file.stat().st_size == SPARSE_MODEL_SIZE
+    assert (atlas_root / ".env").is_file() is (expected_rc == 0)
+
+
+def test_an_installed_model_that_cannot_be_read_stops_the_setup(
+        atlas_root, monkeypatch, capsys, model_install_calls):
+    model_file = atlas_root / "models" / model_registry.first_installable().model_file
+    model_file.parent.mkdir()
+    with model_file.open("wb") as stream:
+        stream.truncate(SPARSE_MODEL_SIZE)
+
+    def refuse(path):
+        raise PermissionError("permission denied")
+    monkeypatch.setattr(model_registry, "compute_sha256", refuse)
+
+    rc = init.main(["--yes", "--no-color"])
+
+    assert rc == 1
+    assert f"not verified: cannot read {model_file}: permission denied" in capsys.readouterr().out
+    assert model_install_calls == []
+    assert model_file.stat().st_size == SPARSE_MODEL_SIZE
+    assert not (atlas_root / ".env").exists()
+
+
+def test_a_dry_run_does_not_read_an_installed_model(atlas_root, monkeypatch, capsys):
+    model_file = atlas_root / "models" / model_registry.first_installable().model_file
+    model_file.parent.mkdir()
+    with model_file.open("wb") as stream:
+        stream.truncate(SPARSE_MODEL_SIZE)
+
+    def no_hashing(path):
+        raise AssertionError("a dry run must not read the model file")
+    monkeypatch.setattr(model_registry, "compute_sha256", no_hashing)
+
+    rc = init.main(["--yes", "--dry-run", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "Already installed" in out
+    assert "verified" not in out
 
 
 def test_skip_download_writes_the_settings_on_an_8_gb_card(atlas_root, monkeypatch, capsys, model_install_calls):

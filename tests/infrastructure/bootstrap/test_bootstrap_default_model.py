@@ -1,8 +1,13 @@
-"""The default model of the one-command install: its selection, and the stop when it does not fit."""
+"""The default model of the one-command install: its selection, the stop when it does not fit,
+and the check of a file that is already present."""
+import hashlib
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from atlas.commands import model_registry
 
@@ -77,3 +82,50 @@ def test_the_default_model_is_not_downloaded_on_an_8_gb_card(tmp_path):
     assert result.returncode == 1
     assert "most likely does not fit" in result.stdout
     assert list(models_dir.rglob("*.gguf")) == []
+
+
+@pytest.mark.parametrize("model_file, content, readable, expected_rc, result, link", [
+    pytest.param("registered.gguf", b"right bytes", True, 0,
+                 "verified (sha256)", "registered.gguf", id="match"),
+    pytest.param("registered.gguf", b"wrong bytes", True, 1,
+                 "SHA256 mismatch", "earlier.gguf", id="mismatch"),
+    pytest.param("registered.gguf", b"right bytes", False, 1,
+                 "not verified: cannot read", "earlier.gguf", id="unreadable",
+                 marks=pytest.mark.skipif(os.geteuid() == 0, reason="root can read a file of any mode")),
+    pytest.param("mine.gguf", b"my bytes", True, 0,
+                 "not verified: no expected SHA256", "mine.gguf", id="no-expected-hash"),
+])
+def test_a_present_model_is_checked_before_the_default_link_changes(
+        tmp_path, model_file, content, readable, expected_rc, result, link):
+    # A copy of the installer whose registry expects the hash of a few test bytes.
+    checkout = tmp_path / "checkout"
+    shutil.copytree(ROOT / "atlas", checkout / "atlas", ignore=shutil.ignore_patterns("__pycache__"))
+    (checkout / "docker-compose.yml").write_text("")
+    script = checkout / "scripts" / "install" / "download-models.sh"
+    script.parent.mkdir(parents=True)
+    shutil.copy(DOWNLOAD_MODELS, script)
+    default = model_registry.for_tier("medium")
+    registry = checkout / "atlas" / "commands" / "model_registry.py"
+    registry.write_text(registry.read_text()
+                        .replace(default.model_file, "registered.gguf")
+                        .replace(default.sha256, hashlib.sha256(b"right bytes").hexdigest()))
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    present = models_dir / model_file
+    present.write_bytes(content)
+    present.chmod(0o600 if readable else 0)
+    default_link = models_dir / "default.gguf"
+    default_link.symlink_to("earlier.gguf")
+    closed_port = "http://127.0.0.1:9"  # a defect must not start a download
+    env = {**os.environ, "ATLAS_MODELS_DIR": str(models_dir), "ATLAS_MODEL_FILE": model_file,
+           "ATLAS_MODEL_NAME": model_file.removesuffix(".gguf"),
+           "HTTPS_PROXY": closed_port, "https_proxy": closed_port}
+
+    run = subprocess.run(["bash", str(script)], cwd=checkout, env=env,
+                         capture_output=True, text=True, timeout=60)
+
+    assert run.returncode == expected_rc, run.stdout + run.stderr
+    assert result in run.stdout
+    assert os.readlink(default_link) == link
+    present.chmod(0o600)
+    assert present.read_bytes() == content
