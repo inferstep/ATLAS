@@ -29,6 +29,31 @@ When the state is not `ready`, the next line tells you to run `atlas doctor`.
 The command list comes after it. The exit status is 0 in each case, with a
 terminal, with a pipe and with no input.
 
+## The ATLAS checkout
+
+A folder is an ATLAS checkout when it holds these two paths:
+
+- the file `docker-compose.yml`
+- the folder `services/proxy`
+
+`atlas compose`, `doctor`, `tier fit`, `model`, `onboard`, `upgrade`, `rollback`, `diagnostics` and `config` find the checkout automatically.
+The bare `atlas` command and the default service token use the same checkout. The search has two steps:
+
+1. The checkout that holds the installed `atlas` package. An editable install (`pip install -e .`) always uses its own checkout, and `ATLAS_ROOT` cannot change it.
+2. The checkout that `ATLAS_ROOT` names. Use it when the package is installed outside a checkout.
+
+```bash
+export ATLAS_ROOT="$HOME/ATLAS"
+atlas compose ps
+```
+
+Set `ATLAS_ROOT` in the shell to the absolute path of the checkout. ATLAS does not search the parent folders of this path, and a value in `.env` has no effect.
+The working folder has no effect on this search. If both steps find no checkout, a command that needs one stops with exit status 1.
+`atlas --help`, `atlas --version`, the bare `atlas` command and commands with an explicit file still work.
+
+`atlas init`, `key`, `serve` and `connect` do not use this search. Run them in the checkout or in a folder below it.
+`atlas record` also uses the working folder. Outside a checkout, it reads the saved turns in your home folder.
+
 ## The terminal interface
 
 `atlas-tui` is an optional debug tool for the endpoint. It shows the stages

@@ -8,36 +8,19 @@ importing each other.
 """
 
 import os
-from typing import Optional
 
 from atlas import compose as compose_config
-
-
-def checkout_root(start: str) -> Optional[str]:
-    """The nearest checkout that contains start."""
-    cur = os.path.abspath(start)
-    while True:
-        if os.path.isfile(os.path.join(cur, "docker-compose.yml")):
-            return cur
-        parent = os.path.dirname(cur)
-        if parent == cur:
-            return None
-        cur = parent
-
-
-def atlas_root() -> str:
-    """The repo root (the directory holding docker-compose.yml). Resolved from
-    this file first so commands work from any cwd, then by walking up from the
-    cwd; falls back to the cwd.
-    """
-    return checkout_root(os.path.dirname(__file__)) or checkout_root(os.getcwd()) or os.getcwd()
-
+from atlas.checkout import NoCheckout, atlas_root
 
 # The compose .env at the resolved repo root. It is the Docker deployment's
 # source of truth, so the model/dir checks below reflect what is actually
 # configured even when the shell doesn't export ATLAS_MODEL_FILE. Parsing
 # lives in compose.read_env_file — one .env parser for the whole CLI.
-_ENV = compose_config.read_env_file(atlas_root())
+# Without a checkout, the shell environment and the defaults apply.
+try:
+    _ENV = compose_config.read_env_file(atlas_root())
+except NoCheckout:
+    _ENV = {}
 
 
 def _env_int(name: str, default: int) -> int:

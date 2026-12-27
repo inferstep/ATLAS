@@ -102,6 +102,7 @@ def test_a_present_model_is_checked_before_the_default_link_changes(
     checkout = tmp_path / "checkout"
     shutil.copytree(ROOT / "atlas", checkout / "atlas", ignore=shutil.ignore_patterns("__pycache__"))
     (checkout / "docker-compose.yml").write_text("")
+    (checkout / "services" / "proxy").mkdir(parents=True)
     script = checkout / "scripts" / "install" / "download-models.sh"
     script.parent.mkdir(parents=True)
     shutil.copy(DOWNLOAD_MODELS, script)

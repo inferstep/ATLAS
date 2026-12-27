@@ -15,6 +15,8 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
 
+from atlas.checkout import NoCheckout, atlas_root as _resolve_root
+
 
 # Backend -> the overlay file(s) layered on top of docker-compose.yml, in
 # merge order. Most backends add a single overlay; the GPU-less CPU path
@@ -57,10 +59,10 @@ def service_port(
     port = env.get(port_key)
     if not port:
         if values is None:
-            # Function-local: atlas.env imports this module, so the repo-root
-            # resolver can only be reached lazily from here.
-            from atlas.env import atlas_root as _resolve_root
-            values = read_env_file(atlas_root or _resolve_root())
+            try:
+                values = read_env_file(atlas_root or _resolve_root())
+            except NoCheckout:
+                values = {}
         port = values.get(port_key)
     return port or default_port
 

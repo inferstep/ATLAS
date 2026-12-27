@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from atlas import compose
-from atlas.env import checkout_root
+from atlas.checkout import checkout_root
 from atlas.events import EventError, parse_envelope
 
 _FORMAT = json.loads(files("atlas").joinpath("debug_format.schema.json").read_text(encoding="utf-8"))

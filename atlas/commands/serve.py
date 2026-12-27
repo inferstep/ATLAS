@@ -17,7 +17,7 @@ import time
 
 from atlas import compose, config_schema, endpoint_key
 from atlas.commands import connect
-from atlas.env import checkout_root
+from atlas.checkout import checkout_root
 
 ENDPOINT = "atlas-endpoint"
 V3 = "v3-service"

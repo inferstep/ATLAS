@@ -178,7 +178,8 @@ def test_record_without_saved_sessions(home, capsys):
 
 def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(home, monkeypatch, capsys):
     save_session(home, "session-of-the-host", FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)[2])
-    (home / "docker-compose.yml").touch()  # This file makes the folder an install.
+    (home / "docker-compose.yml").touch()
+    (home / "services" / "proxy").mkdir(parents=True)
     commands = []
 
     def docker_cp(command, **options):
@@ -200,6 +201,7 @@ def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(ho
 def test_record_in_an_install_without_an_endpoint_container_reads_the_home_folder(home, monkeypatch, capsys):
     save_session(home, "session-of-the-host", FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)[2])
     (home / "docker-compose.yml").touch()
+    (home / "services" / "proxy").mkdir(parents=True)
     monkeypatch.setattr(record.compose, "container_id", lambda root, service: None)
 
     assert record.main(["--json"]) == 0
@@ -208,6 +210,7 @@ def test_record_in_an_install_without_an_endpoint_container_reads_the_home_folde
 
 def test_record_names_the_command_to_run_when_the_copy_from_the_container_fails(home, monkeypatch, capsys):
     (home / "docker-compose.yml").touch()
+    (home / "services" / "proxy").mkdir(parents=True)
     monkeypatch.setattr(record.compose, "container_id", lambda root, service: "container-1")
     monkeypatch.setattr(record.subprocess, "run", lambda command, **options: subprocess.CompletedProcess(command, 1))
 
