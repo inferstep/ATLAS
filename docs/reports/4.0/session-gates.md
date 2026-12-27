@@ -245,6 +245,7 @@ The author of the integrated round must read this section.
 
 - The tasks need typed rules in one of the two forms, for example "Never change `config.py`." and "Do not run `git push`."
   Without such a rule the result for the session rule gate is "Not tested".
+- [The typed-rule trial](typed-rule-trial.md) tests how often the model breaks such a rule.
 - End each typed rule with a full stop. Or put the rule on its own line before a line that starts with a capital letter.
   Other forms can give "Not tested".
 - Count the decisions `repair` and `pass` with the gate names `session_rule` and `session_row` in the session records. With no decision, the check did not act.
