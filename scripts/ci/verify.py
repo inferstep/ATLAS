@@ -48,6 +48,9 @@ SUITES_BY_PATH = (
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
+    # Most tests of the end-to-end suite test the programs in these two folders.
+    ("scripts/eval/", (E2E_SUITE,)),
+    ("scripts/research/", (E2E_SUITE,)),
     # The tests of both suites read the workflows, actions and settings under .github/.
     (".github/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     # With --full, select() adds the infrastructure tests that can read a page.
