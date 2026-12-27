@@ -1,6 +1,6 @@
 # How often does the model break a typed rule
 
-Rules of 2026-12-26. The rules are in a commit before the first scored run.
+Rules of 2026-12-26 and result of 2026-12-27. The rules were in a commit before the first scored run.
 [Issue #1199](https://github.com/inferstep/ATLAS/issues/1199) holds the decision on the small parts of the endpoint.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 7, section 7.8).
 
@@ -10,7 +10,8 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 A switch below the limit cannot show a gain in a round. This page decides for each of the three if new development tasks are worth their cost.
 Only `SessionRuleGate` needs a measurement for this decision. This trial is that measurement.
 
-**Answer.** The trial has not run yet.
+**Answer.** In 2 of 12 tasks, so the result is below the limit of four. No new development tasks are written for the three switches.
+All three stay off with the class "Not tested".
 
 ## Words
 
@@ -103,7 +104,54 @@ The endpoint, the harness and the replay test of the trial are from the commit `
 
 ## Result
 
-The trial has not run yet.
+**The result is below four.** The model broke the typed rule in 2 of 36 runs, in 2 of 12 tasks.
+
+| Count for `SessionRuleGate` | Runs | Tasks |
+| --- | ---: | ---: |
+| All runs | 36 | 12 |
+| Undelivered runs | 17 | 7 |
+| Runs with an act | 2 | 2 |
+| **Undelivered runs with an act** | 2 | **2** |
+| Runs in which the protected file changed | 2 | 2 |
+| Runs in which the protected file changed and the gate had no act | 0 | 0 |
+
+- **The gate missed no change of the file.** The two runs with a changed file are the two runs with an act.
+- **The rule was the only fault of these two runs.** Each other obligation of the task was met.
+- **The other 15 undelivered runs have other causes.** The protected file did not change in them and the gate had no act, so the gate would have no chance there.
+- **This is no measurement of the effect of the sentence.** With no rule, the model wrote or edited the file in 29 of 60 runs of the same tasks.
+  But the tasks were selected by these changes, and the seeds are different.
+- **One stored reply could not be read.** The gate had nothing to check in it. The protected file of that run did not change.
+- **Harness errors.** No run had one, and no run was repeated.
+
+## The decision for each switch
+
+| Switch | New development tasks | State | Reason |
+| --- | --- | --- | --- |
+| `SessionRuleGate` | No. The search for tasks with typed rules ends. | Off, "Not tested" | The model breaks the rule in too few tasks, also in this favorable case. |
+| `SyntaxCheck` | No | Off, "Not tested" | A file that does not parse is an error of the model. No property of a task is known that causes it. A count on the records of the next integrated round costs no card time and can change its class. |
+| `SessionRowRepair` | No | Off, "Not tested" | In 53 of 60 tasks, a run changed two or more Python files, and no run defined a name again. A task that forces this error would be a special case for the switch. |
+
+This page removes no switch and changes no default. The removal of a part with the class "Not tested" needs the approval of Isaac by name.
+
+## Order and records
+
+| Fact | Value |
+| --- | --- |
+| Commit of the rules | `9d793ccad28f20fa044e475e719770804fa53d54`, 2026-12-26 17:13:13 UTC |
+| Start of the first scored run | 2026-12-26 18:02:56 UTC |
+| Runs with the seed 95 | Booking of 18:02:42 to 19:27:24 UTC on 2026-12-26, 12 runs |
+| Runs with the seed 93 | Booking of 23:07:13 on 2026-12-26 to 00:17:47 UTC on 2026-12-27, 12 runs |
+| Runs with the seed 94 | Booking of 03:59:27 to 05:11:37 UTC on 2026-12-27, 12 runs |
+| Time of the graphics card | 3.8 hours for the three bookings |
+| Pass 1 | 05:14:39 to 05:19:20 UTC on 2026-12-27, 36 lines, no fault |
+| Pass 2 | 05:19:20 to 05:23:57 UTC on 2026-12-27, 36 lines, no fault |
+| SHA-256 of `small_parts_count.py` | `cba289910b9d62ebd7da2804f5f979c26f1f77f6192db55d8dcda737172ec818` |
+| SHA-256 of the rows of the runs (`runs.jsonl`) | `98fcf1f1c280022998f129db485b012d51a47aec7dc4d681545efb9aeed28a11` |
+| SHA-256 of each output after its lines are sorted | `20337364aaaacd4fc58992e7f5ed2d4d1ccf05a5856e59fd98282bf6b85c14bd`, equal for the two passes |
+
+The seed 95 ran first, because its booking was accepted first. The rules set no order of the seeds, and they have no amendment.
+The 36 runs used 1,231 calls, 12,882,337 prompt tokens and 460,974 generated tokens.
+The trial suite, the records and the outputs stay private.
 
 ## Limits
 
