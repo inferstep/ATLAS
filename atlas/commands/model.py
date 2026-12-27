@@ -16,8 +16,9 @@ Implementation notes:
 - **PC-056.1 hardening:**
     * SHA256 is computed during the chunk loop (hashlib.sha256.update)
       and verified against the registered hash after the download
-      completes. Mismatch = delete file + exit 1. Skipped when registry
-      has no expected SHA, with a warning printed.
+      completes. Mismatch = delete the .part + exit 1. Without an expected
+      SHA the download finishes and the result says "not verified".
+    * `--url` takes an optional expected hash with --sha256.
     * Resume is supported by default. If `<target>.part` exists, the
       next install picks up from `len(.part)` via `Range: bytes=N-`,
       verifies the server returns 206 Partial Content, and appends.
@@ -36,6 +37,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -55,7 +57,7 @@ from atlas.commands.model_registry import Model
 from atlas.commands.model_download import (
     _build_request, _finish_part, _fold_part_into_hash, _human_bytes,
     _print_http_error, _print_range_ignored, _print_unexpected_range_status,
-    _resume_point, _total_size,
+    _resume_point, _total_size, existing_file_allows_use,
 )
 
 
@@ -151,6 +153,8 @@ def _emit_list_table(models: List[Model], models_dir: str, color: bool) -> None:
 def _emit_list_model(m: Model, models_dir: str, have_token: bool, color: bool) -> None:
     installed = model_registry.is_installed(m, models_dir)
     inst_marker = _list_install_marker(m, installed, have_token, color)
+    if m.sha256 is None:
+        inst_marker += f"  {YELL if color else ''}[no expected SHA256]{RESET if color else ''}"
     name_col = f"{BOLD}{m.name}{RESET}" if color else m.name
     _safe_print(f"  {name_col}")
     _safe_print(f"      tier: {m.tier:6s}  size: {m.model_size_gb:5.1f} GB  "
@@ -292,9 +296,9 @@ def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Mod
     """--url: an UNREGISTERED model, as a registry entry of its own. Returns
     (model, models_dir); None after printing that the URL names no .gguf file."""
     # --url: install an UNREGISTERED model (drop-in / BYO). Synthesize a
-    # registry entry with no SHA pin; the registry lookup below is
-    # bypassed. The download path handles
-    # sha256=None (skips verification) and model_size_gb=0.0 (uses the
+    # registry entry whose only expected hash is --sha256; the registry
+    # lookup below is bypassed. The download path handles
+    # sha256=None (not verified) and model_size_gb=0.0 (uses the
     # Content-Length header for progress). See docs/guides/CONFIGURATION.md
     # "Adding your own model".
     from urllib.parse import urlparse, unquote
@@ -306,11 +310,13 @@ def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Mod
         return None
     m = Model(name=fname.rsplit(".", 1)[0], tier="unknown", model_file=fname,
               model_display=fname, model_size_gb=0.0,
-              download_url=args.url, sha256=None,
+              download_url=args.url, sha256=args.sha256,
               notes="unregistered (installed via --url)")
     models_dir = _resolve_models_dir(args.models_dir)
-    _safe_print(f"  {YELL if color else ''}Unregistered model (--url): no "
-                f"SHA pin.{RESET if color else ''}")
+    hash_note = ("the download must match the given SHA256" if m.sha256
+                 else "no expected SHA256. Give it with --sha256 to check the download")
+    _safe_print(f"  {YELL if color else ''}Unregistered model (--url): "
+                f"{hash_note}.{RESET if color else ''}")
     _safe_print("  After download: set ATLAS_MODEL_FILE + ATLAS_MODEL_NAME "
                 "in .env, then run `atlas onboard` to finish (rebuild check). "
                 "See docs/guides/CONFIGURATION.md \"Adding your own model\".")
@@ -347,6 +353,10 @@ def _passes_fit_gate(m: Model, color: bool) -> bool:
 def _model_from_registry(args: argparse.Namespace, color: bool) -> Optional[Tuple[Model, str]]:
     """A registry model by name. Returns (model, models_dir); None after
     printing why it cannot be installed."""
+    if args.sha256 is not None:
+        _safe_print(f"  {RED if color else ''}--sha256 needs --url. A registry model "
+                    f"always uses its registry hash.{RESET if color else ''}")
+        return None
     if not args.name:
         _safe_print(f"  {RED if color else ''}Provide a registry model name "
                     f"or --url.{RESET if color else ''}")
@@ -420,11 +430,13 @@ def _enough_free_disk(m: Model, models_dir: str, color: bool) -> bool:
 def _target_ready(args: argparse.Namespace, m: Model, models_dir: str, target: str,
                   color: bool) -> bool:
     """True when the download may go to target: no file to overwrite without
-    --yes, a models dir that exists, and room on its disk."""
+    --yes, a models dir that exists, and room on its disk. An existing file is
+    compared with its expected hash, so the user can decide on --yes."""
     # Confirm before clobbering an existing file.
     if os.path.exists(target) and not args.yes:
         cur = model_registry.installed_size_gb(m, models_dir) or 0.0
         _safe_print(f"  Target file already exists: {target} ({cur:.1f} GB)")
+        existing_file_allows_use(target, m.sha256, color)
         _safe_print(f"  Re-download will overwrite it. Pass `--yes` to "
                     f"proceed, or `atlas model remove {m.name}` first.")
         return False
@@ -603,10 +615,9 @@ def _stream_download(m: Model, target: str, color: bool,
     SHA verification:
       - hashlib.sha256.update() runs alongside file.write() during the
         chunk loop. After download completes, hexdigest() is compared
-        to model.sha256. Mismatch deletes the file and returns 1.
+        to model.sha256. Mismatch deletes the .part and returns 1.
       - When model.sha256 is None (no expected hash), we skip the
-        comparison and print a warning so users know integrity wasn't
-        verified end-to-end.
+        comparison and print "not verified".
 
     HF auth:
       - HF_TOKEN env var (or HUGGING_FACE_HUB_TOKEN as alt spelling) is
@@ -737,18 +748,18 @@ def _stream_download_locked(m: Model, target: str, tmp: str, chunk: int,
 def _finalize_complete_part(m: Model, tmp: str, target: str,
                              range_start: int, h: "hashlib._Hash",
                              e: "urllib.error.HTTPError", color: bool) -> int:
-    """HTTP 416 on resume: the .part already spans the whole file. Verify
-    it (SHA256 when the registry pins one, otherwise the total from the
+    """HTTP 416 on resume: the .part already spans the whole file. Check
+    it (its expected SHA256 when there is one, otherwise the total from the
     416's Content-Range header) and promote it via os.replace. A .part that
-    can't be verified — failing SHA256, or with neither a SHA256 pin nor a
-    Content-Range to check against — is deleted with retry guidance rather
-    than promoted, so a corrupt or mismatched part is never finalized."""
-    green, red, reset = (GREEN, RED, RESET) if color else ("", "", "")
-    verified, how = _complete_part_proof(m, h, range_start,
+    fails the check, or has neither to compare with, is deleted with retry
+    guidance rather than promoted. A size match accepts the .part, but it
+    does not verify the bytes, and the result says so."""
+    green, yellow, red, reset = (GREEN, YELL, RED, RESET) if color else ("", "", "", "")
+    accepted, how = _complete_part_proof(m, h, range_start,
                                          _content_range_total(e))
 
-    if not verified:
-        detail = how or "no SHA256 pin or Content-Range header to verify against"
+    if not accepted:
+        detail = how or "no expected SHA256 or Content-Range header to compare with"
         _safe_print(f"  {red}Server reports the download "
                     f"is complete (HTTP 416), but the existing .part could "
                     f"not be verified ({detail}).{reset}")
@@ -766,8 +777,9 @@ def _finalize_complete_part(m: Model, tmp: str, target: str,
     except OSError as replace_err:
         _safe_print(f"  {red}Failed to move into place: {replace_err}{reset}")
         return 1
-    _safe_print(f"  {green}Download was already complete "
-                f"(verified via {how}).{reset} "
+    result = (f"{green}verified (sha256){reset}" if m.sha256
+              else f"{yellow}not verified{reset} (only the size matches)")
+    _safe_print(f"  Download was already complete: {result}. "
                 f"{_human_bytes(range_start)} moved into place.")
     return 0
 
@@ -789,17 +801,17 @@ def _content_range_total(e: "urllib.error.HTTPError") -> Optional[int]:
 
 def _complete_part_proof(m: Model, h: "hashlib._Hash", range_start: int,
                          total: Optional[int]) -> Tuple[bool, str]:
-    """Returns (verified, the proof that was tried). The proof is "" when
+    """Returns (accepted, the proof that was tried). The proof is "" when
     there was none to try."""
     # Decide whether the on-disk .part is trustworthy enough to promote.
     # Two accepted proofs, in priority order:
-    #   1. SHA256 match, when the registry pins one. Authoritative — if a
-    #      hash is registered it ALONE decides, and a mismatch deletes the
+    #   1. SHA256 match, when there is an expected hash (from the registry or
+    #      --sha256). Authoritative: it ALONE decides, and a mismatch deletes the
     #      .part rather than falling back to a weaker size check (otherwise a
     #      corrupt part whose size happens to line up would be promoted).
     #   2. A Content-Range total from the 416 response that the .part size
-    #      matches within the existing tolerance. Used only when no SHA256 is
-    #      registered (BYO / --url models).
+    #      matches within the existing tolerance. Used only without an
+    #      expected SHA256. It shows a complete file, not correct bytes.
     # When NEITHER proof is available (no SHA256 and no Content-Range), we
     # cannot tell a complete download from a corrupt or mismatched .part —
     # e.g. the user re-ran with a different --url or a smaller file under the
@@ -970,6 +982,13 @@ def _emit_remove(args: argparse.Namespace, color: bool) -> int:
 _MODELS_DIR_HELP = "override ATLAS_MODELS_DIR"
 
 
+def _sha256_argument(text: str) -> str:
+    """The --sha256 value in lowercase; argparse reports any other text."""
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", text):
+        raise argparse.ArgumentTypeError("must be exactly 64 hexadecimal digits")
+    return text.lower()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """The `atlas model` parser, with one subparser per subcommand."""
     parser = argparse.ArgumentParser(
@@ -1000,9 +1019,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="registry model name (see `atlas model list`); omit when using --url")
     p_inst.add_argument("--url", default=None,
         help="direct download URL for an UNREGISTERED model (e.g. a HuggingFace "
-             "resolve/main/*.gguf link). Skips the registry + SHA pin; pair with "
-             "--file to set the on-disk name. See docs/guides/CONFIGURATION.md "
-             "\"Adding your own model\".")
+             "resolve/main/*.gguf link). Skips the registry; pair with "
+             "--file to set the on-disk name and --sha256 to check the download. "
+             "See docs/guides/CONFIGURATION.md \"Adding your own model\".")
+    p_inst.add_argument("--sha256", type=_sha256_argument, default=None,
+        help="expected SHA256 of the --url file, 64 hexadecimal digits. Without "
+             "it, the download is not verified")
     p_inst.add_argument("--file", default=None,
         help="on-disk filename for --url installs (default: basename of the URL)")
     p_inst.add_argument("--dry-run", action="store_true",
@@ -1011,7 +1033,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="stop with exit code 1 before the download when the registry "
              "model does not fit the graphics memory by estimate")
     p_inst.add_argument("--yes", action="store_true",
-        help="overwrite existing file without prompt")
+        help="replace an existing file. Without it, the install compares the "
+             "file with its expected SHA256, leaves it and stops")
     p_inst.add_argument("--no-resume", action="store_true",
         help="ignore any existing .part file and start the download "
              "from byte 0 (default: resume from .part if present)")

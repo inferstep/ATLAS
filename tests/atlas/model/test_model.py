@@ -17,7 +17,10 @@ mocked filesystem state:
 """
 
 import dataclasses
+import hashlib
 import json
+import urllib.error
+import urllib.request
 from typing import Optional
 
 import pytest
@@ -183,6 +186,26 @@ def test_list_status_precedence_and_table_output(
         f"  {dim}Run `atlas model install <name>` to download.{reset}\n")
 
 
+@pytest.mark.parametrize("on_disk, status", [(False, "(no download URL)"), (True, "installed")])
+def test_list_marks_an_entry_without_an_expected_hash(tmp_path, monkeypatch, capsys, on_disk, status):
+    if on_disk:
+        with (tmp_path / "Qwen3.5-7B-Q4_K_M.gguf").open("wb") as stream:
+            stream.truncate(101 * 1024 * 1024)
+
+    def no_hashing(path):
+        raise AssertionError("the list must not read a model file")
+    monkeypatch.setattr(model_registry, "compute_sha256", no_hashing)
+
+    rc = model.main(["list", "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    lines = capsys.readouterr().out.splitlines()
+    without_hash = lines[lines.index("  Qwen3.5-7B-Q4_K_M") + 1]
+    with_hash = lines[lines.index("  Qwen3.5-9B-Q6_K") + 1]
+    assert without_hash.endswith(f"{status}  [no expected SHA256]")
+    assert "SHA256" not in with_hash
+
+
 @pytest.mark.parametrize("installed,size,size_note", [
     pytest.param(True, 1.0, False, id="same-size"),
     pytest.param(False, 0.1, False, id="incomplete-file"),
@@ -303,30 +326,96 @@ def test_install_dry_run_for_supported_model_prints_url(tmp_path, capsys):
     assert "SHA256" in out  # 9B has a verified sha256
 
 
-def test_install_refuses_overwrite_without_yes(tmp_path, capsys):
-    """If the target file already exists, refuse without --yes."""
-    p = tmp_path / "Qwen3.5-9B-Q6_K.gguf"
-    with open(p, "wb") as f:
-        f.seek(7 * 1024 ** 3)  # 7 GB sparse file
-        f.write(b"\0")
-    rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 1
+@pytest.mark.parametrize("flags", [["--no-color"], []], ids=["plain", "color"])
+@pytest.mark.parametrize("expected_sha, result", [
+    pytest.param(hashlib.sha256(b"model bytes").hexdigest(), "verified (sha256)", id="match"),
+    pytest.param("f" * 64, "SHA256 mismatch", id="mismatch"),
+    pytest.param(None, "not verified", id="no-expected-hash"),
+])
+def test_install_refuses_overwrite_without_yes_and_shows_the_hash_result(
+        tmp_path, monkeypatch, capsys, expected_sha, result, flags):
+    _patched_9b(monkeypatch, expected_sha)
+    target = tmp_path / "Qwen3.5-9B-Q6_K.gguf"
+    target.write_bytes(b"model bytes")
+    requests = []
+    _install_with_fake_urlopen(monkeypatch, body=b"", captured=requests)
+    monkeypatch.setattr(model.sys.stdout, "isatty", lambda: True)
+
+    rc = model.main(["install", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path), *flags])
+
     out = capsys.readouterr().out
+    assert rc == 1
     assert "already exists" in out
+    assert result in out
     assert "--yes" in out
+    assert target.read_bytes() == b"model bytes"
+    assert requests == []
+
+
+def test_install_shows_that_the_existing_target_cannot_be_read(tmp_path, monkeypatch, capsys):
+    target = tmp_path / "Qwen3.5-9B-Q6_K.gguf"
+    target.mkdir()  # a folder has no bytes to read
+    requests = []
+    _install_with_fake_urlopen(monkeypatch, body=b"", captured=requests)
+
+    rc = model.main(["install", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path), "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert f"not verified: cannot read {target}" in out
+    assert "--yes" in out
+    assert target.is_dir()
+    assert requests == []
 
 
 def test_install_url_makes_an_entry_of_its_own_for_an_unregistered_gguf(tmp_path, capsys):
-    """--url: the file name comes from the URL, the entry carries no SHA pin,
-    and the file goes to --models-dir."""
+    """--url: the file name comes from the URL, the entry carries no expected
+    hash, and the file goes to --models-dir."""
     rc = model.main(["install", "--url", "https://models.example.test/org/My-Model-Q4_K_M.gguf",
                      "--models-dir", str(tmp_path), "--dry-run", "--no-color"])
     out = capsys.readouterr().out
     assert rc == 0
-    assert "Unregistered model (--url): no SHA pin" in out
+    assert "Unregistered model (--url): no expected SHA256" in out
     assert f"Target: {tmp_path / 'My-Model-Q4_K_M.gguf'}" in out
     assert "SHA256:" not in out
+
+
+def test_install_url_dry_run_shows_the_expected_hash_and_claims_no_check(tmp_path, capsys):
+    rc = model.main(["install", "--url", "https://models.example.test/mine.gguf", "--sha256", "AB" * 32,
+                     "--models-dir", str(tmp_path), "--dry-run", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert f"SHA256: {'ab' * 32}" in out
+    assert "verified" not in out
+
+
+@pytest.mark.parametrize("value", ["", "a" * 63, "a" * 65, "g" * 64, "a" * 64 + "\n", "sha256:" + "a" * 64])
+def test_install_url_refuses_a_malformed_sha256(tmp_path, monkeypatch, capsys, value):
+    requests = []
+    _install_with_fake_urlopen(monkeypatch, body=b"", captured=requests)
+
+    with pytest.raises(SystemExit) as stop:
+        model.main(["install", "--url", "https://models.example.test/mine.gguf", "--sha256", value,
+                    "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert stop.value.code == 2
+    assert "--sha256: must be exactly 64 hexadecimal digits" in capsys.readouterr().err
+    assert requests == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_install_by_name_refuses_a_sha256(tmp_path, monkeypatch, capsys):
+    requests = []
+    _install_with_fake_urlopen(monkeypatch, body=b"", captured=requests)
+
+    rc = model.main(["install", "Qwen3.5-9B-Q6_K", "--sha256", "a" * 64,
+                     "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert rc == 1
+    assert "--sha256 needs --url" in capsys.readouterr().out
+    assert requests == []
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_install_url_that_names_no_gguf_is_refused(tmp_path, capsys):
@@ -819,7 +908,7 @@ def test_download_fresh_install_succeeds_with_correct_sha(tmp_path, monkeypatch,
                      "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0, capsys.readouterr().out
     out = capsys.readouterr().out
-    assert "SHA256 verified" in out
+    assert "  verified (sha256)" in out
     assert (tmp_path / "Qwen3.5-9B-Q6_K.gguf").exists()
     assert not (tmp_path / "Qwen3.5-9B-Q6_K.gguf.part").exists()
 
@@ -910,7 +999,37 @@ def test_download_resume_continues_hash_correctly(tmp_path, monkeypatch, capsys)
     assert rc == 0, capsys.readouterr().out
     out = capsys.readouterr().out
     assert "Resuming from byte" in out
-    assert "SHA256 verified" in out
+    assert "  verified (sha256)" in out
+
+
+@pytest.mark.parametrize("part_size", [0, 1024], ids=["new", "resumed"])
+@pytest.mark.parametrize("given_hash, expected_rc, result", [
+    ("right", 0, "  verified (sha256)"),
+    ("wrong", 1, "SHA256 mismatch"),
+    ("none", 0, "  not verified"),
+])
+def test_url_download_replaces_a_file_only_after_the_hash_check(
+        tmp_path, monkeypatch, capsys, part_size, given_hash, expected_rc, result):
+    _stub_ample_disk(monkeypatch)
+    body = b"x" * (101 * 1024 * 1024)
+    hash_args = {"right": ["--sha256", hashlib.sha256(body).hexdigest().upper()],
+                 "wrong": ["--sha256", "f" * 64],
+                 "none": []}[given_hash]
+    target = tmp_path / "mine.gguf"
+    target.write_bytes(b"old model")
+    part = tmp_path / "mine.gguf.part"
+    if part_size:
+        part.write_bytes(body[:part_size])
+    _install_with_fake_urlopen(monkeypatch, body=body, status=206 if part_size else 200,
+                               expect_range_offset=part_size, content_range_total=len(body))
+
+    rc = model.main(["install", "--url", "https://models.example.test/mine.gguf", *hash_args,
+                     "--yes", "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == expected_rc
+    assert result in capsys.readouterr().out
+    assert target.read_bytes() == (body if expected_rc == 0 else b"old model")
+    assert not part.exists()
 
 
 def test_download_server_ignores_range_restarts_cleanly(tmp_path,
@@ -952,7 +1071,7 @@ def test_download_server_ignores_range_restarts_cleanly(tmp_path,
     assert rc == 0, capsys.readouterr().out
     out = capsys.readouterr().out
     assert "Server ignored Range" in out
-    assert "SHA256 verified" in out
+    assert "  verified (sha256)" in out
 
 
 @pytest.mark.parametrize("download_url, header", [
@@ -1015,10 +1134,6 @@ def test_download_401_keeps_part_for_retry(tmp_path, monkeypatch, capsys):
 
 
 # Imports needed for the mocked-urlopen fixtures
-import hashlib
-import urllib.error
-import urllib.request
-
 
 # ---------------------------------------------------------------------------
 # The install downloads one file
@@ -1119,6 +1234,7 @@ def test_resume_416_with_corrupt_part_deletes_and_reports(tmp_path,
     assert rc == 1
     out = capsys.readouterr().out
     assert "could not be verified" in out
+    assert "verified (sha256)" not in out
     assert not p.exists()
     assert not (tmp_path / "Qwen3.5-9B-Q6_K.gguf").exists()
     assert "Re-run the install" in out
@@ -1551,8 +1667,8 @@ def test_a_complete_part_with_no_sha_pin_is_accepted_on_the_reported_size(
 
     assert rc == 0
     assert capsys.readouterr().out == (
-        f"  {model.GREEN}Download was already complete (verified via "
-        f"size (Content-Range)).{model.RESET} 1.9 KB moved into place.\n")
+        f"  Download was already complete: {model.YELL}not verified{model.RESET} "
+        "(only the size matches). 1.9 KB moved into place.\n")
     assert (tmp_path / "m.gguf").read_bytes() == b"z" * 1900
     assert not part.exists()
 
@@ -1601,8 +1717,8 @@ def test_a_part_with_no_sha_pin_and_no_usable_total_is_removed(
         err, color=False)
 
     assert rc == 1
-    assert ("could not be verified (no SHA256 pin or Content-Range header "
-            "to verify against).\n") in capsys.readouterr().out
+    assert ("could not be verified (no expected SHA256 or Content-Range header "
+            "to compare with).\n") in capsys.readouterr().out
     assert not part.exists()
 
 
@@ -1622,8 +1738,7 @@ def test_a_sha_pin_alone_decides_and_the_result_names_it(tmp_path, capsys):
 
     assert rc == 0
     assert capsys.readouterr().out == (
-        "  Download was already complete (verified via SHA256). "
-        "3.0 B moved into place.\n")
+        "  Download was already complete: verified (sha256). 3.0 B moved into place.\n")
     assert (tmp_path / "m.gguf").read_bytes() == b"abc"
 
 

@@ -93,7 +93,13 @@ stops at the one step only you can do (the rebuild); the manual flow is:
 
 1. **Place the GGUF in `ATLAS_MODELS_DIR`** (default `./models`). Either drop the
    file in yourself, or fetch it with `atlas model install --url <hf-url>`
-   (downloads into the models dir; no SHA pin since it's unregistered).
+   (downloads into the models dir). An unregistered model has no expected hash, so
+   the result is `not verified`. To check the download, add `--sha256 <hash>` with the
+   SHA-256 that the publisher gives. Without a hash, a resumed download can be accepted
+   by its size. A size match does not show that the bytes are correct.
+   `atlas init` and the one-command install compare an existing file with the registry
+   hash of its file name. They stop when the hash is wrong, so give your own file
+   another name than a registry file.
 
 2. **Point `.env` at it** — set both keys:
    ```dotenv
@@ -404,7 +410,7 @@ The install scripts also honor three runtime-only env vars (not in `atlas.conf` 
 |----------|---------|-------------|
 | `ATLAS_CONFIG_FILE` | (auto) | Path override for `atlas.conf` itself. `scripts/lib/config.sh` looks at this before falling back to `$K8S_DIR/atlas.conf`. |
 | `ATLAS_AUTO_CONFIRM` | `false` | Set to `true` in the environment to skip the interactive install prompts in `scripts/install/install.sh` |
-| `ATLAS_MODEL_URL` | (unset) | Direct GGUF URL for an unregistered model. `scripts/install/download-models.sh` passes it to `atlas model install --url`, bypassing the registry lookup. |
+| `ATLAS_MODEL_URL` | (unset) | Direct GGUF URL for an unregistered model. `scripts/install/download-models.sh` passes it to `atlas model install --url`, bypassing the registry lookup. It gives no expected hash, so the result is `not verified`. |
 
 ### 8.9 Removed variables
 
