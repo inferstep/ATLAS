@@ -18,8 +18,6 @@ PASSES = 'printf "%s\\n" "$*" >> "$CALLS/cosign"\n'
 FAILS = PASSES + 'echo "Error: no matching signatures" >&2\nexit 1\n'
 SKIPS = {f"ATLAS_BOOTSTRAP_SKIP_{step}": "1" for step in ("DOCKER", "GPU", "MODELS", "COMPOSE")}
 
-pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
-
 
 def run_script(folder, cosign, **settings):
     """The complete script, with the stand-ins first on a PATH that has no real cosign."""
