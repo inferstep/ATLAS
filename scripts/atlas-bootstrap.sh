@@ -23,10 +23,11 @@
 # Idempotent — safe to re-run. Each step checks "already done" before acting.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 #   # pinned to a release (script AND checkout at the same tag):
 #   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/vX.Y.Z/scripts/atlas-bootstrap.sh \
 #     | ATLAS_BOOTSTRAP_REF=vX.Y.Z bash
+#   # the newest commit of main, which nothing checks:
+#   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 #   # or, from a checkout:
 #   ./scripts/atlas-bootstrap.sh
 #
@@ -1130,6 +1131,43 @@ load_checkout_steps() {
 }
 
 # ---------------------------------------------------------------------------
+# The check of the release
+# ---------------------------------------------------------------------------
+# The same identity and issuer as `atlas upgrade` (atlas/commands/upgrade.py).
+# This runs before the checkout exists, so it cannot ask that file.
+COSIGN_IDENTITY='https://github.com/inferstep/ATLAS/.github/workflows/build-images.yml@refs/(heads|tags)/.*'
+COSIGN_ISSUER='https://token.actions.githubusercontent.com'
+
+check_release() {
+    local ref="${ATLAS_BOOTSTRAP_REF:-}" reason="" name image
+    if [[ ! "$ref" =~ ^v[0-9] ]]; then
+        log_warn "No release is selected, so nothing checks this install."
+        log_info "A new install follows ${ref:-the newest commit of main} and the image tag latest."
+        log_info "To install a checked release, set ATLAS_BOOTSTRAP_REF=vX.Y.Z."
+        return 0
+    fi
+    if [[ "${ATLAS_UPGRADE_SKIP_VERIFY:-}" == "1" ]]; then
+        reason="ATLAS_UPGRADE_SKIP_VERIFY=1 is set"
+    elif ! command -v cosign >/dev/null; then
+        reason="cosign is not installed"
+    fi
+    if [[ -n "$reason" ]]; then
+        log_warn "The image signatures of $ref are not checked: $reason."
+        return 0
+    fi
+    log_info "Checking the image signatures of $ref…"
+    for name in atlas-proxy atlas-v3 atlas-llama atlas-llama-vulkan; do
+        image="ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/$name:${ref#v}"
+        timeout 300 cosign verify \
+            --certificate-identity-regexp "$COSIGN_IDENTITY" \
+            --certificate-oidc-issuer "$COSIGN_ISSUER" \
+            "$image" >>"$ATLAS_RUN_DIR/atlas-cosign.log" 2>&1 \
+            || die "The signature check of $image failed, so nothing is installed. Log: $ATLAS_RUN_DIR/atlas-cosign.log. The check needs cosign 3 or newer. To install without the check, set ATLAS_UPGRADE_SKIP_VERIFY=1."
+    done
+    log_ok "The image signatures of $ref passed the check."
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -1146,6 +1184,9 @@ main() {
     else
         echo -e "${DIM}Running as: $TARGET_USER (will sudo as needed)${NC}"
     fi
+    echo
+
+    check_release
     echo
 
     print_supported_distros

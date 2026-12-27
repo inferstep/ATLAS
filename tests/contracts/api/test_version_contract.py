@@ -33,6 +33,9 @@ def _truth() -> str:
     pytest.param("docs/lang/zh-CN/README.md", "releases/tag/v{})", id="zh-CN-readme-latest-release"),
     pytest.param("docs/lang/ja/README.md", "releases/tag/v{})", id="ja-readme-latest-release"),
     pytest.param("docs/lang/ko/README.md", "releases/tag/v{})", id="ko-readme-latest-release"),
+    # The pinned install command of the setup guide: the script URL and the ref.
+    pytest.param("docs/guides/SETUP.md", "ATLAS/v{}/scripts/atlas-bootstrap.sh", id="setup-pinned-script"),
+    pytest.param("docs/guides/SETUP.md", "ATLAS_BOOTSTRAP_REF=v{} bash", id="setup-pinned-ref"),
 ])
 def test_doc_states_the_version(path, expected):
     version = _truth()
