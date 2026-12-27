@@ -60,7 +60,7 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
     }
     out: Dict[str, object] = {}
     for name, base in services.items():
-        entry: Dict[str, object] = {"url": base}
+        entry: Dict[str, object] = {"url": redact.filter_private_values(base)}
         try:
             with urllib.request.urlopen(base + "/health", timeout=5) as r:
                 entry["health"] = r.status
