@@ -42,7 +42,8 @@ GATES_BY_PATH = (
 SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test",)),)
 # The pytest suites that cover a source folder. Slow suites run with --full.
 SUITES_BY_PATH = (
-    ("atlas/", ("tests/atlas", CONTRACTS_SUITE)),
+    # Some tests of the infrastructure suite copy, import or read the atlas package.
+    ("atlas/", ("tests/atlas", INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),

@@ -47,6 +47,8 @@ def verify():
                  id="a Python change runs the Python gates and the suites of its folder"),
     pytest.param(["atlas/commands/doctor.py"], False, PYTHON, ["tests/atlas", "tests/contracts"],
                  id="a change in atlas runs the suites of atlas"),
+    pytest.param(["atlas/commands/doctor.py"], True, PYTHON, ["tests/atlas", "tests/infrastructure", "tests/contracts"],
+                 id="a change in atlas with --full runs the infrastructure tests too"),
     pytest.param(["services/sandbox/executor_server.py"], False, PYTHON, [], id="a slow suite waits for --full"),
     pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"],
                  id="a slow suite runs with --full"),
