@@ -2,14 +2,16 @@ package endpoint
 
 import (
 	"encoding/json"
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-var contextMethodLine = regexp.MustCompile(`outcome=sent sent=\d+ copies=\d+ copies_left_out=\d+ cards=(\d+) cards_left_out=\d+ ` +
+var contextMethodLine = regexp.MustCompile(`outcome=sent sent=\d+ copies=\d+ copies_left_out=\d+ held_steps=\d+ cards=(\d+) cards_left_out=\d+ ` +
 	`rules=(\d+) scope_left_out=\w+ regions=(\d+) regions_left_out=\d+ rank_us=\d+ names_missing=\d+ regions_recalled=(\d+)\n`)
 
 // contextMethodCounts tells in how many requests of one run each part of the context method acts.
@@ -33,12 +35,17 @@ func TestContextMethodReplay(t *testing.T) {
 		for _, request := range storedRequests(t, records) {
 			run.number++
 			run.reply, run.counted = request.Reply, map[string][]byte{}
-			run.exchange(endpoint, request.Headers, request.Body)
+			bodies := run.exchange(endpoint, request.Headers, request.Body)
 			log := endpoint.log.String()
 			if strings.Contains(log, "outcome=count_failed") || strings.Contains(log, "outcome=engine_unavailable") {
 				t.Fatalf("request %d: the engine gave no count", run.number)
 			}
 			counts.add(t, log)
+			if packet, kept := packetOf(t, bodies[0]); packet != "" {
+				_, client := readBody(t, request.Body)
+				run.add("packets", 1)
+				run.countHeld(client, packetMessages(client, kept), packet)
+			}
 		}
 		replay.mu.Lock()
 		defer replay.mu.Unlock()
@@ -46,6 +53,9 @@ func TestContextMethodReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	for _, name := range slices.Sorted(maps.Keys(replay.counts)) {
+		t.Logf("%s: %d", name, replay.counts[name])
+	}
 	if replay.counts["panics"] != 0 {
 		t.Errorf("panics: %d, want 0", replay.counts["panics"])
 	}

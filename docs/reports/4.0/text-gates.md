@@ -3,6 +3,8 @@
 Date 2026-12-22. [Issue #1193](https://github.com/inferstep/ATLAS/issues/1193).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-25:** these text checks left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). Their code and their tests are under the tag `research/4.0/text-gates`.
+
 The text gates read a final reply before the client gets it (Part 3, section 3.10). A final reply has text and no tool call.
 When the reply promises work and stops, the endpoint asks the model one time to do the work now or to give the complete answer.
 The switch is `TextGates`. It is off, and it has no environment variable.

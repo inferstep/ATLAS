@@ -154,7 +154,7 @@ func TestGenerateStreamingParsesResultAndProgress(t *testing.T) {
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		sseLines(w,
-			`data: {"stage":"plan_search","detail":"3 candidates","data":{"count":3}}`,
+			`data: {"stage":"pr_cot","detail":"3 candidates","data":{"count":3}}`,
 			``,
 			`event: result`,
 			`data: {"code":"print(1)","passed":true,"phase_solved":"phase1","candidates_tested":3}`,
@@ -178,7 +178,7 @@ func TestGenerateStreamingParsesResultAndProgress(t *testing.T) {
 	if result.Code != "print(1)" || !result.Passed {
 		t.Errorf("result = %+v", result)
 	}
-	if len(stages) != 1 || stages[0] != "plan_search" {
+	if len(stages) != 1 || stages[0] != "pr_cot" {
 		t.Errorf("progress stages = %v", stages)
 	}
 	if gotData["count"] != float64(3) {
@@ -205,7 +205,7 @@ func TestGenerateStreamingMissingResultIsAnError(t *testing.T) {
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		sseLines(w,
-			`data: {"stage":"plan_search","detail":"working"}`,
+			`data: {"stage":"pr_cot","detail":"working"}`,
 			``,
 			`data: [DONE]`,
 			``)
@@ -245,7 +245,7 @@ func stalledGenerateServer(t *testing.T) *httptest.Server {
 	release := make(chan struct{})
 	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w, `data: {"stage":"plan_search","detail":"stalling"}`, ``)
+		sseLines(w, `data: {"stage":"pr_cot","detail":"stalling"}`, ``)
 		select {
 		case <-r.Context().Done():
 		case <-release:
@@ -256,7 +256,7 @@ func stalledGenerateServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// The user presses Ctrl-C during a long PlanSearch.
+// The user presses Ctrl-C during a long run of V3.
 func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	srv := stalledGenerateServer(t)
 	callCtx, cancel := context.WithCancel(context.Background())
@@ -275,47 +275,6 @@ func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	}
 	if elapsed > 3*time.Second {
 		t.Errorf("the call took %v, want under %v", elapsed.Round(time.Millisecond), 3*time.Second)
-	}
-}
-
-// The first_reply object goes out in the shape the V3 service reads: the
-// service's own test posts the same fixture. A request without one sends no
-// first_reply key, so the 3.x callers send what they sent before.
-func TestGenerateStreamingSendsTheFirstReply(t *testing.T) {
-	var got []map[string]interface{}
-	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		got = append(got, body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
-	})
-	defer srv.Close()
-	fixture, err := os.ReadFile("../../../v3-service/testdata/first_reply_request.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want interface{}
-	if err := json.Unmarshal(fixture, &want); err != nil {
-		t.Fatal(err)
-	}
-	score := -1.5
-	reply := &wire.V3FirstReply{Code: "print(\"total\")\n", GatesPassed: true, Score: &score, DeliverThreshold: &score}
-
-	for _, req := range []wire.V3GenerateRequest{{FirstReply: reply}, {}} {
-		if _, err := GenerateStreaming(context.Background(), srv.URL, "", req, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if len(got) != 2 {
-		t.Fatalf("%d requests reached the service, want 2", len(got))
-	}
-	if !reflect.DeepEqual(got[0]["first_reply"], want) {
-		t.Errorf("sent first_reply %v, want the fixture %v", got[0]["first_reply"], want)
-	}
-	if v, ok := got[1]["first_reply"]; ok {
-		t.Errorf("a request with no first reply sent first_reply=%v", v)
 	}
 }
 

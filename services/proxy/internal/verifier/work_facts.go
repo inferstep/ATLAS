@@ -38,7 +38,7 @@ type WorkFacts struct {
 	Tests         int // Test commands.
 	EmptyTests    int // Test commands that collected no test.
 	// FailedChecks gives the index in the messages of each failed check of the evidence chain, oldest first.
-	// It is not the result of the function FailedChecks, which has the registered rule of the V3 candidates.
+	// It is not the result of the function FailedChecks, which has the registered rule of the replays.
 	FailedChecks []int
 }
 

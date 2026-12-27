@@ -49,6 +49,7 @@ def wait_for_request_lines(errors, count):
 
 def test_serve_shows_one_line_for_each_client_request(endpoint_binary, tmp_path, service_token_file, engine):  # noqa: F811
     (tmp_path / "docker-compose.yml").touch()
+    (tmp_path / "services" / "proxy").mkdir(parents=True)
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "docker").write_text(DOCKER)
     (tmp_path / "bin" / "docker").chmod(0o755)

@@ -47,6 +47,9 @@ def verify():
                  id="a Python change runs the Python gates and the suites of its folder"),
     pytest.param(["atlas/commands/doctor.py"], False, PYTHON, ["tests/atlas", "tests/contracts"],
                  id="a change in atlas runs the suites of atlas"),
+    pytest.param(["atlas/commands/doctor.py"], True, PYTHON,
+                 ["tests/atlas", "tests/infrastructure", "tests/contracts", "tests/e2e"],
+                 id="a change in atlas with --full runs the infrastructure and end-to-end tests too"),
     pytest.param(["services/sandbox/executor_server.py"], False, PYTHON, [], id="a slow suite waits for --full"),
     pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"],
                  id="a slow suite runs with --full"),
@@ -59,16 +62,14 @@ def verify():
                  id="a changed hermetic test file still runs beside an integration test file"),
     pytest.param(["services/v3-service/symbols.py", CHANGED_TEST], False, PYTHON, ["tests/v3-service"],
                  id="a changed test file is not run again when its suite runs"),
-    pytest.param(["scripts/ci/verify.py"], False, PYTHON, [SENDERS],
-                 id="a file that sends to the agent runs the test that lists the senders"),
+    pytest.param(["scripts/ci/verify.py"], False, PYTHON, ["tests/contracts"],
+                 id="a change in scripts runs the contract tests"),
     pytest.param(["tests/e2e/conftest.py"], False, PYTHON, [],
                  id="a file that does not send to the agent does not run that test"),
     pytest.param(["atlas/cli.py", "scripts/ci/verify.py"], False, PYTHON, ["tests/atlas", "tests/contracts"],
                  id="the test that lists the senders is not added when its suite already runs"),
     pytest.param(["docs/project/gates.md"], False, [], ["tests/contracts"],
                  id="a document runs the contract tests"),
-    pytest.param(["docs/project/gates.md"], True, [], ["tests/infrastructure", "tests/contracts"],
-                 id="a document with --full runs both suites that read documents"),
     pytest.param(["docs/project/plan-4.0/x.md"], False, [], ["tests/contracts", PLAN_GUARD],
                  id="a file under the local plan folder runs the plan guard"),
     pytest.param(["docs/project/plan-4.0"], False, [], ["tests/contracts", PLAN_GUARD],
@@ -76,7 +77,13 @@ def verify():
     pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON,
                  ["tests/infrastructure", "tests/contracts"],
                  id="the plan guard is not added when its suite already runs"),
-    pytest.param(["scripts/install.sh"], False, ["shellcheck"], [], id="a shell script picks shellcheck"),
+    pytest.param(["scripts/eval/phase0.py"], True, PYTHON, ["tests/infrastructure", "tests/contracts", "tests/e2e"],
+                 id="a change in scripts/eval with --full runs the end-to-end tests too"),
+    pytest.param(["scripts/research/masking_replay.py"], True, PYTHON, ["tests/infrastructure", "tests/contracts", "tests/e2e"],
+                 id="a change in scripts/research with --full runs the end-to-end tests too"),
+    pytest.param(["scripts/ci/code_health.py"], True, PYTHON, ["tests/infrastructure", "tests/contracts"],
+                 id="a change in another scripts folder with --full does not run the end-to-end tests"),
+    pytest.param(["scripts/install.sh"], False, ["shellcheck"], ["tests/contracts"], id="a shell script picks shellcheck"),
     pytest.param([".github/workflows/test.yml"], False, ["workflow-yaml"], ["tests/contracts"],
                  id="a workflow picks the YAML check and the contract tests"),
     pytest.param([".github/workflows/test.yml"], True, ["workflow-yaml"], ["tests/infrastructure", "tests/contracts"],
@@ -99,11 +106,33 @@ def test_a_change_picks_the_gates_and_suites_that_cover_its_files(verify, change
     assert verify.select(changed, full) == (ALWAYS + gates, suites)
 
 
+def test_a_file_that_sends_to_the_agent_runs_the_test_that_lists_the_senders(verify, tmp_path, monkeypatch):
+    # Not written inside the call: the contract test would then list this file as a sender.
+    source = 'requests.post(url + "/v1/agent")'
+    (tmp_path / "sender.py").write_text(source, encoding="utf-8")
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+
+    _, suites = verify.select(["sender.py"], False)
+
+    assert suites == [SENDERS]
+
+
+def test_a_document_with_full_runs_only_the_infrastructure_tests_that_can_read_it(verify):
+    _, suites = verify.select(["docs/project/gates.md"], True)
+
+    assert "tests/contracts" in suites
+    assert "tests/infrastructure" not in suites
+    # This test reads each tracked file and does not name docs.
+    assert "tests/infrastructure/supply/test_no_committed_secrets.py" in suites
+    assert "tests/infrastructure/nightly/test_nightly_server_unit.py" in suites
+    assert "tests/infrastructure/sandbox/test_execution_resource_contract.py" not in suites
+
+
 def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
     known = set(verify.load_gates_module()._gates(("tests/contracts",)))
     picked = {name for _, names in verify.GATES_BY_PATH + verify.SLOW_GATES_BY_PATH for name in names}
     assert picked <= known, sorted(picked - known)
-    for name in picked | {"python-tests", "go-proxy-changed-tests", "code-health"}:
+    for name in picked | {"python-tests", "go-proxy-changed-tests", "code-health", "repeated-text"}:
         assert verify.FIXES.get(name, "").strip(), name
 
 
@@ -209,7 +238,7 @@ def test_verify_full_with_xdist_runs_the_python_tests_in_four_processes(verify, 
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q", "-n", "4")
@@ -219,7 +248,7 @@ def test_verify_full_without_xdist_runs_the_python_tests_in_one_process(verify, 
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: False)
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")
@@ -229,7 +258,21 @@ def test_verify_without_full_runs_the_python_tests_in_one_process_even_with_xdis
     gates_module = verify.load_gates_module()
     monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
 
-    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], False)
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], False, "abc1234")
 
     command = next(gate.command for gate in gates if gate.name == "python-tests")
     assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_a_changed_python_file_picks_the_repeated_text_check_with_the_merge_base(verify, full):
+    gates = verify.gates_to_run(verify.load_gates_module(), ["services/v3-service/symbols.py"], full, "abc1234")
+
+    command = next(gate.command for gate in gates if gate.name == "repeated-text")
+    assert command == (sys.executable, "scripts/ci/repeated_text.py", "--base", "abc1234")
+
+
+def test_a_change_with_no_python_file_does_not_pick_the_repeated_text_check(verify):
+    gates = verify.gates_to_run(verify.load_gates_module(), ["README.md", "scripts/install.sh"], True, "abc1234")
+
+    assert "repeated-text" not in [gate.name for gate in gates]

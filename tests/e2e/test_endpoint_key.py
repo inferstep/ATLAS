@@ -149,7 +149,8 @@ def test_health_ready_and_version_need_no_key(endpoint_binary, tmp_path, service
 
 
 def test_atlas_key_new_replaces_the_key_of_a_running_endpoint(endpoint_binary, tmp_path, service_token_file, engine):
-    (tmp_path / "docker-compose.yml").touch()  # `atlas key` finds the install folder by this file.
+    (tmp_path / "docker-compose.yml").touch()
+    (tmp_path / "services" / "proxy").mkdir(parents=True)  # `atlas key` finds the install folder by these two paths.
     write_key(key_path(tmp_path))
     old_key = read_key(key_path(tmp_path))
 

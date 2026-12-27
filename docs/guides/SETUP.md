@@ -48,6 +48,24 @@ Single curl command that detects your distro, installs Docker + nvidia-container
 > ```
 > Full arch table: [CUDA Compute Capability](#cuda-compute-capability-dockerfilev31).
 
+Install a release. From release 4.0.0, the script checks the signatures of the release images before it installs anything:
+
+```bash
+# The script and the checkout both come from the tag.
+# ATLAS_IMAGE_TAG is set to the matching cosign-signed images.
+curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/v3.1.8/scripts/atlas-bootstrap.sh \
+  | ATLAS_BOOTSTRAP_REF=v3.1.8 bash
+```
+
+What the check covers:
+
+- It starts with release 4.0.0. The script of an earlier release does not check.
+- It needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or newer on the `PATH`. Without cosign, the install goes on unchecked and says so.
+- It covers the release images. It does not cover the source checkout or the script.
+- An `ATLAS_IMAGE_TAG` that is already in `.env` stays in force, and the check does not cover it.
+
+**Unchecked:** this form installs the newest commit of `main` and the image tag `latest`:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 ```
@@ -131,12 +149,6 @@ curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-
 pipe a moving `main` script into bash):
 
 ```bash
-# Pinned to a release: fetch the script AT the tag and install that tag.
-# The checkout is pinned to the (SSH-signed) tag and ATLAS_IMAGE_TAG is
-# pinned to the matching cosign-signed images.
-curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/v3.1.8/scripts/atlas-bootstrap.sh \
-  | ATLAS_BOOTSTRAP_REF=v3.1.8 bash
-
 # Review before running: download, read, then execute the same bytes.
 curl -fsSL -o atlas-bootstrap.sh https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh
 less atlas-bootstrap.sh
@@ -153,7 +165,8 @@ bash atlas-bootstrap.sh
 | `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1` | Don't run `docker compose up` |
 | `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` | Open the service ports in firewalld (default: off — services bind loopback) |
 | `ATLAS_BOOTSTRAP_NO_SUDO=1` | Fail instead of attempting sudo |
-| `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | Pin the install to a git tag/sha instead of tracking `main`; a `vX.Y.Z` value also pins `ATLAS_IMAGE_TAG` to the matching images |
+| `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | Pin the install to a git tag/sha instead of tracking `main`; a `vX.Y.Z` value also pins `ATLAS_IMAGE_TAG` to the matching images; from release 4.0.0 the script also checks their signatures |
+| `ATLAS_UPGRADE_SKIP_VERIFY=1` | Install a release without the signature check |
 | `ATLAS_INSTALL_DIR=/path` | Where to clone (default `/opt/atlas` — see below) |
 | `ATLAS_REPO_URL=https://...` | Alternate repo URL |
 | `ATLAS_DOWNLOAD_TRIES=3` | How often a download that fails is tried before the install stops (the pip downloads) |
@@ -400,7 +413,7 @@ For Jetson, swap to `nvcr.io/nvidia/l4t-jetpack:r36.3.0` in both build args (l4t
    below.
 2. llama-server loads the 7GB model into GPU VRAM
 3. All services start health checks
-4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. With `ATLAS_CANDIDATES=true`, it also starts `v3-service`.
+4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. With the research setting `ATLAS_EVIDENCE_CHAIN=true`, it also starts `v3-service`.
 
 Subsequent `docker compose up -d` starts are fast (seconds) since images are cached.
 
@@ -462,7 +475,7 @@ If you'd rather check by hand:
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
-# Only when ATLAS_CANDIDATES=true:
+# Only when ATLAS_EVIDENCE_CHAIN=true:
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 ```
 
@@ -514,7 +527,7 @@ that it will remove, with its path.
 
 Run the engine and the endpoint as local processes without containers. Useful for development or systems where Docker isn't available.
 
-This walk-through starts only llama-server and atlas-endpoint. The candidates of the V3 service are off by default, so the walk-through does not start the V3 service. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
+This walk-through starts only llama-server and atlas-endpoint. The repair of the V3 service is off by default, so the walk-through does not start the V3 service. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
 
 ### Additional Prerequisites
 
@@ -677,7 +690,7 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Config file | `.env` | `atlas.conf` |
 | Service exposure | Host ports (`8080`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `30070`, and `30080` for the endpoint) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
-| Stateful storage | Named volume (`v3-telemetry`) | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
+| Stateful storage | Named volumes (`v3-telemetry`, `endpoint-data`), and `saved-starts` in memory | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
 | Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
 

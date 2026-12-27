@@ -41,7 +41,7 @@ TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 | Disk full | models dir is the usual consumer; `atlas model remove <name> --yes` |
 | Failed upgrade | § Rolling back (pin the previous tag, restore `.env.bak`); from 3.1.x, § What an upgrade can and cannot touch |
 | Bad/revoked artifact | [SECURITY.md](../../.github/SECURITY.md) § artifact revocation; `atlas model verify` checks the model file against the pinned hash |
-| Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`v3-telemetry`), keeps models/config. Last resort |
+| Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`v3-telemetry`, `endpoint-data` and `saved-starts`), keeps models/config. Last resort |
 
 ## Resource tuning
 

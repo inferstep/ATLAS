@@ -24,9 +24,10 @@ write_out_home_folder_in_env_file() {
 }
 
 # Read a key's value from ./.env with the parser of the atlas commands. An absent key reads as empty.
-# -B: the install can run as root, and root must not leave cache files in the user's checkout.
+# Runs as the user who owns the checkout: root must not run code from a folder of the user.
+# -B: a read of .env leaves no cache files in the checkout.
 env_file_value() {
-    python3 -B -c 'import sys
+    run_as_target python3 -B -c 'import sys
 from atlas import compose
 print(compose.read_env_file(".").get(sys.argv[1], ""))' "$1" \
         || die "Could not read .env. Install Python 3.9 or later, then run this again."
@@ -322,7 +323,7 @@ download_models() {
 
 # Writes the layout that fits this model and GPU into .env. The engine does not
 # start with a layout that is too large (--fit off). A layout of the user stays.
-# Runs as the current user: under sudo, .env belongs to root.
+# Runs as the user who owns the checkout and .env.
 size_engine_for_gpu() {
     local layout_keys='ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_K|ATLAS_KV_TYPE_V|ATLAS_UBATCH|ATLAS_BATCH'
     local old_layout_keys='PARALLEL_SLOTS|KV_CACHE_TYPE_K|KV_CACHE_TYPE_V'
@@ -333,7 +334,7 @@ size_engine_for_gpu() {
     fi
 
     log_info "Sizing the engine for the model and the GPU…"
-    if ! python3 -m atlas tier fit --write; then
+    if ! run_as_target python3 -m atlas tier fit --write; then
         log_warn "The engine keeps the default layout of .env. The lines above say why."
     fi
 }
@@ -522,10 +523,13 @@ run_doctor() {
     # Doctor lives in the repo. cd there, run --quick, capture exit code.
     # ATLAS_INSTALL_DIR is set by ensure_repo_and_env; fall back to pwd
     # in the unlikely case it wasn't (e.g. compose was skipped earlier).
+    # Runs as the user who owns the install, so it tests the access of that user.
     local install_dir="${ATLAS_INSTALL_DIR:-$(pwd)}"
     local doctor_out doctor_rc
     set +e
-    doctor_out=$(cd "$install_dir" && python3 -m atlas doctor --quick --no-color 2>&1)
+    doctor_out=$(cd "$install_dir" \
+        && run_as_target env ${ATLAS_SECRETS_DIR+ATLAS_SECRETS_DIR="$ATLAS_SECRETS_DIR"} \
+            python3 -m atlas doctor --quick --no-color 2>&1)
     doctor_rc=$?
     set -e
 

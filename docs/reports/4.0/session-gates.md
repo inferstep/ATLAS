@@ -31,7 +31,7 @@ By ADR 0027 both parts are eligible for an integrated test.
 ## The switches
 
 `SessionRuleGate` turns on the session rule gate. `SessionRowRepair` turns on the contradiction repair. Each one works alone.
-The product sets neither, and they have no environment variable.
+The product sets neither. The research setting `ATLAS_SWITCHES_ON` turns them on for a test.
 Each one needs `FormChecks` and a client that the profile recognizes. Neither one needs `CompiledPrompt` or `SessionScope`.
 With both switches off, the model requests and the replies are the same as before this change.
 
@@ -245,6 +245,7 @@ The author of the integrated round must read this section.
 
 - The tasks need typed rules in one of the two forms, for example "Never change `config.py`." and "Do not run `git push`."
   Without such a rule the result for the session rule gate is "Not tested".
+- [The typed-rule trial](typed-rule-trial.md) tests how often the model breaks such a rule.
 - End each typed rule with a full stop. Or put the rule on its own line before a line that starts with a capital letter.
   Other forms can give "Not tested".
 - Count the decisions `repair` and `pass` with the gate names `session_rule` and `session_row` in the session records. With no decision, the check did not act.

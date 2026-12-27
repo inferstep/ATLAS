@@ -171,13 +171,15 @@ class ScriptedModel:
 class FakeDocker:
     """Stands in for subprocess.run on docker commands."""
 
-    def __init__(self, title_call: bool = False, grader_exit=None, broken_run: str = "", last_write: str = "",
+    def __init__(self, title_call=None, grader_exit=None, broken_run: str = "", last_write: str = "",
                  late_side_call=None, client_exit: int = 0, obligations=None):
         # The client ends while a side call is in flight. The value is the
         # `got_side_call` of the model: the client ends after the side call arrived.
         self.late_side_call = late_side_call
         self.client_exit = client_exit        # the exit code of each `opencode run`
-        self.title_call = title_call    # the client sends a side call that runs beside its first work request
+        # The client sends a title call beside its first work request. The value is the
+        # `got_side_call` of the model: the work request goes out after the title call arrived.
+        self.title_call = title_call
         self.grader_exit = grader_exit  # an exit code for each grader run of a run, in place of the toy grader
         self.client_started = False     # before the first client container, the grader runs are the controls
         self.obligations = obligations  # name -> text: a grader that passes when answer.txt has each text
@@ -234,7 +236,7 @@ class FakeDocker:
             # Like the real client: the title call states no token limit and does not wait.
             title = threading.Thread(target=self.ask, args=({"messages": messages, "stream": True},))
             title.start()
-            time.sleep(0.05)  # the title call arrives first; a slow model has not answered it yet
+            assert self.title_call.wait(30)  # the title call arrived first; the client does not wait for its reply
         while True:
             text, calls = self.ask({"messages": messages, "stream": True, "max_tokens": 4096,
                                     "tools": [{"type": "function", "function": {"name": "write"}}]})
@@ -517,7 +519,8 @@ def test_the_speed_of_the_model_does_not_change_the_stop_or_the_grades(tmp_path)
     for name, delay_s in (("fast", 0.0), ("slow", 0.2)):
         # The title call and three work requests use 440 tokens. The fourth work request passes the limit.
         make_suite(tmp_path / name / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=445)}})
-        _, [row], out = run_phase0(tmp_path / name, FakeDocker(title_call=True), ScriptedModel(steps, delay_s=delay_s))
+        model = ScriptedModel(steps, delay_s=delay_s)
+        _, [row], out = run_phase0(tmp_path / name, FakeDocker(title_call=model.got_side_call), model)
         grades = [r.get("grade", {}).get("outcome") for r in requests_of(out, row)]
         results.append((row["stop"], row["calls"], row["tokens"], row["grade"], grades))
 
@@ -583,7 +586,7 @@ def test_a_side_call_is_a_model_call_and_gets_no_grade(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}})
     model = ScriptedModel([{"write": "42"}, {"say": "Done."}], tokens=10)
 
-    _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=True), model)
+    _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=model.got_side_call), model)
 
     requests = requests_of(out, row)
     assert [(r["kind"], r["call"]) for r in requests] == [("side", 1), ("work", 2), ("work", 3)]
@@ -889,7 +892,7 @@ def test_an_error_reply_that_has_a_token_count_is_in_the_status_of_the_run(tmp_p
     # The title call gets HTTP 400 with a count of zero tokens. The work requests get 200.
     model = ScriptedModel([{"write": "42"}, {"say": "Done."}], side_status=400)
 
-    _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=True), model)
+    _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=model.got_side_call), model)
 
     assert [r["status"] for r in requests_of(out, row)] == [400, 200, 200]
     assert (row["status"], row["upstream_errors"], row["stop"], row["grade"]) == ("infra_error", 1, "client_ended", "unverified")
@@ -1947,8 +1950,8 @@ def test_the_generated_tokens_of_each_engine_call_count_also_with_no_tool_defini
     engine = ScriptedModel([{"write": "42"}] * 2, tokens=5000)
     door = free_address()
 
-    _, [row], _ = run_phase0(tmp_path, FakeDocker(title_call=True), engine, arm=arm, endpoint=RetryingEndpoint(door),
-                             door=door, options=["--generated-token-budget"])
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(title_call=engine.got_side_call), engine, arm=arm,
+                             endpoint=RetryingEndpoint(door), door=door, options=["--generated-token-budget"])
 
     assert [("tools" in body, body["max_tokens"]) for _, body in engine.seen] == [
         (False, 4096), (False, 4096), (True, 4096), (True, 712)]

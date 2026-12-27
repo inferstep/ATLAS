@@ -9,11 +9,13 @@ The session index splits these old calls into regions. A text match with the cur
 (Part 3b, sections 3b.4, 3b.6 and 3b.7).
 
 **The switch `SessionRank` is off, and this page claims no gain.** The research setting `ATLAS_CONTEXT_METHOD=full` turns it on.
-It acts only when the endpoint sends a packet, and the switch `CompiledPrompt` is off too.
+It acts only when the endpoint sends a packet and [the current request follows it](#when-the-packet-gets-regions). The switch `CompiledPrompt` is off too.
 The method comes from the [context replay test](context-replay-test.md). There, it is the arm "full method, text match".
-The replay below tests only the form and the facts of a request. The second part of the issue measures harm with a model.
+The replay below tests only the form and the facts of a request. A [later replay with a model](session-index-replay-results.md) measured harm of the earlier form. Its outcome is HARM.
+The [harm test of the present form](session-index-repaired-replay-results.md) has the outcome NO HARM.
 
-**Speed is an open risk.** The regions can change with each request, so the engine can use less of its saved prompt again.
+**Speed is a risk.** The regions can change with each request, so the engine can use less of its saved prompt again.
+In the [time replay](session-index-replay-results.md#time-result), a request with regions was 2.724 seconds slower at the median of the pairs.
 
 ## The index
 
@@ -60,6 +62,19 @@ END
 
 The script joins the other arguments with more spaces than the Go code. So the test compares the order of the regions and not their texts.
 
+## When the packet gets regions
+
+**The packet gets regions only while the current request of the user follows the packet.** The current request is the newest message that the user typed.
+This rule is from 2026-12-24, after the replays on this page.
+
+- When the packet itself has the current request, the request to the engine is the same as with the switch off, byte for byte.
+  The endpoint then makes no token count for regions.
+- The same is true when the request shows no typed user message, for example after a compaction by the client.
+
+The reason is a [count of the long replies](session-index-request-place.md) in two replays with a model.
+Regions came with more long replies almost only when the packet had the current request.
+The count is descriptive and does not prove a cause. A registered [harm test of the rule](session-index-repaired-replay-results.md) on other requests gave NO HARM.
+
 ## The choice of the regions
 
 1. The endpoint makes the packet and its file copies as with the switch off. The regions never remove a file copy, a row of the state table or a user message.
@@ -85,15 +100,16 @@ The log line of the packet has three more numbers: the regions sent, the regions
 - **The label does not tell each change of a file.** A shell command can change a file, and the index does not see that.
   So the section says that a file can be different now, and that the model must read it again before a change.
 - Messages before a compaction by the client are not in the index.
-- When the request shows no typed user message, for example after a compaction, each label has the task number 0 and the request number 0.
 - The error text of a failed command can be in the state table and also in a region.
 - **One rule of Part 3b, section 3b.4 is not followed.** That rule keeps a region until the end of the task when it entered once.
   The frozen method chooses the regions again for each request, and only that form was measured. The replay counts the regions that leave.
+  Also, all regions leave the packet during a task when the current request moves from the newest messages into the packet.
 - A region that the model needs can stay out. The [session recall](session-recall.md) brings one back when the model names something of it.
 
 ## The replay on stored records
 
-**This section and the rules above were committed before the first replay.**
+**This section and the rules above were committed before the first replay.** Only the rule [when the packet gets regions](#when-the-packet-gets-regions) is newer.
+The results below are from before that rule, and the replay did not run again with it.
 
 **Records.** The replay reads the same 216 runs as the [replay of the compiled prompt](compiled-prompt.md#the-replay-on-stored-records).
 The SHA-256 digest of their manifest is `6be17cbfa3ba46dad30b0b9a8b3f067f229bcd6123ae3cfb49167d1b909e869b`.
@@ -187,9 +203,10 @@ In these replays, the switches `SessionScope` and `PlanElement` were off. Go tes
 
 **What this result does not show.**
 
-- It shows no gain. No model answered a request with a region.
+- It shows no gain. In this replay, no model answered a request. The [replay with a model](session-index-replay-results.md) looked only for harm.
 - It does not show that the chosen regions are useful. The checks read where a region comes from and not if the model needs it.
 - When two calls are equal, the test cannot tell which one gave the region. It accepts the region when one of them can give it.
-- The regions change between the requests of one task. The replay does not measure how much of the saved prompt the engine then loses.
+- The regions change between the requests of one task. This replay does not measure how much of the saved prompt the engine then loses.
+  The [time replay](session-index-replay-results.md#time-result) gives the reused tokens.
 - The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
 - All records come from one client and one set of tasks.

@@ -14,13 +14,6 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-// GateResult is the result of the gates for the model reply. Score and Threshold are nil when not known.
-type GateResult struct {
-	Passed    bool
-	Score     *float64
-	Threshold *float64
-}
-
 // Walk follows the calls of one model reply in their order.
 // It holds the text of each file that the messages and the calls before establish.
 type Walk struct {
@@ -28,19 +21,11 @@ type Walk struct {
 	tools    verifier.Tools
 	files    knownFiles
 	position Position
-	// repairOnly gives no request without a failed check whose code is known. The evidence chain sets it.
-	repairOnly bool
 }
 
-// NewWalk starts at the first call of a reply to the messages.
-func NewWalk(messages []openai.Message, tools verifier.Tools) *Walk {
-	return &Walk{messages: messages, tools: tools, files: KnownText(messages, tools), position: TurnPosition(messages, tools)}
-}
-
-// NewChainWalk is NewWalk for the evidence chain: its requests only repair a file after a failed check.
+// NewChainWalk starts at the first call of a reply to the messages. Its requests only repair a file after a failed check.
 func NewChainWalk(messages []openai.Message, tools verifier.Tools) *Walk {
-	return &Walk{messages: messages, tools: tools, files: KnownText(messages, tools),
-		position: ChainPosition(messages, tools), repairOnly: true}
+	return &Walk{messages: messages, tools: tools, files: KnownText(messages, tools), position: ChainPosition(messages, tools)}
 }
 
 // Position gives the place of the open turn in the stage order of the walk.
@@ -48,9 +33,9 @@ func (w *Walk) Position() Position { return w.position }
 
 // Request gives the V3 request for one call of the reply that writes or edits a code file.
 // It gives false when V3 has no work: another call, a file that is not a code file, an edit of a file
-// with no known text, or a turn that used each stage. For the evidence chain, V3 also has no work without a
-// failed check for which the messages show the code of the file.
-func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
+// with no known text, a turn that used each stage, or a turn with no failed check for which the messages show
+// the code of the file.
+func (w *Walk) Request(call openai.ToolCall, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
 	if !w.tools.Map.Class(call.Function.Name).ChangesFile() {
 		return wire.V3GenerateRequest{}, false
 	}
@@ -62,30 +47,23 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 		turnpolicy.ClassifyFileTier(args.Path, after) < turnpolicy.Tier2Medium {
 		return wire.V3GenerateRequest{}, false
 	}
+	failures := failedAttempts(w.messages, w.tools, path, w.position.Failed)
+	if len(failures) == 0 {
+		return wire.V3GenerateRequest{}, false
+	}
 
 	others := maps.Clone(map[string]string(w.files))
 	delete(others, path)
-	request := wire.V3GenerateRequest{
+	return wire.V3GenerateRequest{
 		FilePath:       args.Path,
 		BaselineCode:   before,
 		ProjectContext: others,
 		UserMessage:    taskText(w.messages, w.tools),
 		Tier:           int(turnpolicy.Tier2Medium),
+		Turn:           &wire.V3Turn{StartStage: w.position.Stage, Failures: failures},
 		Limits:         limits,
 		Stages:         map[string]bool{}, // The endpoint adds each off stage to it. The object makes the service send its stage events.
-	}
-	if failures := failedAttempts(w.messages, w.tools, path, w.position.Failed); len(failures) > 0 {
-		request.Turn = &wire.V3Turn{StartStage: w.position.Stage, Failures: failures}
-		return request, true
-	}
-	if w.repairOnly {
-		return wire.V3GenerateRequest{}, false
-	}
-	request.FirstReply = &wire.V3FirstReply{Code: after, GatesPassed: gate.Passed}
-	if gate.Score != nil && gate.Threshold != nil {
-		request.FirstReply.Score, request.FirstReply.DeliverThreshold = gate.Score, gate.Threshold
-	}
-	return request, true
+	}, true
 }
 
 // Deliver tells the walk the call that the client gets at this place of the reply.

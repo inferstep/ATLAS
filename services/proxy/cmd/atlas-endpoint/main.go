@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -50,34 +51,12 @@ func run() error {
 		return fmt.Errorf("read ATLAS_PARALLEL_SLOTS: %w", err)
 	}
 	address := net.JoinHostPort(setting("ATLAS_PROXY_HOST", "127.0.0.1"), setting("ATLAS_PROXY_PORT", "8090"))
-	candidates, err := candidateSettings()
-	if err != nil {
+	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots)
+	if err := setSavedStart(&handler); err != nil {
 		return err
 	}
-	evidenceChain, err := evidenceChainSetting(candidates.on)
-	if err != nil {
+	if err := applyResearchSettings(&handler); err != nil {
 		return err
-	}
-	contextMethod, err := contextMethodSetting(evidenceChain, candidates.on)
-	if err != nil {
-		return err
-	}
-	if evidenceChain { // The repair of the chain uses the V3 service. Candidates stays off.
-		candidates.url, candidates.limits, err = serviceSettings()
-		if err != nil {
-			return err
-		}
-	}
-
-	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
-	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
-	setContextMethod(&handler, contextMethod)
-	if candidates.on || evidenceChain {
-		stagesOff, err := v3StagesOff()
-		if err != nil {
-			return err
-		}
-		handler.V3StagesOff = stagesOff
 	}
 
 	// Routes.
@@ -114,7 +93,7 @@ func run() error {
 }
 
 // productHandler gives the handler of the product, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
-func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, candidates candidates) endpoint.ChatCompletions {
+func productHandler(keyFile, engineURL, serviceToken string, engineSlots int) endpoint.ChatCompletions {
 	return endpoint.ChatCompletions{
 		ClientKey:          func() string { return readClientKey(keyFile, serviceToken) },
 		EngineURL:          engineURL,
@@ -126,14 +105,53 @@ func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, ca
 		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
 		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
 		TitleSystemPrompt:  profiles.TitlePrompt,
-		Candidates:         candidates.on, // #1151: off until its gain is measured.
-		V3URL:              candidates.url,
 		V3Key:              serviceToken,
-		V3Limits:           candidates.limits,
 		EngineSlots:        engineSlots,
 		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
+		SavedStart:         true, // GF-1513: its registered test passed (docs/reports/4.0/saved-start-repair.md). ATLAS_SAVED_START turns it off.
 	}
+}
+
+// setSavedStart reads the switch of the saved start, and the folder that the engine also uses.
+func setSavedStart(handler *endpoint.ChatCompletions) error {
+	on, err := strconv.ParseBool(setting("ATLAS_SAVED_START", "true"))
+	if err != nil {
+		return fmt.Errorf("ATLAS_SAVED_START must be true or false: %w", err)
+	}
+	handler.SavedStart = on
+	handler.SavedStartFolder = setting("ATLAS_SAVED_START_FOLDER", "")
+	return nil
+}
+
+// applyResearchSettings sets the switches that only a research setting turns on, and reads the V3 settings that they need.
+func applyResearchSettings(handler *endpoint.ChatCompletions) error {
+	evidenceChain, err := evidenceChainSetting()
+	if err != nil {
+		return err
+	}
+	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
+	contextMethod, err := contextMethodSetting(evidenceChain)
+	if err != nil {
+		return err
+	}
+	setContextMethod(handler, contextMethod)
+	if err := setSwitchesOn(handler); err != nil {
+		return err
+	}
+	if handler.PlanElement && contextMethod == "off" {
+		return errors.New("PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off; use layer1 or full")
+	}
+	if evidenceChain || handler.SyntaxCheck { // The repair of the chain and the parse check use the V3 service.
+		handler.V3URL, handler.V3Limits, err = serviceSettings()
+		if err != nil {
+			return err
+		}
+	}
+	if evidenceChain {
+		handler.V3StagesOff, err = v3StagesOff()
+	}
+	return err
 }
 
 // setting reads one setting from the environment, or gives its default.
@@ -142,30 +160,6 @@ func setting(name, fallback string) string {
 		return value
 	}
 	return fallback
-}
-
-// candidates holds the settings of the V3 candidates.
-type candidates struct {
-	on     bool
-	url    string
-	limits wire.V3Limits
-}
-
-// candidateSettings reads the switch of the V3 candidates. With the switch off, it reads no other setting,
-// so a wrong address or count does not stop the endpoint. With the switch on, each wrong setting is an error.
-func candidateSettings() (candidates, error) {
-	on, err := strconv.ParseBool(setting("ATLAS_CANDIDATES", "false"))
-	if err != nil {
-		return candidates{}, fmt.Errorf("ATLAS_CANDIDATES must be true or false: %w", err)
-	}
-	if !on {
-		return candidates{}, nil
-	}
-	address, limits, err := serviceSettings()
-	if err != nil {
-		return candidates{}, err
-	}
-	return candidates{on: true, url: address, limits: limits}, nil
 }
 
 // serviceSettings reads the address of the V3 service and the counts that bound its work.
@@ -178,18 +172,16 @@ func serviceSettings() (string, wire.V3Limits, error) {
 	}
 	var limits wire.V3Limits
 	for _, count := range []struct {
-		name    string
-		start   string
-		minimum int
-		value   *int
+		name  string
+		start string
+		value *int
 	}{
-		{"ATLAS_V3_MODEL_CALLS", "40", 0, &limits.ModelCalls},
-		{"ATLAS_V3_CANDIDATES", "6", 1, &limits.Candidates},
-		{"ATLAS_V3_REPAIRS", "2", 0, &limits.Repairs},
+		{"ATLAS_V3_MODEL_CALLS", "40", &limits.ModelCalls},
+		{"ATLAS_V3_REPAIRS", "2", &limits.Repairs},
 	} {
 		number, err := strconv.Atoi(setting(count.name, count.start))
-		if err != nil || number < count.minimum {
-			return "", wire.V3Limits{}, fmt.Errorf("%s must be a whole number, %d or more", count.name, count.minimum)
+		if err != nil || number < 0 {
+			return "", wire.V3Limits{}, fmt.Errorf("%s must be a whole number, 0 or more", count.name)
 		}
 		*count.value = number
 	}
@@ -199,10 +191,7 @@ func serviceSettings() (string, wire.V3Limits, error) {
 // v3Stages is the list of the V3 stage names that a request can switch off.
 // It must hold the same names as STAGES in services/v3-service/stage_telemetry.py.
 // The test tests/contracts/test_v3_stage_names.py checks the two lists.
-var v3Stages = []string{
-	"probe", "budget_forcing", "self_tests", "early_exit", "allocation",
-	"plansearch", "divsampling", "sandbox_selection", "pr_cot", "refinement",
-}
+var v3Stages = []string{"pr_cot", "refinement"}
 
 // v3StagesOff reads ATLAS_V3_STAGES_OFF: a comma-separated list of V3 stage names.
 // It gives false for each name. An empty setting gives an empty map, so each stage stays on.
@@ -228,30 +217,24 @@ func v3StagesOff() (map[string]bool, error) {
 	return off, nil
 }
 
-// evidenceChainSetting reads the research switch of the evidence chain. No measurement has the evidence chain
-// and the V3 candidates together, so the endpoint does not start with both.
-func evidenceChainSetting(candidatesOn bool) (bool, error) {
+// evidenceChainSetting reads the research switch of the evidence chain.
+func evidenceChainSetting() (bool, error) {
 	on, err := strconv.ParseBool(setting("ATLAS_EVIDENCE_CHAIN", "false"))
 	if err != nil {
 		return false, fmt.Errorf("ATLAS_EVIDENCE_CHAIN must be true or false: %w", err)
-	}
-	if on && candidatesOn {
-		return false, errors.New("ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true")
 	}
 	return on, nil
 }
 
 // contextMethodSetting reads the research setting of the context method: off, layer1 or full. No measurement has the context
-// method together with the evidence chain or the V3 candidates, so the endpoint does not start with them.
-func contextMethodSetting(evidenceChain, candidatesOn bool) (string, error) {
+// method together with the evidence chain, so the endpoint does not start with both.
+func contextMethodSetting(evidenceChain bool) (string, error) {
 	method := setting("ATLAS_CONTEXT_METHOD", "off")
 	switch {
 	case method != "off" && method != "layer1" && method != "full":
 		return "", fmt.Errorf("ATLAS_CONTEXT_METHOD must be off, layer1 or full, not %q", method)
 	case method != "off" && evidenceChain:
 		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true")
-	case method != "off" && candidatesOn:
-		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_CANDIDATES is true")
 	}
 	return method, nil
 }
@@ -262,6 +245,35 @@ func setContextMethod(handler *endpoint.ChatCompletions, method string) {
 	handler.SessionScope = method != "off"
 	handler.SessionRank = method == "full"
 	handler.SessionRecall = method == "full"
+}
+
+// setSwitchesOn reads the research setting ATLAS_SWITCHES_ON: a comma-separated list of switch names. It turns on each named switch.
+// An unknown or empty name is an error that names the setting and the known switches.
+func setSwitchesOn(handler *endpoint.ChatCompletions) error {
+	switches := map[string]*bool{
+		"ApplyGate":        &handler.ApplyGate,
+		"LoopChecks":       &handler.LoopChecks,
+		"MaskingTuned":     &handler.MaskingTuned,
+		"PlanElement":      &handler.PlanElement,
+		"SessionRowRepair": &handler.SessionRowRepair,
+		"SessionRuleGate":  &handler.SessionRuleGate,
+		"ShortToolView":    &handler.ShortToolView,
+		"SyntaxCheck":      &handler.SyntaxCheck,
+	}
+	value := setting("ATLAS_SWITCHES_ON", "")
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		name := strings.TrimSpace(part)
+		field, known := switches[name]
+		if !known {
+			return fmt.Errorf("ATLAS_SWITCHES_ON has the empty or unknown switch %q; known switches are %s",
+				name, strings.Join(slices.Sorted(maps.Keys(switches)), ","))
+		}
+		*field = true
+	}
+	return nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.

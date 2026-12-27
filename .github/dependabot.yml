@@ -19,7 +19,13 @@ updates:
     # (a contract test holds them the same), so both folders sit in the same
     # group: one pull request then moves a pin in both places and makes the
     # lock again.
-    directories: ["/", "/.github/requirements"]
+    # Dependabot reads a named folder and one level below it, so the service
+    # folders /services/sandbox and /services/v3-service are named here:
+    # they sit two levels below "/". It cannot make the two service locks
+    # (requirements-lock.txt) again, so they are excluded; a person makes
+    # them with scripts/ci/ci-lock.sh.
+    directories: ["/", "/.github/requirements", "/services/sandbox", "/services/v3-service"]
+    exclude-paths: ["requirements-lock.txt"]
     target-branch: dev
     schedule:
       interval: weekly

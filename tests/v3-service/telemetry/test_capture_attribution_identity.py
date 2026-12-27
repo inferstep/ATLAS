@@ -10,6 +10,7 @@ Trace identity answers "which request", the invocation id answers "which call
 within it", and instance identity answers "which candidate" when two candidates
 hold identical bytes.
 """
+import hashlib
 import json
 import os
 import sys
@@ -47,7 +48,7 @@ def recs(path):
 def test_one_request_one_invocation(tmp_path, monkeypatch):
     c, p = cap(tmp_path, monkeypatch)
     c.note_candidate(role="generated", index=0, code="A\n", accepted=True,
-                     record=None, phase="divsampling")
+                     record=None, phase="repair_pr_cot")
     c.close({"total_tokens": 0, "code": "A\n"})
     for r in recs(p):
         assert r["request_id"] == "req-1"
@@ -129,9 +130,9 @@ def test_two_instances_with_identical_bytes_are_distinct(tmp_path, monkeypatch):
 def test_repair_lineage_resolves_within_the_invocation(tmp_path, monkeypatch):
     c, p = cap(tmp_path, monkeypatch)
     parent, child = "def f(:\n", "def f():\n    return 1\n"
-    c.note_cost(code=parent, phase="divsampling", tokens=10, latency_ms=1.0)
+    c.note_cost(code=parent, phase="repair_pr_cot", tokens=10, latency_ms=1.0)
     c.note_candidate(role="generated", index=0, code=parent, accepted=False,
-                     record=None, phase="divsampling")
+                     record=None, phase="repair_pr_cot")
     c.note_cost(code=child, phase="repair_pr_cot", tokens=5, latency_ms=1.0,
                 parent_code=parent)
     c.note_candidate(role="repair", index=1, code=child, accepted=True,
@@ -151,24 +152,19 @@ def test_instance_ids_are_scoped_to_the_invocation(tmp_path, monkeypatch):
     assert other.instance_id("generated", 3) != c.instance_id("generated", 3)
 
 
-def test_selection_summary_names_instance_and_hash(tmp_path, monkeypatch):
+def test_selection_summary_names_the_invocation_and_the_returned_hash(tmp_path, monkeypatch):
     c, p = cap(tmp_path, monkeypatch)
     c.note_candidate(role="generated", index=0, code="W\n", accepted=True,
                      record=None, phase="p")
-    c._selection = {"phase": "phase1", "pool": [], "pool_indices": [0],
-                    "selected_index": 0, "evidence_index": None, "verified_index": 0,
-                    "selection_status": "ok", "selection_reason": "index",
-                    "tied_count": 0, "incomparable_count": 0, "ineligible_count": 0}
     c.close({"total_tokens": 0, "code": "W\n"})
     sel = [r for r in recs(p) if r["type"] == "selection_summary"][0]
     assert sel["v3_invocation_id"] == "inv-1"
-    assert sel["selected_candidate_instance_id"] == c.instance_id("generated", 0)
-    assert sel["service_returned_candidate_hash"]
+    assert sel["service_returned_candidate_hash"] == hashlib.sha256(b"W\n").hexdigest()
 
 
 def test_cost_reconciliation_carries_identity(tmp_path, monkeypatch):
     c, p = cap(tmp_path, monkeypatch)
-    c.note_cost(code="C\n", phase="divsampling", tokens=10, latency_ms=1.0)
+    c.note_cost(code="C\n", phase="repair_pr_cot", tokens=10, latency_ms=1.0)
     c.note_cost(code=None, phase="self_test_gen", tokens=5, latency_ms=1.0)
     c.close({"total_tokens": 15})
     rec = [r for r in recs(p) if r["type"] == "cost_reconciliation"][0]

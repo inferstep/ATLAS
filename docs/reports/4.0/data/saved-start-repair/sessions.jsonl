@@ -1,0 +1,27 @@
+{"round": 0, "slot": 0, "part_1_tokens": 5221, "form": "erased", "total_ms": 3558.8, "reused": [0, 5624, 6062], "other_cpu_percent": 1.5, "other_disk_mb_per_s": 0.2, "available_mib": 10203}
+{"round": 0, "slot": 0, "part_1_tokens": 5221, "form": "maker", "total_ms": 4654.0, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 1.5, "other_disk_mb_per_s": 0.2, "available_mib": 11394}
+{"round": 0, "slot": 0, "part_1_tokens": 5221, "form": "saved", "restore_ms": 114.8, "total_ms": 648.3, "reused": [5221, 5624, 6062], "other_cpu_percent": 0.7, "other_disk_mb_per_s": 0.0, "available_mib": 9619}
+{"round": 1, "slot": 1, "part_1_tokens": 5221, "form": "erased", "total_ms": 3708.3, "reused": [0, 5717, 6224], "other_cpu_percent": 1.8, "other_disk_mb_per_s": 0.1, "available_mib": 7518}
+{"round": 1, "slot": 1, "part_1_tokens": 5221, "form": "maker", "total_ms": 4813.9, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 2.2, "other_disk_mb_per_s": 0.0, "available_mib": 9108}
+{"round": 1, "slot": 1, "part_1_tokens": 5221, "form": "saved", "restore_ms": 132.8, "total_ms": 721.9, "reused": [5221, 5717, 6224], "other_cpu_percent": 2.7, "other_disk_mb_per_s": 0.0, "available_mib": 7646}
+{"round": 2, "slot": 0, "part_1_tokens": 5221, "form": "maker", "total_ms": 4716.2, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 0.3, "other_disk_mb_per_s": 0.0, "available_mib": 9229}
+{"round": 2, "slot": 0, "part_1_tokens": 5221, "form": "saved", "restore_ms": 141.5, "total_ms": 724.3, "reused": [5221, 5730, 6176], "other_cpu_percent": 2.5, "other_disk_mb_per_s": 0.0, "available_mib": 7613}
+{"round": 2, "slot": 0, "part_1_tokens": 5221, "form": "erased", "total_ms": 3612.4, "reused": [0, 5730, 6176], "other_cpu_percent": 1.8, "other_disk_mb_per_s": 0.0, "available_mib": 7597}
+{"round": 3, "slot": 1, "part_1_tokens": 5221, "form": "maker", "total_ms": 4905.2, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 1.3, "other_disk_mb_per_s": 0.0, "available_mib": 9182}
+{"round": 3, "slot": 1, "part_1_tokens": 5221, "form": "saved", "restore_ms": 145.1, "total_ms": 729.9, "reused": [5221, 5720, 6175], "other_cpu_percent": 3.2, "other_disk_mb_per_s": 0.0, "available_mib": 7620}
+{"round": 3, "slot": 1, "part_1_tokens": 5221, "form": "erased", "total_ms": 3716.2, "reused": [0, 5720, 6175], "other_cpu_percent": 2.9, "other_disk_mb_per_s": 0.0, "available_mib": 7622}
+{"round": 4, "slot": 0, "part_1_tokens": 5221, "form": "erased", "total_ms": 3624.3, "reused": [0, 5711, 6139], "other_cpu_percent": 0.7, "other_disk_mb_per_s": 0.0, "available_mib": 7620}
+{"round": 4, "slot": 0, "part_1_tokens": 5221, "form": "maker", "total_ms": 4790.1, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 0.4, "other_disk_mb_per_s": 0.0, "available_mib": 9196}
+{"round": 4, "slot": 0, "part_1_tokens": 5221, "form": "saved", "restore_ms": 146.9, "total_ms": 734.2, "reused": [5221, 5711, 6139], "other_cpu_percent": 1.1, "other_disk_mb_per_s": 0.0, "available_mib": 7638}
+{"round": 5, "slot": 1, "part_1_tokens": 5221, "form": "erased", "total_ms": 3684.0, "reused": [0, 5667, 6087], "other_cpu_percent": 2.5, "other_disk_mb_per_s": 0.0, "available_mib": 7630}
+{"round": 5, "slot": 1, "part_1_tokens": 5221, "form": "maker", "total_ms": 5026.6, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 1.9, "other_disk_mb_per_s": 0.0, "available_mib": 9199}
+{"round": 5, "slot": 1, "part_1_tokens": 5221, "form": "saved", "restore_ms": 151.5, "total_ms": 694.0, "reused": [5221, 5667, 6087], "other_cpu_percent": 1.3, "other_disk_mb_per_s": 0.0, "available_mib": 7632}
+{"round": 6, "slot": 0, "part_1_tokens": 5221, "form": "maker", "total_ms": 4852.3, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 0.6, "other_disk_mb_per_s": 0.0, "available_mib": 9193}
+{"round": 6, "slot": 0, "part_1_tokens": 5221, "form": "saved", "restore_ms": 152.4, "total_ms": 737.7, "reused": [5221, 5708, 6135], "other_cpu_percent": 2.5, "other_disk_mb_per_s": 0.0, "available_mib": 7543}
+{"round": 6, "slot": 0, "part_1_tokens": 5221, "form": "erased", "total_ms": 3604.4, "reused": [0, 5708, 6135], "other_cpu_percent": 2.7, "other_disk_mb_per_s": 0.0, "available_mib": 7478}
+{"round": 7, "slot": 1, "part_1_tokens": 5221, "form": "maker", "total_ms": 4795.8, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 0.7, "other_disk_mb_per_s": 0.0, "available_mib": 9072}
+{"round": 7, "slot": 1, "part_1_tokens": 5221, "form": "saved", "restore_ms": 152.5, "total_ms": 698.4, "reused": [5221, 5668, 6203], "other_cpu_percent": 1.5, "other_disk_mb_per_s": 0.0, "available_mib": 7542}
+{"round": 7, "slot": 1, "part_1_tokens": 5221, "form": "erased", "total_ms": 3592.8, "reused": [0, 5668, 6203], "other_cpu_percent": 1.2, "other_disk_mb_per_s": 0.3, "available_mib": 7537}
+{"round": 8, "slot": 0, "part_1_tokens": 5221, "form": "erased", "total_ms": 3623.9, "reused": [0, 5675, 6119], "other_cpu_percent": 2.1, "other_disk_mb_per_s": 0.0, "available_mib": 7505}
+{"round": 8, "slot": 0, "part_1_tokens": 5221, "form": "maker", "total_ms": 4821.7, "reused": [5221], "file_bytes": 421182244, "other_cpu_percent": 0.5, "other_disk_mb_per_s": 0.0, "available_mib": 8966}
+{"round": 8, "slot": 0, "part_1_tokens": 5221, "form": "saved", "restore_ms": 154.5, "total_ms": 741.9, "reused": [5221, 5675, 6119], "other_cpu_percent": 2.8, "other_disk_mb_per_s": 0.0, "available_mib": 7551}

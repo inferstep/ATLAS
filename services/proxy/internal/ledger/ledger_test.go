@@ -125,7 +125,7 @@ func TestAShellCommandCanMakeAFileOld(t *testing.T) {
 		{"PYTHONPATH=. pytest -q", false, known},
 		{"sed -i s/1/2/ a.json", true, gone},
 		{"mkdir -p out && python3 -m shop.report", true, gone},
-		// The program can write the file again. The candidate step keeps the copy, so the mark tells that it can be old.
+		// The program can write the file again. The V3 repair keeps the copy, so the mark tells that it can be old.
 		{"python3 -m shop.report", true, known},
 		{"cat a.json; python3 report.py", true, known},
 	} {

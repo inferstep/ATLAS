@@ -23,10 +23,11 @@
 # Idempotent — safe to re-run. Each step checks "already done" before acting.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 #   # pinned to a release (script AND checkout at the same tag):
 #   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/vX.Y.Z/scripts/atlas-bootstrap.sh \
 #     | ATLAS_BOOTSTRAP_REF=vX.Y.Z bash
+#   # the newest commit of main, which nothing checks:
+#   curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 #   # or, from a checkout:
 #   ./scripts/atlas-bootstrap.sh
 #
@@ -412,7 +413,8 @@ detect_gpu() {
     HAS_AMD=0
 
     if command -v lspci &>/dev/null; then
-        if lspci 2>/dev/null | grep -qi 'nvidia'; then
+        # Keep the lspci output whole: a pipe into grep -q can read a present card as absent, because pipefail sees the closed pipe.
+        if grep -qi 'nvidia' <<< "$(lspci 2>/dev/null)"; then
             GPU_VENDOR="nvidia"
             HAS_NVIDIA=1
             GPU_NAME=$(lspci 2>/dev/null | grep -i 'nvidia' | head -1 | sed 's/.*: //')
@@ -422,7 +424,7 @@ detect_gpu() {
         # — a bare "ati" matches the "ati" inside "Corporation", which every
         # NVIDIA and Intel lspci line contains, and misdetects them as AMD
         # (GH #129: an RTX 5090 was routed down the ROCm path and failed).
-        elif lspci 2>/dev/null | grep -iE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' | grep -qi .; then
+        elif grep -qiE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' <<< "$(lspci 2>/dev/null)"; then
             GPU_VENDOR="amd"
             HAS_AMD=1
             GPU_NAME=$(lspci 2>/dev/null | grep -iE '(vga|3d|display).*(amd|\bati\b|advanced micro devices)' | head -1 | sed 's/.*: //')
@@ -502,7 +504,7 @@ install_docker() {
 
     # Official Docker convenience script — handles repo setup per distro.
     # It is install.sh of github.com/docker/docker-install, pinned by commit. It runs only when its SHA-256 matches.
-    curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
+    curl --proto '=https' --tlsv1.2 --retry 6 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
     # sha256sum hashes standard input as "HASH  -", so the file path is never read as a list entry.
     if [[ "$(sha256sum < "$ATLAS_RUN_DIR/get-docker.sh")" != "$DOCKER_INSTALL_SHA256  -" ]]; then
         die "The Docker installer does not match DOCKER_INSTALL_SHA256, so it did not run."
@@ -549,7 +551,7 @@ install_rhel_epel_release() {
         9 | 9.*)
             local rpm_file="$ATLAS_RUN_DIR/epel-release.rpm"
             # Read the package on standard input so its path stays out of the checksum record.
-            if curl --proto '=https' --tlsv1.2 -fsSL -o "$rpm_file" "$EPEL9_RELEASE_URL" &&
+            if curl --proto '=https' --tlsv1.2 --retry 6 -fsSL -o "$rpm_file" "$EPEL9_RELEASE_URL" &&
                 sha256sum --check --status <(echo "$EPEL9_RELEASE_SHA256  -") < "$rpm_file" &&
                 $SUDO dnf install -y "$rpm_file"; then
                 return 0
@@ -569,7 +571,7 @@ install_rhel_epel_release() {
 download_checked_file() {
     local url=$1 pin_name=$2 expected=$3
     local file="$ATLAS_RUN_DIR/${url##*/}"
-    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
+    if ! curl --proto '=https' --tlsv1.2 --retry 6 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
         log_err "Could not verify $url against $pin_name. Check your connection and retry. If the error persists, report it to ATLAS."
         return 1
     fi
@@ -710,8 +712,10 @@ install_nvidia_toolkit() {
         return
     fi
 
+    local nvidia_image="nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d"
+
     # Already installed and working?
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi &>/dev/null; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi &>/dev/null; then
         log_ok "nvidia-container-toolkit already configured (Docker can see GPU)"
         return
     fi
@@ -752,7 +756,7 @@ install_nvidia_toolkit() {
 
     # nvidia-smi can work on the host even when the toolkit cannot find the
     # userspace libraries it needs to load into containers.
-    if ! $SUDO ldconfig -p 2>/dev/null | grep -q 'libnvidia-ml\.so\.1'; then
+    if ! grep -q 'libnvidia-ml\.so\.1' <<< "$($SUDO ldconfig -p 2>/dev/null)"; then
         log_warn "libnvidia-ml.so.1 not in ld.so cache — installing missing driver libs."
         install_nvidia_driver_libs || die "could not install NVIDIA driver libraries; see hints above."
         $SUDO ldconfig 2>/dev/null || true
@@ -763,12 +767,12 @@ install_nvidia_toolkit() {
 
     # Verify (using DOCKER_PREFIX since user may not be in docker group yet).
     local verify_log="$ATLAS_RUN_DIR/atlas-nvidia-verify.log"
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi >"$verify_log" 2>&1; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi >"$verify_log" 2>&1; then
         log_ok "nvidia-container-toolkit verified — Docker can see GPU"
         return
     fi
     sleep 5
-    if $DOCKER_PREFIX docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi >"$verify_log" 2>&1; then
+    if $DOCKER_PREFIX docker run --rm --gpus all "$nvidia_image" nvidia-smi >"$verify_log" 2>&1; then
         log_ok "nvidia-container-toolkit verified — Docker can see GPU"
         return
     fi
@@ -784,7 +788,7 @@ install_nvidia_toolkit() {
         log_info "Trying CDI mode as a fallback…"
         $SUDO mkdir -p /etc/cdi
         if $SUDO nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml >/dev/null 2>&1; then
-            if $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi &>/dev/null; then
+            if $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all "$nvidia_image" nvidia-smi &>/dev/null; then
                 log_ok "CDI mode works (legacy mode does not). Compose may need updating to use CDI."
                 log_info "  See: https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/docs/cdi.md"
                 return
@@ -857,7 +861,7 @@ install_rocm_setup() {
     if [[ "$target_user" != "root" ]]; then
         local missing_groups=""
         for grp in render video; do
-            if ! id -nG "$target_user" 2>/dev/null | tr ' ' '\n' | grep -qx "$grp"; then
+            if ! grep -qx "$grp" <<< "$(id -nG "$target_user" 2>/dev/null | tr ' ' '\n')"; then
                 missing_groups+=" $grp"
             fi
         done
@@ -872,12 +876,13 @@ install_rocm_setup() {
 
     # 4. Verify by running a ROCm test container — does Docker actually
     # see the GPU through /dev/kfd + /dev/dri?
+    local rocm_image="rocm/rocm-terminal:6.4@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014"
     log_info "Verifying ROCm container access (pulls rocm/rocm-terminal first time, ~2 GB)…"
     local verify_log="$ATLAS_RUN_DIR/atlas-rocm-verify.log"
     if $DOCKER_PREFIX docker run --rm \
             --device=/dev/kfd --device=/dev/dri \
             --group-add video --group-add render \
-            rocm/rocm-terminal:latest rocm-smi >"$verify_log" 2>&1; then
+            "$rocm_image" rocm-smi >"$verify_log" 2>&1; then
         log_ok "ROCm runtime verified — Docker can see AMD GPU"
         return
     fi
@@ -887,7 +892,7 @@ install_rocm_setup() {
     log_err "Common fixes:"
     log_err "  1. ls -l /dev/kfd /dev/dri/render*  (check group ownership)"
     log_err "  2. id -nG  (confirm 'render' and 'video' are listed; re-login if not)"
-    log_err "  3. docker pull rocm/rocm-terminal:latest  (if the pull failed)"
+    log_err "  3. docker pull $rocm_image  (if the pull failed)"
     die "ROCm not visible to Docker. See diagnostic above."
 }
 
@@ -977,7 +982,7 @@ configure_rhel_extras() {
 
     # nouveau driver conflict check (informational only — we don't blacklist
     # without explicit user opt-in because reboots are disruptive).
-    if [[ $HAS_NVIDIA -eq 1 ]] && lsmod 2>/dev/null | grep -q nouveau; then
+    if [[ $HAS_NVIDIA -eq 1 ]] && grep -q nouveau <<< "$(lsmod 2>/dev/null)"; then
         log_warn "nouveau driver is loaded but you have an NVIDIA GPU."
         log_warn "If GPU performance is poor, blacklist nouveau and reboot:"
         log_warn "  echo 'blacklist nouveau' | $SUDO tee /etc/modprobe.d/blacklist-nouveau.conf"
@@ -993,7 +998,13 @@ configure_rhel_extras() {
 # find KEY= at the start of a line in ./.env. Each other line keeps its text.
 # End the last line, so a step that appends a key does not join it to that line.
 # A file that needs no change is not written, so a read-only .env still works.
+# An older install through sudo left a .env of root: give it to the user first.
+# chown -h changes a link itself, not the file that the link names.
 prepare_env_file() {
+    if [[ "$(stat -c '%u' .env)" != "$TARGET_UID" ]]; then
+        $SUDO chown -h "$TARGET_UID:$TARGET_GID" .env \
+            || die ".env belongs to another user. Fix: sudo chown -h $TARGET_UID:$TARGET_GID .env, then run the script again."
+    fi
     local keys='ATLAS_[A-Z0-9_]+|COMPOSE_PROFILES|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV]'
     local tmp
     tmp=$(mktemp)
@@ -1102,7 +1113,7 @@ ensure_repo_and_env() {
         if [[ ! -f .env.example ]]; then
             die ".env.example not found — broken checkout?"
         fi
-        cp .env.example .env
+        run_as_target cp .env.example .env
         log_ok "Created .env from .env.example (edit ATLAS_MODELS_DIR if needed)"
     fi
 
@@ -1129,6 +1140,43 @@ load_checkout_steps() {
 }
 
 # ---------------------------------------------------------------------------
+# The check of the release
+# ---------------------------------------------------------------------------
+# The same identity and issuer as `atlas upgrade` (atlas/commands/upgrade.py).
+# This runs before the checkout exists, so it cannot ask that file.
+COSIGN_IDENTITY='https://github.com/inferstep/ATLAS/.github/workflows/build-images.yml@refs/(heads|tags)/.*'
+COSIGN_ISSUER='https://token.actions.githubusercontent.com'
+
+check_release() {
+    local ref="${ATLAS_BOOTSTRAP_REF:-}" reason="" name image
+    if [[ ! "$ref" =~ ^v[0-9] ]]; then
+        log_warn "No release is selected, so nothing checks this install."
+        log_info "A new install follows ${ref:-the newest commit of main} and the image tag latest."
+        log_info "To install a checked release, set ATLAS_BOOTSTRAP_REF=vX.Y.Z."
+        return 0
+    fi
+    if [[ "${ATLAS_UPGRADE_SKIP_VERIFY:-}" == "1" ]]; then
+        reason="ATLAS_UPGRADE_SKIP_VERIFY=1 is set"
+    elif ! command -v cosign >/dev/null; then
+        reason="cosign is not installed"
+    fi
+    if [[ -n "$reason" ]]; then
+        log_warn "The image signatures of $ref are not checked: $reason."
+        return 0
+    fi
+    log_info "Checking the image signatures of $ref…"
+    for name in atlas-proxy atlas-v3 atlas-llama atlas-llama-vulkan; do
+        image="ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/$name:${ref#v}"
+        timeout 300 cosign verify \
+            --certificate-identity-regexp "$COSIGN_IDENTITY" \
+            --certificate-oidc-issuer "$COSIGN_ISSUER" \
+            "$image" >>"$ATLAS_RUN_DIR/atlas-cosign.log" 2>&1 \
+            || die "The signature check of $image failed, so nothing is installed. Log: $ATLAS_RUN_DIR/atlas-cosign.log. The check needs cosign 3 or newer. To install without the check, set ATLAS_UPGRADE_SKIP_VERIFY=1."
+    done
+    log_ok "The image signatures of $ref passed the check."
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -1145,6 +1193,9 @@ main() {
     else
         echo -e "${DIM}Running as: $TARGET_USER (will sudo as needed)${NC}"
     fi
+    echo
+
+    check_release
     echo
 
     print_supported_distros

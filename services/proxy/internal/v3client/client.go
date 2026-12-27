@@ -89,7 +89,7 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 	// ctx.Ctx via /cancel) actually aborts an in-flight V3 run. The
 	// May-10 comment claimed cancellation "still works", but http.NewRequest
 	// carried no context, so Ctrl-C could not stop a multi-minute
-	// PlanSearch — exactly the "ctrl-c does not stop it" report. nil falls
+	// run — exactly the "ctrl-c does not stop it" report. nil falls
 	// back to Background for any non-agent caller.
 	if reqCtx == nil {
 		reqCtx = context.Background()

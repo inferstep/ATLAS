@@ -37,18 +37,11 @@ type V3GenerateRequest struct {
 	UserMessage string `json:"user_message,omitempty"`
 	Tier        int    `json:"tier"`
 	WorkingDir  string `json:"working_dir,omitempty"`
-	// FirstReply is the model's own reply with its gate result. A reply that
-	// passed its gates with a score at or above the deliver threshold, and
-	// parses if it is Python, comes back with phase_solved "first_reply"; any
-	// other reply is candidate 1 in place of V3's probe. nil sends no field.
-	// The 3.x callers never set it.
-	FirstReply *V3FirstReply `json:"first_reply,omitempty"`
-	// Turn asks for a later turn: the stage to start at and the failed
-	// attempts of the turn, oldest first. A request has FirstReply or Turn,
-	// not both. nil sends no field. The 3.x callers never set it.
+	// Turn asks for a repair: the stage to start at and the failed attempts
+	// of the turn, oldest first. The 3.x callers never set it.
 	Turn *V3Turn `json:"turn,omitempty"`
 	// Limits replaces the limits of the service for one request that has
-	// FirstReply or Turn. nil sends no field. The 3.x callers never set it.
+	// Turn. nil sends no field. The 3.x callers never set it.
 	Limits *V3Limits `json:"limits,omitempty"`
 	// Stages is the stage switches: stage name to on (true) or off (false).
 	// The endpoint sends the empty object when no stage is off, so each stage
@@ -59,15 +52,14 @@ type V3GenerateRequest struct {
 }
 
 // V3Limits is the limits object of a V3GenerateRequest: the largest number of
-// model calls, candidates and repairs of one request.
+// model calls and repairs of one request.
 type V3Limits struct {
 	ModelCalls int `json:"model_calls"`
-	Candidates int `json:"candidates"`
 	Repairs    int `json:"repairs"`
 }
 
 // V3Turn is the turn object of a V3GenerateRequest. StartStage is
-// "pr_cot", "refinement" or "candidates".
+// "pr_cot" or "refinement".
 type V3Turn struct {
 	StartStage string      `json:"start_stage"`
 	Failures   []V3Failure `json:"failures"`
@@ -77,16 +69,6 @@ type V3Turn struct {
 type V3Failure struct {
 	Code  string `json:"code"`
 	Error string `json:"error"`
-}
-
-// V3FirstReply is the first_reply object of a V3GenerateRequest.
-// DeliverThreshold must be set when Score is set; both are in the unit of
-// the turn verifier score and may be negative.
-type V3FirstReply struct {
-	Code             string   `json:"code"`
-	GatesPassed      bool     `json:"gates_passed"`
-	Score            *float64 `json:"score,omitempty"`
-	DeliverThreshold *float64 `json:"deliver_threshold,omitempty"`
 }
 
 // V3GenerateResponse is the response from the V3 service.

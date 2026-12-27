@@ -129,15 +129,15 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 - **Endpoint** — the Go server with the OpenAI Chat Completions interface
   between a coding client and the model. The client runs the tools
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0013](adr/0013-atlas-is-an-endpoint.md)).
-- **V3 pipeline / inner layer** — multi-candidate generation, the parse
-  check, and repair for non-trivial files
+- **V3 pipeline / inner layer** — the repair of non-trivial code files after a
+  failed test, and the parse check
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
 - **File tier (T1, T2)** — the rule that decides which file writes and edits
   go to the V3 pipeline. Configuration, data, style, text and shell files are
   T1, and so is a file of fewer than 10 lines. Another file is T2 when it has
   a source or markup extension or shows application logic. When
-  `ATLAS_CANDIDATES=true`, the endpoint sends a write or edit of a T2 file to
-  the pipeline ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
+  `ATLAS_EVIDENCE_CHAIN=true`, the endpoint sends a write or edit of a T2 file
+  to the pipeline for a repair after a failed test ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Tool-call grammar and form check** — llama-server builds a grammar from

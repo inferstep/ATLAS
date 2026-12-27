@@ -1,24 +1,17 @@
-"""The V3 pipeline orchestrator. V3PipelineService runs one task through its
-phases (first reply, allocation, generation, the candidate check, selection,
-repair). Also here: the diagnostic candidate allocation and the /v3/generate
-problem builder. The modules beside this one hold the other parts:
-run_steps.py holds the steps of a run and the candidate verifier,
-candidate_cases.py holds the contract check of a candidate, and
-pool_capture.py holds the benchmark-only pool capture. Stage telemetry, the
-candidate records and the vetoes are also modules of their own."""
+"""The V3 pipeline orchestrator. V3PipelineService runs one repair stage,
+PR-CoT or the refinement loop, on the failed attempts of a request. Also
+here: the /v3/generate problem builder. The modules beside this one hold the
+other parts: run_steps.py holds the steps of a run and the candidate
+verifier, candidate_cases.py holds the contract check of a candidate, and
+pool_capture.py holds the benchmark-only pool capture. Stage telemetry and
+the candidate records are also modules of their own."""
 
-import dataclasses
 import json
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from stages.llm_client import extract_code_for_problem
-from stages.budget_forcing import BUDGET_TIERS, BudgetForcing
-from stages.plan_search import (
-    PlanSearch, PlanSearchConfig, PlanSearchInfrastructureError)
-from stages.div_sampling import DivSampling, DivSamplingConfig
 from stages.failure_analysis import FailingCandidate
 from stages.pr_cot import PERSPECTIVES, PRCoT, PRCoTConfig
 from stages.refinement_loop import RefinementLoop, RefinementLoopConfig
@@ -26,64 +19,19 @@ from stages.refinement_loop import RefinementLoop, RefinementLoopConfig
 import adapters
 import parse_check
 import scoring
-from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
+from stage_telemetry import STAGES, _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
 from candidate_records import _ensure_delivered_evidence, _task_identity
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate
-from run_steps import (DEFAULT_WORKING_DIR, ROUND_CANDIDATES, START_LIMITS, TURN_SKIPS, _CandidateVerifier, _RunContext,
-                       _RunPool,
-                       _allocate,
+from run_steps import (DEFAULT_WORKING_DIR, START_LIMITS, _CandidateVerifier, _RunContext,
                        _call_chain_context, _check_repair, _client_check, _enriched_error,
-                       _enter_repair, _evaluate_probe, _exit_with_first_reply, _failing_candidates,
-                       _finish_with_best, _generation_problem, _leave_baseline, _new_llm, _new_result,
-                       _record_stage, _record_the_rest, _score_and_test_probe,
-                       _seed_with_probe, _smoke_language, _start_stage, _start_with_open_slots,
-                       _test_and_select, _thinking_tier, _turn_failing, _with_file_context)
+                       _new_llm, _new_result, _out_of_calls, _record_stage, _start_stage,
+                       _turn_failing, _with_file_context)
 
 # Serializes pipeline-summary appends across the ThreadingHTTPServer's
 # request threads. Stage JSONL appends need no lock: each event is one
 # small O_APPEND write.
 _SUMMARY_LOCK = threading.Lock()
-
-_VETO_STAGES = frozenset(("structural_veto", "call_graph_veto"))
-
-DIVERSITY_TEMPERATURE = 0.8
-
-
-# --- diagnostic candidate allocation -----------------------------------------
-#
-# `k` is the number of candidates of the pool: the first reply takes one slot
-# and `remaining_k = k - len(candidates)` fills the rest with generated
-# alternatives. The allocation gives k 1 for a first reply that is not hard,
-# so a measurement run needs a way to raise it.
-#
-# It raises and never lowers, it is capped small, it is an in-process
-# argument the HTTP handler never supplies, and it reads no environment. No
-# unauthenticated caller can reach it, and it is independent of the capture
-# sink: neither turns the other on.
-#
-# Cost: at most 6 candidates. Each costs one generation call; the counts of
-# the run (START_LIMITS) still apply unchanged.
-DIAGNOSTIC_MAX_TOTAL_CANDIDATES = 6
-
-
-def _diagnostic_total_candidates(value) -> int:
-    """Validate the diagnostic pool floor. Absent is 0; anything else that
-    is not a plain int in 1..cap is rejected rather than coerced."""
-    if value is None or value == 0 and not isinstance(value, bool):
-        if isinstance(value, float):
-            raise TypeError("diagnostic candidate count must be an int")
-        return 0
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError("diagnostic candidate count must be an int")
-    if value < 1:
-        raise ValueError("diagnostic candidate count must be >= 1")
-    if value > DIAGNOSTIC_MAX_TOTAL_CANDIDATES:
-        raise ValueError(
-            f"diagnostic candidate count exceeds the cap of "
-            f"{DIAGNOSTIC_MAX_TOTAL_CANDIDATES}")
-    return value
-
 
 # --- V3 Pipeline Orchestrator ------------------------------------------------
 
@@ -92,16 +40,10 @@ class V3PipelineService:
     """Full V3 pipeline for a single coding task, with streaming progress."""
 
     def __init__(self):
-        # ALL V3 components enabled — same as benchmark runner with all phases
-        # active. Stage telemetry mirrors the bench runner's telemetry/*.jsonl
+        # Stage telemetry mirrors the bench runner's telemetry/*.jsonl
         # into ATLAS_V3_TELEMETRY_DIR so live-orchestrator runs are measurable.
         self.telemetry_dir = _resolve_telemetry_dir()
         t = self.telemetry_dir
-        self.budget_forcing = BudgetForcing()
-        self.plan_search = PlanSearch(PlanSearchConfig(enabled=True),
-                                      telemetry_dir=t)
-        self.div_sampling = DivSampling(DivSamplingConfig(enabled=True),
-                                        telemetry_dir=t)
         self.pr_cot = PRCoT(PRCoTConfig(enabled=True), telemetry_dir=t)
         self.refinement_loop = RefinementLoop(RefinementLoopConfig(enabled=True),
                                               telemetry_dir=t)
@@ -111,14 +53,13 @@ class V3PipelineService:
             file_path: str = "", build_command: str = "",
             working_dir: str = DEFAULT_WORKING_DIR,
             baseline_code: str = "",
-            diagnostic_total_candidates=None,
             cancel_scope=None,
             trace_request_id: str = "",
             v3_invocation_id: str = "",
             stages: Optional[Dict[str, bool]] = None,
-            first_reply: Optional[Dict[str, Any]] = None,
-            turn: Optional[Dict[str, Any]] = None, limits: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-        """Run the full V3 pipeline on a coding problem.
+            *, turn: Dict[str, Any],
+            limits: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+        """Run one repair stage on the failed attempts of a coding problem.
 
         Args:
             problem: Problem description
@@ -140,32 +81,20 @@ class V3PipelineService:
                 (off), as stage_telemetry.stage_switches reads them. A
                 stage not named is on. With switches, the run also streams
                 a stage_ran or stage_skipped event for each stage.
-            first_reply: The model's own reply, as main.check_first_reply
-                reads it. A reply that passed its gates with a score at or
-                above the deliver threshold, and parses if it is Python, leaves
-                (_exit_with_first_reply); otherwise its code is candidate 1.
-            turn: A later turn of the caller, as main.check_turn reads it: the
-                stage to start at and the failed attempts, oldest first
-                (_run_turn). The end of the run is as with first_reply.
+            turn: The turn of the caller, as main.check_turn reads it: the
+                stage to run and the failed attempts, oldest first.
             limits: The counts that bound the run (START_LIMITS).
-
-        A request needs first_reply or turn: with neither, run raises ValueError.
 
         Writes one pipeline-summary telemetry line per task (fail-soft;
         see _write_pipeline_summary) around the actual pipeline body.
         """
-        if first_reply is None and turn is None:
-            raise ValueError("first_reply or turn required")
         start = time.time()
         result: Optional[Dict[str, Any]] = None
         error = ""
         # Benchmark-only: inert unless ATLAS_V3_CAPTURE_POOL names a file.
         # Opened per run so a diagnostic can be turned on and off without
         # restarting the service, and closed here so the delivered artifact
-        # and the selection summary are written from the finished result.
-        # Validated before anything runs: a malformed diagnostic argument is
-        # an error at the call, never a silently coerced allocation.
-        _diag_floor = _diagnostic_total_candidates(diagnostic_total_candidates)
+        # is written from the finished result.
         capture = _PoolCapture.from_env()
         capture.bind(task_id)
         # Identity travels with the capture, not with the records' order.
@@ -175,24 +104,18 @@ class V3PipelineService:
                 problem, task_id=task_id, progress_callback=progress_callback,
                 files=files, file_path=file_path, build_command=build_command,
                 working_dir=working_dir, baseline_code=baseline_code,
-                diagnostic_total_candidates=_diag_floor, _capture=capture,
-                cancel_scope=cancel_scope, stages=stages,
-                first_reply=first_reply, turn=turn, limits=limits,
-                # Built here, where both halves of the identity are in scope,
-                # and frozen: it reaches PlanSearch's worker threads on the
-                # adapter, which is the only carrier that survives a thread
-                # boundary.
+                _capture=capture, cancel_scope=cancel_scope, stages=stages,
+                turn=turn, limits=limits,
+                # Built here, where both halves of the identity are in scope.
                 request_identity=adapters.RequestIdentity(
                     request_id=trace_request_id or "",
                     invocation_id=v3_invocation_id or ""))
             # A caller never gets the old file back as its answer.
             # Only byte-equal counts: a white-space change can be the request.
             code = result.get("code") or ""
-            if result.get("phase_solved") != "first_reply" and (not code or code == baseline_code):
+            if not code or code == baseline_code:
                 result.update(passed=False, code="", phase_solved="no_replacement",
                               verification_evidence=[])
-                result.pop("evidence_record", None)
-                result.pop("contract_selection", None)
             _ensure_delivered_evidence(result, file_path=file_path, problem=problem)
             return result
         except Exception as e:
@@ -209,7 +132,7 @@ class V3PipelineService:
 
         Carries the per-task shape the bench runner gets for free from its
         per-task JSON files: phases run (outcome + duration, folded from the
-        run's progress events), veto events, and the final result fields.
+        run's progress events) and the final result fields.
         Fail-soft by construction — a telemetry error never reaches the
         caller, so it can never break generation.
         """
@@ -231,12 +154,6 @@ class V3PipelineService:
                     or (time.time() - start) * 1000),
                 "phases": _summarize_phases(events),
                 "stages": (result or {}).get("stages", {}),
-                "veto_events": [
-                    {"stage": ev.get("stage", ""),
-                     "index": (ev.get("data") or {}).get("index", -1),
-                     "detail": str(ev.get("detail", ""))[:120]}
-                    for ev in events if ev.get("stage") in _VETO_STAGES
-                ],
             }
             if error:
                 line["error"] = error[:300]
@@ -251,16 +168,14 @@ class V3PipelineService:
                   progress_callback=None, files: Dict[str, str] = None,
                   file_path: str = "", build_command: str = "",
                   working_dir: str = DEFAULT_WORKING_DIR, baseline_code: str = "",
-                  diagnostic_total_candidates: int = 0,
                   _capture: Optional["_PoolCapture"] = None,
                   cancel_scope=None,
                   request_identity=None,
                   stages: Optional[Dict[str, bool]] = None,
-                  first_reply: Optional[Dict[str, Any]] = None,
-                  turn: Optional[Dict[str, Any]] = None,
+                  *, turn: Dict[str, Any],
                   limits: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
-        """The run's setup and its stage records; _run_phases runs the
-        pipeline body. See run() for the argument contract.
+        """The run's setup and its end; _run_turn runs the stage. See run()
+        for the argument contract.
 
         `_capture` is the benchmark-only pool sink run() owns; it observes
         and decides nothing, and defaults to an inert one.
@@ -269,7 +184,6 @@ class V3PipelineService:
         events = []
         files = files or {}
         capture = _capture if _capture is not None else _PoolCapture.disabled()
-        smoke_language = _smoke_language(file_path)
         problem = _with_file_context(problem, files)
         emit = _progress_emitter(events, start, progress_callback)
         check_client = _client_check(progress_callback, cancel_scope, task_id)
@@ -279,310 +193,53 @@ class V3PipelineService:
         result = _new_result(task_id)
         ctx = _RunContext(problem=problem, task_id=task_id, files=files, file_path=file_path,
                           build_command=build_command, working_dir=working_dir,
-                          baseline_code=baseline_code, start=start, events=events,
+                          baseline_code=baseline_code,
                           emit=emit, check_client=check_client, llm=llm,
-                          smoke_language=smoke_language,
                           capture=capture, result=result,
                           stages=stage_switches(stages), stream_stages=stages is not None,
-                          first_reply=first_reply, turn=turn, limits=limits,
-                          failures=turn["failures"] if turn is not None else [])
-        finished = self._run_phases(ctx, diagnostic_total_candidates)
-        _record_the_rest(ctx)
-        return finished
-
-    def _run_phases(self, ctx, diagnostic_total_candidates):
-        """The pipeline body, from the first reply to repair. Returns the result."""
-        if ctx.turn is not None:
-            return self._run_turn(ctx)
-        problem, file_path = ctx.problem, ctx.file_path
-
-        # ===== PHASE 0: THE FIRST REPLY =====
-        probe_code, tokens = self._generate_probe(ctx)
-        finished = _exit_with_first_reply(ctx)
-        if finished is not None:
-            return finished
-        task_type = self._classify_task(ctx)
-        check_candidate = _CandidateVerifier(ctx, task_type)
-        probe = _score_and_test_probe(ctx, probe_code, tokens, check_candidate)
-
-        # Evidence strength decides whether phase 0 may close the pipeline.
-        # A parse check demonstrates only that the file parses; returning on
-        # it would skip PlanSearch, DivSampling and ranking, and would close
-        # the pipeline claiming behaviour nobody demonstrated.
-        # The adapter is chosen from the artifact alone.
-        _task = _task_identity(file_path, problem)
-
-        probe_result, finished = _evaluate_probe(ctx, probe, _task)
-        if finished is not None:
-            return finished
-
-        k, budget_tier, bf_tier = _allocate(ctx, probe, diagnostic_total_candidates)
-        run_pool = _RunPool([], probe_code, ctx.limits["repairs"])
-        _seed_with_probe(run_pool.candidates, probe, probe_result)
-        return self._generate_and_repair(ctx, run_pool, k, budget_tier, bf_tier, check_candidate, _task)
+                          turn=turn, limits=limits)
+        self._run_turn(ctx)
+        result["total_time_ms"] = (time.time() - start) * 1000
+        result["events"] = events
+        return result
 
     def _run_turn(self, ctx):
-        """A request with turn: the stage that the caller names, on the failed
-        attempts that it sends. There is no probe, no first-reply exit, no
-        probe evaluation and no allocation. A candidates start
-        runs as a first request does from phase one on. A pr_cot or a
-        refinement start runs that stage alone. Returns the result."""
+        """Run the stage that the caller names, alone, on the failed attempts
+        that it sends. A repair that verifies goes into the result. Without
+        one the result has no code, and the caller keeps its own file."""
         start_stage = ctx.turn["start_stage"]
-        for name in TURN_SKIPS[start_stage]:
-            _record_stage(ctx, name, "not the stage of the turn")
-        task_type = self._classify_task(ctx)
-        check_candidate = _CandidateVerifier(ctx, task_type)
-        _task = _task_identity(ctx.file_path, ctx.problem)
-        run_pool = _RunPool([], "", ctx.limits["repairs"])
-        if start_stage == "candidates":
-            # The approved rule: a candidates turn is a hard answer, and gets 3 candidates.
-            k, tier = ROUND_CANDIDATES, "standard"
-            return self._generate_and_repair(ctx, run_pool, k, tier, tier, check_candidate, _task)
-        failing = _turn_failing(ctx.turn)
-        try:
-            # The files of the request are the state of the last attempt, so its traceback names the function.
-            chain_context_block = _call_chain_context(ctx, failing[-1:])
-            finished = None
-            if start_stage == "pr_cot":
-                finished = self._repair_with_pr_cot(ctx, run_pool, failing, check_candidate, _task,
-                                                    chain_context_block)
-            else:
-                finished = self._repair_with_refinement(ctx, run_pool, failing, check_candidate, _task,
-                                                        chain_context_block)
-            return finished if finished is not None else _leave_baseline(ctx, run_pool)
-        except adapters.BudgetExhausted as exc:
-            return _finish_with_best(ctx, run_pool, f"budget exhausted mid-turn ({exc})")
-
-    def _generate_and_repair(self, ctx, run_pool, k, budget_tier, bf_tier, check_candidate, _task):
-        """Phase one and the rest: PlanSearch and DivSampling fill the pool
-        to k candidates, the parse check selects, and repair runs when nothing
-        passed. A first reply then gets a second round. With nothing verified
-        the caller keeps its baseline. Returns the result."""
-        k = min(k, ROUND_CANDIDATES, ctx.limits["candidates"])
-        # ===== PHASE 1: CONSTRAINT-DIVERSE CANDIDATE GENERATION =====
-        ctx.emit("phase1", f"Generating {k} diverse candidates...", k=k, round=1)
-        try:
-            self._generate_candidates(ctx, run_pool.candidates, k, budget_tier, bf_tier)
-            if _start_stage(ctx, "sandbox_selection"):
-                finished = _test_and_select(ctx, run_pool, check_candidate, _task)
-                if finished is not None:
-                    return finished
-            finished = _enter_repair(ctx, run_pool)
-            if finished is not None:
-                return finished
-            failing = _failing_candidates(ctx, run_pool)
-            finished = self._repair(ctx, run_pool, failing, check_candidate, _task)
-            if finished is None and ctx.first_reply is not None and ctx.stages["sandbox_selection"]:
-                finished = self._run_second_round(ctx, run_pool, budget_tier, bf_tier, check_candidate, _task)
-            return finished if finished is not None else _leave_baseline(ctx, run_pool)
-        except adapters.BudgetExhausted as exc:
-            # A run whose model calls are spent owes its caller the
-            # best answer it has. Raised from the adapter rather than
-            # checked at phase boundaries: every phase runs its own loop —
-            # PR-CoT alone issues two calls — so a boundary check that
-            # reserves one call is already wrong by the second.
-            return _finish_with_best(ctx, run_pool, f"budget exhausted mid-pipeline ({exc})")
-
-    def _run_second_round(self, ctx, run_pool, budget_tier, bf_tier, check_candidate, _task):
-        """Round 2 of a first reply, when round 1 and its repairs verified
-        nothing: new candidates whose prompts show the failed ones, then the
-        repairs that are left. Returns the finished run, or None."""
-        candidates = run_pool.candidates
-        tested = len(candidates)
-        k = min(tested + ROUND_CANDIDATES, ctx.limits["candidates"])
-        if k <= tested or ctx.no_call_left():
-            return None
-        ctx.check_client()
-        failed = sorted(_failing_candidates(ctx, run_pool), key=lambda c: c.index)
-        ctx = dataclasses.replace(ctx, failures=[{"code": c.code, "error": c.error_output} for c in failed])
-        ctx.emit("phase1", f"Generating {k - tested} more candidates...", k=k - tested, round=2)
-        self._generate_candidates(ctx, candidates, k, budget_tier, bf_tier)
-        new_pool = dataclasses.replace(run_pool, candidates=candidates[tested:])
-        finished = _test_and_select(ctx, new_pool, check_candidate, _task)
-        if finished is not None:
-            return finished
-        return self._repair(ctx, new_pool, _failing_candidates(ctx, new_pool), check_candidate, _task)
-
-    def _generate_candidates(self, ctx, candidates, k, budget_tier, bf_tier):
-        """PlanSearch, then DivSampling for the slots it left, until
-        `candidates` has k entries."""
-        self._generate_from_plans(ctx, candidates, k, budget_tier)
-        self._generate_by_div_sampling(ctx, candidates, k, bf_tier)
-        ctx.result["candidates_generated"] = len(candidates)
-
-    def _generate_probe(self, ctx):
-        """Phase 0's candidate: the caller's own reply takes the probe's
-        place, at no model call. Returns its code and 0 tokens."""
-        _record_stage(ctx, "probe", "the first reply was supplied")
-        return ctx.first_reply["code"], 0
-
-    def _classify_task(self, ctx):
-        """The task's type. V3 makes no self-tests: it runs no code."""
+        for name in STAGES:
+            if name != start_stage:
+                _record_stage(ctx, name, "not the stage of the turn")
         task_type = scoring.classify_task_type(ctx.problem)
         ctx.emit("task_type", task_type)
         ctx.result["task_type"] = task_type
-        _record_stage(ctx, "self_tests", "V3 runs no code")
-        return task_type
+        check_candidate = _CandidateVerifier(ctx, task_type)
+        _task = _task_identity(ctx.file_path, ctx.problem)
+        failing = _turn_failing(ctx.turn)
+        # The files of the request are the state of the last attempt, so its traceback names the function.
+        chain_context_block = _call_chain_context(ctx, failing[-1])
+        repair = self._repair_with_pr_cot if start_stage == "pr_cot" else self._repair_with_refinement
+        repair(ctx, failing, check_candidate, _task, chain_context_block)
 
-    def _generate_from_plans(self, ctx, candidates, k, budget_tier):
-        """Step 1A: PlanSearch writes a candidate for each open slot; each is
-        appended to `candidates` as it arrives."""
-        problem, task_id, llm, capture, emit, result = (
-            _generation_problem(ctx), ctx.task_id, ctx.llm, ctx.capture, ctx.emit, ctx.result)
-        remaining_k = max(0, k - len(candidates))
-
-        # Step 1A: PlanSearch
-        if _start_with_open_slots(ctx, "plansearch", remaining_k):
-            emit("plansearch", f"Generating {remaining_k} plans...",
-                 plans=remaining_k)
-            try:
-                ps_result = self.plan_search.generate(
-                    problem, task_id, llm, num_plans=remaining_k,
-                    # The tier of _allocate in run_steps.py, not the signature default.
-                    budget_tier=budget_tier,
-                )
-                # PlanSearch reports one aggregate for the whole batch, so
-                # a per-candidate split would be invented. It is recorded as
-                # named shared overhead instead: the ledger stays exact and
-                # says which phase the cost belongs to.
-                capture.note_cost(code=None, phase="plansearch",
-                                  tokens=getattr(ps_result, "total_tokens", 0),
-                                  latency_ms=getattr(ps_result, "total_time_ms", 0.0))
-                for i, code in enumerate(ps_result.candidates):
-                    if code:
-                        candidates.append({
-                            "index": len(candidates), "code": code,
-                            "passed": False, "stdout": "", "stderr": "",
-                        })
-                        capture.note_pending_candidate(
-                            role="generated", index=candidates[-1]["index"],
-                            code=code, phase="plansearch_scored")
-                result["total_tokens"] += ps_result.total_tokens
-                emit("plansearch_done",
-                     f"{len(ps_result.candidates)} candidates from PlanSearch",
-                     candidates=len(ps_result.candidates),
-                     tokens=ps_result.total_tokens)
-            except PlanSearchInfrastructureError as e:
-                # PlanSearch never reached the model. DivSampling still
-                # fills the slots below — that is unchanged — but the
-                # backfill must not be the only trace of what happened:
-                # an empty PlanSearch batch and a refused one produce the
-                # same candidate count, and only one of them is a result.
-                partial = getattr(e, "result", None)
-                if partial is not None:
-                    capture.note_cost(
-                        code=None, phase="plansearch",
-                        tokens=getattr(partial, "total_tokens", 0),
-                        latency_ms=getattr(partial, "total_time_ms", 0.0))
-                    result["total_tokens"] += getattr(partial, "total_tokens", 0)
-                emit("plansearch_error", str(e)[:200],
-                     kind="infrastructure",
-                     infrastructure_failures=len(getattr(e, "failures", ())))
-            except Exception as e:
-                emit("plansearch_error", str(e)[:200], kind="stage")
-
-    def _generate_by_div_sampling(self, ctx, candidates, k, bf_tier):
-        """Step 1B: DivSampling fills the slots PlanSearch left, one call at a
-        time, until they are full or the budget is spent."""
-        emit, check_client = ctx.emit, ctx.check_client
-        # Step 1B: DivSampling to fill remaining slots
-        remaining_k = max(0, k - len(candidates))
-        if _start_with_open_slots(ctx, "divsampling", remaining_k):
-            emit("divsampling", f"Filling {remaining_k} slots with diverse sampling...",
-                 slots=remaining_k)
-            for idx in range(remaining_k):
-                check_client()
-                if ctx.no_call_left():
-                    emit("divsampling_stop",
-                         f"budget spent after {len(candidates)} candidate(s)")
-                    break
-                self._div_sample(ctx, candidates, idx, bf_tier)
-            emit("divsampling_done", f"{len(candidates)} total candidates",
-                 total=len(candidates))
-
-    def _div_sample(self, ctx, candidates, idx, bf_tier):
-        """One DivSampling call: a perturbed problem, one generation, and the
-        candidate it yields, appended to `candidates`."""
-        problem, task_id, capture, emit, result = (
-            ctx.problem, ctx.task_id, ctx.capture, ctx.emit, ctx.result)
-        try:
-            perturbed = self.div_sampling.apply(_generation_problem(ctx), len(candidates) + idx, task_id)
-            tier = _thinking_tier(ctx, bf_tier)
-            chatml = self.budget_forcing.format_chatml(perturbed, tier)
-            response, tokens, t_ms = self._generate_at_tier(ctx, chatml, tier, 42 + len(candidates) + idx)
-            code = extract_code_for_problem(response, problem)
-            # Attribute at the site that owns the bytes: this call
-            # produced this candidate, so no sibling thread can be
-            # charged for it. A call that yielded nothing usable is
-            # shared overhead, not a free candidate.
-            capture.note_cost(code=code or None, phase="divsampling",
-                              tokens=tokens, latency_ms=t_ms)
-            if code:
-                candidates.append({
-                    "index": len(candidates), "code": code,
-                    "passed": False, "stdout": "", "stderr": "",
-                })
-                capture.note_pending_candidate(
-                    role="generated", index=candidates[-1]["index"],
-                    code=code, phase="divsampling_scored")
-            result["total_tokens"] += tokens
-        except Exception as e:
-            emit("divsampling_error", str(e)[:200])
-
-    def _generate_at_tier(self, ctx, chatml, tier, seed):
-        """One generation within the thinking limit of its tier: the reply
-        text, its tokens and its time. When the model thought too little, one
-        more call continues its thinking and gives the reply. If that call
-        fails, the first reply stays."""
-        max_tokens = self.budget_forcing.get_max_tokens(tier)
-        if tier == "nothink":
-            return ctx.llm(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed)
-
-        budget = BUDGET_TIERS[tier]
-        limit = budget["max_thinking"]
-        first = ctx.llm.think(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed, limit)
-        if first.thinking_tokens >= budget["wait_threshold"] or ctx.no_call_left():
-            return first.content, first.tokens, first.elapsed_ms
-        try:
-            # The same limit: the engine subtracts the given thinking itself.
-            second = ctx.llm.think(chatml, DIVERSITY_TEMPERATURE, max_tokens, seed, limit,
-                                   given=first.thinking + budget["wait_text"])
-        except Exception as e:
-            ctx.emit("divsampling_error", str(e)[:200])
-            return first.content, first.tokens, first.elapsed_ms
-        return second.content, first.tokens + second.tokens, first.elapsed_ms + second.elapsed_ms
-
-    def _repair(self, ctx, run_pool, failing, check_candidate, _task):
-        """Phase 3's two strategies, PR-CoT then the refinement loop, each
-        given the failing function's call-chain context. Returns the finished
-        run, or None when neither verified a repair."""
-        chain_context_block = _call_chain_context(ctx, failing)
-        finished = self._repair_with_pr_cot(ctx, run_pool, failing, check_candidate, _task, chain_context_block)
-        if finished is not None:
-            return finished
-        return self._repair_with_refinement(ctx, run_pool, failing, check_candidate, _task, chain_context_block)
-
-    def _repair_with_pr_cot(self, ctx, run_pool, failing, check_candidate, _task, chain_context_block):
-        """Strategy 1: PR-CoT repairs the easiest failing candidate, and the
-        first repair that verifies is the finished run, returned. Else None.
-        With the budget spent it does not start: the best so far is returned."""
-        problem, task_id, llm, emit, result, start, events = (
-            ctx.problem, ctx.task_id, ctx.llm, ctx.emit, ctx.result, ctx.start, ctx.events)
-        # Strategy 1: PR-CoT Quick Repair
-        if not failing:
-            _record_stage(ctx, "pr_cot", "no failing candidate")
-        elif run_pool.repairs_left == 0:
+    def _repair_with_pr_cot(self, ctx, failing, check_candidate, _task, chain_context_block):
+        """PR-CoT repairs the last failed attempt, and the first repair that
+        verifies goes into the result. With no model call or no repair left
+        it does not start."""
+        problem, task_id, llm, emit, result = (
+            ctx.problem, ctx.task_id, ctx.llm, ctx.emit, ctx.result)
+        repairs = ctx.limits["repairs"]
+        if repairs == 0:
             _record_stage(ctx, "pr_cot", "no repair left")
         elif ctx.no_call_left():
-            return _finish_with_best(ctx, run_pool, "budget spent before PR-CoT repair")
+            _out_of_calls(ctx, "budget spent before PR-CoT repair")
         elif _start_stage(ctx, "pr_cot"):
             emit("pr_cot", "Attempting PR-CoT repair...",
                  strategy="pr_cot", failing=len(failing))
             best_failing = failing[0]
             # One repair is two calls. PR-CoT returns its repairs at the
             # end, so one that runs out of calls would lose those before it.
-            max_repairs = min(run_pool.repairs_left, len(PERSPECTIVES), max(1, llm.calls_left // 2))
-            run_pool.repairs_left -= max_repairs
+            max_repairs = min(repairs, len(PERSPECTIVES), max(1, llm.calls_left // 2))
             try:
                 pr_result = self.pr_cot.repair(
                     problem=problem,
@@ -594,42 +251,34 @@ class V3PipelineService:
                 )
                 result["total_tokens"] += pr_result.total_tokens
                 for repair_code in pr_result.repairs:
-                    passed, repair_evidence = _check_repair(ctx, failing, pr_result, repair_code, check_candidate, _task)
+                    passed, repair_evidence = _check_repair(
+                        ctx, best_failing, pr_result, repair_code, check_candidate, _task)
                     if passed:
                         emit("pr_cot_pass", "PR-CoT repair succeeded!",
                              strategy="pr_cot", tokens=pr_result.total_tokens)
                         result["passed"] = True
                         result["code"] = repair_code
                         result["phase_solved"] = "pr_cot"
-                        result["total_time_ms"] = (time.time() - start) * 1000
                         result["verification_evidence"] = repair_evidence
-                        result["events"] = events
-                        return result
+                        return
                 emit("pr_cot_failed", "PR-CoT repair did not produce passing code")
             except Exception as e:
                 emit("pr_cot_error", str(e)[:200])
-        return None
 
-    def _repair_with_refinement(self, ctx, run_pool, failing, check_candidate, _task, chain_context_block):
-        """Strategy 2's entry: the refinement loop, or the record of why it
-        does not start. Returns the finished run, or None."""
-        if not failing:
-            _record_stage(ctx, "refinement", "no failing candidate")
-        elif run_pool.repairs_left == 0:
+    def _repair_with_refinement(self, ctx, failing, check_candidate, _task, chain_context_block):
+        """The refinement loop over every failed attempt, each error given
+        the call-chain context. A winner that verifies goes into the result.
+        With no model call or no repair left the loop does not start."""
+        problem, task_id, llm, file_path = (
+            ctx.problem, ctx.task_id, ctx.llm, ctx.file_path)
+        emit, capture, result = ctx.emit, ctx.capture, ctx.result
+        repairs = ctx.limits["repairs"]
+        if repairs == 0:
             _record_stage(ctx, "refinement", "no repair left")
-        elif _start_stage(ctx, "refinement"):
-            return self._refine(ctx, run_pool, failing, check_candidate, _task, chain_context_block)
-        return None
-
-    def _refine(self, ctx, run_pool, failing, check_candidate, _task, chain_context_block):
-        """Strategy 2: the refinement loop over every failing candidate, each
-        error given the call-chain context. A winner that verifies is the
-        finished run, returned. Else None."""
-        problem, task_id, llm, check_client = (
-            ctx.problem, ctx.task_id, ctx.llm, ctx.check_client)
-        file_path, emit, capture, result, start, events = (
-            ctx.file_path, ctx.emit, ctx.capture, ctx.result, ctx.start, ctx.events)
-        check_client()
+            return
+        if not _start_stage(ctx, "refinement"):
+            return
+        ctx.check_client()
         emit("refinement", "Starting refinement loop...",
              strategy="refinement", failing=len(failing))
         # Enrich each failing candidate's error_output
@@ -646,8 +295,6 @@ class V3PipelineService:
                 )
                 for c in failing
             ]
-        # One iteration is one repair. An error uses up every one given.
-        max_iterations, run_pool.repairs_left = run_pool.repairs_left, 0
         try:
             ref_result = self.refinement_loop.run(
                 problem=problem,
@@ -656,9 +303,8 @@ class V3PipelineService:
                 llm_call=llm,
                 sandbox_run=parse_check.as_run(file_path),
                 task_id=task_id,
-                max_iterations=max_iterations,
+                max_iterations=repairs,  # One iteration is one repair.
             )
-            run_pool.repairs_left = max_iterations - ref_result.total_iterations
             result["total_tokens"] += ref_result.total_tokens
             if ref_result.solved:
                 passed, _, stderr, refinement_evidence = check_candidate(ref_result.winning_code)
@@ -680,15 +326,12 @@ class V3PipelineService:
                     result["passed"] = True
                     result["code"] = ref_result.winning_code
                     result["phase_solved"] = "refinement"
-                    result["total_time_ms"] = (time.time() - start) * 1000
                     result["verification_evidence"] = refinement_evidence
-                    result["events"] = events
-                    return result
+                    return
                 emit("refinement_verify_failed", (stderr or "")[:200])
             emit("refinement_failed", f"Exhausted {ref_result.total_iterations} iterations")
         except Exception as e:
             emit("refinement_error", str(e)[:200])
-        return None
 
 
 # --- Problem Builder for /v3/generate ----------------------------------------
@@ -701,7 +344,7 @@ def _build_problem_from_request(
     """Build a problem description for the V3 pipeline from a generate request.
 
     Here the caller's file (baseline_code) is prose: the reference the
-    generated candidates work from. It is no candidate.
+    repairs work from. It is no candidate.
 
     The user's own request leads, when the caller sends one. Without it the
     pipeline saw only "Create the file X", the project context and the

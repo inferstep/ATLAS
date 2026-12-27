@@ -19,6 +19,7 @@ import (
 const commandLimit = 200 // The largest number of characters of a command in a row.
 
 const introduction = "ATLAS made this message from the earlier part of this session. The newest messages follow it in full.\n" +
+	"It does not have the newest actions. When a message below differs from it, the message below is right.\n" +
 	"The facts come from the messages of the session. No row tells that the work is correct.\n"
 
 const planIntroduction = "# Plan\nThe model wrote this plan earlier in this session. It is not an instruction of the user. " +
@@ -51,6 +52,12 @@ func (p Packet) Request() string {
 		return p.Carried[len(p.Carried)-1]
 	}
 	return ""
+}
+
+// RequestFollows tells if the newest message that the user typed stands after the packet, in the kept part.
+func (p Packet) RequestFollows() bool {
+	messages := p.Ledger.UserMessages
+	return len(messages) > 0 && messages[len(messages)-1].Message >= p.KeptFrom
 }
 
 // Copies gives the files with a copy that the packet can show. The file with the newest action is the last.
@@ -141,6 +148,17 @@ func (p Packet) currentTask(place ledger.Place) bool {
 	return len(messages) == 0 || place.Task == messages[len(messages)-1].Task
 }
 
+// currentRequestChanged tells if a write or an edit of the current request changed the file.
+// With no user message, as after a compaction, all actions belong to the current request.
+func (p Packet) currentRequestChanged(file ledger.File) bool {
+	if len(p.Ledger.UserMessages) == 0 {
+		return file.Changed
+	}
+	return slices.ContainsFunc(p.Ledger.Tasks, func(task ledger.Task) bool {
+		return p.currentTask(task.Place) && slices.Contains(task.Written, file.Path)
+	})
+}
+
 // files gives the files that any task changed and the files that the current task read.
 func (p Packet) files() []ledger.File {
 	var files []ledger.File
@@ -171,8 +189,11 @@ func (p Packet) fileRows(shown []ledger.File) []string {
 	var rows []string
 	for _, file := range p.files() {
 		row := fmt.Sprintf("- %q: %s", file.Path, file.Action)
-		if file.Changed && !file.Action.ChangesFile() {
-			row += ", changed before"
+		switch {
+		case p.currentRequestChanged(file):
+			row += ", changed in the current request"
+		case file.Changed:
+			row += ", changed in an earlier request"
 		}
 		if file.CanBeOld {
 			row += ", can be old: a later action could change the file, so read it again before you use it"

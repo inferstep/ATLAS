@@ -10,6 +10,8 @@ A later section counts [why lost runs give no failed check](#why-lost-runs-give-
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
+**Note of 2026-12-25:** the candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). Its code and its tests are under the tag `research/4.0/candidate-step`.
+
 **The question.** On the development split, does the endpoint deliver more tasks with the candidate step on than with the candidate step off?
 
 The **candidate step** is a step of the endpoint. It looks at each call of a model reply that writes or edits a code file.

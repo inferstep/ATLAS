@@ -3,7 +3,7 @@
 # ATLAS Architecture
 
 System architecture for ATLAS V3.1.8. The services are those of release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model.
-The client owns the tools and the workspace. The endpoint can send code changes to the V3 pipeline, which generates more candidates and selects one that passes its checks.
+The client owns the tools and the workspace. After a failed test at the client, the endpoint can send a code change to the V3 pipeline for a repair.
 
 ---
 
@@ -14,7 +14,7 @@ graph LR
     User["User"] --> Client["coding client\n(OpenCode, editor extension)"]
     Client -->|"/v1/chat/completions"| Endpoint["atlas-endpoint\n:8090"]
     Endpoint --> LLM["llama-server\n:8080"]
-    Endpoint -.->|"ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
+    Endpoint -.->|"ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
     V3Service --> LLM
 
     style User fill:#333,color:#fff
@@ -65,7 +65,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
-| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.). The endpoint calls it only when `ATLAS_CANDIDATES=true`. |
+| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PR-CoT, Refinement, etc.). The endpoint calls it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`. |
 
 Release 3.x also ran `atlas-proxy` (the agent loop on `/v1/agent`), `sandbox` (the code runner on host port 30820), and `geometric-lens`.
 [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them from the stack. To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](../guides/OPERATIONS.md#an-upgrade-from-31x).
@@ -86,7 +86,7 @@ The client owns the tools and the workspace. The endpoint runs no tool, and it h
 
 The client runs each tool call and sends the result in its next request.
 
-When `ATLAS_CANDIDATES=true`, the endpoint also sends each code write or edit of a reply that passed its checks to v3-service (`POST /v3/generate`).
+When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint also sends a code write or edit after a failed test to v3-service (`POST /v3/generate`). The reply must pass its checks first.
 The service can return a new file. The endpoint puts that file in the tool call when the new message passes the form check. Section 4 describes the pipeline.
 
 | Route | API key | Purpose |
@@ -107,7 +107,9 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 ## 4. V3 Pipeline (Inner Layer)
 
-The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write or edit of a code file of Tier 2 or above (section 3). The pipeline has four phases with early exits at every stage.
+The endpoint calls the pipeline only when `ATLAS_EVIDENCE_CHAIN=true`, for a write or edit of a code file of Tier 2 or above after a failed test at the client (section 3). Its requests start at PR-CoT or at Refinement.
+
+> **No candidate step in release 4.0.** V3 has two stages: PR-CoT and the Refinement Loop. [ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md) removed the stages that made and selected candidates. The tag `research/4.0/candidate-step` holds their code.
 
 > **No sandbox in release 4.0.** V3 calls no sandbox and runs no code. Its check of a candidate is the parse check: it parses Python in its own process and checks no other language. No install runs a sandbox since #1146.
 
@@ -115,111 +117,59 @@ The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write o
 
 ```mermaid
 flowchart LR
-    Entry["T2 detected"] --> Probe["Probe"] --> SB1["Parse check"]
-    SB1 --> Pass1{"Pass?"}
-    Pass1 -->|"Yes"| Done["Done"]
-
-    Pass1 -->|"No"| Alloc["Allocation\nk = 3 or 1"] --> PS["PlanSearch"] --> DS["DivSampling"] --> BF["BudgetForcing"] --> SB2["Parse check K"]
-
-    SB2 --> AnyPass{"Passed?"}
-    AnyPass -->|"1+"| Select["Select\nlowest index"] --> Done
-
-    AnyPass -->|"0"| FA["Failure Analysis"] --> PRCOT["PR-CoT"]
-    PRCOT --> PRPass{"Pass?"}
-    PRPass -->|"Yes"| Done
-    PRPass -->|"No"| Refine["Refinement"] --> Done
+    Entry["Failed test at the client"] --> Start{"Start stage?"}
+    Start -->|"pr_cot"| PRCOT["PR-CoT"] --> Check["Role check\nand parse check"]
+    Start -->|"refinement"| Refine["Refinement Loop"] --> Check
+    Check -->|"passed"| Done["The repair replaces\nthe file of the reply"]
+    Check -->|"failed"| Keep["no_replacement:\nthe caller keeps its file"]
 
     style Entry fill:#1a3a5c,color:#fff
-    style Done fill:#333,color:#fff
-    style Probe fill:#1a3a5c,color:#fff
-    style Alloc fill:#1a3a5c,color:#fff
-    style PS fill:#1a3a5c,color:#fff
-    style DS fill:#1a3a5c,color:#fff
-    style BF fill:#1a3a5c,color:#fff
-    style Select fill:#2d5016,color:#fff
-    style SB1 fill:#2d5016,color:#fff
-    style SB2 fill:#2d5016,color:#fff
     style PRCOT fill:#5c3a1a,color:#fff
     style Refine fill:#5c3a1a,color:#fff
-    style FA fill:#5c3a1a,color:#fff
+    style Check fill:#2d5016,color:#fff
+    style Done fill:#333,color:#fff
+    style Keep fill:#333,color:#fff
 ```
 
-Legend: blue = generation, green = verification/selection, brown = repair.
+Legend: brown = repair, green = check.
 
 ### Phase Details
 
-**Phase 0: Probe** generates a single baseline candidate with progressive budget retry (light → standard → nothink). It gets the parse check. A record of the parse check does not close, so generation continues. No candidate has a score.
+**The request.** The caller sends the failed attempts of the client turn with their errors, and it names the start stage. One request runs one stage. Two counts bound it: 40 model calls and 2 repairs by default ([API.md](API.md)). No clock bounds it.
 
-**The caller's file.** The caller sends its own file as `baseline_code`. It is not a candidate. Each candidate must keep the role of the file: every top-level def, class and assignment name, and every name imported from another project file. A run that ends with no code, or with the exact bytes of the caller's file, returns `phase_solved` `no_replacement`, and the caller keeps its own file.
+**The caller's file.** The caller sends its own file as `baseline_code`. It is not a candidate. Each repair must keep the role of the file: every top-level def, class and assignment name, and every name imported from another project file. A run that ends with no code, or with the exact bytes of the caller's file, returns `phase_solved` `no_replacement`, and the caller keeps its own file.
 
-**Candidate Allocation** (emitted as `phase2` / `phase2_allocated`) decides how many candidates a round generates (k), in `services/v3-service/run_steps.py` (`_allocate`). The rule is fixed:
-- k is 3 when the first reply is hard: the parse check of the probe failed, the caller's gates refused the first reply, the score that the caller sent is below its deliver threshold, or the structural veto or the call-graph veto refuses the reply.
-- Otherwise k is 1.
-- The tier is `standard`. A diagnostic request can raise k for a measurement. It never lowers k.
+**Repair**
 
-With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
+- **PR-CoT** repairs the last failed attempt. It has 4 perspectives: logical_consistency, information_completeness, biases and alternative_solutions. Each perspective is one repair of two model calls: an analysis and a repair.
+- **Refinement Loop** reads all failed attempts. Each iteration is one repair of three model calls: Failure Analysis, Constraint Refinement and code generation. The parse check then checks the code, and a failure goes into the next iteration.
+- **Failure Analysis** puts each failure in a category: wrong_algorithm, implementation_bug, edge_case_miss, time_limit, format_error or partial_correct.
+- **Call-chain context**: for a Python file with project files, both stages also get the callers and the called functions of the function that failed.
 
-**Phase 1: Constraint-Driven Generation**
+**Parse check**: the pipeline parses each Python repair in its own process with the built-in `compile`, which runs nothing. It checks no other language.
 
-**V3 always runs.** Planning and candidate generation run on every request the routing rules send to them: a file of Tier 2 or above, `ATLAS_CANDIDATES=true` on the endpoint, and a session not iterating on a file it just watched fail. No request field turns either off. `bypass_v3`, `v3_mode` and `feasibility_mode` were removed, and a request that asks for V3 off, planner-only or `enforce` is a 400, never a quiet run under another system. A measurement without V3 takes a research build.
-
-- **PlanSearch** generates structurally different implementation plans by extracting distinct constraint sets — one per allocated candidate slot the probe did not already fill (k-1). Its plan-construction and code-generation steps fan out across worker threads (`_fan_out` in `services/v3-service/stages/plan_search.py`), which makes it the only V3 stage that dispatches inference off the request thread. A worker inherits no ContextVar and no local from its parent, so request-scoped state reaches it on the request-scoped `LLMAdapter` — the same carrier as the cancellation scope. That is where the identity each inference call is sent under lives (`LLMAdapter.request_identity`); the header resolver takes no ContextVar fallback, because in a worker a fallback reads as "no request" and silently strips attribution. A PlanSearch call that cannot reach the model at all raises `PlanSearchInfrastructureError` rather than returning a short candidate list: DivSampling still backfills the slots below, and an empty batch and a refused one are otherwise indistinguishable downstream.
-- **DivSampling** applies perturbation diversity: 4 roles (competitive_programmer, systems_engineer, mathematician, pragmatist) + 4 instructions (step_by_step, edge_case_first, complexity_aware, constraint_driven) + 4 styles (functional, pythonic, optimize_iteratively, structured)
-- **Budget Forcing** sets an upper limit and a lower threshold for the thinking of a DivSampling candidate:
-
-| Tier | Upper limit (thinking tokens) | Threshold for one more call (thinking tokens) |
-|------|----------------|----------------|
-| nothink | 0 (template-level thinking disabled) | none |
-| light | 1,024 | none |
-| standard | 2,048 | 512 |
-| hard | 4,096 | 1,024 |
-| extreme | 8,192 | 2,048 |
-
-Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-token budget. V3 sends the upper limit to the engine as `reasoning_budget_tokens`, and the engine ends the thinking there. When the thinking text is shorter than the threshold, V3 sends one more call. That call gives the thinking text back with the text `Wait,` at its end, and the engine continues it. The candidate then comes from the second reply. The first reply stays when the second call fails or when the run has no model call left. The second call counts in the `model_calls` limit. The allocation sets the tier `standard` for each generated candidate. With the `budget_forcing` stage switched off, each candidate gets the tier `nothink`. PlanSearch, PR-CoT and Refinement calls do not use a tier.
-
-**Phase 2: Verification and Selection**
-
-- **Parse check**: the pipeline parses each Python candidate in its own process with the built-in `compile`, which runs nothing. It checks no other language.
-- **Vetoes** (`services/v3-service/vetoes.py`): two checks can reject a candidate that passed the parse check. The structural veto (Python targets only) uses tree-sitter to find a direct-identifier call that resolves to no local def, import, builtin or project symbol: a `NameError` in waiting. The Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call, so the veto skips other languages. The call-graph veto (Python targets only, for the same reason) finds a cross-file call with no in-scope definition. A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate. The fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller keeps its baseline.
-- **Selection** (1+ passing): the candidate with the lowest index wins, which is the order of creation (`_select` in `run_steps.py`). The evidence selection (`_select_by_contract` in `candidate_records.py`) runs `contract.select` over the records of the passing candidates. It does not change the delivered bytes. It is the selection that the evidence envelope reports.
-
-**Phase 3: Repair** (if 0/K pass, or every passer was vetoed) — two strategies, sequential with early exit:
-
-- **Failure Analysis**: categorize failures (wrong_algorithm, implementation_bug, edge_case_miss, time_limit, format_error, partial_correct)
-- **PR-CoT**: 4 perspectives (logical_consistency, information_completeness, biases, alternative_solutions) x (analysis + repair) = ~8 LLM calls, up to 3 rounds
-- **Refinement Loop**: Failure Analysis → Constraint Refinement → Code Gen → Test → Learn. 2 iterations, 120s budget, ~5+ LLM calls each. Budget-gated: the orchestrator enters the loop only when the remaining wall-clock (the `ATLAS_V3_TIMEOUT` cap live; the loop's own 120s budget in bench) can afford one iteration (~3 sequential LLM calls at the observed per-call latency) — otherwise it emits `refinement_skip` and goes straight to the fallback
+**Request identity.** Each model call carries the request ID and the invocation ID of its request. The run gives them to its `LLMAdapter` (`LLMAdapter.request_identity`), so two requests at the same time do not mix them.
 
 ### Module Map
 
-The pipeline stages are 9 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (8 directly; `constraint_refinement` via the refinement loop):
+The stages are Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` starts them:
 
 ```mermaid
 graph LR
-    Main --> PS["PlanSearch 1A"]
-    Main --> DS["DivSampling 1B"]
-    Main --> BF["BudgetForcing 1C"]
-    Main --> CS["CandidateSelection"]
-    Main --> FA["FailureAnalysis 3A"]
-    Main --> PRCOT["PR-CoT 3C"]
-    Main --> RL["RefinementLoop 3E"]
-    Main --> LLM["LLMClient"]
+    Main["pipeline.py"] --> PRCOT["PR-CoT"]
+    Main --> RL["RefinementLoop"]
 
-    RL --> FA
-    RL --> CR["ConstraintRefiner 3B"]
+    RL --> FA["FailureAnalysis"]
+    RL --> CR["ConstraintRefiner"]
 
     style Main fill:#333,color:#fff
-    style PS fill:#1a3a5c,color:#fff
-    style DS fill:#1a3a5c,color:#fff
-    style BF fill:#1a3a5c,color:#fff
-    style CS fill:#2d5016,color:#fff
     style FA fill:#5c3a1a,color:#fff
     style CR fill:#5c3a1a,color:#fff
     style PRCOT fill:#5c3a1a,color:#fff
     style RL fill:#5c3a1a,color:#fff
-    style LLM fill:#333,color:#fff
 ```
 
-Legend: blue = Phase 1 (generation), green = Phase 2 (selection), brown = Phase 3 (repair), gray = utilities. The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.
+The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.
 
 ---
 
@@ -317,7 +267,7 @@ sequenceDiagram
 ```
 
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
-When `ATLAS_CANDIDATES=true`, the endpoint can send a write or edit of a code file to v3-service before it streams the reply (sections 3 and 4).
+When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint can send a write or edit of a code file after a failed test to v3-service before it streams the reply (sections 3 and 4).
 
 The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
 When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.

@@ -35,7 +35,7 @@ class FileGraphCache:
 
     Thread-safe: v3-service serves requests from a ThreadingHTTPServer, and
     the shared default cache is touched by /internal/* handlers and pipeline
-    vetoes concurrently. Extraction runs outside the lock (it's the slow
+    runs concurrently. Extraction runs outside the lock (it's the slow
     part and purely functional); only the OrderedDict is guarded.
     """
 

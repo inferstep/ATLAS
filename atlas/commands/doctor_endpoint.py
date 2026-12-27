@@ -127,8 +127,8 @@ def run_checks(add: Callable[[CheckResult], None], atlas_root: str, services: Li
     try:
         expected = serve.services_for(atlas_root)
     except ValueError as error:
-        add(CheckResult("candidates_config", "fail", str(error),
-                        "Set ATLAS_CANDIDATES to true or false in .env or the shell environment."))
+        add(CheckResult("evidence_chain_config", "fail", str(error),
+                        "Set ATLAS_EVIDENCE_CHAIN to true or false in .env or the shell environment."))
         expected = serve.SERVICES
     for result in check_containers(services, expected=expected):
         add(result)

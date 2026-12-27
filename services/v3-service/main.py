@@ -2,9 +2,8 @@
 """
 ATLAS V3 Pipeline Service — HTTP wrapper around the V3 benchmark pipeline.
 
-Exposes the full V3 pipeline (PlanSearch, DivSampling, BudgetForcing,
-PR-CoT, RefinementLoop, etc.) as an HTTP service that the Go proxy can
-call for T2/T3 tasks.
+Exposes the repair stages of the V3 pipeline (PR-CoT and the refinement
+loop) as an HTTP service that the Go proxy can call for T2/T3 tasks.
 
 The service runs no code of a candidate: its one check of a candidate is
 the parse check of parse_check.py.
@@ -19,7 +18,6 @@ candidate_cases.py and pool_capture.py.
 """
 
 import json
-import math
 import uuid
 import threading
 import socket
@@ -69,7 +67,7 @@ import contract
 from parse_check import parse_check
 from pipeline import V3PipelineService, _build_problem_from_request
 from run_steps import START_LIMITS
-from stage_telemetry import stage_switches
+from stage_telemetry import STAGES, stage_switches
 from planning import generate_plan
 from symbols import (structural_edit, structural_score, build_project_symbols,
                      symbol_index, cyclomatic_complexity, embedded_script_check,
@@ -79,13 +77,12 @@ from symbols import (structural_edit, structural_score, build_project_symbols,
 # The handler does not call these; tests exercise them through `import main`.
 # __all__ below states that so linters stop reading them as dead imports —
 # deleting any of them breaks the suite, which is the failure this guards.
-from candidate_records import _candidate_by_index
 from planning import _score_plan, _known_files
 from symbols import _ast_selector_to_query
 
 __all__ = [
     # Re-exported for tests that reach them via `import main`.
-    "_candidate_by_index", "_score_plan",
+    "_score_plan",
     "_known_files",
     "_ast_selector_to_query",
     "_symbol_index_for_python_source", "_STRUCTURAL_EDIT_AVAILABLE",
@@ -239,49 +236,21 @@ def json_object(raw: bytes) -> dict:
     return body
 
 
-FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
-
-
-def check_first_reply(value):
-    """Raise TypeError or ValueError unless the value is a first_reply
-    object: code (string), gates_passed (boolean), and an optional score
-    with its deliver_threshold (finite numbers). math.isfinite raises
-    OverflowError for a whole number too large for a float; the caller
-    catches it."""
-    if not isinstance(value, dict):
-        raise TypeError("first_reply must be an object")
-    unknown = sorted(set(value) - set(FIRST_REPLY_KEYS))
-    if unknown:
-        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(FIRST_REPLY_KEYS)}")
-    if not isinstance(value.get("code"), str):
-        raise TypeError("code must be a string")
-    if not isinstance(value.get("gates_passed"), bool):
-        raise TypeError("gates_passed must be true or false")
-    for key in ("score", "deliver_threshold"):
-        number = value.get(key, 0)
-        # json.loads reads NaN and Infinity, and a bool is an int in Python.
-        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
-            raise TypeError(f"{key} must be a finite number")
-    if "score" in value and "deliver_threshold" not in value:
-        raise ValueError("score needs deliver_threshold")
-
-
 TURN_KEYS = ("start_stage", "failures")
-TURN_START_STAGES = ("pr_cot", "refinement", "candidates")
 TURN_FAILURE_KEYS = ("code", "error")
 
 
 def check_turn(value):
     """Raise TypeError or ValueError unless the value is a turn object: a
-    start_stage of TURN_START_STAGES, and failures, a list that is not
+    start_stage of STAGES, and failures, a list that is not
     empty of the failed attempts of the turn, oldest first."""
     if not isinstance(value, dict):
         raise TypeError("turn must be an object")
     unknown = sorted(set(value) - set(TURN_KEYS))
     if unknown:
         raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(TURN_KEYS)}")
-    if value.get("start_stage") not in TURN_START_STAGES:
-        raise ValueError(f"start_stage must be one of: {', '.join(TURN_START_STAGES)}")
+    if value.get("start_stage") not in STAGES:
+        raise ValueError(f"start_stage must be one of: {', '.join(STAGES)}")
     failures = value.get("failures")
     if not isinstance(failures, list) or not failures:
         raise TypeError("failures must be a list with at least one failure")
@@ -291,8 +260,7 @@ def check_turn(value):
 
 def check_limits(body):
     """Raise TypeError or ValueError unless the limits of the request body,
-    when it has them, are an object of whole numbers (run_steps.START_LIMITS),
-    on a request with first_reply or turn."""
+    when it has them, are an object of whole numbers (run_steps.START_LIMITS)."""
     if "limits" not in body:
         return
     limits = body["limits"]
@@ -302,13 +270,9 @@ def check_limits(body):
     if unknown:
         raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(START_LIMITS)}")
     for key, value in limits.items():
-        # A run with no candidate has nothing to deliver.
-        minimum = 1 if key == "candidates" else 0
         # Not isinstance: a bool is an int in Python.
-        if type(value) is not int or value < minimum:
-            raise ValueError(f"{key} must be a whole number, {minimum} or more")
-    if "first_reply" not in body and "turn" not in body:
-        raise ValueError("limits need first_reply or turn")
+        if type(value) is not int or value < 0:
+            raise ValueError(f"{key} must be a whole number, 0 or more")
 
 
 def _check_failure(value):
@@ -442,23 +406,20 @@ class V3Handler(BaseHTTPRequestHandler):
             working_dir: str        — project root
             stages: dict            — optional; stage name to true (on) or
                                       false (off). See stage_switches.
-            first_reply: dict       — optional; the model's own reply and its
-                                      gate result. See check_first_reply.
-            turn, limits: dict      — optional; see check_turn and check_limits.
-
-        A request needs first_reply or turn. A request with neither gets
-        HTTP 400.
+            turn: dict              — the stage to run and the failed
+                                      attempts. See check_turn. A request
+                                      without it gets HTTP 400.
+            limits: dict            — optional; see check_limits.
 
         Response format (V3GenerateResponse):
-            code: str               — winning candidate
+            code: str               — the repair, "" when there is none
             passed: bool            — whether a candidate is returned: it passed
                                       V3's own check, the parse check. Not proof
                                       the task is done; the evidence envelope
                                       says what was shown.
-            phase_solved: str       — how it was chosen: probe, phase1, pr_cot,
-                                      refinement or budget after a check it passed,
-                                      first_reply when it left on the first-reply exit,
-                                      no_replacement when only the old file passed (code "")
+            phase_solved: str       — pr_cot or refinement, the stage whose repair
+                                      passed, or no_replacement when no
+                                      new file passed (code "")
             candidates_tested: int
             winning_score: float
             total_tokens: int
@@ -503,14 +464,14 @@ class V3Handler(BaseHTTPRequestHandler):
                 # _build_problem_from_request wrapped them in prose.
                 baseline_code=baseline_code,
                 stages=body.get("stages"),
-                first_reply=body.get("first_reply"), turn=body.get("turn"), limits=body.get("limits"),
+                turn=body["turn"], limits=body.get("limits"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
             return
         finally:
             _release_scope(scope, stop_watch, watcher, "generate")
-        self._write_generate_result(result, baseline_code)
+        self._write_generate_result(result)
 
     def _generate_body(self):
         """The /v3/generate request body, or None after a 400 answer for a
@@ -529,27 +490,18 @@ class V3Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid stages: {e}"})
             return None
-        try:
-            if "turn" in body:
-                if "first_reply" in body:
-                    raise ValueError("a request cannot have both turn and first_reply")
-                check_turn(body["turn"])
-        except (TypeError, ValueError) as e:
-            self._json_response(400, {"error": f"invalid turn: {e}"})
+        if "turn" not in body:
+            self._json_response(400, {"error": "turn required"})
             return None
         try:
-            if "first_reply" in body:
-                check_first_reply(body["first_reply"])
-        except (TypeError, ValueError, OverflowError) as e:
-            self._json_response(400, {"error": f"invalid first_reply: {e}"})
+            check_turn(body["turn"])
+        except (TypeError, ValueError) as e:
+            self._json_response(400, {"error": f"invalid turn: {e}"})
             return None
         try:
             check_limits(body)
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid limits: {e}"})
-            return None
-        if "first_reply" not in body and "turn" not in body:
-            self._json_response(400, {"error": "first_reply or turn required"})
             return None
         return body
 
@@ -603,18 +555,9 @@ class V3Handler(BaseHTTPRequestHandler):
 
         return emit_progress
 
-    def _write_generate_result(self, result, baseline_code):
-        """The final result of /v3/generate: the baseline when the run gave no
-        code (not for no_replacement or first_reply), the response fields, and
-        the evidence envelope."""
-        # If baseline code was provided and pipeline didn't produce anything better,
-        # use the baseline
-        # An empty first reply that left on the first-reply exit stays empty: the caller gets its own bytes.
-        keeps_empty_code = result.get("phase_solved") in ("no_replacement", "first_reply")
-        if not result.get("code") and baseline_code and not keeps_empty_code:
-            result["code"] = baseline_code
-            result["phase_solved"] = "baseline"
-
+    def _write_generate_result(self, result):
+        """The final result of /v3/generate: the response fields and the
+        evidence envelope."""
         # Structured evidence, serialised by evidence_wire. No policy is
         # decided here: this handler neither ranks, nor closes, nor infers a
         # strength -- it asks the serialiser for an envelope and writes it.
@@ -622,9 +565,7 @@ class V3Handler(BaseHTTPRequestHandler):
         # rather than as a malformed envelope; the reason travels beside it so
         # the gap is visible instead of silent.
         evidence_envelope, evidence_unavailable = None, ""
-        if result.get("phase_solved") == "first_reply":
-            evidence_unavailable = "the first-reply exit delivered the reply and made no evidence record"
-        elif result.get("phase_solved") == "no_replacement":
+        if result.get("phase_solved") == "no_replacement":
             evidence_unavailable = "no_replacement: no candidate other than the old file passed"
         try:
             evidence_envelope = adapters.evidence_envelope(
@@ -893,9 +834,8 @@ class V3Handler(BaseHTTPRequestHandler):
         write_file branches to refuse landing a .py file whose change
         introduces a NameError — a direct call to a name the file neither
         imports, defines, nor gets from builtins (#147: render_template
-        called with only render_template_string imported landed as verified
-        because the in-pipeline veto was skipped when no project_context was
-        sent). Same resolver as the V3 structural veto; no execution.
+        called with only render_template_string imported landed as verified).
+        No execution.
         Returns the FULL unresolved list (no cap) — the proxy diffs
         original-vs-edited lists and a truncated list makes that comparison
         unsound. `ok:false` means the check couldn't run (tree-sitter
@@ -1220,7 +1160,7 @@ if __name__ == "__main__":
     # them), pipeline components are read-only after __init__ except telemetry
     # appends (each stage event is one small O_APPEND write; the per-task
     # pipeline summary takes pipeline._SUMMARY_LOCK), per-run state (events,
-    # candidates, adapters) is local to each request, and the graph package's
+    # adapters) is local to each request, and the graph package's
     # FileGraphCache carries its own lock.
     server = ThreadingHTTPServer(("0.0.0.0", PORT), V3Handler)
     try:

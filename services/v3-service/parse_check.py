@@ -1,6 +1,6 @@
-"""The parse check of POST /internal/parse_check and of a request with first_reply or turn.
+"""The parse check of POST /internal/parse_check and of a repair.
 
-V3 runs no code of such a request and sends nothing to the sandbox. It
+V3 runs no code and sends nothing to the sandbox. It
 parses a Python candidate in its own process with the built-in compile,
 which runs nothing. It has no parser for another language, so a candidate in
 another language is not checked.
@@ -17,7 +17,6 @@ PASSED = "passed"
 FAILED = "failed"
 NOT_CHECKED = "not_checked"
 
-# The same suffixes that run_steps._smoke_language reads as Python.
 _PYTHON_SUFFIXES = (".py", ".pyw", ".pyi")
 
 

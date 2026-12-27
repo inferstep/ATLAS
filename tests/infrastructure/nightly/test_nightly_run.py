@@ -43,6 +43,12 @@ NEWER = "3" * 40
 # Words that are in one call only, for the plan of a stand-in: the first pull, the start of the stack (and not its
 # stop), the tests.
 PULL, UP, TESTS = "pull --quiet ghcr.io/inferstep/atlas-llama@sha256:", "up -d --wait", "-m pytest"
+# The longest wait for a run, in seconds. A night can start more than 200 stand-in programs, which is slow on a busy
+# computer.
+LONGEST_RUN = 240
+# The sleep of a step that a test stops. It is longer than the longest wait, so a run that waits for the end of the
+# step fails its test.
+NEVER_ENDS = 2 * LONGEST_RUN
 
 # A stand-in is two files. The first line of the one on the path is fixed: a line that named the path of Python would
 # not start where that path holds a space.
@@ -268,16 +274,19 @@ class Night:
                 "PYTHONDONTWRITEBYTECODE": "1", **more}
 
     def run(self, *more, **env):
-        # A night can start more than 200 stand-in programs, which is slow on a busy computer.
-        self.done = subprocess.run(self.command(*more), env=self.env(**env), capture_output=True, text=True, timeout=240)
+        self.done = subprocess.run(self.command(*more), env=self.env(**env), capture_output=True, text=True,
+                                   timeout=LONGEST_RUN)
         return self
 
-    def start(self):
-        return subprocess.Popen(self.command(), env=self.env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    def start(self, *more):
+        self.process = subprocess.Popen(self.command(*more), env=self.env(), stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True)
+        return self.process
 
     def wait_for(self, step):
-        deadline = time.monotonic() + 20
-        while step not in self.did() and time.monotonic() < deadline:
+        """Wait until the started run is in this step. A run that has ended does not get there any more."""
+        deadline = time.monotonic() + LONGEST_RUN
+        while step not in self.did() and self.process.poll() is None and time.monotonic() < deadline:
             time.sleep(0.1)
         assert step in self.did(), self.did()
 
@@ -589,17 +598,16 @@ def test_a_run_holds_the_lock_while_its_stack_runs(tmp_path):
 
 
 def test_the_pulls_come_before_the_lock_and_the_time_limit_does_not_count_them(tmp_path):
-    # A pull of 4 s and a limit of 3 s for the run: the run passes, and the lock of the card is free during the pull.
-    night = Night(tmp_path, sleep={PULL: 4})
-    process = subprocess.Popen(night.command("--limit-minutes", "0.05"), env=night.env(), stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True)
+    # A pull of 16 s and a limit of 15 s for the run: the run passes, and the lock of the card is free during the pull.
+    night = Night(tmp_path, sleep={PULL: 16})
+    process = night.start("--limit-minutes", "0.25")
     try:
         night.wait_for("image pull")
         with open(night.lock, "a") as other:
             fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.flock(other, fcntl.LOCK_UN)
     finally:
-        process.communicate(timeout=60)
+        process.communicate(timeout=LONGEST_RUN)
     assert process.returncode == 0
     assert night.report["result"] == "passed"
 
@@ -725,46 +733,56 @@ def test_a_night_with_skipped_tests_fails_and_the_result_gives_the_reasons(tmp_p
     assert night.report["tests"]["passed"] == MODEL_TESTS - 6
 
 
-@pytest.mark.parametrize("slow, step", [(UP, "start the stack"), (TESTS, "the tests that need a real model")])
-def test_at_the_time_limit_the_run_ends_and_the_stack_is_stopped(tmp_path, slow, step):
-    night = Night(tmp_path, sleep={slow: 30})
-    start = time.monotonic()
-    night.run("--limit-minutes", "0.05")
-    assert time.monotonic() - start < 25, "the run did not end at its limit: the slow step went on"
-    assert night.done.returncode == 1
-    assert night.report["result"] == f"failed: the time limit of 0.05 minutes was reached, in the step: {step}"
+def test_the_time_limit_ends_what_runs_longer():
+    with pytest.raises(nightly.Halted, match="the time limit of 0.001 minutes was reached"):
+        with nightly.time_limit(0.001):
+            time.sleep(60)
+
+
+@pytest.mark.parametrize("slow, call, step", [(UP, "stack up", "start the stack"),
+                                              (TESTS, "tests", "the tests that need a real model")])
+def test_at_the_time_limit_the_run_ends_and_the_stack_is_stopped(tmp_path, slow, call, step):
+    night = Night(tmp_path, sleep={slow: NEVER_ENDS})
+    process = night.start("--limit-minutes", "7")
+    night.wait_for(call)
+    # The test sends the signal of the run's own timer: on a busy computer, a short real limit can end the run before
+    # the slow step.
+    process.send_signal(signal.SIGALRM)
+    process.communicate(timeout=LONGEST_RUN)
+    assert process.returncode == 1
+    assert night.report["result"] == f"failed: the time limit of 7 minutes was reached, in the step: {step}"
     assert night.did()[-1] == "stack down"
     assert night.report["stack_stopped"] == "yes"
 
 
 def test_a_run_that_is_told_to_stop_stops_its_stack_and_says_so(tmp_path):
-    night = Night(tmp_path, sleep={TESTS: 30})
+    night = Night(tmp_path, sleep={TESTS: NEVER_ENDS})
     process = night.start()
     night.wait_for("tests")
     process.send_signal(signal.SIGTERM)
-    process.communicate(timeout=30)
+    process.communicate(timeout=LONGEST_RUN)
     assert process.returncode == 1
     assert night.report["result"] == "failed: the run was told to stop, in the step: the tests that need a real model"
     assert night.did()[-1] == "stack down"
 
 
 def test_a_run_that_is_told_to_stop_while_it_keeps_the_logs_still_stops_its_stack(tmp_path):
-    night = Night(tmp_path, sleep={"logs --no-color": 30})
+    night = Night(tmp_path, sleep={"logs --no-color": NEVER_ENDS})
     process = night.start()
     night.wait_for("logs")
     process.send_signal(signal.SIGTERM)
-    process.communicate(timeout=30)
+    process.communicate(timeout=LONGEST_RUN)
     assert night.did()[-1] == "stack down", night.did()
     assert night.report["stack_stopped"] == "yes", night.did()
     assert night.report["logs_not_saved"] == ["llama-server: Halted('the run was told to stop')"]
 
 
 def test_a_run_that_is_told_to_stop_before_it_took_the_card_writes_its_report(tmp_path):
-    night = Night(tmp_path, sleep={PULL: 30})
+    night = Night(tmp_path, sleep={PULL: NEVER_ENDS})
     process = night.start()
     night.wait_for("image pull")
     process.send_signal(signal.SIGTERM)
-    process.communicate(timeout=30)
+    process.communicate(timeout=LONGEST_RUN)
     assert process.returncode == 1
     assert night.report["result"] == "failed: the run was told to stop, in the step: pull the images"
     assert "stack up" not in night.did()

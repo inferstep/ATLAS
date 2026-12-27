@@ -172,7 +172,7 @@ func (r *applyReplay) sendRequest(t *testing.T, record replayRecord, results map
 	if err := json.Unmarshal(record.Body, &client); err != nil {
 		t.Fatal(err)
 	}
-	walk := candidates.NewWalk(client.Messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
+	walk := candidates.NewChainWalk(client.Messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
 	for i, call := range stored.message.ToolCalls {
 		check := walk.CheckEdit(call)
 		walk.Deliver(call)

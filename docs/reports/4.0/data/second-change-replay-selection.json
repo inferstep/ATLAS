@@ -1,0 +1,77 @@
+{
+  "arms": {
+    "bare": {
+      "before": 120,
+      "good": 12,
+      "selected": 108,
+      "tasks good": 3,
+      "tasks selected": 22,
+      "tasks unknown": 0,
+      "unknown": 0,
+      "control": {
+        "agrees": 100,
+        "check differs": 0,
+        "met differs": 0,
+        "grader error": 0,
+        "no change": 0,
+        "edit does not fit": 8,
+        "refused path": 0,
+        "output limit": 0
+      },
+      "decided": 100,
+      "tasks decided": 22
+    },
+    "level1": {
+      "before": 120,
+      "good": 12,
+      "selected": 108,
+      "tasks good": 3,
+      "tasks selected": 22,
+      "tasks unknown": 0,
+      "unknown": 0,
+      "control": {
+        "agrees": 100,
+        "check differs": 0,
+        "met differs": 0,
+        "grader error": 0,
+        "no change": 0,
+        "edit does not fit": 8,
+        "refused path": 0,
+        "output limit": 0
+      },
+      "decided": 100,
+      "tasks decided": 22
+    }
+  },
+  "selected": 216,
+  "decided": 200,
+  "requests of each task": {
+    "decided": [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      9,
+      9,
+      9,
+      9,
+      8,
+      8,
+      4,
+      4
+    ],
+    "clean pairs": [
+      1
+    ]
+  }
+}

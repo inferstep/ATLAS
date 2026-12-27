@@ -86,9 +86,9 @@ func (r *recallRun) compare(t *testing.T, request storedRequest) {
 		}
 	}
 	if packet, kept := packetOf(t, off[0]); packet != "" {
-		r.countNames(t, "rank on", client[:len(client)-kept], off[0])
+		r.countNames(t, "rank on", client[:len(client)-len(kept)], off[0])
 		control := r.exchange(r.control, request.Headers, request.Body)
-		r.countNames(t, "rank off", client[:len(client)-kept], control[0])
+		r.countNames(t, "rank off", client[:len(client)-len(kept)], control[0])
 	}
 }
 
@@ -116,33 +116,39 @@ func (r *recallRun) readLog(t *testing.T) {
 
 // checkChange checks a request that the switch changed.
 func (r *recallRun) checkChange(t *testing.T, client []openai.Message, off, on []byte) {
-	packetOff, _ := packetOf(t, off)
+	packetOff, keptOff := packetOf(t, off)
 	packet, kept := packetOf(t, on)
+	sameEnd := len(kept) == len(keptOff)
+	if !sameEnd {
+		r.add("packets with another end than without the part", 1)
+	}
 	regionsOff, sectionOff := regionsOf(t, packetOff)
 	regions, section := regionsOf(t, packet)
-	if want := bytes.Replace(off, encodeJSON(packetOff), encodeJSON(packet), 1); !bytes.Equal(on, want) ||
-		strings.Replace(packet, section, "", 1) != strings.Replace(packetOff, sectionOff, "", 1) {
+	if want := bytes.Replace(off, encodeJSON(packetOff), encodeJSON(packet), 1); sameEnd && (!bytes.Equal(on, want) ||
+		strings.Replace(packet, section, "", 1) != strings.Replace(packetOff, sectionOff, "", 1)) {
 		r.fault("packets that lose another part")
 	}
 	if total := r.tokensOf(t, on); total > 16384 || total > r.on.handler.ContextTokens-r.on.handler.OutputTokens || r.packetTokens(t, packet) > 8096 {
 		r.fault("requests above a limit")
 	}
 
-	calls := relevance.Calls(client, profiles.Tools, profiles.Compaction)
+	from := packetMessages(client, kept)
+	calls := relevance.Calls(from, profiles.Tools, profiles.Compaction)
 	for _, region := range regions {
-		if faultOf(region, client, calls, packet, len(client)-kept) != "" {
+		if faultOf(region, from, calls, packet, len(client)-len(kept)) != "" {
 			r.fault("regions that cannot enter")
 		}
 	}
-	if !hasRecalledRegion(t, client, off, regions, regionsOff) {
+	if sameEnd && !hasRecalledRegion(t, client, from, off, regions, regionsOff) {
 		r.fault("changed bodies with no missing name")
 	}
 }
 
 // hasRecalledRegion tells if a new region is there for a name that the request with the switch off does not show.
-func hasRecalledRegion(t *testing.T, client []openai.Message, off []byte, regions, regionsOff []packetRegion) bool {
-	output, known := outputAndKnownText(t, off)
-	files := linkedFiles(compiler.Packet{Ledger: ledger.Read(client, profiles.Tools, profiles.Compaction)})
+// The recall reads only the messages that the packet is made from, and not the later messages of the client.
+func hasRecalledRegion(t *testing.T, client, from []openai.Message, off []byte, regions, regionsOff []packetRegion) bool {
+	output, known := outputAndKnownText(t, off, len(client)-len(from))
+	files := linkedFiles(compiler.Packet{Ledger: ledger.Read(from, profiles.Tools, profiles.Compaction)})
 	return slices.ContainsFunc(regions, func(region packetRegion) bool {
 		forName := slices.ContainsFunc(relevance.Names(output), func(name string) bool {
 			return relevance.HasName(region.text, name) && !relevance.HasName(known, name)
@@ -152,9 +158,10 @@ func hasRecalledRegion(t *testing.T, client []openai.Message, off []byte, region
 	})
 }
 
-// outputAndKnownText reads the newest model output and all other text from a request to the engine.
-func outputAndKnownText(t *testing.T, body []byte) (output, known string) {
+// outputAndKnownText reads the newest model output and all other text from a request to the engine, without its last later messages.
+func outputAndKnownText(t *testing.T, body []byte, later int) (output, known string) {
 	_, messages := readBody(t, body)
+	messages = messages[:len(messages)-later]
 	calls := relevance.Calls(messages, profiles.Tools, profiles.Compaction)
 	newest := len(messages) - 1
 	for newest > 0 && messages[newest].Role != "assistant" {
@@ -179,7 +186,7 @@ func outputAndKnownText(t *testing.T, body []byte) (output, known string) {
 
 // countNames counts the names of the newest model output that an old message has, and the ones that the request does not show.
 func (r *recallRun) countNames(t *testing.T, position string, old []openai.Message, body []byte) {
-	output, known := outputAndKnownText(t, body)
+	output, known := outputAndKnownText(t, body, 0)
 	var oldText strings.Builder
 	for _, call := range relevance.Calls(old, profiles.Tools, profiles.Compaction) {
 		oldText.WriteString(call.Text + "\n")

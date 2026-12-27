@@ -257,7 +257,7 @@ func TestApplyGateStartsNoRepair(t *testing.T) {
 
 func TestApplyGateKeepsTheReplyAfterAnInternalError(t *testing.T) {
 	startWalk = func([]openai.Message, verifier.Tools) *candidates.Walk { panic("forced") }
-	defer func() { startWalk = candidates.NewWalk }()
+	defer func() { startWalk = candidates.NewChainWalk }()
 	first := replyOf(call("call_0", "edit", editOfMissingText))
 	x := applyRoute(t, nil, false, first)
 

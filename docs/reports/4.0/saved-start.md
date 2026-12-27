@@ -15,6 +15,7 @@ This page measures times and tokens. It claims no gain in delivery.
 
 **The result: the saved start is not built.** With the file on disk, a new session waited longer than with no saved start.
 Also, the engine gave a different reply after each restore. Lines (b) and (c) are false, so the work changes no product code.
+A later measurement looked for the cause, repaired the load time and passed new rules: [the repair of the saved start](saved-start-repair.md).
 
 ## The rule of the measurement
 

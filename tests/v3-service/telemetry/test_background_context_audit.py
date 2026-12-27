@@ -2,13 +2,12 @@
 
 A worker thread inherits none of its parent's request context: not the
 request-ID ContextVar, not the request's locals. Anything request-scoped it
-needs has to be handed to it explicitly. The one site that forgot cost a
-complete 42-case acquisition -- PlanSearch's fan-out sent 28 unattributed
-inference calls, an attribution-enforcing upstream refused all of them, and
-the stage reported an empty candidate list rather than an error.
+needs has to be handed to it explicitly. A site that forgets sends inference
+calls with no identity, and an upstream that enforces attribution refuses
+them.
 
 This is the structural half of that fix. The behavioural half lives in
-test_plansearch_request_context.py; this one makes sure the next background
+cancellation/test_repair_request_context.py; this one makes sure the next background
 worker cannot be added without someone stating which of the three cases it
 is. It fails on an unlisted site, not on a wrong one -- the classification
 is a review artifact, and the test's job is to force the review.
@@ -44,12 +43,6 @@ BACKGROUND_CALLS = {
 # Adding a background call without adding it here fails this test. That is the
 # point: the entry is where you say which case you are in.
 CLASSIFIED = {
-    "services/v3-service/stages/plan_search.py::_fan_out::ThreadPoolExecutor":
-        ("propagates",
-         "Captures the request ID on the owning thread and re-establishes it "
-         "in each worker for log correlation. The identity the outbound call "
-         "is sent under does not travel this way at all: it lives on the "
-         "request-scoped LLMAdapter, which the worker already holds."),
     "services/v3-service/main.py::_watch_parent_for::Thread":
         ("propagates",
          "Watches the parent socket for EOF and cancels a scope it was handed "

@@ -39,7 +39,8 @@ from typing import Dict, List, Optional, Tuple
 
 from atlas import compose, endpoint_key
 from atlas.commands import fit, model, model_registry, tier
-from atlas.env import checkout_root
+from atlas.commands.model_download import existing_file_allows_use
+from atlas.checkout import checkout_root
 
 
 # ---------------------------------------------------------------------------
@@ -470,14 +471,20 @@ def _fits_by_estimate(model: model_registry.Model,
 def _step_download(m: model_registry.Model, models_dir: str,
                     args: argparse.Namespace, color: bool) -> int:
     """Returns 0 on success (or already-installed), non-zero on failure.
-    Skips when --skip-download or --dry-run."""
+    Skips when --skip-download or --dry-run. An installed file with a wrong
+    hash, or one that cannot be read, is a failure."""
     if args.skip_download:
         _safe_print(f"  Skipping download (--skip-download). "
                     f"Place {m.model_file} in {models_dir} before bringing the stack up.")
         return 0
     if model_registry.is_installed(m, models_dir):
-        _safe_print(f"  Already installed: {os.path.join(models_dir, m.model_file)}")
-        return 0
+        path = os.path.join(models_dir, m.model_file)
+        _safe_print(f"  Already installed: {path}")
+        if args.dry_run or existing_file_allows_use(path, m.sha256, color):
+            return 0
+        _safe_print("  The file was not changed. Correct or remove it, then run "
+                    "`atlas init` again.")
+        return 1
     if args.dry_run:
         _safe_print(f"  (dry-run) would install {m.name} into {models_dir}")
         return 0
@@ -1020,8 +1027,10 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
 def _print_no_checkout(color: bool) -> None:
     """Explain that the wizard runs only inside an ATLAS checkout."""
     _safe_print(f"{RED if color else ''}atlas init: "
-                f"no docker-compose.yml found in {os.getcwd()} or any "
+                f"no ATLAS checkout found in {os.getcwd()} or any "
                 f"parent directory.{RESET if color else ''}")
+    _safe_print("  A checkout holds the file docker-compose.yml and the "
+                "folder services/proxy.")
     _safe_print("  The wizard writes .env and secrets/ relative to your "
                 "ATLAS checkout. cd into the repo (or clone it: "
                 "git clone https://github.com/inferstep/ATLAS.git) "

@@ -27,7 +27,7 @@ if [ -z "$TAG" ]; then
     echo "usage: $0 <vX.Y.Z> [notes]" >&2
     exit 2
 fi
-if ! printf '%s' "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$'; then
+if ! grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$' <<< "$TAG"; then
     echo "error: tag '$TAG' is not a vX.Y.Z semver tag" >&2
     exit 2
 fi

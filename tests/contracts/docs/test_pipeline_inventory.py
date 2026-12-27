@@ -26,9 +26,9 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
     command = (ROOT / COMMAND).read_text(encoding="utf-8")
     handler = re.search(r"^\treturn endpoint\.ChatCompletions\{\n(.*?)^\t\}", command, re.M | re.S)
     assert handler, f"no handler was read from {COMMAND}. Fix: change this test to the new form of the handler."
-    defaults = dict(re.findall(r'setting\("(ATLAS_CANDIDATES|ATLAS_EVIDENCE_CHAIN)", "(true|false)"\)', command))
-    assert len(defaults) == 2, f"only the defaults {defaults} were read from {COMMAND}. Fix: change this test to its new form."
-    by_setting = {"candidates.on": defaults["ATLAS_CANDIDATES"], "evidenceChain": defaults["ATLAS_EVIDENCE_CHAIN"]}
+    defaults = dict(re.findall(r'setting\("(ATLAS_EVIDENCE_CHAIN)", "(true|false)"\)', command))
+    assert len(defaults) == 1, f"the defaults {defaults} were read from {COMMAND}. Fix: change this test to its new form."
+    by_setting = {"evidenceChain": defaults["ATLAS_EVIDENCE_CHAIN"]}
 
     method = re.search(r'setting\("ATLAS_CONTEXT_METHOD", "(off|layer1|full)"\)', command)
     assert method, f"no default of ATLAS_CONTEXT_METHOD was read from {COMMAND}. Fix: change this test to its new form."

@@ -33,7 +33,6 @@ SCORE_FIELDS = {"logprobs", "top_logprobs", "n_probs", "completion_probabilities
 DORMANT = {
     ("services/v3-service/stages/llm_client.py", "chat_completion"),
     ("services/v3-service/stages/llm_client.py", "_parse_logprobs"),
-    ("services/v3-service/stages/candidate_selection.py", "CandidateInfo"),
 }
 
 

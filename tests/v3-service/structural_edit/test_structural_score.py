@@ -47,3 +47,9 @@ def test_a_reader_that_raises_is_reported_as_a_failed_parse(monkeypatch):
     score = symbols.structural_score(set(), "missing()\n")
 
     assert score == {"ok": False, "error": "parse failed: RuntimeError: boom"}
+
+
+def test_the_calls_are_the_calls_of_a_plain_name():
+    # k() is found inside g's arguments; obj.method() is an attribute call.
+    code = "def f():\n    g(k())\n    obj.method()\n    h(x)\n"
+    assert sorted(symbols._extract_python_call_targets(code.encode("utf-8"))) == ["g", "h", "k"]

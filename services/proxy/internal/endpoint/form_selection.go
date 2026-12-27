@@ -80,11 +80,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 
 // afterChecks does the steps that can change a reply that passed its checks.
 func (run *formRun) afterChecks(ctx context.Context, reply formCandidate) (formCandidate, error) {
-	reply, err := run.textGate(ctx, reply)
-	if err != nil {
-		return formCandidate{}, err
-	}
-	reply, err = run.sessionGate(ctx, reply)
+	reply, err := run.sessionGate(ctx, reply)
 	if err != nil {
 		return formCandidate{}, err
 	}

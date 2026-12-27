@@ -3,7 +3,7 @@
 
 # ATLAS アーキテクチャ
 
-ATLAS のシステムアーキテクチャ。二層構成です。外側のエンドポイント（atlas-endpoint）は、コーディングクライアントとモデルの間で OpenAI Chat Completions インターフェースを提供します。内側の V3 パイプラインは、有効にしたときだけ、多様なコード候補を生成して選択します。
+ATLAS のシステムアーキテクチャ。二層構成です。外側のエンドポイント（atlas-endpoint）は、コーディングクライアントとモデルの間で OpenAI Chat Completions インターフェースを提供します。内側の V3 パイプラインは、有効にしたときだけ、クライアントのテストが失敗した後にコードの変更を修復します。
 
 ---
 
@@ -16,7 +16,7 @@ graph LR
 
     subgraph outer["Outer Layer"]
         Endpoint --> LLM["llama-server\n:8080"]
-        Endpoint -->|"only ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
+        Endpoint -->|"only ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
     end
 
     subgraph inner["Inner Layer"]
@@ -71,7 +71,7 @@ Kubernetes で ROCm をサポートするには、`/dev/kfd` と `/dev/dri` の 
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推論（CUDA / ROCm / Metal / Vulkan; SYCL はロードマップ — §1.1 を参照）、文法制約付き JSON |
 | **atlas-endpoint** | 8090 | Go | コーディングクライアントとエンジンの間の OpenAI Chat Completions インターフェース。`/v1/chat/completions`、`/v1/models`、`/events` はクライアントキーが必要です。`/health`、`/ready`、`/version` は不要です。§3 を参照。 |
 | **atlas-tui** | (クライアント) | Go | リリース 4.0 のエンドポイント用の任意の Bubbletea デバッグツール。エンドポイントの `/events`、`/v1/models`、`/v1/chat/completions` のみを呼び出します。 |
-| **v3-service** | 8070 | Python | V3 パイプラインの HTTP ラッパー（PlanSearch、DivSampling、PR-CoT など）。エンドポイントは `ATLAS_CANDIDATES=true` のときだけ呼び出します |
+| **v3-service** | 8070 | Python | V3 パイプラインの HTTP ラッパー（PR-CoT、Refinement など）。エンドポイントは `ATLAS_EVIDENCE_CHAIN=true` のときだけ呼び出します |
 
 リリース 3.x は atlas-proxy（エージェントループ）と sandbox（コード実行環境）も実行していました。リリース 4.0 はこれらを削除します。
 
@@ -105,7 +105,7 @@ atlas-endpoint は、コーディングクライアントとエンジン（llama
 | エージェントスロット | オン | エンジンに 2 つ目のスロットがあるとき、エージェントのターンにエンジンスロットを指定します。 |
 | セッションスロット | オン | 各セッションに専用のエンジンスロットを与えます。セッションはプロンプトキャッシュを再利用できます。 |
 | ループチェック | オフ | 繰り返しの出力と繰り返しのツールコールを止めます。 |
-| V3 候補 | オフ（`ATLAS_CANDIDATES=true` でオン） | チェックに合格した応答のコード書き込みと編集を V3 サービスに送ります。§4 を参照してください。 |
+| V3 修復 | オフ（`ATLAS_EVIDENCE_CHAIN=true` でオン） | クライアントのテストが失敗した後、チェックに合格した応答のコード書き込みと編集を V3 サービスに送ります。§4 を参照してください。 |
 
 **設定**
 
@@ -116,9 +116,9 @@ atlas-endpoint は、コーディングクライアントとエンジン（llama
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | クライアントキーのファイル |
 | `ATLAS_PARALLEL_SLOTS` | `1`（Docker Compose は `2` を渡します） | エンジンのスロット数 |
 | `ATLAS_PROXY_HOST` / `ATLAS_PROXY_PORT` | `127.0.0.1` / `8090` | 待ち受けるアドレスとポート |
-| `ATLAS_CANDIDATES` | `false` | V3 候補のスイッチ |
+| `ATLAS_EVIDENCE_CHAIN` | `false` | 研究用の設定で、日常の使用には向きません。V3 修復のスイッチ |
 | `ATLAS_V3_URL` | `http://localhost:8070` | V3 サービスの URL |
-| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_CANDIDATES` / `ATLAS_V3_REPAIRS` | `40` / `6` / `2` | 1 つのチャットリクエストで V3 が使える量の上限 |
+| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_REPAIRS` | `40` / `2` | 1 つのチャットリクエストで V3 が使える量の上限 |
 
 リリース 3.x では、ここで atlas-proxy がエージェントループを実行していました。リリース 4.0 はそれを削除します。
 
@@ -126,7 +126,7 @@ atlas-endpoint は、コーディングクライアントとエンジン（llama
 
 ## 4. V3 パイプライン（内側のレイヤー）
 
-エンドポイントは、`ATLAS_CANDIDATES=true` のときだけ V3 を呼び出します（既定はオフ）。このとき、エンドポイントは、チェックに合格した応答のコード書き込みと編集のうち、ティア 2 以上のファイルを V3 に送ります。エンドポイントからのリクエストでは、V3 はコードを実行せず、構文チェックだけを行います。パイプラインには4つのフェーズがあり、各段階で早期離脱できます。
+エンドポイントは、`ATLAS_EVIDENCE_CHAIN=true` のときだけ V3 を呼び出します（既定はオフ）。このとき、エンドポイントは、クライアントのテストが失敗した後、チェックに合格した応答のコード書き込みと編集のうち、ティア 2 以上のファイルを V3 に送ります。エンドポイントからのリクエストでは、V3 はコードを実行せず、構文チェックだけを行います。エンドポイントのリクエストは PR-CoT または Refinement から始まります。リリース 4.0 に候補ステップはありません（[ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)）。エンドポイントは PR-CoT より前の段階を開始しません。サービスにはそのコードがまだあるため、以下ではその段階も説明します。
 
 ### パイプラインのフロー
 
@@ -288,7 +288,7 @@ sequenceDiagram
 2. ツールのないリクエスト（要約リクエストを除く）は、セッションなしでエンジンに送られます。
 3. ツール付きのリクエストはエージェントのターンです。エンドポイントはセッションを特定し、エンジンスロットを選びます。
 4. マスキングが古いツール結果を短くします。エンドポイントはリクエストをエンジンに送ります。
-5. フォームチェックが、応答のツールコールを確認します。`ATLAS_CANDIDATES=true` のとき、エンドポイントはコードの書き込みと編集を V3 にも送ります。
+5. フォームチェックが、応答のツールコールを確認します。`ATLAS_EVIDENCE_CHAIN=true` のとき、エンドポイントは、クライアントのテストが失敗した後、コードの書き込みと編集を V3 にも送ります。
 6. エンドポイントは応答をクライアントに返し、ターンをセッションストアに保存します。
 7. クライアントはツールを実行し、結果を次のリクエストで送ります。
 

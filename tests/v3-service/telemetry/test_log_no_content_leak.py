@@ -326,8 +326,7 @@ def test_multiline_detail_is_reduced_whatever_the_stage():
 
 def test_ordinary_metadata_detail_still_reads_normally():
     safe = _safe_detail()
-    assert safe("plansearch_done", "2 candidates from PlanSearch") == \
-        "2 candidates from PlanSearch"
+    assert safe("pr_cot", "Attempting PR-CoT repair...") == "Attempting PR-CoT repair..."
     assert safe("llm_end", "125 tok · 2ms") == "125 tok · 2ms"
 
 

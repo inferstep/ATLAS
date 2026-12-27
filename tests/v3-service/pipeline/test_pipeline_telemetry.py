@@ -28,35 +28,22 @@ import pool_capture
 import scoring
 
 
-# Python that does not parse: the first reply of the telemetry runs.
-NO_PARSE_PY = "def broken(:\n    pass\n"
+def _turn(start_stage, code):
+    """A turn whose one failed attempt is `code`."""
+    return {"start_stage": start_stage, "failures": [{"code": code, "error": "SyntaxError"}]}
 
 
-class FakeLLM:
-    def __init__(self, progress_callback=None, thinking=False):
-        pass
-
-    def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        return "<think>still thinking", 3, 1.0
+NO_PARSE_TURN = _turn("pr_cot", "def broken(:\n    pass\n")
 
 
 def _make_service(monkeypatch):
-    monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
+    """A service whose PR-CoT gives one repair that does not parse."""
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
 
     service = v3pipeline.V3PipelineService()
-    service.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=["def a():\n    return render_a()\n",
-                                        "def b():\n    return render_b()\n",
-                                        "def c():\n    return render_c()\n"],
-                            total_tokens=0))
     service.pr_cot = SimpleNamespace(
         repair=lambda problem, code, error, llm_call, task_id, max_repairs:
-            SimpleNamespace(repairs=[], total_tokens=0))
-    service.refinement_loop = SimpleNamespace(
-        run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
-                                         total_iterations=1, winning_code=""))
+            SimpleNamespace(repairs=["def still_broken(:\n    pass\n"], total_tokens=0))
     return service
 
 
@@ -68,12 +55,11 @@ def test_env_dir_reaches_stages_and_summary_is_written(monkeypatch, tmp_path):
     # The resolved dir is wired through to the stages the service builds.
     assert service.telemetry_dir == tdir
     fresh = v3pipeline.V3PipelineService()
-    assert fresh.plan_search.telemetry_dir == tdir
     assert fresh.pr_cot.telemetry_dir == tdir
     assert fresh.refinement_loop.telemetry_dir == tdir
 
     result = service.run("write a real dashboard", task_id="d8-summary", file_path="app.py",
-                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+                         turn=NO_PARSE_TURN)
 
     summary_file = tdir / "pipeline_summary.jsonl"
     assert summary_file.exists()
@@ -88,20 +74,10 @@ def test_env_dir_reaches_stages_and_summary_is_written(monkeypatch, tmp_path):
     assert line["total_time_ms"] >= 0
 
     phases = {p["phase"]: p for p in line["phases"]}
-    # The first reply was checked, generation ran, the structural veto took
-    # each candidate that parses (each calls a name nothing defines), repair
-    # ran, and the fallback closed the run.
-    for expected in ("probe", "generation", "sandbox", "veto",
-                     "repair_pr_cot", "fallback"):
-        assert expected in phases, f"missing phase {expected}: {line['phases']}"
-    # The first reply is not vetoed, and it failed the parse check.
-    assert phases["fallback"]["outcome"] == "fallback_unverified"
+    assert list(phases) == ["repair_pr_cot", "sandbox"]
+    assert phases["repair_pr_cot"]["outcome"] == "pr_cot_failed"
     for p in line["phases"]:
         assert p["duration_ms"] >= 0
-
-    # The first reply is hard, so two rounds of 3 candidates ran.
-    assert len(line["veto_events"]) == 6
-    assert all(v["stage"] == "structural_veto" for v in line["veto_events"])
 
     # And the events in the result agree with what was summarized.
     assert result["phase_solved"] == "no_replacement"
@@ -113,7 +89,7 @@ def test_disable_value_turns_telemetry_off(monkeypatch, tmp_path):
     assert service.telemetry_dir is None
 
     result = service.run("write a real dashboard", task_id="d8-off", file_path="app.py",
-                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+                         turn=NO_PARSE_TURN)
     assert result["phase_solved"] == "no_replacement"
     assert not list(tmp_path.iterdir())
 
@@ -129,7 +105,7 @@ def test_unwritable_dir_disables_without_breaking_generation(monkeypatch, tmp_pa
             f"{blocker / 'telemetry'}") in capsys.readouterr().out
 
     result = service.run("write a real dashboard", task_id="d8-unwritable", file_path="app.py",
-                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+                         turn=NO_PARSE_TURN)
     assert result["phase_solved"] == "no_replacement"
 
 
@@ -146,49 +122,22 @@ def test_unwritable_dir_disables_without_breaking_generation(monkeypatch, tmp_pa
 # changes no decision on the way.
 # =====================================================================
 
-# Final newline included: the fenced body comes out of extract_code exactly
-# as written, so this is the byte string the probe actually enters the
-# pipeline with, and capture is required to reproduce it exactly rather than
-# approximately.
-CAP_ZERO = "def solve(x):\n    return x + 1\n"
-CAP_ONE = "def solve(x):\n    return x + 2"
-CAP_TWO = "def solve(x):\n    return x + 3"
-
-
-# The caller's gates refused the first reply, so 3 candidates are the pool:
-# candidate zero and the two rivals.
-REFUSED_FIRST_REPLY = {"code": CAP_ZERO, "gates_passed": False}
-
-
-class CaptureLLM:
-    """Returns candidate zero's source for every probe attempt."""
-
-    def __init__(self, progress_callback=None, thinking=False):
-        pass
-
-    def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        # The fence closes right after the artifact's own terminator: what is
-        # inside the fence is exactly CAP_ZERO, and that is what comes out.
-        return f"```python\n{CAP_ZERO}```", 5, 1.0
+CAP_FAILED = "def solve(x):\n    return x + 1\n"
+# The first repair does not parse. The second repair parses and is delivered.
+CAP_REFUSED = "def solve(x:\n    return x + 2\n"
+CAP_DELIVERED = "def solve(x):\n    return x + 3\n"
+CAP_TURN = _turn("pr_cot", CAP_FAILED)
 
 
 def _capture_service(monkeypatch):
-    """A service whose pool is candidate zero plus two generated rivals."""
-    monkeypatch.setattr(adapters, "LLMAdapter", CaptureLLM)
+    """A service whose PR-CoT gives the refused repair and then the delivered one."""
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
 
     service = v3pipeline.V3PipelineService()
-    service.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None,
-        budget_tier="standard":
-            SimpleNamespace(candidates=[CAP_ONE, CAP_TWO], total_tokens=0))
     service.pr_cot = SimpleNamespace(
         repair=lambda problem, code, error, llm_call, task_id, max_repairs:
-            SimpleNamespace(repairs=[], total_tokens=0))
-    service.refinement_loop = SimpleNamespace(
-        run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
-                                         total_iterations=1, winning_code=""))
+            SimpleNamespace(repairs=[CAP_REFUSED, CAP_DELIVERED], total_tokens=0))
     return service
 
 
@@ -201,35 +150,13 @@ def _of_type(records, kind):
     return [r for r in records if r.get("type") == kind]
 
 
-def test_interrupted_capture_flushes_pending_candidate(
-        monkeypatch, tmp_path):
-    """A generated candidate survives cancellation before its check."""
-    sink = tmp_path / "pending.jsonl"
-    monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
-    capture = pool_capture._PoolCapture.from_env()
-    capture.bind("pending-task")
-    capture.identify("pending-request", "pending-invocation")
-    capture.note_pending_candidate(
-        role="generated", index=1, code=CAP_ONE,
-        phase="plansearch_scored")
-    capture.close(None)
-
-    evaluations = _of_type(_capture_records(sink), "candidate_evaluation")
-    assert len(evaluations) == 1
-    rec = evaluations[0]
-    assert rec["role"] == "generated"
-    assert rec["phase"] == "plansearch_scored"
-    assert rec["accepted"] is False
-    assert rec["contract_record_source"] == "not_built_in_production"
-
-
 def _run_captured(monkeypatch, tmp_path, task_id="cap"):
     sink = tmp_path / "pool.jsonl"
     monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
     service = _capture_service(monkeypatch)
     result = service.run("add one to the number on stdin", task_id=task_id,
                          file_path="/workspace/e2e/solve.py",
-                         first_reply=REFUSED_FIRST_REPLY)
+                         turn=CAP_TURN)
     return result, sink
 
 
@@ -242,7 +169,7 @@ def test_capture_is_inert_without_the_environment_variable(monkeypatch, tmp_path
 
     service = _capture_service(monkeypatch)
     service.run("add one", task_id="cap-off", file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -255,21 +182,21 @@ def test_exact_candidate_bytes_round_trip_with_hash_and_length(monkeypatch, tmp_
     seen = set()
     for rec in evaluations:
         raw = base64.b64decode(rec["code_b64"])
-        assert raw.decode("utf-8") in (CAP_ZERO, CAP_ONE, CAP_TWO)
+        assert raw.decode("utf-8") in (CAP_REFUSED, CAP_DELIVERED)
         assert rec["code_sha256"] == hashlib.sha256(raw).hexdigest()
         assert rec["code_bytes"] == len(raw)
         seen.add(raw.decode("utf-8"))
-    assert seen == {CAP_ZERO, CAP_ONE, CAP_TWO}
+    assert seen == {CAP_REFUSED, CAP_DELIVERED}
 
 
-def test_candidate_zero_is_identified_as_such(monkeypatch, tmp_path):
-    """Candidate zero is the probe, not merely index 0 of a sorted pool."""
+def test_each_repair_and_the_delivered_code_are_identified_as_such(monkeypatch, tmp_path):
     _, sink = _run_captured(monkeypatch, tmp_path)
     evaluations = _of_type(_capture_records(sink), "candidate_evaluation")
-    zeros = [r for r in evaluations if r["role"] == "candidate_zero"]
-    assert len(zeros) == 1
-    assert base64.b64decode(zeros[0]["code_b64"]).decode() == CAP_ZERO
-    assert {r["role"] for r in evaluations} >= {"candidate_zero", "generated"}
+    assert [(r["role"], base64.b64decode(r["code_b64"]).decode(), r["accepted"]) for r in evaluations] == [
+        ("repair", CAP_REFUSED, False),
+        ("repair", CAP_DELIVERED, True),
+        ("delivered", CAP_DELIVERED, True),
+    ]
 
 
 def test_selection_summary_names_only_captured_identities(monkeypatch, tmp_path):
@@ -281,7 +208,6 @@ def test_selection_summary_names_only_captured_identities(monkeypatch, tmp_path)
     assert len(summaries) == 1
     summary = summaries[0]
     known = {r["code_sha256"] for r in _of_type(records, "candidate_evaluation")}
-    assert set(summary["pool"]) <= known
     assert summary["service_returned_candidate_hash"] in known
     assert summary["service_returned_candidate_hash"] == \
         hashlib.sha256(result["code"].encode()).hexdigest()
@@ -308,11 +234,11 @@ def test_capture_changes_no_decision_and_no_public_surface(monkeypatch, tmp_path
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     off = _capture_service(monkeypatch).run(
         "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
     _, sink = _run_captured(monkeypatch, tmp_path, task_id="cap-cmp")
     on = _capture_service(monkeypatch).run(
         "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
 
     def comparable(r):
         return {k: v for k, v in r.items()
@@ -322,12 +248,8 @@ def test_capture_changes_no_decision_and_no_public_surface(monkeypatch, tmp_path
     assert [(e.get("stage"), e.get("detail")) for e in off["events"]] == \
         [(e.get("stage"), e.get("detail")) for e in on["events"]]
 
-    # No candidate's source may ride out on an event, and the two rejected
-    # candidates must not appear anywhere outside the sink.
-    blob = json.dumps(on["events"])
-    for code in (CAP_ZERO, CAP_TWO):
-        assert code not in blob
-        assert code[:20] not in blob
+    # No repair's source may ride out on an event.
+    assert "def solve" not in json.dumps(on["events"])
     assert sink.exists()
 
 
@@ -338,12 +260,12 @@ def test_a_capture_failure_never_changes_the_result(monkeypatch, tmp_path):
     monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(blocker / "pool.jsonl"))
     broken = _capture_service(monkeypatch).run(
         "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
 
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     clean = _capture_service(monkeypatch).run(
         "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
     assert broken["passed"] == clean["passed"]
     assert broken["code"] == clean["code"]
     assert broken["phase_solved"] == clean["phase_solved"]
@@ -382,7 +304,7 @@ def test_the_byte_cap_never_emits_a_partial_line(monkeypatch, tmp_path):
     service = _capture_service(monkeypatch)
     service.run("add one", task_id="cap-limit",
                 file_path="/workspace/e2e/solve.py",
-        first_reply=REFUSED_FIRST_REPLY)
+        turn=CAP_TURN)
 
     text = sink.read_text()
     assert text.endswith("\n")

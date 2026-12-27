@@ -1,12 +1,10 @@
 """What one pipeline run hands from step to step.
 
-V3PipelineService.run goes through its phases in a fixed order, and each
-phase hands the next what it found: a budget that is spent, an error a phase
-must not swallow, the candidates a veto kept, the context repair is given, a
-check's verdict. Each test here makes one such hand-off happen and checks
-what arrives on the other side. They drive the whole run with every service
-adapter faked; the candidate of the `service` fixture does not parse, so a
-run goes through every phase unless a test changes that.
+V3PipelineService.run starts one repair stage, and each step hands the next
+what it found: a budget that is spent, the context a repair is given, an
+event for the caller. Each test here makes one such hand-off happen and
+checks what arrives on the other side. They drive the whole run with every
+service adapter faked; no repair stage of the `service` fixture gives code.
 """
 
 import io
@@ -24,45 +22,24 @@ import scoring
 from graph.extract import available as graph_extraction_available
 
 
-# Python that does not parse: the parse check of V3 fails it.
-NO_PARSE_PY = "def a(:\n    pass\n"
-
-
-class NoCodeLLM:
-    """Answers with an unclosed think block, which extracts to no code."""
-
-    def __init__(self, progress_callback=None, thinking=False):
-        pass
-
-    def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        return "<think>still thinking", 3, 1.0
+def turn(start_stage):
+    """A turn with one failed attempt, which does not parse."""
+    return {"start_stage": start_stage, "failures": [{"code": "def a(:\n    pass\n", "error": "SyntaxError"}]}
 
 
 @pytest.fixture
 def service(monkeypatch):
-    """A service whose adapters and stages are fakes. PlanSearch writes one
-    candidate, the parse check fails it, PR-CoT repairs nothing and
+    """A service whose repair stages are fakes: PR-CoT repairs nothing and
     refinement solves nothing."""
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
-    monkeypatch.setattr(adapters, "LLMAdapter", NoCodeLLM)
     monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "algorithmic")
     fake = v3pipeline.V3PipelineService()
-    fake.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=[NO_PARSE_PY], total_tokens=0))
     fake.pr_cot = SimpleNamespace(
         repair=lambda problem, code, error, llm_call, task_id, max_repairs: SimpleNamespace(repairs=[], total_tokens=0))
     fake.refinement_loop = SimpleNamespace(
         run=lambda **kwargs: SimpleNamespace(solved=False, total_tokens=0, total_iterations=1, winning_code=""))
     return fake
-
-
-def test_a_run_with_no_first_reply_and_no_turn_is_refused(service):
-    """The endpoint refuses this request before the run. A direct caller of
-    run() gets the same text as an error, and no result of a failed run."""
-    with pytest.raises(ValueError, match="first_reply or turn required"):
-        service.run("sum two ints", task_id="no-first-reply-no-turn")
 
 
 def test_every_recorded_event_reaches_the_progress_callback(service):
@@ -71,9 +48,9 @@ def test_every_recorded_event_reaches_the_progress_callback(service):
     def progress(stage, detail, **data):
         streamed.append(stage)
 
-    result = service.run("sum two ints", task_id="progress", progress_callback=progress,
-                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+    result = service.run("sum two ints", task_id="progress", progress_callback=progress, turn=turn("pr_cot"))
 
+    assert "pr_cot" in streamed
     assert streamed == [event["stage"] for event in result["events"]]
 
 
@@ -81,13 +58,13 @@ def test_every_recorded_event_reaches_the_progress_callback(service):
     pytest.param(True, False, adapters.ClientDisconnected, id="client-gone"),
     pytest.param(False, True, adapters.Cancelled, id="request-cancelled"),
 ])
-def test_a_gone_client_or_a_cancelled_request_stops_the_run_at_the_next_phase(
+def test_a_gone_client_or_a_cancelled_request_stops_the_run_before_the_repair(
         service, client_gone, request_cancelled, error):
-    """The first reply does not parse, so the next phase boundary is the allocation."""
-    stages = []
+    refinements = []
+    service.refinement_loop = SimpleNamespace(run=lambda **kwargs: refinements.append(kwargs))
 
     def progress(stage, detail, **data):
-        stages.append(stage)
+        pass
 
     progress.disconnected = client_gone
     scope = adapters.CancelScope()
@@ -96,14 +73,14 @@ def test_a_gone_client_or_a_cancelled_request_stops_the_run_at_the_next_phase(
 
     with pytest.raises(error):
         service.run("sum two ints", task_id="stop", progress_callback=progress, cancel_scope=scope,
-                    first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+                    turn=turn("refinement"))
 
-    assert "phase2" not in stages
+    assert refinements == []
 
 
-def test_a_budget_spent_before_pr_cot_returns_the_best_so_far_without_repairing(service, monkeypatch):
-    """The repair phase starts with model calls left. The step before PR-CoT,
-    the call-chain context, spends the last of them."""
+def test_a_budget_spent_before_pr_cot_ends_without_repairing(service, monkeypatch):
+    """The run starts with model calls left. The step before PR-CoT, the
+    call-chain context, spends the last of them."""
     def spend_the_calls(ctx, failing):
         ctx.llm.calls_left = 0
         return ""
@@ -117,49 +94,12 @@ def test_a_budget_spent_before_pr_cot_returns_the_best_so_far_without_repairing(
 
     service.pr_cot = SimpleNamespace(repair=repair)
 
-    result = service.run("sum two ints", task_id="budget-pr-cot",
-                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+    result = service.run("sum two ints", task_id="budget-pr-cot", turn=turn("pr_cot"))
 
     assert repairs == []
     assert [e["detail"] for e in result["events"] if e["stage"] == "budget_exhausted"] == [
         "budget spent before PR-CoT repair"]
-
-
-def test_a_budget_exhausted_mid_pipeline_returns_the_best_so_far(service, monkeypatch):
-    """Every generation in phases 1 to 3 sits inside its phase's own except,
-    so the stub raises BudgetExhausted from the check of a candidate: the
-    first call of phase one that nothing else catches. The turn starts at
-    the candidates stage, so no check runs before phase one."""
-    def out_of_time(file_path, code):
-        raise adapters.BudgetExhausted("2s left decodes ~0 tokens at 20 tok/s")
-
-    monkeypatch.setattr(run_steps.parse_check, "evidence", out_of_time)
-
-    result = service.run("sum two ints", task_id="budget-mid-run",
-                         turn={"start_stage": "candidates", "failures": [{"code": NO_PARSE_PY, "error": "SyntaxError"}]})
-
-    assert [e["detail"] for e in result["events"] if e["stage"] == "budget_exhausted"] == [
-        "budget exhausted mid-pipeline (2s left decodes ~0 tokens at 20 tok/s)"]
     assert result["code"] == ""
-
-
-@pytest.mark.skipif(not graph_extraction_available(), reason="tree-sitter Python grammar not installed")
-def test_the_call_graph_veto_takes_a_candidate_out_of_selection(service, monkeypatch):
-    """Both candidates parse. The first calls a project function it never
-    imports, which the structural veto credits and the call graph does not."""
-    project = {"utils.py": "def helper():\n    return 1\n"}
-    unimported = "def solve():\n    return helper()\n"
-    imported = "from utils import helper\n\ndef solve():\n    return helper()\n"
-    service.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=[unimported, imported], total_tokens=0))
-
-    result = service.run("write solve()", task_id="call-graph", file_path="main.py", files=project,
-                         turn={"start_stage": "candidates", "failures": [{"code": NO_PARSE_PY, "error": "SyntaxError"}]})
-
-    assert [e["data"]["index"] for e in result["events"] if e["stage"] == "call_graph_veto"] == [0]
-    assert [c["index"] for c in result["evidence_selection"]["candidates"]] == [1]
-    assert result["code"] == imported
 
 
 @pytest.mark.skipif(not graph_extraction_available(), reason="tree-sitter Python grammar not installed")

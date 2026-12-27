@@ -1,6 +1,6 @@
 # ADR 0017: One turn is one run of the V3 pipeline
 
-Status: Accepted 2026-12, narrowed by 0026 (2026-12). RFC: #1224
+Status: Accepted 2026-12, narrowed by 0026 and 0030 (2026-12). RFC: #1224
 
 ## Context
 V3 is the pipeline that makes several candidates, tests them and repairs them. In release 3.x, the

@@ -71,12 +71,9 @@ pull_requests:
   model_text_paths:
     services/v3-service/planning.py: a prompt of v3-service
     services/v3-service/adapters.py: the request that v3-service sends to the model
-    services/v3-service/stages/budget_forcing.py: a prompt of v3-service
     services/v3-service/stages/constraint_refinement.py: a prompt of v3-service
-    services/v3-service/stages/div_sampling.py: a prompt of v3-service
     services/v3-service/stages/failure_analysis.py: a prompt of v3-service
     services/v3-service/stages/llm_client.py: a prompt of v3-service
-    services/v3-service/stages/plan_search.py: a prompt of v3-service
     services/v3-service/stages/pr_cot.py: a prompt of v3-service
     services/v3-service/stages/refinement_loop.py: a prompt of v3-service
 

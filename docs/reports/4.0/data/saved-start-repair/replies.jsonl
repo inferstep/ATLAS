@@ -1,0 +1,144 @@
+{"request": 0, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 328, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 0, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 332, "good": true, "first_different_token": 104, "largest_difference": 0.121133}
+{"request": 0, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 264, "good": true, "first_different_token": 104, "largest_difference": 0.28862}
+{"request": 1, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 164, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 1, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 164, "good": true, "first_different_token": 144, "largest_difference": 0.270137}
+{"request": 1, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 164, "good": true, "first_different_token": 144, "largest_difference": 0.248356}
+{"request": 2, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 209, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 2, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 209, "good": true, "first_different_token": null, "largest_difference": 0.07284}
+{"request": 2, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 209, "good": true, "first_different_token": null, "largest_difference": 0.079207}
+{"request": 3, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 416, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 3, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5008, "finish": "tool_calls", "output_tokens": 244, "good": true, "first_different_token": 6, "largest_difference": 0.013442}
+{"request": 3, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 310, "good": true, "first_different_token": 6, "largest_difference": 0.010365}
+{"request": 4, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 261, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 4, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 294, "good": true, "first_different_token": 104, "largest_difference": 0.131903}
+{"request": 4, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 269, "good": true, "first_different_token": 91, "largest_difference": 0.107617}
+{"request": 5, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 265, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 5, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 264, "good": true, "first_different_token": 166, "largest_difference": 0.245185}
+{"request": 5, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 265, "good": true, "first_different_token": null, "largest_difference": 0.204385}
+{"request": 6, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 219, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 6, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 219, "good": true, "first_different_token": 172, "largest_difference": 0.106027}
+{"request": 6, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 217, "good": true, "first_different_token": 48, "largest_difference": 0.086959}
+{"request": 7, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 317, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 7, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 302, "good": true, "first_different_token": 16, "largest_difference": 0.1541}
+{"request": 7, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 317, "good": true, "first_different_token": null, "largest_difference": 0.195646}
+{"request": 8, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 3024, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 8, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 2386, "good": true, "first_different_token": 503, "largest_difference": 0.118872}
+{"request": 8, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 3455, "good": true, "first_different_token": 90, "largest_difference": 0.078902}
+{"request": 9, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 1363, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 9, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 1382, "good": true, "first_different_token": 163, "largest_difference": 0.094101}
+{"request": 9, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 1344, "good": true, "first_different_token": 163, "largest_difference": 0.194183}
+{"request": 10, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 163, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 10, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 163, "good": true, "first_different_token": null, "largest_difference": 0.101848}
+{"request": 10, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 163, "good": true, "first_different_token": null, "largest_difference": 0.079489}
+{"request": 11, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 251, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 11, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5008, "finish": "tool_calls", "output_tokens": 240, "good": true, "first_different_token": 28, "largest_difference": 0.076283}
+{"request": 11, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 249, "good": true, "first_different_token": 73, "largest_difference": 0.06917}
+{"request": 12, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 276, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 12, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 277, "good": true, "first_different_token": 90, "largest_difference": 0.116462}
+{"request": 12, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 267, "good": true, "first_different_token": 90, "largest_difference": 0.093745}
+{"request": 13, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "length", "output_tokens": 4096, "good": false, "first_different_token": null, "largest_difference": 0.0}
+{"request": 13, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 1699, "good": true, "first_different_token": 70, "largest_difference": 0.086692}
+{"request": 13, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 2445, "good": true, "first_different_token": 217, "largest_difference": 0.114467}
+{"request": 14, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 233, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 14, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 233, "good": true, "first_different_token": null, "largest_difference": 0.088907}
+{"request": 14, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 233, "good": true, "first_different_token": 148, "largest_difference": 0.12869}
+{"request": 15, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 248, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 15, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 131, "good": true, "first_different_token": 9, "largest_difference": 0.01398}
+{"request": 15, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 284, "good": true, "first_different_token": 147, "largest_difference": 0.192594}
+{"request": 16, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 1044, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 16, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 867, "good": true, "first_different_token": 167, "largest_difference": 0.071453}
+{"request": 16, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 1047, "good": true, "first_different_token": 175, "largest_difference": 0.102082}
+{"request": 17, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 17, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.136968}
+{"request": 17, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.189787}
+{"request": 18, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 198, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 18, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 239, "good": true, "first_different_token": 54, "largest_difference": 0.230032}
+{"request": 18, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 203, "good": true, "first_different_token": 99, "largest_difference": 0.119601}
+{"request": 19, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 513, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 19, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 518, "good": true, "first_different_token": 152, "largest_difference": 0.116202}
+{"request": 19, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 517, "good": true, "first_different_token": 122, "largest_difference": 0.109912}
+{"request": 20, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 254, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 20, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 382, "good": true, "first_different_token": 194, "largest_difference": 0.077968}
+{"request": 20, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 254, "good": true, "first_different_token": null, "largest_difference": 0.174546}
+{"request": 21, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 167, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 21, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": 45, "largest_difference": 0.040885}
+{"request": 21, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": 137, "largest_difference": 0.056668}
+{"request": 22, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 3018, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 22, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 2265, "good": true, "first_different_token": 29, "largest_difference": 0.031967}
+{"request": 22, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "length", "output_tokens": 4096, "good": false, "first_different_token": 29, "largest_difference": 0.042819}
+{"request": 23, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 194, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 23, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 224, "good": true, "first_different_token": 120, "largest_difference": 0.147702}
+{"request": 23, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 194, "good": true, "first_different_token": null, "largest_difference": 0.098587}
+{"request": 24, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 252, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 24, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 282, "good": true, "first_different_token": 110, "largest_difference": 0.086122}
+{"request": 24, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 282, "good": true, "first_different_token": 110, "largest_difference": 0.10968}
+{"request": 25, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 25, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.253626}
+{"request": 25, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": null, "largest_difference": 0.070705}
+{"request": 26, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 186, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 26, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5009, "finish": "tool_calls", "output_tokens": 186, "good": true, "first_different_token": null, "largest_difference": 0.203739}
+{"request": 26, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 184, "good": true, "first_different_token": 172, "largest_difference": 0.183724}
+{"request": 27, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 185, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 27, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 185, "good": true, "first_different_token": null, "largest_difference": 0.173468}
+{"request": 27, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 186, "good": true, "first_different_token": 149, "largest_difference": 0.102371}
+{"request": 28, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 174, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 28, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 174, "good": true, "first_different_token": null, "largest_difference": 0.086637}
+{"request": 28, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 174, "good": true, "first_different_token": null, "largest_difference": 0.08829}
+{"request": 29, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 261, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 29, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 261, "good": true, "first_different_token": null, "largest_difference": 0.211538}
+{"request": 29, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 21, "good": true, "first_different_token": 3, "largest_difference": 2e-06}
+{"request": 30, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 203, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 30, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 296, "good": true, "first_different_token": 6, "largest_difference": 0.003793}
+{"request": 30, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 325, "good": true, "first_different_token": 73, "largest_difference": 0.032339}
+{"request": 31, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 271, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 31, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 260, "good": true, "first_different_token": 9, "largest_difference": 0.093389}
+{"request": 31, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 20, "good": true, "first_different_token": 3, "largest_difference": 1e-06}
+{"request": 32, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 167, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 32, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": 90, "largest_difference": 0.079026}
+{"request": 32, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": 90, "largest_difference": 0.25191}
+{"request": 33, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 202, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 33, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 173, "good": true, "first_different_token": 14, "largest_difference": 0.027509}
+{"request": 33, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 202, "good": true, "first_different_token": null, "largest_difference": 0.154701}
+{"request": 34, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 227, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 34, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 227, "good": true, "first_different_token": null, "largest_difference": 0.114304}
+{"request": 34, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 227, "good": true, "first_different_token": null, "largest_difference": 0.183618}
+{"request": 35, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 212, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 35, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 212, "good": true, "first_different_token": null, "largest_difference": 0.068739}
+{"request": 35, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 196, "good": true, "first_different_token": 70, "largest_difference": 0.149513}
+{"request": 36, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 175, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 36, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 175, "good": true, "first_different_token": null, "largest_difference": 0.10064}
+{"request": 36, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 220, "good": true, "first_different_token": 34, "largest_difference": 0.089641}
+{"request": 37, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 187, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 37, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 182, "good": true, "first_different_token": 6, "largest_difference": 0.061269}
+{"request": 37, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 175, "good": true, "first_different_token": 79, "largest_difference": 0.102347}
+{"request": 38, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 354, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 38, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 347, "good": true, "first_different_token": 9, "largest_difference": 0.077249}
+{"request": 38, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 357, "good": true, "first_different_token": 50, "largest_difference": 0.054311}
+{"request": 39, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 350, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 39, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 337, "good": true, "first_different_token": 105, "largest_difference": 0.062468}
+{"request": 39, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 350, "good": true, "first_different_token": null, "largest_difference": 0.237349}
+{"request": 40, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 189, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 40, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 189, "good": true, "first_different_token": null, "largest_difference": 0.192831}
+{"request": 40, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 287, "good": true, "first_different_token": 167, "largest_difference": 0.123978}
+{"request": 41, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 170, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 41, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 172, "good": true, "first_different_token": 157, "largest_difference": 0.214871}
+{"request": 41, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 173, "good": true, "first_different_token": 79, "largest_difference": 0.108357}
+{"request": 42, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 219, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 42, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 219, "good": true, "first_different_token": null, "largest_difference": 0.093389}
+{"request": 42, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 219, "good": true, "first_different_token": null, "largest_difference": 0.117588}
+{"request": 43, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 275, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 43, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 275, "good": true, "first_different_token": null, "largest_difference": 0.292265}
+{"request": 43, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 204, "good": true, "first_different_token": 22, "largest_difference": 0.02821}
+{"request": 44, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 161, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 44, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 160, "good": true, "first_different_token": 62, "largest_difference": 0.176123}
+{"request": 44, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 160, "good": true, "first_different_token": 62, "largest_difference": 0.190197}
+{"request": 45, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 244, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 45, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5011, "finish": "tool_calls", "output_tokens": 138, "good": true, "first_different_token": 45, "largest_difference": 0.150653}
+{"request": 45, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 244, "good": true, "first_different_token": null, "largest_difference": 0.105}
+{"request": 46, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 46, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": null, "largest_difference": 0.064013}
+{"request": 46, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 166, "good": true, "first_different_token": null, "largest_difference": 0.07432}
+{"request": 47, "path": "erased slot", "part_1_tokens": 5004, "reused": 0, "finish": "tool_calls", "output_tokens": 179, "good": true, "first_different_token": null, "largest_difference": 0.0}
+{"request": 47, "path": "slot holds Part 1", "part_1_tokens": 5004, "reused": 5007, "finish": "tool_calls", "output_tokens": 179, "good": true, "first_different_token": null, "largest_difference": 0.115889}
+{"request": 47, "path": "restored slot", "part_1_tokens": 5004, "reused": 5004, "finish": "tool_calls", "output_tokens": 179, "good": true, "first_different_token": null, "largest_difference": 0.089267}

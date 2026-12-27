@@ -1,7 +1,7 @@
 """The request of `atlas model install`'s download and the checks around its
 GET: where a resumed download starts, the bytes already in the .part file, the
 server's answer, and the size and SHA256 checks before the .part becomes the
-model.
+model. It also holds the SHA256 check of a model file that is already on disk.
 
 atlas.commands.model streams the download itself (_get_into_part, with its
 progress bar) and imports these back under their names.
@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from typing import Optional, Tuple
 
+from atlas.commands import model_registry
 from atlas.commands.model_registry import Model
 from atlas.display import (
     RESET, RED, GREEN, YELLOW as YELL,
@@ -188,40 +189,47 @@ def _downloaded_size(tmp: str, color: bool) -> Optional[int]:
     return actual
 
 
-def _reject_mismatched_part(m: Model, actual_hash: str, tmp: str, color: bool) -> None:
-    """Report a SHA256 mismatch and remove the .part."""
-    _safe_print(f"  {RED if color else ''}SHA256 mismatch — "
-                f"download may be corrupted or upstream has "
-                f"changed.{RESET if color else ''}")
-    _safe_print(f"    expected: {m.sha256}")
-    _safe_print(f"    actual:   {actual_hash}")
-    _safe_print("  Removing .part file. If this happens repeatedly, "
-                "the registry may be stale or the upstream URL has "
-                "been re-uploaded — check for a newer ATLAS release.")
+def _hash_allows_use(expected: Optional[str], actual: str, color: bool) -> bool:
+    """Print the result of the SHA256 comparison. False only on a mismatch: a
+    file without an expected hash may be used, but it is not verified."""
+    if expected is None:
+        _safe_print(f"  {YELL if color else ''}not verified{RESET if color else ''}: "
+                    "no expected SHA256 to compare with")
+        return True
+    if actual == expected:
+        _safe_print(f"  {GREEN if color else ''}verified (sha256){RESET if color else ''}: "
+                    f"{expected[:16]}…")
+        return True
+    _safe_print(f"  {RED if color else ''}SHA256 mismatch{RESET if color else ''}: "
+                "the file is corrupted, or it is another version of the model")
+    _safe_print(f"    expected: {expected}")
+    _safe_print(f"    actual:   {actual}")
+    return False
+
+
+def existing_file_allows_use(path: str, expected: Optional[str], color: bool) -> bool:
+    """Check a model file on disk and print the result. False on a SHA256
+    mismatch or when the file cannot be read. Never changes the file."""
+    actual = ""
+    if expected is not None:
+        try:
+            actual = model_registry.compute_sha256(path)
+        except OSError as e:
+            _safe_print(f"  {RED if color else ''}not verified{RESET if color else ''}: "
+                        f"cannot read {path}: {e}")
+            return False
+    return _hash_allows_use(expected, actual, color)
+
+
+def _remove_mismatched_part(tmp: str) -> None:
+    _safe_print("  Removing .part file. If this happens repeatedly, the expected "
+                "SHA256 may be out of date. For a registry model, check for a "
+                "newer ATLAS release.")
     try:
         os.unlink(tmp)
     except OSError:
         # best-effort: swallow on failure (caller continues)
         pass
-
-
-def _sha256_verified(m: Model, h, tmp: str, color: bool) -> bool:
-    """Check the download against the registry's SHA256. False after the
-    mismatch is reported; True when it matches, or when there is no hash to
-    check (with a note)."""
-    # SHA256 verification (PC-056.1).
-    if m.sha256:
-        actual_hash = h.hexdigest()
-        if actual_hash != m.sha256:
-            _reject_mismatched_part(m, actual_hash, tmp, color)
-            return False
-        _safe_print(f"  {GREEN if color else ''}SHA256 verified.{RESET if color else ''} "
-                    f"({m.sha256[:16]}…)")
-    else:
-        _safe_print(f"  {YELL if color else ''}Note: registry has no "
-                    f"expected SHA256 for this model — download integrity "
-                    f"NOT verified end-to-end.{RESET if color else ''}")
-    return True
 
 
 def _move_into_place(tmp: str, target: str, started: float, bytes_seen: int,
@@ -253,6 +261,7 @@ def _finish_part(m: Model, target: str, tmp: str, started: float, range_start: i
     actual = _downloaded_size(tmp, color)
     if actual is None:
         return 1
-    if not _sha256_verified(m, h, tmp, color):
+    if not _hash_allows_use(m.sha256, h.hexdigest(), color):
+        _remove_mismatched_part(tmp)
         return 1
     return _move_into_place(tmp, target, started, bytes_seen, range_start, actual, color)

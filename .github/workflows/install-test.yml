@@ -217,8 +217,12 @@ jobs:
               cd /work
 
               export SUDO_USER=atlas-user
-              ./scripts/atlas-bootstrap.sh
-              ./scripts/atlas-bootstrap.sh
+              for install in first second; do
+                ./scripts/atlas-bootstrap.sh
+                wrong_owner=$(find /work ! -user atlas-user)
+                [[ -z "$wrong_owner" ]] \
+                  || { echo "::error::after the $install install, atlas-user does not own these files:"; echo "$wrong_owner"; exit 1; }
+              done
 
               test "$(stat -c %U /work)" = atlas-user \
                 || { echo "::error::checkout is not owned by atlas-user"; exit 1; }

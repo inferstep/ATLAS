@@ -29,6 +29,31 @@ When the state is not `ready`, the next line tells you to run `atlas doctor`.
 The command list comes after it. The exit status is 0 in each case, with a
 terminal, with a pipe and with no input.
 
+## The ATLAS checkout
+
+A folder is an ATLAS checkout when it holds these two paths:
+
+- the file `docker-compose.yml`
+- the folder `services/proxy`
+
+`atlas compose`, `doctor`, `tier fit`, `model`, `onboard`, `upgrade`, `rollback`, `diagnostics` and `config` find the checkout automatically.
+The bare `atlas` command and the default service token use the same checkout. The search has two steps:
+
+1. The checkout that holds the installed `atlas` package. An editable install (`pip install -e .`) always uses its own checkout, and `ATLAS_ROOT` cannot change it.
+2. The checkout that `ATLAS_ROOT` names. Use it when the package is installed outside a checkout.
+
+```bash
+export ATLAS_ROOT="$HOME/ATLAS"
+atlas compose ps
+```
+
+Set `ATLAS_ROOT` in the shell to the absolute path of the checkout. ATLAS does not search the parent folders of this path, and a value in `.env` has no effect.
+The working folder has no effect on this search. If both steps find no checkout, a command that needs one stops with exit status 1.
+`atlas --help`, `atlas --version`, the bare `atlas` command and commands with an explicit file still work.
+
+`atlas init`, `key`, `serve` and `connect` do not use this search. Run them in the checkout or in a folder below it.
+`atlas record` also uses the working folder. Outside a checkout, it reads the saved turns in your home folder.
+
 ## The terminal interface
 
 `atlas-tui` is an optional debug tool for the endpoint. It shows the stages
@@ -133,7 +158,7 @@ The `atlas` subcommands:
 | `atlas onboard` | Guided drop-in for a new model: arch check and rebuild gate (see below). |
 | `atlas compose <args...>` | `docker compose` passthrough with ATLAS's compose file set (base file + the backend overlay resolved from `ATLAS_BACKEND`). E.g. `atlas compose ps`, `atlas compose logs -f atlas-endpoint`. |
 | `atlas upgrade [--to TAG] [--dry-run] [--skip-smoke] [--yes]` | Staged upgrade: records a restore point (current tag + image digests + `.env` backup), stages the target images, starts them, waits for readiness, runs a quick-doctor smoke check, and finalizes. **Any failure automatically restores the previous release.** An upgrade from 3.1.x is different: a failure puts `.env` back and starts no service (see OPERATIONS.md § An upgrade from 3.1.x). Default target is `latest`. `--dry-run` previews the plan without applying. Cosign signature verification of the target images is best-effort: it is skipped when `cosign` isn't installed or `ATLAS_UPGRADE_SKIP_VERIFY=1` is set, and a signature that fails verification aborts the upgrade and restores the previous release. |
-| `atlas diagnostics collect [--output FILE] [--log-lines N]` | Write a shareable JSON diagnostic bundle: versions, platform, filtered config (secret-ish values masked, service token dropped), per-service health plus proxy readiness and calibration status, `docker compose images` output, recent logs (private-value-filtered), and the doctor report. Source code is excluded; safe to attach to an issue after review. |
+| `atlas diagnostics collect [--output FILE] [--log-lines N]` | Write a shareable JSON diagnostic bundle: versions, platform, filtered config (secret-ish values masked, service token dropped), per-service health and addresses (private-value-filtered) plus endpoint readiness, `docker compose images` output, recent logs (private-value-filtered), and the doctor report. Source code is excluded; safe to attach to an issue after review. |
 | `atlas config validate \| migrate [.env] [--dry-run]` | Typed `.env` validation (type/range/enum checks, unknown-key + deprecated-key warnings) so misconfiguration fails before startup; `migrate` forward-migrates to the current config schema version (drops deprecated keys, stamps `ATLAS_CONFIG_SCHEMA_VERSION`, backs up `.env.bak`). `migrate --dry-run` previews the changes without writing. |
 | `atlas rollback [--to TAG] [--yes]` | Return the deployment to a working release. With no argument, restores the last upgrade's previous release from the recorded restore point; `--to <tag>` points at a specific immutable tag. Either way the target images' signatures are verified first, as `atlas upgrade` does. See OPERATIONS.md § Rolling back. |
 
@@ -358,7 +383,7 @@ affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGU
 
 Run `atlas serve` from the installation directory. By default, it starts two services with Docker Compose:
 the engine (`llama-server`) and the endpoint (`atlas-endpoint`).
-When `ATLAS_CANDIDATES=true` is set in `.env` or the shell environment, `atlas serve` also starts and stops `v3-service`.
+When the research setting `ATLAS_EVIDENCE_CHAIN` is `true` in `.env` or the shell environment, `atlas serve` also starts and stops `v3-service`.
 It does not change `.env`. It also removes a container of a 3.x service, because such a container can hold the port of the endpoint.
 
 When the endpoint is ready, the command prints the base URL, the client key, the model name and the context limit.
@@ -379,7 +404,7 @@ With `--detach`, the command returns when the endpoint is ready, and the service
 atlas compose --profile endpoint stop llama-server atlas-endpoint
 ```
 
-When `ATLAS_CANDIDATES=true`, add `v3-service` to the stop command:
+When `ATLAS_EVIDENCE_CHAIN=true`, add `v3-service` to the stop command:
 
 ```bash
 atlas compose --profile endpoint stop llama-server atlas-endpoint v3-service
@@ -487,16 +512,16 @@ The checks are the host checks (Docker, Compose, CPU architecture, GPU) and then
 | Check | It passes when |
 |---|---|
 | `container/llama-server`, `container/atlas-endpoint` | The container runs and is healthy. When the container does not run, run `atlas serve`. When it runs and is unhealthy, the message gives the command that shows its logs. |
-| `container/v3-service` | Checked only when `ATLAS_CANDIDATES=true`. The container runs and is healthy. When the container does not run, run `atlas serve`. When it runs and is unhealthy, the message gives the command that shows its logs. |
+| `container/v3-service` | Checked only when `ATLAS_EVIDENCE_CHAIN=true`. The container runs and is healthy. When the container does not run, run `atlas serve`. When it runs and is unhealthy, the message gives the command that shows its logs. |
 | `health/llama` | The engine answers `GET /health`. |
-| `health/v3` | Checked only when `ATLAS_CANDIDATES=true`, right after `health/llama`. The V3 service answers `GET /health` with HTTP 200. |
+| `health/v3` | Checked only when `ATLAS_EVIDENCE_CHAIN=true`, right after `health/llama`. The V3 service answers `GET /health` with HTTP 200. |
 | `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
 | `endpoint_key` | The key file is private and valid, and the endpoint accepts its key on `GET /v1/models`. |
 | `session_store` | The endpoint answers `GET /health` with `"session_store": "ok"`. When the endpoint cannot save conversations, the check warns with `store_off` and gives the command that shows the logs. The endpoint still answers chat requests, so the warning does not change the exit code. When the endpoint does not answer, the check shows skip. |
 | `model_file` | The model file of `.env` is in the models folder. |
 | `image_skew` | The ATLAS images have the same tag. |
 
-If `ATLAS_CANDIDATES` has an invalid value, the doctor records a failing `candidates_config` check and checks only the base containers.
+If `ATLAS_EVIDENCE_CHAIN` has an invalid value, the doctor records a failing `evidence_chain_config` check and checks only the base containers.
 
 The checks do not include the checks of parts that the endpoint does not use.
 They send no chat request. To test a chat, run `atlas doctor --live`.
@@ -524,6 +549,7 @@ atlas model list                        # known models + install status
 atlas model recommend                   # best registry model for this hardware (tier probe + registry)
 atlas model install <name>              # download a registry model (SHA-256 verified)
 atlas model install --url <hf-gguf-url> # download an unregistered GGUF (drop-in / BYO)
+atlas model install --url <hf-gguf-url> --sha256 <hash> # the same, and check the file against its hash
 atlas model verify <name>               # re-hash an installed model against the registry
 atlas model remove <name>               # delete a model file from the models dir
 ```
@@ -531,8 +557,12 @@ atlas model remove <name>               # delete a model file from the models di
 Notes:
 
 - **Models dir resolution:** `--models-dir` flag → `ATLAS_MODELS_DIR` shell env → `ATLAS_MODELS_DIR` in the checkout's Docker `.env` → `<atlas_root>/models`. Relative `ATLAS_MODELS_DIR` values resolve against the ATLAS root (the compose deployment's frame of reference), not your cwd; a relative `--models-dir` resolves against your cwd.
-- **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is verified (SHA-256 when registered, size otherwise) and promoted in place; a `.part` that fails verification is deleted with retry guidance.
+- **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is checked and moved into place. With an expected SHA-256, only the hash decides. Without one, a size within 5 % of the reported total is enough. A size match shows a complete download, not correct bytes, so the result is `not verified`. A `.part` that fails the check is deleted with retry guidance.
+- **Hash results.** `verified (sha256)` means that the hash of the whole file matches the expected hash. `not verified` means that no such comparison passed. `atlas model list` marks each model that has `[no expected SHA256]`.
+- **`install --url <url> --sha256 <hash>`** takes the expected hash of an unregistered file: 64 hexadecimal digits, in either case. A download with another hash is removed, and the command exits with `1`. A registry model always uses its registry hash, so `--sha256` is refused with a model name.
+- **Existing files.** Without `--yes`, `install` compares an existing file with its expected hash, shows the result, leaves the file and exits with `1`. With `--yes`, it replaces the file only after the download passes its checks. `atlas init` and the one-command install check a model file before they use it again. They stop when the hash is wrong or the file cannot be read, and they leave the file as it is.
 - **`install <name> --require-fit`** stops before the download with exit code `1` when the model does not fit the graphics memory by estimate. It prints the memory that the model needs and the budget of the GPU. Both figures are estimates, not measurements. When no GPU memory is detected, the install continues. The one-command install uses this option.
+- **File name of `install --url`.** The name comes from the link or from `--file`. It can have letters, digits, spaces and the signs `. _ - + ( )`. It starts with a letter, a digit or an underscore, and it ends in `.gguf`. ATLAS refuses another name before the download, with exit code `1`.
 
 ---
 

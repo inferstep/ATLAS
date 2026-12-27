@@ -6,7 +6,7 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 
 The apply gate looks at each edit of a reply before the client gets the reply (Part 3, section 3.10).
 When the client cannot apply an edit, the endpoint asks the model one time to correct it.
-The switch is `ApplyGate`. It is off, and it has no environment variable.
+The switch is `ApplyGate`. It is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test.
 
 **The answer in short.** On 426 stored runs, the gate failed 56 edits. The client refused each of these 56 edits.
 The gate failed no edit that the client applied, and it changed no reply of the replay.
@@ -122,7 +122,7 @@ No stored edit has this case. The rows of `TestCheckEditFollowsTheEditRuleOfTheC
 ## The parse check of a written file
 
 This check looks at each code file that a reply writes as a whole. When a file does not parse, the endpoint asks the model one time to correct it.
-The switch is `SyntaxCheck`. It is off, and it has no environment variable. It works with the switch `ApplyGate` off or on.
+The switch is `SyntaxCheck`. It is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. It works with the switch `ApplyGate` off or on.
 
 **The answer in short.** On 426 stored runs, V3 failed 24 of 855 files. No later command ran one of the 24 files without a syntax error.
 The check changed no reply of the replay. This is a check for harm. It does not show that the check delivers more tasks.

@@ -5,7 +5,7 @@ import os
 import sys
 
 from atlas import endpoint_key
-from atlas.env import checkout_root
+from atlas.checkout import checkout_root
 
 
 def main(argv=None) -> int:

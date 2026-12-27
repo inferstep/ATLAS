@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,14 +26,14 @@ func TestV3StagesOff(t *testing.T) {
 		refused bool
 	}{
 		"empty":      {value: "", want: map[string]bool{}},
-		"two stages": {value: "plansearch,divsampling", want: map[string]bool{"plansearch": false, "divsampling": false}},
+		"two stages": {value: "pr_cot,refinement", want: map[string]bool{"pr_cot": false, "refinement": false}},
 		"spaces around a name": {
-			value: " plansearch , divsampling ",
-			want:  map[string]bool{"plansearch": false, "divsampling": false},
+			value: " pr_cot , refinement ",
+			want:  map[string]bool{"pr_cot": false, "refinement": false},
 		},
-		"an unknown name":              {value: "plan_search", refused: true},
-		"an empty name between commas": {value: "plansearch,,divsampling", refused: true},
-		"an empty name at the end":     {value: "plansearch,", refused: true},
+		"an unknown name":              {value: "plansearch", refused: true},
+		"an empty name between commas": {value: "pr_cot,,refinement", refused: true},
+		"an empty name at the end":     {value: "pr_cot,", refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ATLAS_V3_STAGES_OFF", tc.value)
@@ -72,7 +73,7 @@ func TestTheEndpointProgramSendsTheStagesToTheV3Service(t *testing.T) {
 		mu.Lock()
 		bodies = append(bodies, string(body))
 		mu.Unlock()
-		data, _ := json.Marshal(wire.V3GenerateResponse{Code: v3Code, Passed: true, PhaseSolved: "phase3"})
+		data, _ := json.Marshal(wire.V3GenerateResponse{Code: v3Code, Passed: true, PhaseSolved: "pr_cot"})
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "event: result\ndata: %s\n\ndata: [DONE]\n\n", data)
 	}))
@@ -82,11 +83,13 @@ func TestTheEndpointProgramSendsTheStagesToTheV3Service(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The first eight messages end with a failed check run. Only a failed test command starts a repair, so the check is pytest here.
+	recording = bytes.ReplaceAll(recording, []byte("python3 total.py"), []byte("pytest"))
 	var request map[string]any
 	if err := json.Unmarshal(recording, &request); err != nil {
 		t.Fatal(err)
 	}
-	request["messages"] = request["messages"].([]any)[:4]
+	request["messages"] = request["messages"].([]any)[:8]
 	request["stream"] = false
 	delete(request, "stream_options")
 
@@ -95,10 +98,10 @@ func TestTheEndpointProgramSendsTheStagesToTheV3Service(t *testing.T) {
 		settings []string
 		want     string
 	}{
-		{"no setting", []string{"ATLAS_CANDIDATES=true", "ATLAS_V3_URL=" + v3.URL}, `"stages":{}`},
-		{"an empty setting", []string{"ATLAS_CANDIDATES=true", "ATLAS_V3_URL=" + v3.URL, "ATLAS_V3_STAGES_OFF="}, `"stages":{}`},
-		{"two stages off", []string{"ATLAS_CANDIDATES=true", "ATLAS_V3_URL=" + v3.URL,
-			"ATLAS_V3_STAGES_OFF=plansearch,divsampling"}, `"stages":{"divsampling":false,"plansearch":false}`},
+		{"no setting", []string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_URL=" + v3.URL}, `"stages":{}`},
+		{"an empty setting", []string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_URL=" + v3.URL, "ATLAS_V3_STAGES_OFF="}, `"stages":{}`},
+		{"two stages off", []string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_URL=" + v3.URL,
+			"ATLAS_V3_STAGES_OFF=pr_cot,refinement"}, `"stages":{"pr_cot":false,"refinement":false}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mu.Lock()
@@ -131,10 +134,8 @@ func TestTheEndpointDoesNotStartWithAWrongV3StagesOff(t *testing.T) {
 	}
 	known := strings.Join(v3Stages, ",")
 	for _, settings := range [][]string{
-		{"ATLAS_CANDIDATES=true", "ATLAS_V3_STAGES_OFF=plan_search"},
-		{"ATLAS_CANDIDATES=true", "ATLAS_V3_STAGES_OFF=plansearch,,divsampling"},
-		{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_STAGES_OFF=plan_search"},
-		{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_STAGES_OFF=plansearch,,divsampling"},
+		{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_STAGES_OFF=plansearch"},
+		{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_STAGES_OFF=pr_cot,,refinement"},
 	} {
 		cmd := exec.Command(binary)
 		cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_SERVICE_TOKEN_FILE="+filepath.Join(dir, "absent-token"),
@@ -151,13 +152,13 @@ func TestTheEndpointDoesNotStartWithAWrongV3StagesOff(t *testing.T) {
 	}
 }
 
-// With both V3 switches off, the endpoint does not read ATLAS_V3_STAGES_OFF,
+// With the evidence chain off, the endpoint does not read ATLAS_V3_STAGES_OFF,
 // so a wrong value does not stop the start.
-func TestTheEndpointStartsWithAWrongV3StagesOffWhenBothSwitchesAreOff(t *testing.T) {
+func TestTheEndpointStartsWithAWrongV3StagesOffWhenTheEvidenceChainIsOff(t *testing.T) {
 	engine, _ := newFakeEngine(t)
 
-	endpoint := startEndpoint(t, engine.URL, "ATLAS_CANDIDATES=false", "ATLAS_EVIDENCE_CHAIN=false",
-		"ATLAS_V3_STAGES_OFF=plan_search,,divsampling")
+	endpoint := startEndpoint(t, engine.URL, "ATLAS_EVIDENCE_CHAIN=false",
+		"ATLAS_V3_STAGES_OFF=plansearch,,refinement")
 	status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", firstKey, nil)
 
 	if status != http.StatusOK {

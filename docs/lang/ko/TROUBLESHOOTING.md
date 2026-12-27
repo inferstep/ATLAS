@@ -94,10 +94,10 @@ sudo systemctl restart docker
 컨테이너 안에서 GPU가 보이는지 확인:
 ```bash
 # Docker
-docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 
 # Podman
-podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 ```
 
 ### `libnvidia-ml.so.1: cannot open shared object file`
@@ -111,7 +111,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
 
 **의미:** 호스트에 NVIDIA *커널 모듈*은 있지만(`nvidia-smi`는 동작), *유저스페이스 드라이버 라이브러리*가 컨테이너 툴킷이 기대하는 위치에 없습니다. RHEL/Rocky/Alma 최소 설치에서는 `nvidia-driver-cuda-libs` 패키지가 기본으로 설치되지 않고, Debian/Ubuntu에서는 보통 드라이버 업그레이드 후 오래된 `ldconfig` 캐시가 문제입니다.
 
-**해결 순서** — 순서대로 시도하고, `docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi`가 동작하면 멈추세요:
+**해결 순서** — 순서대로 시도하고, `docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi`가 동작하면 멈추세요:
 
 1. **ldconfig 갱신 + docker 재시작:**
    ```bash
@@ -155,7 +155,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
    ```bash
    sudo mkdir -p /etc/cdi
    sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
-   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi
+   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
    ```
 
 `atlas-bootstrap.sh` 스크립트는 이제 1, 2단계(RHEL/Rocky/Alma와 subscription 경로를 자동 판별)와 4단계를 자동으로 실행합니다. 3단계는 Debian/Ubuntu에서 실행 중인 드라이버 버전에 맞춘 `libnvidia-compute-NN`으로 자동 처리됩니다.
@@ -274,14 +274,33 @@ docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml u
 
 ```bash
 docker login
-docker pull rocm/rocm-terminal:latest
+docker pull rocm/rocm-terminal:6.4@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014
 ```
 
-doctor의 ROCm 점검은 항상 `rocm/rocm-terminal:latest`를 사용합니다. `ATLAS_ROCM_TAG`는 doctor의 점검 이미지가 아니라 llama-server ROCm 빌드의 *빌드 베이스* 이미지(`rocm/dev-ubuntu-*`)를 고정합니다:
+doctor와 설치 스크립트는 ROCm 점검에 이 이미지를 사용합니다. `ATLAS_ROCM_TAG`를 설정해도 이 이미지는 바뀌지 않습니다. 이 설정은 추론을 실행하는 llama-server ROCm 빌드의 *빌드 베이스* 이미지(`rocm/dev-ubuntu-*`)를 지정합니다:
 
 ```bash
 ATLAS_ROCM_TAG=6.2-complete docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml build llama-server
 ```
+
+### GPU 점검 이미지 갱신
+
+`atlas doctor`와 `scripts/atlas-bootstrap.sh`는 각 GPU 점검 이미지를 버전과 다이제스트로 지정하므로 모든 사용자가 같은 이미지를 사용합니다. doctor의 Vulkan 점검은 실행할 때 Ubuntu 패키지도 설치합니다. 다이제스트는 이 패키지를 고정하지 않으므로 패키지 버전은 바뀔 수 있습니다.
+
+다이제스트를 갱신하는 방법:
+
+1. 버전이 있는 각 태그를 확인합니다:
+
+   ```bash
+   docker buildx imagetools inspect nvidia/cuda:12.0.0-base-ubuntu22.04
+   docker buildx imagetools inspect rocm/rocm-terminal:6.4
+   docker buildx imagetools inspect ubuntu:22.04
+   ```
+
+2. 플랫폼을 확인합니다. `Manifests` 목록이 있는 이미지는 `Platform` 줄을 읽고 `unknown/unknown`은 무시합니다. NVIDIA와 Ubuntu 이미지에는 `linux/amd64`와 `linux/arm64`가 있어야 합니다. AMD 이미지에는 목록이 없습니다. `architecture`(`amd64`)와 `os`(`linux`)를 확인하려면 `docker buildx imagetools inspect rocm/rocm-terminal:6.4 --format '{{json .Image}}'` 명령을 실행합니다.
+3. `Manifests` 목록의 다이제스트가 아니라 최상위 `Digest`를 복사합니다.
+4. 새 다이제스트를 `atlas/commands/doctor.py`에 넣습니다. NVIDIA와 AMD의 경우 `scripts/atlas-bootstrap.sh`와 네 개의 `TROUBLESHOOTING.md` 가이드(`docs/guides/`, `docs/lang/ja/`, `docs/lang/ko/`, `docs/lang/zh-CN/`)에 있는 명령에도 넣습니다.
+5. `python -m pytest tests/infrastructure/supply/test_dependency_pinning.py` 명령을 실행합니다. 이 테스트는 doctor와 설치 스크립트가 같은 이미지를 사용하는지 확인합니다.
 
 ### 첫 빌드 실패 (CUDA를 찾을 수 없음)
 
@@ -446,7 +465,7 @@ docker compose up -d llama-server --no-deps --force-recreate
 `atlas tier fit`이 **DOES NOT FIT**을 보고하면 모델 자체가 이 카드에 너무 큽니다 — 출력에 들어갈 수 있는 최대 양자화 파일 크기가 표시됩니다. 우선순위 순서:
 
 1. **같은 모델의 더 작은 양자화 사용** (예: Q6_K 대신 Q4_K_M — 16 GB VRAM 미만에서는 보통 품질/GiB 면에서 최선의 선택).
-2. **병렬 슬롯 줄이기**: `atlas tier fit --slots 1 --write`로 슬롯당 KV 최소값이 확보됩니다(`/demo` 분할 창과 V3 병렬 후보는 사용할 수 없지만 단일 스트림 사용은 가능).
+2. **병렬 슬롯 줄이기**: `atlas tier fit --slots 1 --write`로 슬롯당 KV 최소값이 확보됩니다(단일 스트림 사용은 가능).
 3. **더 작은 모델 선택.** 아래 사이징 표를 참고하세요.
 
 ### 내 GPU에는 무엇이 들어가는가?
@@ -518,7 +537,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ## V3 파이프라인 문제
 
-이 절은 `ATLAS_CANDIDATES=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
+이 절은 `ATLAS_EVIDENCE_CHAIN=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
 
 ### Curses 하단 행 `addwstr() returned ERR`
 

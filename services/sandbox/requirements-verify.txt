@@ -1,14 +1,14 @@
 # Verification/lint tools available inside the sandbox for the agent's
 # run_command flow (the executor itself only needs requirements-runtime).
 # Pinned for reproducible builds.
-pytest==9.1.1
+pytest==9.2.0
 requests==2.34.2
-ruff==0.17.2
-mypy==2.4.0
+ruff==0.17.8
+mypy==2.5.0
 # executor_server's YAML syntax verification (lazy `import yaml`) —
 # absent, every YAML verify call false-fails with a ModuleNotFoundError
 # reported as a YAML error.
-pyyaml==6.0.3
+pyyaml==6.0.5
 # executor_server's Jinja-template syntax verification (lazy `import jinja2`
 # in _jinja_template_errors) — it is a CHECKER tool, not a user app lib, and
 # is not otherwise baked (app libraries are installed per-project at run

@@ -19,13 +19,14 @@ import (
 // oldTotal is an old command. It has no word of the query, so the rank alone does not choose it.
 var oldTotal = toolStep("call_total", "shell", "command", "./show", "def cart_total(): pass")
 
-// writesAgain gives a session with the old steps. The newest model message has the text, and its call reads a file with the result.
+// writesAgain gives a session with the old steps, and newRequest at its end.
+// The newest model message has the text, and its call reads a file with the result.
 func writesAgain(text, result string, oldSteps ...[]any) map[string]any {
 	steps := append(oldSteps, sixSteps(bigResult)...)
 	newest := toolStep("call_6", "read", "path", "f.go", result)
 	newest[0].(map[string]any)["content"] = text
 	steps[len(steps)-1] = newest
-	return agentRequest(steps...)
+	return agentRequest(append(steps, newRequest)...)
 }
 
 // recallHandler has the three switches on.
@@ -121,8 +122,8 @@ func TestTheRecallKeepsTheRequestWithNoMissingName(t *testing.T) {
 	kept := toolStep("call_kept", "shell", "command", "./list", "cart_total")
 	keptMessage := writesAgain(text, "1: f", oldTotal)
 	messages := keptMessage["messages"].([]any)
-	// Now the older messages of the kept part have the result with the name, and the newest call is the last one.
-	keptMessage["messages"] = append(append(messages[:len(messages)-4:len(messages)-4], kept...), messages[len(messages)-2:]...)
+	// Now the older messages of the kept part have the result with the name, in the place of the call before the newest one.
+	keptMessage["messages"] = append(append(messages[:len(messages)-5:len(messages)-5], kept...), messages[len(messages)-3:]...)
 	chosenRegion := writesAgain(text, "1: f", toolStep("call_total", "shell", "command", "echo hello", "def cart_total(): pass"))
 
 	for _, tc := range []struct {

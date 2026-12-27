@@ -158,3 +158,15 @@ def test_names_match(loaded, model_file, expected):
     name with ATLAS_MODEL_FILE. A wrong "no" restarts the server and
     reports a rebuild; a wrong "yes" passes a model that was never loaded."""
     assert onboard._names_match(loaded, model_file) is expected
+
+
+def test_url_with_a_line_break_in_the_file_name_writes_no_env(monkeypatch, tmp_path, capsys):
+    env_writes = []
+    monkeypatch.setattr(fit_module, "_write_env", env_writes.append)
+
+    rc = onboard.main(["--url", "https://models.invalid/a%0AATLAS_BACKEND=vulkan%0Ab.gguf",
+                       "--models-dir", str(tmp_path), "--apply", "--no-color"])
+
+    assert rc == 1
+    assert env_writes == []
+    assert "is not a usable model file name" in capsys.readouterr().out

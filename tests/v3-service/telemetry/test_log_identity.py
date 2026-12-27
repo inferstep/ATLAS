@@ -84,51 +84,23 @@ def test_worker_threads_inherit_nothing_and_must_be_bound():
     assert seen["bound"] == ("req-A", "inv-A")
 
 
-def test_plansearch_fan_out_binds_both_identities_in_workers():
-    from stages import plan_search as PS
-    SL.bind_identity("req-OWNER", "inv-OWNER")
-    stage = PS.PlanSearch(PS.PlanSearchConfig(enabled=True, num_plans=3))
-    stage._events_file = None
-    seen = []
-
-    def fn(idx, item):
-        seen.append((idx, SL.current_identity(), threading.current_thread().name))
-        return f"r{idx}"
-
-    caller = threading.current_thread().name
-    out = stage._fan_out([(0, "a"), (1, "b"), (2, "c")], fn)
-    assert [o[1] for o in out] == ["r0", "r1", "r2"]
-    assert {s[1] for s in seen} == {("req-OWNER", "inv-OWNER")}
-    # The pool may reuse one worker for three instant calls; what matters is
-    # that the work left the calling thread, which is where the ContextVars live.
-    assert all(s[2] != caller for s in seen), "fan-out ran on the calling thread"
-
-
 def test_two_concurrent_requests_cannot_exchange_identities():
-    from stages import plan_search as PS
-    stage = PS.PlanSearch(PS.PlanSearchConfig(enabled=True, num_plans=3))
-    stage._events_file = None
-    seen = {"A": set(), "B": set()}
-    errs = []
+    """Each request runs in its own thread. The barrier makes both bind
+    before one of them reads."""
+    seen = {}
+    both_bound = threading.Barrier(2, timeout=5)
 
-    def parent(tag):
-        try:
-            SL.bind_identity(f"req-{tag}", f"inv-{tag}")
+    def request(tag):
+        SL.bind_identity(f"req-{tag}", f"inv-{tag}")
+        both_bound.wait()
+        seen[tag] = SL.current_identity()
 
-            def fn(idx, item):
-                seen[tag].add(SL.current_identity())
-                return idx
-
-            stage._fan_out([(0, "x"), (1, "y"), (2, "z")], fn)
-        except Exception as exc:
-            errs.append(exc)
-
-    ta = threading.Thread(target=parent, args=("A",))
-    tb = threading.Thread(target=parent, args=("B",))
-    ta.start(); tb.start(); ta.join(); tb.join()
-    assert not errs, errs
-    assert seen["A"] == {("req-A", "inv-A")}
-    assert seen["B"] == {("req-B", "inv-B")}
+    threads = [threading.Thread(target=request, args=(tag,)) for tag in ("A", "B")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert seen == {"A": ("req-A", "inv-A"), "B": ("req-B", "inv-B")}
 
 
 # --- joinability, structurally -------------------------------------------------

@@ -298,13 +298,15 @@ def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, 
 
 
 def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, launcher):
-    # Two results are older than the five newest steps. Only the second one matches the request of the user.
-    body = client_body("Repair cart_total.", results=7)
+    # Two results are older than the five newest steps. Only the second one matches the newest request.
+    body = client_body("Repair the shop.", results=7)
     body["messages"][2]["content"] = "long task\n"  # From this size, the endpoint makes a packet.
     old_result = "def cart_total(cart):\n    return cart.sum - 1\n"
     body["messages"][4]["content"] = old_result
     body["messages"][-2]["reasoning_content"] = (
         "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
+    # The endpoint adds old regions only while the newest request follows the packet.
+    body["messages"].append({"role": "user", "content": "Repair cart_total."})
     write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
     write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
     manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
@@ -320,12 +322,12 @@ def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, laun
     entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
     off, on = json.loads(entry["off"]), json.loads(entry["on"])
     off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
-    assert "# The current request of the user" in off_packet  # The compiled prompt is on in both positions.
-    assert "# The current request of the user" in on_packet
+    assert "# Earlier messages, the oldest first" in off_packet  # The compiled prompt is on in both positions.
+    assert "# Earlier messages, the oldest first" in on_packet
     assert old_result not in off_packet
     assert old_result in on_packet
     kept = body["messages"][5:]
-    kept[-2]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
+    kept[-3]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
     assert off["messages"][1:] == on["messages"][1:] == kept
 
 
@@ -439,6 +441,41 @@ def test_time_sends_one_position_of_a_run_in_order_after_one_slot_erase(tmp_path
     assert {(body["id_slot"], body["max_completion_tokens"], body["seed"]) for body in chats} == {(0, 1, 12)}
     assert "runs still open: 0\nincomplete runs: 0\npairs with a compiled prompt: 2, from 2 runs\n" in result.stdout
     assert PRIVATE not in result.stdout + rows.read_text()
+
+
+def test_time_leaves_out_the_runs_of_an_earlier_replay_and_makes_no_draw(tmp_path):
+    bodies, earlier, rows = tmp_path / "bodies.jsonl", tmp_path / "earlier.jsonl", tmp_path / "times.jsonl"
+    names = [f"run{n:02}" for n in range(23)]
+    write_jsonl(bodies, [{"round": "round", "run": name, "requests": [
+        {"request": name, "off": json.dumps({"messages": [{"role": "user", "content": f"{name} off"}]}),
+         "on": json.dumps({"messages": [{"role": "user", "content": f"{name} on"}]})}]} for name in names])
+    # The second row has the name of a run, but it is from another round. So run05 stays.
+    write_jsonl(earlier, [{"round": "round", "run": "run01"}, {"round": "other round", "run": "run05"}])
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "time", "--without", earlier, "--bodies", bodies, "--rows", rows,
+                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--minutes", "10"],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    calls = [body["messages"][0]["content"] for path, body in engine.calls if path == "/v1/chat/completions"]
+    assert calls[:4] == ["run00 off", "run00 on", "run02 on", "run02 off"]
+    remaining = [name for name in names if name != "run01"]  # 22 runs, more than the 20 runs of a draw
+    assert sorted(calls) == sorted(f"{name} {position}" for name in remaining for position in ("off", "on"))
+    assert result.stdout.startswith("runs of the draw: 22\nruns still open: 0\nincomplete runs: 0\n")
+
+
+def test_time_refuses_a_missing_file_of_earlier_runs_before_the_first_call(tmp_path):
+    bodies, rows = ordered_bodies(tmp_path), tmp_path / "times.jsonl"
+
+    with fake_engine() as engine:
+        result = subprocess.run([sys.executable, SCRIPT, "time", "--without", tmp_path / "missing.jsonl", "--bodies", bodies,
+                                 "--rows", rows, "--engine", f"http://127.0.0.1:{engine.server_port}", "--minutes", "10"],
+                                capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 2
+    assert result.stderr == "refused: missing or unreadable earlier time rows\n"
+    assert engine.calls == []
 
 
 def test_time_table_gives_the_medians_and_counts_an_incomplete_run(tmp_path):

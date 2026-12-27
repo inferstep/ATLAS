@@ -72,7 +72,7 @@ check_gpu() {
         found=true
         check_pass "NVIDIA GPU: $(nvidia-smi --query-gpu=name,memory.total \
             --format=csv,noheader | head -1)"
-        if kubectl get nodes -o json | grep -q "nvidia.com/gpu"; then
+        if grep -q "nvidia.com/gpu" <<< "$(kubectl get nodes -o json)"; then
             check_pass "GPU advertised in Kubernetes (nvidia.com/gpu)"
         else
             check_warn "GPU not advertised in Kubernetes (may still work)"
@@ -82,7 +82,7 @@ check_gpu() {
     if rocm-smi --showproductname > /dev/null 2>&1; then
         found=true
         check_pass "AMD GPU detected (rocm-smi)"
-        if kubectl get nodes -o json | grep -q "amd.com/gpu"; then
+        if grep -q "amd.com/gpu" <<< "$(kubectl get nodes -o json)"; then
             check_pass "GPU advertised in Kubernetes (amd.com/gpu)"
         else
             check_warn "GPU not advertised in Kubernetes (may still work)"

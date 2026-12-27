@@ -1,8 +1,8 @@
 """The reasoning of each model call, live on the stream of POST /v3/generate.
 
 The real V3 service and the fake engine of test_stage_switches.py. The fake
-engine sends MARKER as one reasoning delta before each reply. A request with
-first_reply or turn gets it as a `reasoning_token` event when it arrives.
+engine sends MARKER as one reasoning delta before each reply. The caller
+gets it as a `reasoning_token` event when it arrives.
 The text goes to the caller only: not to the result, the telemetry files or
 the service log.
 """
@@ -12,7 +12,7 @@ import urllib.request
 
 import main
 import test_stage_switches
-from test_turn_stage import FIXED_PY
+from test_turn_stage import FIXED_PY, turn_request
 
 FakeEngine = test_stage_switches.FakeEngine
 post_generate = test_stage_switches.post_generate
@@ -20,10 +20,7 @@ post_generate = test_stage_switches.post_generate
 flow = test_stage_switches.flow
 
 MARKER = "zq-reasoning-marker-7141"
-TASK = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin."}
-# The gates refused this reply, so the run does not leave early with it. The
-# reply does not parse, so V3 does not deliver it.
-FIRST_REPLY = {**TASK, "first_reply": {"code": "first = = 1\n", "gates_passed": False}}
+TURN = turn_request("refinement")
 
 
 def events_named(frames, stage):
@@ -33,11 +30,10 @@ def events_named(frames, stage):
 def test_the_reasoning_arrives_while_the_engine_still_waits(flow):
     FakeEngine.reasoning = MARKER
     FakeEngine.hold = threading.Event()
-    # One model call: the first candidate of DivSampling.
-    body = {**FIRST_REPLY, "stages": {"plansearch": False}, "limits": {"model_calls": 1}}
+    body = {**TURN, "limits": {"model_calls": 1}}
     request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-    stages_of_the_call = []
+    stages_of_the_first_call = []
 
     try:
         # A read that gets no line in 10 seconds fails the test.
@@ -46,8 +42,8 @@ def test_the_reasoning_arrives_while_the_engine_still_waits(flow):
                 if not line.startswith(b"data: {"):
                     continue
                 event = json.loads(line.removeprefix(b"data: "))
-                if event.get("data", {}).get("call") is not None:
-                    stages_of_the_call.append(event["stage"])
+                if event.get("data", {}).get("call") == 1:
+                    stages_of_the_first_call.append(event["stage"])
                 # The result frame has no stage.
                 if event.get("stage") == "reasoning_token":
                     # The engine has not sent its reply: it waits for this release.
@@ -59,25 +55,24 @@ def test_the_reasoning_arrives_while_the_engine_still_waits(flow):
         FakeEngine.hold.set()
 
     assert len(FakeEngine.requests) == 1
-    assert stages_of_the_call == ["llm_start", "reasoning_token", "token", "llm_end"]
+    assert stages_of_the_first_call == ["llm_start", "reasoning_token", "token", "llm_end"]
 
 
 def test_the_reasoning_changes_no_token_and_no_code(flow):
     FakeEngine.code = FIXED_PY
 
-    without_reasoning = post_generate(flow.url, FIRST_REPLY)
+    without_reasoning = post_generate(flow.url, TURN)
     FakeEngine.reasoning = MARKER
-    with_reasoning = post_generate(flow.url, FIRST_REPLY)
+    with_reasoning = post_generate(flow.url, TURN)
 
-    # Some model calls run at the same time, so the order on the stream can change.
-    tokens = sorted(event["detail"] for event in events_named(with_reasoning, "token"))
-    assert tokens == sorted(event["detail"] for event in events_named(without_reasoning, "token"))
+    tokens = [event["detail"] for event in events_named(with_reasoning, "token")]
+    assert tokens == [event["detail"] for event in events_named(without_reasoning, "token")]
     assert with_reasoning[-1][1]["code"] == without_reasoning[-1][1]["code"] == FIXED_PY
     # One reasoning event for each model call, with the call number of its tokens.
     reasoning = events_named(with_reasoning, "reasoning_token")
     assert [event["detail"] for event in reasoning] == [MARKER] * len(tokens)
-    assert (sorted(event["data"]["call"] for event in reasoning)
-            == sorted(event["data"]["call"] for event in events_named(with_reasoning, "token")))
+    assert ([event["data"]["call"] for event in reasoning]
+            == [event["data"]["call"] for event in events_named(with_reasoning, "token")])
     assert events_named(without_reasoning, "reasoning_token") == []
 
 
@@ -93,7 +88,7 @@ def test_the_reasoning_stays_out_of_the_records(flow, monkeypatch, tmp_path, cap
     monkeypatch.setattr(main.pipeline, "_write_pipeline_summary", keep_stored_events)
     FakeEngine.reasoning = MARKER
 
-    frames = post_generate(flow.url, FIRST_REPLY)
+    frames = post_generate(flow.url, TURN)
 
     # The caller got the text, so the run had it.
     assert events_named(frames, "reasoning_token")

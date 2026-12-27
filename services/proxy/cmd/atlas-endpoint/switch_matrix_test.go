@@ -29,17 +29,12 @@ type matrixCase struct {
 	reply   string
 }
 
-// sentRequest is one request that the endpoint sent to the model or to the V3 service.
+// sentRequest is one request that the endpoint sent to the model, to the slots of the engine or to the V3 service.
 type sentRequest struct{ to, caseName, body string }
 
 // TestSwitchMatrix replays the cases with each switch of the endpoint off and on, one switch at a time.
 // All other switches keep their product position. Each bool field of the handler is a switch, so a new one joins by itself.
 func TestSwitchMatrix(t *testing.T) {
-	t.Setenv("ATLAS_CANDIDATES", "") // The product position of Candidates is the default of its setting.
-	product, err := candidateSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
 	cases := append(recordedCases(t), mechanismCases(t)...)
 
 	for _, field := range reflect.VisibleFields(reflect.TypeFor[endpoint.ChatCompletions]()) {
@@ -49,8 +44,8 @@ func TestSwitchMatrix(t *testing.T) {
 		t.Run(field.Name, func(t *testing.T) {
 			t.Parallel()
 			var off, on []sentRequest
-			t.Run("off", func(t *testing.T) { off = replayWithSwitch(t, field.Name, false, product, cases) })
-			t.Run("on", func(t *testing.T) { on = replayWithSwitch(t, field.Name, true, product, cases) })
+			t.Run("off", func(t *testing.T) { off = replayWithSwitch(t, field.Name, false, cases) })
+			t.Run("on", func(t *testing.T) { on = replayWithSwitch(t, field.Name, true, cases) })
 			checkSwitchActs(t, field.Name, off, on)
 		})
 	}
@@ -63,7 +58,7 @@ func TestContextMethodPositions(t *testing.T) {
 		return c.name != "earlier task with a rule" && c.name != "old name again"
 	})
 	var product []string
-	for _, request := range replayWithSwitch(t, "CompiledPrompt", false, candidates{}, cases) {
+	for _, request := range replayWithSwitch(t, "CompiledPrompt", false, cases) {
 		product = append(product, request.body)
 	}
 	if off := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=off"); !slices.Equal(off, product) {
@@ -87,7 +82,23 @@ func TestContextMethodPositions(t *testing.T) {
 	}
 }
 
-// engineRequests starts the endpoint program with the settings and sends it the cases.
+// TestSwitchesOnPositions starts the endpoint program with no name, one name and all names in ATLAS_SWITCHES_ON.
+func TestSwitchesOnPositions(t *testing.T) {
+	cases := recordedCases(t)
+	unset := engineRequests(t, cases)
+	if empty := engineRequests(t, cases, "ATLAS_SWITCHES_ON="); !slices.Equal(empty, unset) {
+		t.Error("an empty setting: the engine got other requests than with no setting")
+	}
+	if short := engineRequests(t, cases, "ATLAS_SWITCHES_ON=ShortToolView"); slices.Equal(short, unset) {
+		t.Error("ShortToolView: the engine got the same requests as with no setting")
+	}
+
+	// engineRequests checks that each request gets a complete stream. No V3 service listens on this address.
+	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full",
+		"ATLAS_V3_URL=http://127.0.0.1:1")
+}
+
+// engineRequests starts the endpoint program with the settings and sends it the cases. Each case must get a complete stream.
 // It gives the requests that the engine gets.
 func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []string {
 	var mu sync.Mutex
@@ -113,7 +124,8 @@ func engineRequests(t *testing.T, cases []matrixCase, settings ...string) []stri
 	defer engine.Close()
 	started := startEndpoint(t, engine.URL, append(settings, "ATLAS_PARALLEL_SLOTS=2")...)
 	for _, c := range cases {
-		if status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request); status != http.StatusOK {
+		status, reply := send(t, http.MethodPost, started.url+"/v1/chat/completions", firstKey, c.request)
+		if status != http.StatusOK || !strings.HasSuffix(reply, "data: [DONE]\n\n") {
 			t.Fatalf("%v, %s: status %d, reply %s", settings, c.name, status, reply)
 		}
 	}
@@ -148,11 +160,13 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 	switch name {
 	case "SaveEngineRequests":
 		return // A debug switch: it writes only to the session folder and changes no request.
-	case "Candidates":
+	case "EvidenceChain":
 		toService := func(request sentRequest) bool { return request.to == "V3 service" }
-		codeWrite := func(request sentRequest) bool { return toService(request) && request.caseName == "code write" }
+		codeWrite := func(request sentRequest) bool {
+			return toService(request) && request.caseName == "code write after a failed test"
+		}
 		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
-			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
+			t.Error("the V3 service must get the code write with EvidenceChain on, and no request with EvidenceChain off")
 		}
 	}
 	for _, text := range textsOfSwitch[name] {
@@ -173,8 +187,8 @@ func onlyWithOn(off, on []sentRequest, text string) bool {
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
-// It gives the requests that the model and the V3 service received.
-func replayWithSwitch(t *testing.T, name string, on bool, product candidates, cases []matrixCase) []sentRequest {
+// It gives the requests that the model, the slots of the engine and the V3 service received.
+func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []sentRequest {
 	var mu sync.Mutex
 	var current matrixCase
 	var sent []sentRequest
@@ -203,6 +217,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 			w.Header().Set("Content-Type", "text/event-stream")
 			io.WriteString(w, receive("model", r))
 		default:
+			receive("engine "+r.URL.RequestURI(), r) // A saved start asks for the slots. This engine has none.
 			http.NotFound(w, r)
 		}
 	}))
@@ -213,11 +228,11 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	}))
 	defer service.Close()
 
-	// With Candidates off, candidateSettings gives no address and no limits.
-	product.url, product.limits = service.URL, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
-	handler := productHandler("", engine.URL, serviceToken, 2, product)
+	handler := productHandler("", engine.URL, serviceToken, 2)
+	handler.V3URL, handler.V3Limits = service.URL, wire.V3Limits{ModelCalls: 40, Repairs: 2}
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
+	handler.SavedStartFolder = t.TempDir()
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
 	for _, needed := range neededSwitches[name] {
@@ -253,6 +268,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 
 // countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from
 // which masking replaces old tool results, and it fits in the slot. A packet with no other message has 1 token, so old regions fit in it.
+// The system text and the tools alone, which a saved start counts, have 4096 tokens.
 func countingReply(t *testing.T, r *http.Request) string {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -261,10 +277,14 @@ func countingReply(t *testing.T, r *http.Request) string {
 	switch {
 	case strings.HasPrefix(string(body), `{"messages":[{"content":"ATLAS made this message`):
 		return `{"prompt":"only a packet"}`
+	case strings.HasPrefix(string(body), `{"add_generation_prompt":false`):
+		return `{"prompt":"only the system text and the tools"}`
 	case r.URL.Path == "/apply-template":
 		return `{"prompt":"the prompt of the request"}`
 	case strings.Contains(string(body), "only a packet"):
 		return `{"tokens":[0]}`
+	case strings.Contains(string(body), "only the system text"):
+		return `{"tokens":[0` + strings.Repeat(",0", 4095) + `]}`
 	}
 	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
 }
@@ -351,6 +371,16 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: notes.md"})
 	fileChange := encode(t, request)
 
+	// The client wrote total.py and then ran a test that failed, so the next write of total.py starts a repair.
+	request["messages"] = append(slices.Clone(start),
+		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
+			`"function":{"name":"write","arguments":"{\"path\":\"total.py\",\"content\":\"print(14)\"}"}}]}`),
+		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: total.py"},
+		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_2","type":"function",`+
+			`"function":{"name":"shell","arguments":"{\"command\":\"pytest\"}"}}]}`),
+		map[string]string{"role": "tool", "tool_call_id": "call_2", "content": "1 failed\n\nExit code: 1"})
+	failedTest := encode(t, request)
+
 	// The client read the complete file, so the endpoint knows its text. The reply edits a text that is not in it.
 	request["messages"] = append(slices.Clone(start),
 		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
@@ -380,7 +410,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.NewDecoder(file).Decode(&loop); err != nil || loop.Channel != "answer" {
 		t.Fatalf("read a loop in the channel %q (error %v), want an answer", loop.Channel, err)
 	}
-	loopText, done, promise := strings.Join(loop.Tokens, ""), "Done.", "I'll look into the total."
+	loopText, done := strings.Join(loop.Tokens, ""), "Done."
 
 	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
 	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
@@ -395,11 +425,11 @@ func mechanismCases(t *testing.T) []matrixCase {
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
 		{"code write", newTask, codeWrite},
+		{"code write after a failed test", failedTest, codeWrite},
 		{"write against a rule", forbiddenWrite, codeWrite},
 		{"function of another file", functionWritten, codeWrite},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
-		{"promised work", newTask, engineStream(t, openai.Delta{Content: &promise}, "stop")},
 	}
 }
 

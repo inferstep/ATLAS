@@ -13,7 +13,7 @@ import http.client
 import urllib.request
 import urllib.error
 import urllib.parse
-from typing import Dict, NamedTuple, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 
@@ -110,9 +110,9 @@ INVOCATION_ID_HEADER = "X-ATLAS-V3-Invocation-ID"
 class RequestIdentity:
     """The identity of the request an adapter is serving.
 
-    Frozen and owned by the request thread that builds it. Worker threads
-    read it off the request-scoped adapter instance, which is how it reaches
-    them — never off a ContextVar, which a new thread does not inherit.
+    Frozen and owned by the request thread that builds it. It travels on the
+    request-scoped adapter instance — never on a ContextVar, which a new
+    thread does not inherit.
     """
     request_id: str = ""
     invocation_id: str = ""
@@ -163,15 +163,6 @@ def _service_headers(rid: str = "", invocation_id: str = "") -> dict:
 
 # --- LLM Adapter (calls llama-server /v1/chat/completions) ----------------------------
 
-class ThinkingReply(NamedTuple):
-    """The reply of one call with a thinking limit."""
-    content: str
-    tokens: int
-    elapsed_ms: float
-    thinking: str
-    thinking_tokens: int
-
-
 class LLMAdapter:
     """Calls llama-server's /v1/chat/completions, parsing ChatML prompts into messages.
 
@@ -192,11 +183,9 @@ class LLMAdapter:
     # Bounds how many generations this service has in flight at once: never
     # more than the backend has slots, so concurrent requests cannot
     # oversubscribe llama.cpp, while independent generations share the slots.
-    # A class-level Lock would also serialize the calls inside one pipeline
-    # run, where PlanSearch generates its candidates from independent plans
-    # and seeds, and leave llama-server's other slots idle. llama.cpp batches
-    # concurrent slots itself; serializing here would do that job a second
-    # time, worse.
+    # A class-level Lock would leave llama-server's other slots idle.
+    # llama.cpp batches concurrent slots itself; serializing here would do
+    # that job a second time, worse.
     _slots = threading.BoundedSemaphore(_max_inflight())
 
     # Counter updates are read-modify-write and run under concurrency.
@@ -210,9 +199,7 @@ class LLMAdapter:
         # (bench, CLI): they are never cancelled and must not be affected.
         self.cancel_scope = None
         # Request-scoped identity, set by the request thread that builds this
-        # adapter and read by every generation it opens — including ones
-        # dispatched from PlanSearch's worker threads, which is the whole
-        # reason it lives here rather than in a ContextVar. None carries the
+        # adapter and read by every generation it opens. None carries the
         # same meaning as a None cancel_scope: no request (bench, CLI).
         self.request_identity: Optional[RequestIdentity] = None
         self.thinking = thinking
@@ -228,19 +215,7 @@ class LLMAdapter:
                  thinking: Optional[bool] = None) -> Tuple[str, int, float]:
         # Resolve the per-call override against the instance default.
         thinking_resolved = self.thinking if thinking is None else thinking
-        reply = self._generate(prompt, temperature, max_tokens, seed, {"_thinking": thinking_resolved})
-        return reply.content, reply.tokens, reply.elapsed_ms
 
-    def think(self, prompt: str, temperature: float, max_tokens: int, seed: Optional[int],
-              limit: int, given: str = "") -> ThinkingReply:
-        """One call with thinking on and at most `limit` thinking tokens. With
-        a `given` thinking text the model continues that text. The engine
-        counts the given text against the limit, and it applies no limit when
-        the given text is longer than the limit."""
-        return self._generate(prompt, temperature, max_tokens, seed,
-                              {"_thinking": True, "_thinking_limit": limit, "_given_thinking": given})
-
-    def _generate(self, prompt, temperature, max_tokens, seed, thinking_fields) -> ThinkingReply:
         # No new inference once the caller is gone.
         #
         # V3 is a synchronous server: its only disconnect signal is a
@@ -273,7 +248,7 @@ class LLMAdapter:
             "stop": ["\n\n\n\n"],
             "top_k": 20,
             "top_p": 0.95,
-            **thinking_fields,  # read by _chat_body, not sent under these names
+            "_thinking": thinking_resolved,  # read by _chat_body, not sent under this name
         }
         if seed is not None:
             body["seed"] = seed
@@ -308,14 +283,14 @@ class LLMAdapter:
 
         with LLMAdapter._counter_lock:
             self.total_tokens += tokens
-        return ThinkingReply(content, tokens, elapsed_ms, data.get("thinking", ""), data.get("thinking_tokens", 0))
+        return content, tokens, elapsed_ms
 
     def _inference_headers(self) -> Dict[str, str]:
         """Headers for one inference call, resolved from the adapter's own
         request identity.
 
         Deliberately does NOT fall back to the request-ID ContextVar. A
-        generation dispatched from a PlanSearch worker thread does not
+        generation dispatched from a worker thread does not
         inherit the request thread's ContextVar, so a fallback here reads as
         "no request" and silently strips attribution from exactly the calls
         that are hardest to trace back. The identity is request-scoped state
@@ -455,7 +430,7 @@ class LLMAdapter:
             yield chunk
 
     def _emit_reasoning(self, reasoning_token: str, call_no: int):
-        # Only a request with first_reply or turn has calls_left; an old caller keeps its old stream.
+        # Only a run of /v3/generate has calls_left; /v3/plan sends no reasoning events.
         if self.calls_left is not None:
             self._emit("reasoning_token", reasoning_token, call=call_no)
 
@@ -491,9 +466,7 @@ class LLMAdapter:
                   f"{sum(len(r) for r in reasoning)} chars) — using as content",
                   flush=True)
             text = "".join(reasoning)
-        # The usage frame has no count of the thinking. The engine sends one delta for each token.
-        return {"choices": [{"text": text}], "usage": usage,
-                "thinking": "".join(reasoning), "thinking_tokens": len(reasoning)}
+        return {"choices": [{"text": text}], "usage": usage}
 
     @staticmethod
     def _chat_body(body: dict) -> dict:
@@ -507,11 +480,9 @@ class LLMAdapter:
         # callers get bounded generation unless they opt into reasoning.
         thinking = bool(body.pop("_thinking", False))
 
-        messages = LLMAdapter._chat_messages(prompt, thinking)
-
         chat_body = {
             "model": model_name,
-            "messages": messages,
+            "messages": LLMAdapter._chat_messages(prompt, thinking),
             "max_tokens": body.get("max_tokens", body.pop("n_predict", 4096)),
             "temperature": body.get("temperature", 0.6),
             "stream": bool(body.get("stream", False)),
@@ -525,12 +496,6 @@ class LLMAdapter:
             chat_body["stream_options"] = {"include_usage": True}
         if "seed" in body:
             chat_body["seed"] = body["seed"]
-        if "_thinking_limit" in body:
-            chat_body["reasoning_budget_tokens"] = body["_thinking_limit"]
-        if body.get("_given_thinking"):
-            messages.append({"role": "assistant", "content": "", "reasoning_content": body["_given_thinking"]})
-            chat_body["continue_final_message"] = "reasoning_content"
-            chat_body["add_generation_prompt"] = False
         return chat_body
 
     @staticmethod
@@ -573,8 +538,7 @@ class BudgetExhausted(Exception):
     PR-CoT alone issues two calls — so a check that reserves one call is
     already wrong by the second.
 
-    The pipeline catches this and returns its best candidate so far, which is
-    the contract an anytime algorithm owes its caller.
+    The repair stage that runs catches this and ends with no replacement.
     """
 
 
