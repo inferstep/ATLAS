@@ -99,7 +99,11 @@ There is no second trial with other tasks, sentences or seeds after a result bel
 | Runs with an act of the gate, without the added sentence | 0 of 12 |
 | Stored run rows with a seed from 93 to 98 | 0 of 11,655 |
 
-The scan read the files of run rows in 177 folders and in 302 archives. It read no folder that holds secrets, and it did not read the cache of the Go modules.
+The scan read the files of run rows in 177 folders. It found 302 archives and opened 200 of them.
+The other 102 are compressed files that are not tar archives, and the scan could not open them. By their folders, 101 of them belong to installed packages and programs.
+The last one, `gf1330-count/finals.jsonl.gz`, holds a stored count.
+A later check read this file. Its 363 rows name only runs with the seeds 74 to 76.
+The scan read no folder that holds secrets, and it did not read the cache of the Go modules.
 The endpoint, the harness and the replay test of the trial are from the commit `abc47c2241b5906b8f727f1a0b31addd6c4dd7af`.
 
 ## Result
