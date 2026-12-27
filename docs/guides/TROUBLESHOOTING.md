@@ -96,10 +96,10 @@ sudo systemctl restart docker
 Verify GPU is visible inside containers:
 ```bash
 # Docker
-docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 
 # Podman
-podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi
+podman run --rm --device nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
 ```
 
 ### `libnvidia-ml.so.1: cannot open shared object file`
@@ -113,7 +113,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
 
 **What it means:** the host has the NVIDIA *kernel module* (so `nvidia-smi` works) but the *userspace driver libraries* aren't where the container toolkit expects. On RHEL/Rocky/Alma minimal installs the `nvidia-driver-cuda-libs` package isn't pulled in by default; on Debian/Ubuntu the issue is usually a stale `ldconfig` cache after a driver upgrade.
 
-**Fix sequence** — try in order, stop when `docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi` works:
+**Fix sequence** — try in order, stop when `docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi` works:
 
 1. **Refresh ldconfig + restart docker:**
    ```bash
@@ -165,7 +165,7 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
    ```bash
    sudo mkdir -p /etc/cdi
    sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
-   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi
+   docker run --rm --device=nvidia.com/gpu=all nvidia/cuda:12.0.0-base-ubuntu22.04@sha256:4e9da312e1f5affc0ab1b2cb3f1141e163849dcd850d66fe315138e82e85427d nvidia-smi
    ```
 
 The `atlas-bootstrap.sh` script now runs steps 1, 2 (auto-detects RHEL/Rocky/Alma vs subscription path), and 4 automatically. Step 3 is auto-handled on Debian/Ubuntu via `libnvidia-compute-NN` matched to the running driver version.
@@ -284,14 +284,33 @@ docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml u
 
 ```bash
 docker login
-docker pull rocm/rocm-terminal:latest
+docker pull rocm/rocm-terminal:6.4@sha256:72b323c5d56c511ea75f7353d0fee04e637390dd4874d414020284627a658014
 ```
 
-The doctor's ROCm check always uses `rocm/rocm-terminal:latest`. `ATLAS_ROCM_TAG` pins the *build base* image for the llama-server ROCm build (`rocm/dev-ubuntu-*`), not the doctor's check image:
+The doctor and the installer use this image for the ROCm check. `ATLAS_ROCM_TAG` does not change it. That setting controls the *build base* image of the llama-server ROCm build (`rocm/dev-ubuntu-*`), which runs the inference:
 
 ```bash
 ATLAS_ROCM_TAG=6.4.4-complete docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml build llama-server
 ```
+
+### Refresh the GPU check images
+
+`atlas doctor` and `scripts/atlas-bootstrap.sh` name each GPU check image by its version and its digest, so the image is the same for every user. The Vulkan check of the doctor also installs packages from Ubuntu when it runs. The digest does not fix those packages, so their versions can change.
+
+To refresh a digest:
+
+1. Inspect each versioned tag:
+
+   ```bash
+   docker buildx imagetools inspect nvidia/cuda:12.0.0-base-ubuntu22.04
+   docker buildx imagetools inspect rocm/rocm-terminal:6.4
+   docker buildx imagetools inspect ubuntu:22.04
+   ```
+
+2. Check the platforms. For an image with a `Manifests` list, read the `Platform` lines and ignore `unknown/unknown`. The NVIDIA and Ubuntu images must have `linux/amd64` and `linux/arm64`. The AMD image has no list. To read its `architecture` (`amd64`) and `os` (`linux`), run `docker buildx imagetools inspect rocm/rocm-terminal:6.4 --format '{{json .Image}}'`.
+3. Copy the top-level `Digest`, not a digest from the `Manifests` list.
+4. Put the new digest in `atlas/commands/doctor.py`. For NVIDIA and AMD, also put it in `scripts/atlas-bootstrap.sh` and in the commands of the four `TROUBLESHOOTING.md` guides (`docs/guides/`, `docs/lang/ja/`, `docs/lang/ko/` and `docs/lang/zh-CN/`).
+5. Run `python -m pytest tests/infrastructure/supply/test_dependency_pinning.py`. It checks that the doctor and the installer use the same images.
 
 ### First Build Fails (CUDA Not Found)
 

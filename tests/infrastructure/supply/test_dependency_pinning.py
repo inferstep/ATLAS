@@ -13,7 +13,9 @@ The check is configuration parsing only — it installs nothing and
 reaches no network.
 """
 
+import ast
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -192,3 +194,41 @@ def test_a_base_tag_a_user_may_set_defaults_to_a_digest(dockerfile, arg, overlay
     assert "@sha256:" in default
     passed = re.search(rf"^\s+{arg}: \$\{{{setting}:-(\S+)\}}$", (REPO / overlay).read_text(), re.M).group(1)
     assert passed == default
+
+
+def _image_of(run_arguments):
+    """Return the image of a `docker run`: the first word that is not an option or its value."""
+    words = iter(run_arguments)
+    for word in words:
+        if word in ("--gpus", "--group-add"):
+            next(words)
+        elif not word.startswith("-"):
+            return word
+    return "no image"
+
+
+def test_the_doctor_and_the_installer_check_the_gpu_with_the_same_pinned_images():
+    """Collect every `docker run` of both files first, then check the images, so that a
+    command with a bad image cannot drop out of the count."""
+    doctor_images = []
+    for node in ast.walk(ast.parse((REPO / "atlas/commands/doctor.py").read_text())):
+        if isinstance(node, ast.List):
+            words = [item.value for item in node.elts if isinstance(item, ast.Constant)]
+            if words[:2] == ["docker", "run"]:
+                doctor_images.append(_image_of(words[2:]))
+    unpinned = [image for image in doctor_images
+                if not re.fullmatch(r"[a-z0-9/-]+:(?!latest@)[\w.-]+@sha256:[0-9a-f]{64}", image)]
+    assert not unpinned, f"doctor.py runs images without a version and a digest: {unpinned}"
+    image_by_name = {image.split(":")[0]: image for image in doctor_images}
+    assert len(doctor_images) == 3
+    assert set(image_by_name) == {"nvidia/cuda", "rocm/rocm-terminal", "ubuntu"}
+
+    script = (REPO / "scripts/atlas-bootstrap.sh").read_text()
+    script = re.sub(r"^\s*#.*$", "", script, flags=re.M).replace("\\\n", " ")
+    installer_images = [_image_of(shlex.split(arguments)) for arguments in re.findall(r"docker\s+run\b(.*)", script)]
+    assert sorted(installer_images) == ["$nvidia_image"] * 4 + ["$rocm_image"]
+    assert re.findall(r"docker\s+pull\s+(\S+)", script) == ["$rocm_image"]
+    assert re.findall(r"\b(nvidia_image|rocm_image)=(.*)", script) == [
+        ("nvidia_image", f'"{image_by_name["nvidia/cuda"]}"'),
+        ("rocm_image", f'"{image_by_name["rocm/rocm-terminal"]}"'),
+    ]
