@@ -336,6 +336,28 @@ def test_install_url_that_names_no_gguf_is_refused(tmp_path, capsys):
     assert "Could not infer a .gguf filename from the URL." in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("source", [
+    ["--url", "https://models.example.test/%2E%2E%2Fmodel.gguf"],
+    ["--url", "https://models.example.test/a%0AATLAS_BACKEND=vulkan%0Ab.gguf"],
+    ["--url", "https://models.example.test/model%20%231.gguf"],
+    ["--url", "https://models.example.test/model.gguf", "--file", "/other/model.gguf"],
+], ids=["parent-folder", "line-break", "env-comment", "file-option-with-a-folder"])
+def test_install_url_refuses_a_file_name_that_is_not_safe(source, tmp_path, capsys):
+    rc = model.main(["install", *source, "--models-dir", str(tmp_path), "--dry-run", "--no-color"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "is not a usable model file name" in out
+    assert "Pass --file <name.gguf>" in out
+    assert "Would download" not in out
+
+
+def test_install_url_accepts_spaces_and_brackets_in_the_file_name(tmp_path, capsys):
+    rc = model.main(["install", "--url", "https://models.example.test/My%20Model%20(1).gguf",
+                     "--models-dir", str(tmp_path), "--dry-run", "--no-color"])
+    assert rc == 0
+    assert f"Target: {tmp_path / 'My Model (1).gguf'}" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("probe, expected_rc, downloads", [
     (tier.Probe(has_gpu=True, gpu_vendor="nvidia", gpu_name="RTX 3050", vram_gb=8.0), 1, []),
     (tier.Probe(has_gpu=True, gpu_vendor="nvidia", gpu_name="RTX 3080", vram_gb=10.0),

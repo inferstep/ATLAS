@@ -36,6 +36,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -290,7 +291,7 @@ def _print_no_download_source(m: model_registry.Model, color: bool) -> None:
 
 def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Model, str]]:
     """--url: an UNREGISTERED model, as a registry entry of its own. Returns
-    (model, models_dir); None after printing that the URL names no .gguf file."""
+    (model, models_dir); None after printing why the file name is refused."""
     # --url: install an UNREGISTERED model (drop-in / BYO). Synthesize a
     # registry entry with no SHA pin; the registry lookup below is
     # bypassed. The download path handles
@@ -303,6 +304,13 @@ def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Mod
         _safe_print(f"  {RED if color else ''}Could not infer a .gguf "
                     f"filename from the URL.{RESET if color else ''}")
         _safe_print("  Pass --file <name.gguf> to set the on-disk filename.")
+        return None
+    # The name becomes a path in the models folder and a value in .env.
+    if not re.fullmatch(r"\w[\w .()+-]*", fname):
+        _safe_print(f"  {RED if color else ''}{fname!r} is not a usable model "
+                    f"file name.{RESET if color else ''}")
+        _safe_print("  Pass --file <name.gguf> with only letters, digits, spaces "
+                    "and the signs . _ - + ( ).")
         return None
     m = Model(name=fname.rsplit(".", 1)[0], tier="unknown", model_file=fname,
               model_display=fname, model_size_gb=0.0,
