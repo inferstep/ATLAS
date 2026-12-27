@@ -41,6 +41,14 @@ sys.addaudithook(name_read)
 runpy.run_module("atlas", run_name="__main__", alter_sys=True)
 """
 
+# One request to the address in the first argument, as a command of the CLI sends it.
+GET_WITH_THE_TOKEN = """
+import sys, urllib.request
+from atlas.token import install_urllib_opener
+install_urllib_opener()
+urllib.request.urlopen(sys.argv[1])
+"""
+
 
 @contextlib.contextmanager
 def endpoint(status):
@@ -356,8 +364,7 @@ def test_an_explicit_token_reaches_the_endpoint_without_a_checkout(tmp_path):
     token.write_text("my-token\n")
     with endpoint(200) as (url, requests):
         done = subprocess.run(
-            [sys.executable, "-c", "import sys, urllib.request, atlas.token; atlas.token.install_urllib_opener(); "
-                                   "urllib.request.urlopen(sys.argv[1])", url],
+            [sys.executable, "-c", GET_WITH_THE_TOKEN, url],
             cwd=tmp_path, capture_output=True, text=True, timeout=30,
             env={"PYTHONPATH": str(package), "ATLAS_SERVICE_TOKEN_FILE": str(token), "ATLAS_PROXY_URL": url})
 

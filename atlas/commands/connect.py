@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 from atlas import compose, endpoint_key
-from atlas.env import checkout_root
+from atlas.checkout import checkout_root
 
 PROFILES = Path("services", "proxy", "profiles", "clients")
 # The placeholders in the templates of a profile.

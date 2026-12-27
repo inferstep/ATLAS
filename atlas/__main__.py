@@ -45,7 +45,7 @@ def _print_usage(stream=None) -> None:
 
 def _dispatch_subcommand(name: str, argv: List[str]) -> int:
     import importlib
-    from atlas.env import NoCheckout
+    from atlas.checkout import NoCheckout
     try:
         if name == "compose":
             return _run_compose(argv)

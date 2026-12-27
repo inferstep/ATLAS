@@ -9,7 +9,7 @@ Resolution order (first hit wins):
   1. ATLAS_SERVICE_TOKEN_FILE — explicit path (containers use the
      read-only mount /run/atlas-secrets/service-token)
   2. service-token in the key folder of the host: ATLAS_SECRETS_DIR,
-     or secrets/ in the checkout of atlas.env.atlas_root
+     or secrets/ in the checkout of atlas.checkout.atlas_root
 
 Absent/unreadable file => "" => no internal-auth header is sent
 (services accept unauthenticated internal requests when the file is
@@ -26,7 +26,7 @@ import urllib.request
 from typing import Optional, Tuple
 
 from atlas import compose
-from atlas.env import NoCheckout, atlas_root as _find_root
+from atlas.checkout import NoCheckout, atlas_root as _find_root
 
 HEADER = "Authorization"
 

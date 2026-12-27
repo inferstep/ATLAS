@@ -40,7 +40,7 @@ from typing import Dict, List, Optional, Tuple
 from atlas import compose, endpoint_key
 from atlas.commands import fit, model, model_registry, tier
 from atlas.commands.model_download import existing_file_allows_use
-from atlas.env import checkout_root
+from atlas.checkout import checkout_root
 
 
 # ---------------------------------------------------------------------------
