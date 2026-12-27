@@ -280,6 +280,34 @@ After the stop, one command that looked for leftover files printed the folder na
 - Before the selection, the script must look for a missing second grade in all rows, also in the rows of runs that the harness could not measure. It must also read the 2 later second grades.
 - The proof run uses other seeds than 1 and 2.
 
+## Amendment of the registration for the last 185 runs
+
+Registered on 2026-12-27, before the first of the last 185 runs. All of them have seed 2.
+This amendment changes the time limit and the selection script. No other rule, limit, seed, image or model file of the [registration](#registration-of-the-calibration) changes.
+The booking script, the harness commit and the order of the runs also stay the same.
+
+**Time limit.** The new limit is 48 GPU hours. It starts after the 43.44 GPU hours that the bookings used before the stop.
+No booking of 120 minutes starts when it could pass this limit. If the limit stops the round before row 400, no selection is made, and the report gives the state.
+
+**Selection script.** The new SHA-256 of the private script is `e198cf697e42b946051d96e41e034278562c26051121ba773f096d6f2a4d33ca`. It differs from the registered script in these points:
+
+1. It removes the medium candidate of [Candidate left out of the selection](#candidate-left-out-of-the-selection) after the check of the 400 rows and before the ranking.
+2. The medium group has 59 candidates, 9 spare places and 50 places in the main set. All groups together have 199 candidates, 39 spare places and 160 places in the main set.
+3. It gives the runs, the delivered runs, the unverified runs and the repeats for each group and seed. These counts have all 400 runs, also the 2 runs of the candidate that is left out.
+4. It looks for a missing second grade in all rows, also in the rows of unverified runs, and it reads the 2 later second grades. The registered rule has no exception for these rows, so this corrects the script and not the rule.
+
+The test command of the script covers points 1 to 3 and the check of all rows in point 4. It passed on the server.
+A count on the 215 rows found 29 runs that need a second grade. All 29 have a valid one.
+
+**A repeat that is cut too.** A run has at most one repeat. When the repeat is also cut by a fault outside the client and the model, the run is unverified.
+Its row then has the status `infra_error` and the settings of the seed 1 row of the same task. The private records give the written reason.
+
+**Start of a run in a booking.** The booking script looks at the time before the harness checks the controls of the task.
+So the recorded start of a run can be some seconds inside the last 20 minutes of a booking, as in booking 20. Such a run is valid when it ends inside its booking.
+
+**What was known before this amendment.** No session read a grade. One result was known: none of the 25 session scripts is delivered with seed 1, because no run got all of its messages.
+No rule changes because of this result.
+
 ## Candidates and limits
 
 | Size group | Candidates now | Planned candidates | Model calls per run | Total tokens per run |
