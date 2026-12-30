@@ -11,7 +11,8 @@ It changes no registered round, no threshold and no published result.
 - The largest loss that the project can recover is inside the bookings. The harness graded the same unchanged work folder again and again.
   In the calibration this used about 11.4 of 74.1 hours (15 %, ESTIMATE).
 - The harness now uses the last grade again when the folder is equal. New rules for new rounds also fill most of the idle time before the night window.
-- The measured gain is not known yet. The comparison waits for the card.
+- In the comparison on four development tasks, the change saved 8.0 % of the run time (MEASURED). This is less than the estimate, so the forecast uses 8.0 %.
+- All verdicts were equal with both versions of the harness, and all requests to the model were equal.
 
 ## Terms
 
@@ -99,17 +100,74 @@ The [README of the harness](../../../scripts/eval/README.md) describes the new f
 
 ## The comparison
 
-The comparison did not run yet. This section gets its rule and its result.
+The rule was written before the first run. It compares the harness without the change (commit `d4f69a41`) and with it (commit `d1f143bf` of the branch).
+
+- **Tasks:** the first task of each of the four groups of the development split: short, medium, long with one message, long with more messages.
+- **Runs:** each task one time with each commit, one directly after the other. The order changed from task to task. The seed is 1642, with the bare model.
+- **Booking:** gpu-RB3FB7 on 2026-12-30, from 20:07 to 20:36 UTC. Both commits used the same engine, and its cache was erased before each run.
+- **Limits of a run:** 32,768 tokens of context, 4,096 tokens for each reply, and the budget of generated tokens.
+- **Engine image:** `sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033`
+- **Client image:** `sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`
+- **Grader image:** `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`
+
+| Measure, all four tasks (MEASURED) | Without the change | With the change |
+| --- | ---: | ---: |
+| Median pause after a reply that only read files (25 pauses) | 0.98 s | 0.19 s |
+| Grader runs, without the three controls before each run | 57 | 19 |
+| Grader seconds | 166.2 | 71.8 |
+| Time of the runs | 775.8 s | 693.6 s |
+| Engine busy, share of the runs | 75 % | 85 % |
+
+The engine was busy for 66 % of the full block of 1,781 seconds. The block has the runs of both commits and the start of the engine.
+
+**The two versions did the same work.** Each pair had the same number of model calls. All requests were equal when the page ignores
+random identifiers and times. All verdicts of all checks were equal too.
+
+**The gain of the change alone.** The server also did other work, and two grader runs were very slow: 72 seconds without the change and 44 seconds with it.
+In both places the folder had changed, so the change cannot affect them. The next table thus counts only the 32 pauses in which the harness used a grade again.
+
+| Task | Pauses with a reused grade | Without the change | With the change | Saved share of the run |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 2 | 21.6 s | 3.3 s | 7.3 % |
+| Medium | 5 | 7.5 s | 1.0 s | 5.8 % |
+| Long, one message | 9 | 9.9 s | 1.8 s | 3.7 % |
+| Long, more messages | 16 | 33.1 s | 3.9 s | 14.9 % |
+| **All** | **32** | **72.0 s** | **10.0 s** | **8.0 %** |
+
+This second table was made after the result was known. The rule did not name it.
+
+**Why the gain is smaller than the estimate.** A pause after a reply that only read files took a mean of 1.3 seconds here, and 4.7 seconds in the calibration.
+The method of the estimate is not too high on these tasks: it gives 19.6 seconds for the pauses after such replies, and the change saved 27.7 seconds there.
+So a round with slower graders can save more than 8.0 %. This is a HYPOTHESIS until such a round runs with the change.
+
+**The fourth pair ended early.** The last request was larger than the context of 32,768 tokens, and the engine refused it.
+This happened with both commits, so the change did not cause it.
+
+**After the comparison**, one detail of the harness changed. The comparison of two folders now ignores the modification time of a folder, but not of a file.
+A new function of the harness restores the protected files of a task in each copy, and this gives their folders a new time.
+The four tasks have no protected files.
 
 ## The forecast for the proof run
 
 **Each number in this section is an INFERENCE.** The forecast is for one round that has the card alone.
 
-The table of the forecast waits for the measured value of the comparison.
+The runs are 95 % of the block time in the calibration. So 8.0 % of the run time is 7.6 % of the card hours.
+
+| Case | Card hours | Hours each day | Days |
+| --- | ---: | ---: | ---: |
+| Before this change | 189 | 21.0 | 9.0 |
+| With the change | 175 | 21.0 | 8.3 |
+| Also the next booking in the queue and a shorter last booking before the window | 175 | 22.3 | 7.8 |
+| Also a window that ends at about 08:20 UTC | 175 | 23.0 | 7.6 |
+| Token limits doubled, before this change | 377 | 21.0 | 18.0 |
+| Token limits doubled, with the first three changes | 348 | 22.3 | 15.6 |
+
+If the proof run has as many slow checks as the calibration, the saving is about 15 %. Then the card hours are about 160 and not 175.
+The first blocks of the proof run show which value is correct: compare `grader_s` with the time of the runs.
 
 **The assumptions**
 
-- The proof run has 960 runs: 160 tasks with 3 seeds in 2 arms. The regression group adds about 8 card hours to the case of today.
+- The proof run has 960 runs: 160 tasks with 3 seeds in 2 arms. The regression group adds about 8 of the 189 card hours.
 - The runs take as long as those of the calibration. These were runs of the bare model. The time of the ATLAS arm is not measured, so each number can grow.
 - The hours for each day come from a simulation that draws from the 400 measured run times. It uses the night window, the 10 minutes of cleanup before it and the gap between two bookings.
 - Two of the changes are in the booking service and are not live. They are a waiting booking behind the current one, and a window that ends after the nightly tests.
@@ -121,4 +179,8 @@ Most of it is not overhead: the mean run is 1.139 times the median run, and the 
 ## Limits
 
 - The calibration is one round with the bare model. Other rounds can have a different share of repeated checks.
+- The comparison has four tasks with one seed. It shows that the change works and gives a first size of the gain. It gives no error range.
+- The server also did other work. Its load was from 1 to 19, with a median of 4. A data preparation ran during the first run.
+- The load was above 10 during most of the fourth pair, and this can make its gain too large. Without this pair, the saved share is 5.7 %.
+  The proof run then needs about 179 card hours.
 - The page did not examine the two longer gaps.
