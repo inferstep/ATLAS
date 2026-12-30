@@ -45,6 +45,7 @@ from suite import SuiteError, load_suite, suite_digest
 
 KEY_ENV = "PHASE0_API_KEY"  # the key of the engine or the endpoint, if it needs one
 CLIENT_PORT = 8080          # where forward.js listens in the client container
+CLIENT_MOUNT = "/phase0-client"  # where the container of a task with its own image has the files of --client-image
 UNVERIFIED = "unverified"   # the grade of a run that the harness could not measure
 # --generated-token-budget: size group -> the limits of a run. docs/reports/4.0/generated-token-budget.md
 # gives the rule for these values.
@@ -76,9 +77,11 @@ def main(argv=None, docker=subprocess.run) -> int:
         problems += [p for p in arm_problems if p not in problems]  # both arms can have the same problem
     if args.generated_token_budget:
         problems += [f"task {t.id} has the stratum {t.metadata['stratum']!r}, and --generated-token-budget needs one of "
-                     f"{', '.join(GENERATED_TOKEN_LIMITS)}" for t in tasks
-                     if t.metadata["stratum"] not in GENERATED_TOKEN_LIMITS]
-        tasks = [dataclasses.replace(t, **GENERATED_TOKEN_LIMITS.get(t.metadata["stratum"], {})) for t in tasks]
+                     f"{', '.join(GENERATED_TOKEN_LIMITS)}, or limit_generated_tokens in its task.json" for t in tasks
+                     if t.limit_generated_tokens is None and t.metadata["stratum"] not in GENERATED_TOKEN_LIMITS]
+        tasks = [dataclasses.replace(t, **generated_token_limits(t)) for t in tasks]
+    problems += [f"docker does not have the image {t.image} of task {t.id}" for t in tasks
+                 if t.image and not resolve_image(t.image, docker)]
     # A run id is a file name and the name of a folder that the command removes.
     problems += [f"task id {t.id!r} is not one folder name" for t in tasks
                  if Path(t.id).name != t.id or t.id in ("", "..")]
@@ -94,6 +97,14 @@ def main(argv=None, docker=subprocess.run) -> int:
         folders = [files.enter_context(LockFile(arm.out, os.O_RDONLY)) for arm in arms]
         engine = files.enter_context(LockFile(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT))
         return run_all(tasks, arms, folders, engine, docker)
+
+
+def generated_token_limits(task) -> dict:
+    """The limits of a run with --generated-token-budget. The limit in task.json goes
+    before the table, and limit_calls of the task then stays."""
+    if task.limit_generated_tokens is not None:
+        return {"limit_tokens": task.limit_generated_tokens}
+    return GENERATED_TOKEN_LIMITS.get(task.metadata["stratum"], {})
 
 
 class LockFile:
@@ -271,7 +282,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             try:
                 error = run_client(messages, exits, container, workspace, Path(tmp), relay,
                                    context["client_image"]["id"], out / "client" / f"{run_id}.log", docker,
-                                   args.client_label)
+                                   args.client_label, task.image)
                 # The doors stay open until each request has its reply: in arm B
                 # or C, the endpoint still makes calls at the engine door for it.
                 relay.close(client_broke=bool(error))
@@ -294,6 +305,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     # "check" is what the check said of the final work folder. "grade" is a pass only for a delivered run.
     grade, grade_reason = delivery(final, error, relay.budget_tokens, task, len(exits))
     return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, **task.metadata, "seed": seed,
+            "task_image": task.image,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
             "status": "infra_error" if error else "ok", "error": error,
@@ -403,11 +415,11 @@ UNUSABLE_REPLY_ERRORS = (
 
 
 def run_client(messages: list, exits: list, container: str, workspace: Path, tmp: Path, relay: Relay,
-               image: str, log: Path, docker, label: str | None = None) -> str:
+               image: str, log: Path, docker, label: str | None = None, task_image: str | None = None) -> str:
     """Send the messages of the task into one client session, each one after the
     reply to the one before. Add the exit code of each message to `exits` when
     the message ends, so a later fault does not lose it. Give an error or ""."""
-    started = docker(client_argv(container, workspace, tmp, image, label), capture_output=True, text=True)
+    started = docker(client_argv(container, workspace, tmp, image, label, task_image), capture_output=True, text=True)
     if started.returncode != 0:
         return f"the client container did not start: {(started.stderr or '').strip()[:300]}"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -419,7 +431,7 @@ def run_client(messages: list, exits: list, container: str, workspace: Path, tmp
                 break
             relay.message = number  # the grade of a request tests the obligations up to this message
             try:
-                p = docker(message_argv(container, message, first=number == 1),
+                p = docker(message_argv(container, message, first=number == 1, task_image=task_image),
                            capture_output=True, text=True, errors="replace")
             except (OSError, subprocess.SubprocessError) as e:
                 transcript.write(f"[message {number} did not start: {e}]\n")
@@ -445,22 +457,31 @@ def limit_ended_client(result, relay: Relay) -> bool:
     return relay.stop == CALL_LIMIT and (last_work.get("refused") == CALL_LIMIT or bool(last_work.get("withheld")))
 
 
-def client_argv(container: str, workspace: Path, tmp: Path, image: str, label: str | None = None) -> list:
+def client_argv(container: str, workspace: Path, tmp: Path, image: str, label: str | None = None,
+                task_image: str | None = None) -> list:
     """A new container for one run: no network, the caller's uid, and three
     mounts only. Its main process is forward.js: the door to the relay's socket.
-    A caller that gives a label can find and remove the container after a stop."""
+    A caller that gives a label can find and remove the container after a stop.
+    A task with its own image runs in that image, and the client image `image` is then
+    one more mount, with its rg at a place that each PATH has. Docker mounts an image read-only."""
+    program = [image]
+    if task_image:
+        program = ["--mount", f"type=image,source={image},target={CLIENT_MOUNT}",
+                   "--mount", f"type=image,source={image},target=/usr/local/bin/rg,image-subpath=usr/local/bin/rg",
+                   "--entrypoint", f"{CLIENT_MOUNT}/usr/local/bin/node", task_image, f"{CLIENT_MOUNT}/forward.js"]
     return ["docker", "run", "-d", "--name", container, *(["--label", label] if label else []), "--network", "none",
             "--user", f"{os.getuid()}:{os.getgid()}",
             "-v", f"{workspace}:/workspace", "-v", f"{tmp / 'relay'}:/relay",
             "-v", f"{tmp / 'config'}:/config:ro",
-            "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/config", image]
+            "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/config", *program]
 
 
-def message_argv(container: str, message: str, first: bool) -> list:
+def message_argv(container: str, message: str, first: bool, task_image: str | None = None) -> list:
     """One user message to the client, in the work folder. PWD is set too: a
     process that docker starts has no shell that sets it."""
+    opencode = f"{CLIENT_MOUNT}/opt/phase0-client/node_modules/.bin/opencode" if task_image else "opencode"
     return (["docker", "exec", "-w", "/workspace", "-e", "PWD=/workspace", container,
-             "opencode", "run", "--standalone", "--auto"]
+             opencode, "run", "--standalone", "--auto"]
             + ([] if first else ["--continue"]) + ["--", message])
 
 
@@ -495,8 +516,8 @@ def parse_args(argv):
                     help="arm B or C, not both: no engine door; the relay counts each client request as one model call "
                          "with the usage of the endpoint reply, as in arm A")
     ap.add_argument("--generated-token-budget", action="store_true",
-                    help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "
-                         "for the stratum of each task in place of the limits in its task.json")
+                    help="limit only the generated tokens, with limit_generated_tokens and limit_calls of the task, "
+                         "or else with the limits of GENERATED_TOKEN_LIMITS for its stratum")
     ap.add_argument("--client-label", default=None,
                     help="a Docker label for each client container, so that the caller can remove the containers "
                          "that a stopped command leaves")

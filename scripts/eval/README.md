@@ -24,6 +24,9 @@ tasks/<id>/
 
 - `mode` is `work` or `question`: the task contract's `task_mode`.
 - `runtime` is `python3.13`, `go` or `node`: a runtime the sandbox image has.
+  A task with `image` can leave it out.
+- `image`, `limit_generated_tokens` and `protected` are optional:
+  see [A task that brings its own image, limits and tests](#a-task-that-brings-its-own-image-limits-and-tests).
 - `kind` and `lang` are optional labels. `report` gives pass rates by `kind`,
   so a kind is a category that several tasks share, never a task's name.
 - The driver refuses a suite whose files differ from `suite.json`, including
@@ -32,7 +35,7 @@ tasks/<id>/
 ## The grader
 
 - It runs on a copy of the finished workspace, in a throwaway container from
-  the sandbox image. The container has no network, runs as the caller's uid,
+  the sandbox image, or from the `image` of the task. The container has no network, runs as the caller's uid,
   and is stopped after `grader_timeout_s`.
 - The driver resolves `--image` to its image ID once, and grades every
   session of a run, and every control in `check`, with that ID. A tag that
@@ -63,6 +66,39 @@ tasks/<id>/
   the seconds of each part: the copy, the container start, the check, the
   container removal and the removal of the copy. The line holds no task id,
   no path and no grader output.
+  It does not read `image` or `protected`, so do not use it for a task that has one of them.
+
+## A task that brings its own image, limits and tests
+
+A task of a public benchmark brings its own container image, its own limits
+and test files that the session must not change. Three optional fields of
+`task.json` hold them. `suite.json` has the SHA-256 of `task.json`, so the
+fields are the same in each arm.
+
+- `image`: the ID of a Docker image, `sha256:` and 64 lowercase hex digits. A
+  tag is refused, because a tag can move. The client container and each grader
+  container of the task start from this image. The work folder stays
+  `/workspace` for the client and `/w` for the grader. `phase0.py` stops before
+  the first run if Docker does not have the image.
+- `limit_generated_tokens`: a whole number from 1. With
+  `--generated-token-budget`, the run uses this limit and the `limit_calls` of
+  the task, also when the task has a `stratum`. Without the option, the field
+  has no effect.
+- `protected`: a list of paths in the work folder. A path is a file or a folder.
+  It must be relative, with no `..` part. Before each grade, the harness
+  puts these paths from `seed/` into the copy that the grader gets. A
+  protected path that `seed/` does not have is not in the copy. The work folder
+  itself stays as the session left it. The same holds for the controls, so a
+  protected path wins over a file in `controls/`.
+
+The harness mounts the client image read-only at `/phase0-client` in the client
+container of such a task, and its `rg` at `/usr/local/bin/rg`. The client thus
+starts with its own Node. This has these conditions:
+
+- The image must have the GNU C library, `libstdc++`, `libgcc_s` and GNU coreutils.
+  An Alpine image does not work.
+- The image must work for the caller's uid and with no network.
+- The mount needs Docker 28 or later. Docker 29.4.1 calls it experimental.
 
 ## The runs
 
@@ -137,7 +173,8 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
   command refuses a task that has no limit. With `--generated-token-budget`,
-  the command does not use these two values.
+  the command does not use `limit_tokens`. It uses `limit_calls` only for a
+  task that has `limit_generated_tokens`.
 - The folder `messages/`: the user messages after the first. Message 1 is
   `prompt.md`. Each later message is one file: `messages/2.md`,
   `messages/3.md` and so on. The suite does not load if the numbers have a
@@ -295,6 +332,7 @@ One run is one task with one seed. For each run the command:
    client and its row has the status `infra_error`.
 2. Starts a new client container with no network. The container has three
    mounts: the work folder, the client configuration and the socket of the relay.
+   For a task with `image`, the container starts from that image and also mounts the client image.
 3. Starts the client in the work folder (the working directory and `PWD`).
 4. Puts the relay (`phase0_relay.py`) between the client and the model. The
    relay keeps each request and each reply, applies the limit of the run and
@@ -347,11 +385,11 @@ Each run has a limit of calls and a limit of tokens. The command has two budgets
 | Budget in the row | Option | The limits come from | Tokens that count |
 | --- | --- | --- | --- |
 | `all_tokens` | none | `limit_calls` and `limit_tokens` of the task | the prompt tokens and the generated tokens |
-| `generated_tokens` | `--generated-token-budget` | the table in `phase0.py`, by the size group of the task | the generated tokens |
+| `generated_tokens` | `--generated-token-budget` | `limit_calls` and `limit_generated_tokens` of the task, or else the table in `phase0.py`, by the size group of the task | the generated tokens |
 
 The size group is the field `stratum` of the task: `short`, `medium` or `long`.
 [The report page](../../docs/reports/4.0/generated-token-budget.md#the-limits-of-a-run) gives the values and their rule.
-With the option, the command refuses a task that has no size group or an unknown one.
+With the option, the command refuses a task that has no `limit_generated_tokens` and no known size group.
 
 The rules are those of the task specification of the 4.0 plan. In rule 2, `limit_tokens` is the token limit of the run.
 
@@ -463,6 +501,7 @@ OUT/client/<run>.log         what the client printed
 - `engine_door`: true when the command opened an engine door, else false. Older rows do not have this field;
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
+- `task_image`: the `image` of the task, or null for a task with none;
 - the six fields of the task that the command only carries (`stratum` and so on);
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context

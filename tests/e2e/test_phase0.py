@@ -1996,6 +1996,105 @@ def test_the_command_refuses_to_continue_rows_of_the_other_budget(tmp_path, caps
     assert len((out / "runs.jsonl").read_text().splitlines()) == 1
 
 
+# --- a task that brings its own image and its own limits ---------------------------
+
+IMAGE_1, IMAGE_2 = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+
+
+def test_each_task_runs_and_is_graded_in_its_own_image_in_both_arms(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", image=IMAGE_1)},
+                                    "t02": {"task.json": toy_task("t02", image=IMAGE_2)}})
+    engine = ScriptedModel([{"say": "Done."}] * 4)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    # The program of the client container is the Node of the client image, which is mounted in the task image.
+    starts = [argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
+    assert [argv[-8:] for argv in starts] == [
+        ["--mount", "type=image,source=sha256:client,target=/phase0-client",
+         "--mount", "type=image,source=sha256:client,target=/usr/local/bin/rg,image-subpath=usr/local/bin/rg",
+         "--entrypoint", "/phase0-client/usr/local/bin/node", image, "/phase0-client/forward.js"]
+        for image in (IMAGE_1, IMAGE_1, IMAGE_2, IMAGE_2)]
+    for argv in starts:
+        assert argv[argv.index("--network") + 1] == "none"
+        assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
+    sends = [argv for argv in docker.calls if argv[:2] == ["docker", "exec"]]
+    assert [argv[7:9] for argv in sends] == [
+        ["/phase0-client/opt/phase0-client/node_modules/.bin/opencode", "run"]] * 4
+    # The controls, the grade of each request and the final grade use the image of the task.
+    grader_images = [argv[argv.index("timeout") + 1] for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]
+    assert grader_images[:6] == [IMAGE_1] * 3 + [IMAGE_2] * 3
+    assert set(grader_images[6:]) == {IMAGE_1, IMAGE_2}
+    rows = [json.loads(line) for arm in "AB" for line in (out / arm / "runs.jsonl").read_text().splitlines()]
+    assert [(r["run"], r["task_image"]) for r in rows] == [
+        ("t01-A-s1", IMAGE_1), ("t02-A-s1", IMAGE_2), ("t01-B-s1", IMAGE_1), ("t02-B-s1", IMAGE_2)]
+
+
+def test_a_task_with_no_image_runs_in_the_client_image_and_its_row_says_so(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    docker = FakeDocker()
+
+    _, [row], _ = run_phase0(tmp_path, docker, ScriptedModel([{"say": "Done."}]))
+
+    start = next(argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"])
+    assert start[-1] == "sha256:client"
+    assert "--mount" not in start
+    assert row["task_image"] is None
+
+
+def test_an_image_that_docker_does_not_have_stops_the_command_before_the_first_run(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"task.json": toy_task("t02", image=IMAGE_2)}})
+    fake = FakeDocker()
+
+    def docker(argv, **kw):
+        if argv[:3] == ["docker", "image", "inspect"] and argv[-1] == IMAGE_2:
+            return subprocess.CompletedProcess(argv, 1, "", "No such image")
+        return fake(argv, **kw)
+
+    code, _, out = run_phase0(tmp_path, docker, ScriptedModel([]))
+
+    assert code == 2
+    assert f"docker does not have the image {IMAGE_2} of task t02" in capsys.readouterr().err
+    assert not fake.client_started
+    assert not out.exists()
+
+
+def test_the_generated_token_limit_of_the_task_goes_before_the_table_in_both_arms(tmp_path):
+    # The table gives 36 calls and 13000 tokens for the stratum short.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task(
+        "t01", stratum="short", limit_calls=7, limit_generated_tokens=6000)}})
+    engine = ScriptedModel([{"write": "42"}] * 4, tokens=5000)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door, "--generated-token-budget"],
+                       docker=FakeDocker())
+
+    assert code == 0
+    rows = [json.loads(line) for arm in "AB" for line in (out / arm / "runs.jsonl").read_text().splitlines()]
+    assert [(r["arm"], r["limit_calls"], r["limit_tokens"], r["generated_tokens"], r["stop"]) for r in rows] == [
+        ("A", 7, 6000, 6000, "token_limit"), ("B", 7, 6000, 6000, "token_limit")]
+
+
+def test_without_the_option_the_generated_token_limit_of_the_task_has_no_effect(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_generated_tokens=5)}})
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"say": "Done."}]))
+
+    assert (row["budget"], row["limit_calls"], row["limit_tokens"], row["stop"]) == (
+        "all_tokens", 10, 10000, "client_ended")
+
+
 # --- arm both: one command runs arm A and arm B --------------------------------
 
 def test_both_runs_two_tasks_and_two_seeds_in_alternating_order_with_the_key_only_in_arm_b(tmp_path, monkeypatch):
