@@ -40,6 +40,10 @@ allow-licenses:
   - CC-BY-4.0
   # The patent grant that Go's own golang.org/x modules add to BSD-3-Clause.
   - LicenseRef-scancode-google-patent-license-golang
+  # The Unicode licence for data files. GitHub's data names it for an npm package
+  # with Unicode names. It is permissive, and the FSF lists it as compatible
+  # with all versions of the GPL. AGPL-3.0 takes it in like MIT.
+  - LicenseRef-scancode-unicode
   # Weak copyleft.
   - MPL-2.0
   - LGPL-2.1-only
