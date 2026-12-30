@@ -180,3 +180,93 @@ This value includes the hours of the development server and the other blocks of 
 
 One smoke run on a development task with the seed 99 checked the wrapper and the booking script before this registration. It has no score.
 Its row has the harness commit, the images and the 3 times limits of this page. It used 162 seconds of GPU time, and this time counts for the cap.
+
+## Result of the limit test
+
+Added on 2026-12-30, after the last run. The registration is commit `69dab9f7` (10:35:19 UTC). The first scored run started at 10:38:02 UTC. No registered rule changed after it.
+
+**No run is delivered at 1, 2 or 3 times the limits.** All 16 runs are done.
+
+| Measure | Medium | Long, one message | Together |
+| --- | ---: | ---: | ---: |
+| Runs | 8 | 8 | 16 |
+| Delivered at 1 time the limit | 0 | 0 | 0 |
+| Delivered at 2 times the limit | 0 | 0 | 0 |
+| Delivered at 3 times the limit | 0 | 0 | 0 |
+| Unverified at 1 time the limit | 0 | 1 | 1 |
+| Unverified at 2 times the limit | 0 | 3 | 3 |
+| Unverified at 3 times the limit | 0 | 3 | 3 |
+| Stopped at the token limit | 7 | 5 | 12 |
+| Ended by the client | 1 | 3 | 4 |
+| File reads, median | 47.5 | 63 | 50.5 |
+| Repeated reads, median | 40 | 51 | 43 |
+| Runs with no change of a file | 2 | 2 | 4 |
+| Hours of the runs | 3.70 | 3.93 | 7.63 |
+
+- No run stopped at the limit of calls.
+- The 3 unverified runs are the 3 long runs that the client ended with an error. In 2 of them, three replies in a row reached the output limit of 4,096 tokens.
+  In the third one, the client's summary of the conversation reached that limit. The hidden check failed on the last work folder of all three.
+- The medium run that the client ended has no error. The model finished its answer after 43,875 generated tokens, and the check failed.
+- The hidden check did not pass after any reply of any run. So the approximation at 1 and 2 times the limit does not hide a passed state.
+- 8 runs needed a second grade. All 8 second grades are valid, and none changed a result.
+- A second, independent reading of the 16 rows and their request records gives the same delivered counts.
+- The test used 7.8 GPU hours of the cap of 14, with the smoke run. No run was cut by a booking, and no run was repeated.
+
+The same 16 tasks had 32 runs in the calibration, and none of them was delivered.
+The medians of those runs are 11.5 repeated reads (medium) and 18 (long). With 3 times the limits, they are 40 and 51.
+The seeds are different, so this is a description.
+
+## Decision
+
+**The tasks change. The limits stay.** Line 4 of the registered rule applies: 0 of 16 runs are delivered at 3 times the limit, and this is fewer than 4.
+Line 1 does not apply, because 3 runs are unverified and the rule needs more than 4.
+The 3 unverified runs cannot change the decision: with all 3 as delivered, the count is still fewer than 4.
+
+What the result shows, and what it does not show:
+
+- **Shown.** For these medium and long tasks, limits up to 3 times are not enough. Low limits alone do not explain the result of the calibration.
+- **Uncertain.** With 0 of 16, the 95 % interval of the delivery rate goes up to 21 % (exact binomial). A small effect of the limits is possible.
+- **Not tested.** Short tasks, session scripts, another output limit and another context limit.
+- **Not separated.** The number of files, the names in the request, the context and the size of the change stay hypotheses. This test does not show that the model cannot do these tasks.
+
+### Properties for the next part
+
+The next part changes one property at a time and keeps the others, in this order:
+
+1. **The number of files that the reference solution changes.** The medians are 6 against 3 in the medium group and 10 against 5 in the long group.
+   Each more file can add reads and changes, and the runs of this test read files again and again.
+2. **The number of these files that the request names.** The medians are 0 against 1 in the medium group and 0 against 3.5 in the long group.
+   A name can remove a part of the search. The median first change of the candidates comes after 5,892 generated tokens (medium) and 7,735.5 (long).
+
+These two come first because they have a clear difference in both groups. The amount of text to read has no such difference.
+The changed lines come later, because the medium groups are near each other (93 against 70).
+
+### Estimated cost of the proof run
+
+The method is the registered one. The hours are hours of one card with the speed of the development server.
+
+| Size group | Runs | Minutes of a run, 1 time | Hours, 1 time | Minutes of a run, 2 times | Hours, 2 times |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 240 | 5.7 | 22.7 | 5.7 | 22.7 |
+| Medium | 300 | 9.6 | 47.9 | 18.4 | 91.8 |
+| Long, one message | 300 | 14.5 | 72.3 | 21.4 | 106.8 |
+| Session script | 120 | 14.4 | 28.8 | 28.8 | 57.5 |
+| **Together** | **960** | | **172** | | **279** |
+
+- Both values are inside the registered budget of 449 card hours. So the cost is not the reason for the decision.
+- The long value at 2 times is low, because the client ended 3 of the 8 runs early.
+- A lower spending limit applies today to all work together, and it permits about 199 card hours. A proof run above that value needs a decision of the owner before the rental.
+
+### Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (744 files) | `3e0a3c21d94486b079edec36c5bf50797d94bb12020fec11ac609fff80be0a84` |
+| The 16 rows | `1de9d13a00c4e68b82b3b1339cd99d7e1ba57f4e90de4142d56ae2c48b5ec26f` |
+| Second grades (8) | `ebbac7460989914b5dc20f335e3e926f01e258e2869a125d8a858d9e64d40a28` |
+| Counts of the limit test | `5b9e113028941c9eecb4ad5a810dbb94883c8b0fdca7e14dedcfbbe7e57af344` |
+| Counts of the stored runs | `4dde6d5181551b8b0bedd5fa0e40b372b0c5348eae2885d4e33c67fb7a530272` |
+
+No candidate, control, tag or stored row of the calibration changed.
