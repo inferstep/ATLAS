@@ -895,3 +895,67 @@ The second part of this work makes a new page for the results. It adds the amend
 - **No pooling.** The results are not added to those of a round with an earlier tag of the split.
 - **Times on a rented card are descriptive.** Do not compare them with times of the development server or of other rounds.
 - **Scope.** The numbers apply to this model file, this client, these limits and these 59 tasks. While parts are not built, the round makes no statement about ATLAS as a whole.
+
+## Amendment before the first scored run
+
+This text was public on [issue #1199](https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8103489127) on 2026-12-26 at 21:17:35 UTC. The first scored block of runs started at 21:17:45 UTC, after it.
+
+> This is the amendment for the integrated round with the small parts (docs/reports/4.0/integrated-round-small-parts.md). No scored run started before it. It changes no task, seed, order, setting or rule of the page.
+>
+> The harness and the endpoint come from commit c4504a6903530ed369d0a1021fa734886c80aedc, which has the registration page. The endpoint program has the SHA-256 607a1b3e835e1ec6ba4292b11b44283cee09dc287e81dbcc43895142625a971f. The level1 and integrated arms both use it. They differ only in ATLAS_CONTEXT_METHOD and ATLAS_SWITCHES_ON, as the page says.
+>
+> The images are the registered ones. Engine: sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033. Client: sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d. Grader: sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b. The model file has the registered SHA-256 too.
+>
+> All runs, and the smoke check, use one rented virtual machine of Vast.ai and not the development server: instance 68179539, host id 79466, machine id 23867. It has one NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), a power limit of 180 W and the graphics driver 580.95.05. It runs Docker 29.0.3, the kernel 6.8.0-87 and Python 3.10.12. It answered the two proof requests of the check of a rented machine (docs/reports/4.0/rented-gpu-worker-check.md), and its two replies are equal to those of the development server.
+>
+> I calculated both end times on 2026-12-26 at 19:10 UTC. The development server would end the last scored run at about 11:00 UTC on 2026-12-31, because other tests need its card for about 47 hours. The rented machine ends it at about 16:00 UTC on 2026-12-29. That is about 43 hours earlier, and our rule asks for 24. The setup of the machine then took about an hour longer than planned, so I now expect the end between 17:00 and 21:00 UTC on 2026-12-29. That is still more than 24 hours earlier.
+>
+> The price is 0.2052 dollars for each hour. The rental started on 2026-12-26 at 19:11 UTC and has at most 82 hours, thus at most about 16.83 dollars plus a little traffic. The caps stay 75 GPU hours and 20 dollars. The times of this round are descriptive. Do not compare them with times of the development server.
+>
+> The rented machine has no hidden test, no reference solution and no key of ours. The check there tests nothing and packs each work folder. The development server grades these folders after the last run. The suite.json there has the SHA-256 0ca30107dbbbca3e02d2ef3795069693566fcdc353ece7c2c278246586d9703e, and only the line suite_sha256 of the calculation on that machine is different. The final calculation uses the block of the page unchanged.
+>
+> A new scan of 11,680 rows in 379 files found no run with the seeds 88 to 92. It could not read 102 files. 101 of them are test data of software packages. The other one is a gzip file that I read directly, and it has no run with these seeds.
+>
+> The smoke check passed on 2026-12-26 at 21:07 UTC: one short, one medium and one long task in each of the three arms with the seed 99, nine runs in 0.76 GPU hours. The calculation block stopped with the registered text, "No result: a run is missing, or the runs did not start in the registered order". So the parts are on in the integrated arm and off in the level1 arm, as registered. Its log has compiled prompts, plan lines, short tool texts and the tuned mask. Nobody read a grade of these runs.
+
+## First note during the round: 88 rental hours
+
+This text was public on [issue #1199](https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8134249865) on 2026-12-28 at 00:24:01 UTC. It changes the limit of the rental hours only.
+
+> A second note for the integrated round with the small parts, after the amendment at https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8103489127.
+>
+> The rented machine now has at most 88 hours and not 82. The runs of the second seed take about 6 % longer than the same runs of the first seed. So the last run would end between 02:25 and 03:41 UTC on 2026-12-30, and 82 hours permit runs only until about 04:26 UTC. That margin is too small.
+>
+> The new limit costs at most about 18.06 dollars plus a little traffic. The caps stay 75 GPU hours and 20 dollars. I expect about 66 GPU hours. The end is still more than 24 hours earlier than on the development server.
+>
+> 306 of 885 runs are complete at 00:23 UTC on 2026-12-28. The reason is only the time of the runs. Nobody read a grade. No task, seed, order, setting or rule of the page changes.
+
+## Second note during the round: 92 rental hours
+
+This text was public on [issue #1199](https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8168335446) on 2026-12-28 at 23:53:43 UTC. It changes the limit of the rental hours only. The text calls itself the third note, because it counts the amendment.
+
+> A third note for the integrated round with the small parts, after the note at https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8134249865.
+>
+> The first three seeds are complete, 531 of 885 runs, and the registered checks of these runs passed. The round then stood still from 21:00 to 23:52 UTC on 2026-12-28. A copy of the records to the development server took more than its limit of 20 minutes. My script did not see that, so it checked an incomplete copy and stopped. I made the copy again, and every file is equal. No run was lost or repeated. The script now tries a failed copy again.
+>
+> Because of the lost time, the rented machine now has at most 92 hours and not 88. I expect the last run between 08:00 and 09:00 UTC on 2026-12-30. The new limit costs at most about 18.88 dollars plus a little traffic. The caps stay 75 GPU hours and 20 dollars, and I expect about 68 GPU hours.
+>
+> Nobody read a grade. No task, seed, order, setting or rule of the page changes.
+
+## Early end of the round, before the grading
+
+This text was public on [issue #1199](https://github.com/inferstep/ATLAS/issues/1199#issuecomment-8209359913) on 2026-12-30 at 04:03:22 UTC. It applies the registered rule for an [early end](#gpu-cap-and-early-end). It changes no rule.
+
+> The integrated round with the small parts ended early today, 2026-12-30, at its limit of 75 GPU hours. 831 of the 885 runs are complete. Nobody has read a grade, and the grading has not started.
+>
+> The registration has a rule for this case (docs/reports/4.0/integrated-round-small-parts.md, "GPU cap and early end"). With three or four complete seeds, the calculation uses the complete seeds only. The seeds 88, 89, 90 and 91 are complete, so the calculation uses 708 runs. The 123 runs of the seed 92 stay in the records and do not count. I add no run.
+>
+> I must correct my two earlier notes. They said that I expected about 66 and then about 68 GPU hours. Those numbers were the time of the model calls only: 62.7 hours for the 831 runs and the smoke check. The limit counts the full time of each block on the card, also the start of the engine, the client and the checks between two runs. The earlier rounds count it in the same way, and the script of this round did so before the first scored run. In that measure the round has used 73.4 hours. The last 54 runs need about 5 hours more, so they do not fit. I did not see this in time because I looked at the wrong number.
+>
+> The last run ended at 02:35 UTC. The script then started seven short blocks with no run until I stopped it at 04:02 UTC. So the machine has done no useful work since 02:35 UTC. The rental ends as soon as the last copy is checked.
+>
+> With four seeds and not five, the round can find a small difference less easily. The results page will say this.
+
+## Results
+
+The [results page](integrated-round-small-parts-results.md) gives the outcome of the round.
