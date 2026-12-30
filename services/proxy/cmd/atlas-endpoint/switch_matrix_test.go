@@ -97,6 +97,8 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 	defer engine.Close()
 
 	handler := productHandler("", engine.URL, serviceToken, 2)
+	// The Close of a parallel subtest's server closes the idle connections of http.DefaultTransport, also under a running /health call.
+	handler.Transport = engine.Client().Transport
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.SavedStartFolder = t.TempDir()
