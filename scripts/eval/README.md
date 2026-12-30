@@ -609,6 +609,22 @@ Experiments that were registered before keep their rules, their thresholds and t
 - **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
 - **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
 
+The next rules are about the cap of a round. They apply only to rounds that are registered after the change that added these rules.
+[`round_budget.py`](round_budget.py) does the count. Its option `--help` gives the arguments.
+
+- **Block time.** The cap counts the time of the blocks on the card, from the start to the end of each block, with the smoke checks. It does not count only the time of the model calls. A block with no end counts with its requested minutes.
+- **Before the first scored run.** Run `round_budget.py check`. It refuses a round whose forecast is above the cap. It writes the limits to `limits.json` in the round folder one time, and they do not change after that. Give it the usable cap: the registered cap minus the hours that you keep for other work on the machine.
+- **Files.** Keep the files of a long run out of `/tmp`, because the development server deletes old files there. Name each file and folder that the round needs in `--needs`.
+- **Before each block.** Run `round_budget.py next` in the loop that starts the blocks. It prints the hours that are left and the projected total, and adds the line to `budget.log`. It stops the loop when all runs are complete, when the time is too short for a block, or when the last block gave no run.
+- **Duties of the session.** Read the last line of `budget.log` after each block. The registration names its rule for an ALERT. On an ALERT, act by that rule, and write a dated public note before the next seed starts. The ALERT does not stop the loop and does not change a limit.
+
+```bash
+round=$HOME/example-round
+while python3 scripts/eval/round_budget.py next "$round" --rows "$round"/{bare,endpoint}/runs.jsonl; do
+    bash "$round/booking.sh" "b$(date -u +%d%H%M%S)" 360 || break  # a block with an error needs a person
+done
+```
+
 For rounds registered after [ADR 0027](../../docs/adr/0027-prospective-mechanism-elimination-rules.md) merges on `dev`, ADR 0027 adds prospective elimination, proxy-number and integrated-testing rules. Each such round reports 95 % two-sided task-level bootstrap intervals for both mean task delivery rate difference (ON minus OFF) and relative change in `delivered runs / total GPU hours` (counting all scheduled runs, ON compared with OFF), using a draw count and fixed seed registered before the first scored run. Earlier rounds keep their registered rules, thresholds and consequences.
 
 This paragraph is for the rounds that were registered with the private suite tag `phase0-development-split-v1`. It is not a rule for a new round.
