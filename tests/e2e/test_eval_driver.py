@@ -7,6 +7,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import tracemalloc
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -258,10 +261,10 @@ def test_an_unchanged_work_folder_starts_the_grader_one_time(tmp_path):
         return fake_docker(argv, **kw)
 
     checks = G.RunChecks()
-    first = G.copy_to_grade(task, folder, "img", docker, checks.check)()
-    second = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+    first = G.copy_to_grade(task, folder, "img", docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks)()
 
-    assert len(grader_calls) == checks.grader_runs == 1
+    assert len(grader_calls) == checks.totals()["grader_runs"] == 1
     assert (first.outcome, first.reused) == (G.PASS, False)
     assert (second.outcome, second.reason, second.reused) == (first.outcome, first.reason, True)
 
@@ -279,16 +282,16 @@ def test_a_changed_work_folder_starts_the_grader_again(tmp_path, change):
     folder = make_work_folder(tmp_path / "ws")
     times_before = {path: path.lstat().st_mtime_ns for path in [folder, *folder.iterdir()]}
     checks = G.RunChecks()
-    G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
 
     change(folder)
     # Only the change itself can start the grader again, and not a new modification time beside it.
     for path, time_ns in times_before.items():
         if path.name != "notes.txt" and path.exists():
             os.utime(path, ns=(time_ns, time_ns), follow_symlinks=False)
-    again = G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+    again = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
 
-    assert checks.grader_runs == 2
+    assert checks.totals()["grader_runs"] == 2
     assert again.reused is False
 
 
@@ -300,11 +303,74 @@ def test_an_unchanged_work_folder_with_a_protected_file_starts_the_grader_one_ti
     G.build_workspace(task, folder)
 
     checks = G.RunChecks()
-    G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
-    second = G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
 
-    assert checks.grader_runs == 1
+    assert checks.totals()["grader_runs"] == 1
     assert second.reused is True
+
+
+@pytest.mark.parametrize("changed_folder", ["tests", "package"])
+def test_a_new_folder_time_starts_the_grader_again_also_for_the_folder_of_a_protected_file(tmp_path, changed_folder):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original", "seed/package/a.py": "a = 1\n"}))[0]
+    folder = tmp_path / "ws"
+    G.build_workspace(task, folder)
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    os.utime(folder / changed_folder, (1, 1))
+    again = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert checks.totals()["grader_runs"] == 2
+    assert again.reused is False
+
+
+def test_two_equal_copies_whose_checks_overlap_start_two_graders(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    both_graders_run = threading.Barrier(2, timeout=30)
+
+    def docker(argv, **kw):
+        both_graders_run.wait()  # no grader ends before the other one started
+        return fake_docker(argv, **kw)
+
+    checks = G.RunChecks()
+    overlapping = [G.copy_to_grade(task, folder, "img", docker, checks) for _ in range(2)]
+    with ThreadPoolExecutor() as threads:
+        grades = list(threads.map(lambda grade_the_copy: grade_the_copy(), overlapping))
+    later = G.copy_to_grade(task, folder, "img", docker, checks)()
+
+    assert [grade.reused for grade in grades] == [False, False]
+    assert later.reused is True  # now there is a completed grade
+    assert checks.totals()["grader_runs"] == 2
+
+
+@pytest.mark.parametrize("error", [PermissionError("no access"), MemoryError()])
+def test_a_folder_that_cannot_be_compared_is_graded_each_time(tmp_path, monkeypatch, error):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+
+    def fails(path):
+        raise error
+    monkeypatch.setattr(G.Path, "iterdir", fails)  # only the comparison lists folders with it
+    checks = G.RunChecks()
+    grades = [G.copy_to_grade(task, folder, "img", fake_docker, checks)() for _ in range(2)]
+
+    assert [(grade.outcome, grade.reused) for grade in grades] == [(G.PASS, False)] * 2
+    assert checks.totals()["grader_runs"] == 2
+
+
+def test_the_comparison_does_not_read_a_large_file_into_memory(tmp_path):
+    (tmp_path / "large.bin").write_bytes(bytes(16 * G.DIGEST_BLOCK))
+
+    tracemalloc.start()
+    G.folder_digest(tmp_path)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert peak < 4 * G.DIGEST_BLOCK
 
 
 def test_a_grader_error_is_not_reused(tmp_path):
@@ -316,8 +382,8 @@ def test_a_grader_error_is_not_reused(tmp_path):
         return subprocess.CompletedProcess(argv, exit_codes.pop(0), "", "")
 
     checks = G.RunChecks()
-    first = G.copy_to_grade(task, folder, "img", docker, checks.check)()
-    second = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+    first = G.copy_to_grade(task, folder, "img", docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks)()
 
     assert [first.outcome, second.outcome] == [G.GRADER_ERROR, G.PASS]
     assert second.reused is False

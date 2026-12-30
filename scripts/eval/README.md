@@ -497,8 +497,9 @@ OUT/client/<run>.log         what the client printed
   and how many the final work folder meets. An obligation of a message that
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
-- `grader_runs` and `grader_s`: how many times the harness started the grader in this run, and the seconds of these starts together.
-  A reused grade starts no grader. Older rows do not have these fields;
+- `grader_runs` and `grader_s`: how many checks of this run started a grader, and the seconds of these graders together.
+  A grader that still runs when the harness makes the row counts, with its seconds until then.
+  A reused grade starts no grader and adds no seconds, so `grader_s` alone does not show the saved time. Older rows do not have these fields;
 - `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;
 - `engine_door`: true when the command opened an engine door, else false. Older rows do not have this field;
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
@@ -547,7 +548,9 @@ Within `observed` and `grade`, the state follows the whole workspace check.
 The separate `outcome` can show a pass for the obligations due so far.
 `reused` in `observed` and `grade` is true when the copy of the work folder was equal to the last graded copy of the run.
 Then no grader ran for this check: the record has the verdict of that copy, with the label for the messages sent so far.
-Two copies are equal when each path, type, mode, file content and link target is equal, and the modification time of each file and link.
+Two copies are equal when each path, type, mode, file content, link target and modification time is equal, also the times of folders.
+The harness compares the copies before it restores the protected files. When a part of a copy cannot be read, the grader runs and nothing is stored.
+A check that still runs has no grade, so an equal copy that arrives meanwhile starts its own grader.
 A broken check is never reused, and the final work folder always gets a new grader run. Older records do not have `reused`.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.

@@ -259,7 +259,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     workspace = out / "workspaces" / run_id
     checks = RunChecks()
     relay = Relay(context["upstream"], args.key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
-                  lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker, checks.check),
+                  lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker, checks),
                   task.obligations,
                   engine_url=args.engine_url if engine_door(args) else "",
                   generated_only=args.generated_token_budget)
@@ -328,7 +328,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "obligations": len(task.obligations),
             "obligations_met": obligations_met(task, final["output"], len(exits)),
             "grader_errors": relay.grader_errors,
-            "grader_runs": checks.grader_runs, "grader_s": round(checks.grader_s, 3),
+            **checks.totals(),
             "requests_file": f"requests/{run_id}.jsonl"}
 
 

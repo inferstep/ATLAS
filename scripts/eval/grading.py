@@ -18,6 +18,7 @@ PASS, FAIL, GRADER_ERROR = "pass", "fail", "grader_error"
 TIMEOUT_EXIT = 124  # what coreutils `timeout` exits with
 KILLED_EXIT = 137   # what it exits with after the kill signal
 KILL_AFTER_S = 5    # a grader that does not stop at its time limit gets the kill signal after this
+DIGEST_BLOCK = 1 << 20  # bytes of a file that the comparison of two copies reads at one time
 OUTPUT_CAP = 1_000_000  # characters of grader output kept per session
 START_AND_REMOVAL_S = 300  # docker can need 90 s to start a container and 30 s to remove it under a disk write load
 
@@ -98,11 +99,11 @@ def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
     return copy_to_grade(task, workspace, image, run)()
 
 
-def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run, check=None):
+def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run, checks=None):
     """Copy the workspace now. Give the function that runs the grader on the
     copy and then removes the copy: call it one time. The copy is fast and the
     grader is slow, so a caller can keep the state of one moment and grade it later.
-    `check` can take the place of run_grader: RunChecks.check, for example."""
+    `checks` is the RunChecks of the run, when the grade of an equal copy can be used again."""
     tmp = None
     try:
         tmp = tempfile.TemporaryDirectory(prefix="eval-grade-")
@@ -116,19 +117,29 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run, check=N
             return [name for name in names if PurePosixPath(place / name) in protected]
 
         shutil.copytree(workspace, copy, symlinks=True, ignore=protected_names)
-        restore_protected(protected, task.seed, copy)
     except OSError as e:  # shutil.Error too: one task's copy must not stop the block
         if tmp is not None:
             tmp.cleanup()
-        not_copied = Grade(GRADER_ERROR, f"the workspace could not be copied: {str(e)[:200]}")
+        not_copied = copy_error(e)
         return lambda: not_copied
+
+    def restore_and_grade() -> Grade:
+        try:
+            restore_protected(protected, task.seed, copy)
+        except OSError as e:
+            return copy_error(e)
+        return run_grader(task, copy, image, run)
 
     def grade_the_copy() -> Grade:
         try:
-            return (check or run_grader)(task, copy, image, run)
+            return checks.check(copy, restore_and_grade) if checks else restore_and_grade()
         finally:
             tmp.cleanup()
     return grade_the_copy
+
+
+def copy_error(error: OSError) -> Grade:
+    return Grade(GRADER_ERROR, f"the workspace could not be copied: {str(error)[:200]}")
 
 
 def restore_protected(protected: set, seed: Path, copy: Path) -> None:
@@ -152,46 +163,73 @@ def restore_protected(protected: set, seed: Path, copy: Path) -> None:
 
 class RunChecks:
     """The checks of the work folder of one run. The model call waits for each check, so a copy
-    that is equal to the last graded copy gets that grade again and no grader runs."""
+    that is equal to the last graded copy gets that grade again and no grader runs. A check that
+    still runs has no grade yet, so an equal copy that arrives meanwhile starts its own grader."""
 
     def __init__(self):
         self.reuse = True         # the caller sets it to False before the check of the final work folder
-        self.lock = threading.Lock()  # two requests can arrive together; held for each change of the fields below
-        self.graded_digest = ""   # of the last copy with a verdict, before its grader ran
+        self.lock = threading.Lock()  # two requests can arrive together; held for each use of the fields below
+        self.graded_digest = None  # of the last copy with a verdict
         self.last_grade = None    # the grade of that copy
-        self.grader_runs = 0
-        self.grader_s = 0.0
+        self.started = 0          # the number of checks that started a grader
+        self.running = []         # the start time of each of them that did not end
+        self.ended_s = 0.0        # the seconds of those that ended
 
-    def check(self, task, copy: Path, image: str, run) -> Grade:
-        digest = folder_digest(copy)
-        with self.lock:
-            if self.reuse and digest == self.graded_digest:
-                return replace(self.last_grade, reused=True)
+    def check(self, copy: Path, grade_the_copy) -> Grade:
+        """The stored grade of an equal copy, or the grade that grade_the_copy() gives now. The copy
+        must not have its protected files yet: they are always the same, and their restore changes folder times."""
+        digest = digest_or_none(copy) if self.reuse else None
         started = time.monotonic()
-        grade = run_grader(task, copy, image, run)
         with self.lock:
-            self.grader_runs += 1
-            self.grader_s += time.monotonic() - started
-            if grade.outcome != GRADER_ERROR:  # a broken check says nothing about the folder
-                self.graded_digest, self.last_grade = digest, grade
+            if self.reuse and digest is not None and digest == self.graded_digest:
+                return replace(self.last_grade, reused=True)
+            self.started += 1
+            self.running.append(started)
+        grade = None
+        try:
+            grade = grade_the_copy()
+        finally:
+            with self.lock:
+                self.running.remove(started)
+                self.ended_s += time.monotonic() - started
+                if digest is not None and grade is not None and grade.outcome != GRADER_ERROR:
+                    self.graded_digest, self.last_grade = digest, grade
         return grade
+
+    def totals(self) -> dict:
+        """The two fields of the run row. A grader that still runs counts, with its seconds until now."""
+        now = time.monotonic()
+        with self.lock:
+            seconds = self.ended_s + sum(now - started for started in self.running)
+            return {"grader_runs": self.started, "grader_s": round(seconds, 3)}
+
+
+def digest_or_none(folder: Path) -> Optional[str]:
+    """None when a part of the folder cannot be read: the caller then runs the grader, as without a comparison."""
+    try:
+        return folder_digest(folder)
+    except (OSError, MemoryError):
+        return None
 
 
 def folder_digest(folder: Path) -> str:
-    """The SHA-256 of the path, type and mode of each entry, the modification time and the bytes
-    of each file, and the modification time and the target of each link."""
+    """The SHA-256 of the path, type, mode and modification time of each entry, the bytes of each
+    file and the target of each link. An entry that cannot be read raises OSError."""
     digest = hashlib.sha256()
-    for path in [folder, *sorted(folder.rglob("*"))]:
+    waiting = [folder]
+    while waiting:
+        path = waiting.pop()
         info = path.lstat()
-        time_ns = info.st_mtime_ns
+        content = hashlib.sha256()
         if stat.S_ISDIR(info.st_mode):
-            time_ns = 0  # restore_protected gives the folder of a protected file a new time in each copy
-        content = b""
-        if stat.S_ISLNK(info.st_mode):
-            content = os.fsencode(os.readlink(path))
-        elif stat.S_ISREG(info.st_mode):
-            content = path.read_bytes()
-        entry = (os.fsencode(path.relative_to(folder)), info.st_mode, time_ns, hashlib.sha256(content).digest())
+            waiting += sorted(path.iterdir())
+        elif stat.S_ISLNK(info.st_mode):
+            content.update(os.fsencode(os.readlink(path)))
+        else:
+            with open(path, "rb") as file:
+                while block := file.read(DIGEST_BLOCK):  # a file can be larger than the free memory
+                    content.update(block)
+        entry = (os.fsencode(path.relative_to(folder)), info.st_mode, info.st_mtime_ns, content.digest())
         digest.update(repr(entry).encode())
     return digest.hexdigest()
 

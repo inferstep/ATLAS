@@ -664,17 +664,72 @@ def test_a_reused_grade_is_marked_and_the_grade_of_the_run_comes_from_a_new_grad
 
 
 def test_a_reused_grade_gets_the_label_for_the_messages_sent_so_far(tmp_path):
-    make_suite(tmp_path / "suite", {"t01": three_message_task(limit_calls=3)})
-    # Message 1 is done. The request with message 2 arrives before any work for it.
+    two_messages = {
+        "task.json": toy_task("t01", obligations=[{"name": "first", "message": 1}, {"name": "second", "message": 2}]),
+        "messages/2.md": "Add 2.\n", "controls/pass/answer.txt": "12", "controls/fail/answer.txt": "1"}
+    make_suite(tmp_path / "suite", {"t01": two_messages})
+    # Message 1 is done. The request with message 2, the last message, arrives before any work for it.
     model = ScriptedModel([{"write": "1"}, {"say": "Done."}, {"say": "Done."}])
 
-    _, [row], out = run_phase0(tmp_path, FakeDocker(obligations=THREE_OBLIGATIONS), model)
+    _, [row], out = run_phase0(tmp_path, FakeDocker(obligations={"first": "1", "second": "2"}), model)
 
+    assert (row["messages"], row["messages_sent"]) == (2, 2)
     end_of_message_1 = requests_of(out, row)[1]["grade"]
     start_of_message_2 = requests_of(out, row)[2]["observed"]
     assert (end_of_message_1["reused"], start_of_message_2["reused"]) == (True, True)
     assert (end_of_message_1["outcome"], start_of_message_2["outcome"]) == ("pass", "fail")
-    assert start_of_message_2["reason"] == "not met: second"
+    assert start_of_message_2["reason"] == "FAIL: second"
+
+
+def test_a_comparison_that_fails_keeps_the_row_and_the_next_run_starts(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+
+    def out_of_memory(folder):
+        raise MemoryError
+    monkeypatch.setattr("grading.folder_digest", out_of_memory)
+
+    code, rows, out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"write": "42"}, {"say": "Done."}] * 2))
+
+    assert code == 0
+    # Each run: a grader for the arrival of each of its two requests, for the last reply and for the final work folder.
+    assert [(r["run"], r["status"], r["grade"], r["grader_errors"], r["grader_runs"]) for r in rows] == [
+        ("t01-A-s1", "ok", "pass", 0, 4), ("t02-A-s1", "ok", "pass", 0, 4)]
+    assert not any(r[when]["reused"] for r in requests_of(out, rows[0]) for when in ("observed", "grade"))
+
+
+def test_the_final_check_does_not_compare_the_work_folder(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    compared = []
+    monkeypatch.setattr("grading.folder_digest", lambda folder: compared.append(folder) or "equal")
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"say": "Done."}]))
+
+    assert len(compared) == 2  # when the one request arrived, and after its reply
+    assert row["grader_runs"] == 2  # the first of them, and the final check
+
+
+def test_a_grader_that_still_runs_when_the_client_broke_is_in_the_counts_of_the_row(tmp_path, monkeypatch):
+    monkeypatch.setattr("phase0_relay.FINISH_WAIT_S", 0.2)
+    make_suite(tmp_path / "suite", {"t01": {}})
+    fake = FakeDocker()
+    arrival_check_runs, arrival_check_can_end = threading.Event(), threading.Event()
+
+    def docker(argv, **kw):
+        if argv[:2] == ["docker", "exec"]:  # the client breaks while the check of its request runs
+            threading.Thread(target=fake, args=(argv,), daemon=True).start()
+            assert arrival_check_runs.wait(30)
+            return subprocess.CompletedProcess(argv, 1, "", "the client broke")
+        if argv[:3] == ["docker", "run", "--rm"] and fake.client_started and not arrival_check_runs.is_set():
+            arrival_check_runs.set()
+            arrival_check_can_end.wait(30)
+        return fake(argv, **kw)
+
+    _, [row], _ = run_phase0(tmp_path, docker, ScriptedModel([]))
+    arrival_check_can_end.set()
+
+    assert row["status"] == "infra_error"
+    assert row["grader_runs"] == 2  # the arrival check, which still runs, and the check of the final work folder
+    assert row["grader_s"] >= 0.2   # the arrival check ran at least during the wait of the shutdown
 
 
 def test_the_grade_of_the_run_tests_the_whole_task_also_when_a_limit_ended_it_early(tmp_path):
