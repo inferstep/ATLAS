@@ -147,7 +147,8 @@ comm -23 /tmp/all-packages /tmp/endpoint-packages
 |---|---|---|---|
 | Research scripts | 44 files, 18,660 lines | `scripts/research` | R1 below |
 | Evaluation scripts | 26 files, 7,281 lines | `scripts/eval` | R1 |
-| Scripts that no test and no product file names | 24 of 70 | both folders | R2 below |
+| Scripts that no test names | 29 of 70 | both folders | R2 below |
+| Scripts that no test and no product file names | 24 of 70 | both folders | R2 with `-- tests services clients atlas` |
 | Scripts whose bytes match a published SHA-256 | 29 of 70 | both folders | R3 below |
 | Scripts that no page in `docs/reports` names | 5 of 70 | both folders | R4 below |
 
@@ -156,9 +157,9 @@ comm -23 /tmp/all-packages /tmp/endpoint-packages
 git ls-files 'scripts/research/*.py' | wc -l
 git ls-files -z 'scripts/research/*.py' | xargs -0 cat | wc -l
 
-# R2: scripts that no test and no product file names
+# R2: scripts that no test names
 for file in $(git ls-files 'scripts/eval/*.py' 'scripts/research/*.py'); do
-  git grep -qwF -e "$(basename "$file" .py)" -- tests services clients atlas || echo "$file"
+  git grep -qwF -e "$(basename "$file" .py)" -- tests || echo "$file"
 done
 
 # R3: tracked files whose SHA-256 is in a tracked Markdown page
@@ -354,7 +355,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-10](#q-10) | Give the 146 report pages an index | GF-1335 | no | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | no | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | no | no |
-| [Q-13](#q-13) | Give a new contributor the fast check first | GF-1335 | no | no |
+| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | no | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | no | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | no | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | no | both |
@@ -410,12 +411,14 @@ Delete the task contract and the task tier.
 
 Delete the unused shell command code.
 
-- **Place:** `services/proxy/internal/shellcmd/`: all 7 functions of `destructive.go` (184 lines), 22 functions of `shell_wrapper.go` and 20 functions of `command_evidence.go`.
-- **Problem:** `deadcode ./...` lists them. They were the guards of the deleted agent loop. Tests still use the 20 functions of `command_evidence.go`.
-- **Change:** Delete the functions and the tests that test only them.
-- **Risk:** `candidates` and `verifier` use the other functions of the package. `services/v3-service/planning.py` and its test `test_plan_scoring.py` name `command_evidence.go`,
-  so do entry Q-02 first. Do this after GF-1614, because the package then loses the user `ledger`, and more functions become unused.
-- **Gain:** 49 fewer functions in code that reads the commands of a user.
+- **Place:** `services/proxy/internal/shellcmd/`, 30 functions: all 7 of `destructive.go` (184 lines), 22 of `shell_wrapper.go`
+  and `CommandEvidenceKind.String` in `command_evidence.go`.
+- **Problem:** `deadcode ./...` lists them, and no kept code calls them. They come from the guards of the deleted agent loop.
+- **Change:** Delete the 30 functions and the tests that test only them. Do not delete the 19 other functions of `command_evidence.go` that `deadcode` lists.
+  `CheckedState` in `services/proxy/internal/verifier/checked.go` uses them: line 121 calls `RunnerEntries`. They are part of entry Q-20.
+- **Risk:** `candidates`, `verifier` and `ledger` use other functions of the package. Do this after GF-1614, because the package then loses the user `ledger`.
+  More functions can become unused then, so run `deadcode` again.
+- **Gain:** 30 fewer functions in code that reads the commands of a user.
 
 ### Q-05
 
@@ -451,7 +454,7 @@ Show the research scripts in the coverage report.
 - **Place:** `[tool.coverage.run]` and `[tool.coverage.report]` in `pyproject.toml`.
 - **Problem:** The comment says that a file without a test counts at 0 %. That is not true for `scripts/research` (44 files) and almost all of `scripts/eval` (26 files).
   These folders have no `__init__.py`, and the report leaves out such folders by default. Thus the 83.2 % is the coverage of a smaller set of files.
-  Also, no test names 24 of the 70 scripts (command R2).
+  Also, no test names 29 of the 70 scripts (command R2).
 - **Change:** Set `include_namespace_packages = true` in the report section. A trial on the audit commit listed 114 files below `scripts` with the setting and 10 files without it.
 - **Risk:** The published coverage falls, but no test became worse. Say so in the pull request. Do not change a script with a published SHA-256 to raise the number.
 - **Gain:** The number is true, and it shows which measuring scripts have no test.
@@ -512,14 +515,18 @@ Make `README.md` show release 4.0.
 
 ### Q-13
 
-Give a new contributor the fast check first.
+Give a new contributor a short check first.
 
 - **Place:** `.github/CONTRIBUTING.md` (585 lines), section 3 (line 61) and "Development workflow" (line 456).
-- **Problem:** The last set-up step is the complete gate, `python scripts/ci/production-readiness.py`. Section 4 then names `make verify` as the fast form.
+- **Problem:** The last set-up step is the complete gate, `python scripts/ci/production-readiness.py`. It runs the Python and Go test suites before the contributor changes a line.
   "This page documents the opt-in dev iteration mode" is a sentence of an older page.
-- **Change:** Use `make verify` in section 3. Correct the sentence.
-- **Risk:** `make verify` runs only the gates for the changed files, so it shows less of a broken set-up. Do not move the page: the pinned issue #442 links it.
-- **Gain:** A shorter wait before the first contribution.
+- **Change:** In section 3, run a few short gates that need no change:
+  `python scripts/ci/production-readiness.py --only mypy-typed --only go-proxy-vet --only go-tui-vet --only go-harness-vet`.
+  They use the installed Python packages and Go. In section 4, name the check for the first change: `python scripts/ci/verify.py --base upstream/dev`. Correct the old sentence.
+- **Risk:** The short gates run no test, so they show less of a broken set-up. Do not put `make verify` in section 3, for two reasons.
+  It compares with `origin/dev`, and a fork that has only `main` does not have that branch: the command stops with an error.
+  With the base `upstream/dev`, a new clone has no changed file, so the command runs no gate. Do not move the page: the pinned issue #442 links it.
+- **Gain:** A shorter wait before the first contribution, and a check command that also works in a fork with only `main`.
 
 ### Q-14
 
@@ -598,9 +605,11 @@ No work on the mechanisms that leave with GF-1614.
 
 No work on four parts before Isaac's decision.
 
-- **Place:** CheckedState in `services/proxy/internal/verifier/checked.go` (7 functions that no program reaches), SaveEngineRequests in `chat.go`,
+- **Place:** CheckedState and FailedChecks in `services/proxy/internal/verifier/checked.go` (7 functions that no program reaches),
+  with the 19 functions of `services/proxy/internal/shellcmd/command_evidence.go` that only they use. SaveEngineRequests in `chat.go`,
   the steering vector with `scripts/research/steering/`, and the V3 stages `pr_cot.py` and `refinement_loop.py` in `services/v3-service/stages/`.
-- **Problem:** Nobody decided yet if they leave with GF-1614.
+- **Problem:** Nobody decided yet if they leave with GF-1614. Registered counts use CheckedState and FailedChecks
+  ([evidence-chain.md](evidence-chain.md), [candidate-path-v1.md](candidate-path-v1.md)).
 - **Change:** None before the decision. Then delete them, or examine them in the update of this page.
 - **Risk:** Early work can be lost, and an early deletion can remove a part that Isaac wants to keep.
 - **Gain:** No lost work.
