@@ -69,8 +69,8 @@ exit 3
 """
 PLACEHOLDER = "This file does not solve the task. The benchmark has no wrong solution.\n"
 FAILED_DOWNLOAD = re.compile(
-    r"could not resolve|temporary failure|name or service not known|network is unreachable|failed to establish a new "
-    r"connection|dns error|failed to fetch|getaddrinfo|no such host|error sending request", re.IGNORECASE)
+    r"could not resolve|temporary failure|name or service not known|network is unreachable|dns error|failed to fetch|"
+    r"getaddrinfo|no such host|error sending request", re.IGNORECASE)
 
 
 class PrepareError(Exception):
