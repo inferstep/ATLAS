@@ -558,9 +558,9 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
 
 ### Group C: outside this item, or waiting for data
 
-- **C1, candidate counts.** The plan gives no count of candidate tasks by stratum, and no size for the regression group (7.4). Roadmap row 1.12 gives about 200 candidate tasks. The [candidate pool](../reports/confirmation-split.md#selection) has 200 tasks, and one of them is left out of the selection. The main set has 160 places, so the regression group has at most 39 tasks (decision 3).
+- **C1, candidate counts.** The plan gives no count of candidate tasks by stratum, and no size for the regression group (7.4). Roadmap row 1.12 gives about 200 candidate tasks. The [candidate pool](../reports/confirmation-split.md#selection) has 200 tasks, and one of them is left out of the selection. The main set has 160 places, so the regression group has at most 39 tasks (decision 3). The calibration gave 12 quick passes, all of them short tasks. They are not frozen, because the calibration missed its target (gap C5).
 - **C2, development counts.** Roadmap row 0.2 gives 24 development tasks and names three strata. It gives no count for each stratum.
 - **C3, arm C.** Gate G0 names arm C (8.2, line 82). Section 7.3 does not name it. 7.3, line 43 says each run has the same limit. This guide applies that rule to arm C as well.
 - **C4, public task set.** The plan mentions one public task set, and does not name it (7.4, line 55).
   The [claim test of the turn verifier](../reports/4.0/verifier-claim-test.md) uses the public exercises of exercism/python and exercism/go, so the public set of Phase 4 must be a different one.
-- **C5, results.** The calibration is [registered](../reports/confirmation-split.md#registration-of-the-calibration). It stopped at its time limit with [215 of 400 runs](../reports/confirmation-split.md#calibration-at-the-time-stop). No delivered count and no selection exists yet, and a new work item runs the other 185 runs.
+- **C5, results.** The calibration is [complete](../reports/confirmation-split.md#result-of-the-calibration) with 400 runs, and it missed its target. The bare arm delivered 21 of the 320 runs of the main set, and the target is 64 to 192. So no main set and no regression group is frozen. A new work item changes tasks by their difficulty properties.

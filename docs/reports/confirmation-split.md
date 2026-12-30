@@ -1,9 +1,9 @@
 # Confirmation split: candidate pool
 
 This report records the candidate pool of the confirmation split of the ATLAS 4.0 evaluation.
-This revision covers parts 1 to 6 of 7: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates and the freeze of the pool.
-Part 7 is the calibration. It is not complete: it stopped at its time limit with 215 of 400 runs, and no selection exists.
-The section [Calibration at the time stop](#calibration-at-the-time-stop) gives the state.
+This revision covers all 7 parts: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates, the freeze of the pool and the calibration.
+The calibration is complete with 400 runs, and it missed its target: the bare arm delivered 21 of the 320 runs of the main set, and the target needs 64 to 192.
+So no selection is frozen. The section [Result of the calibration](#result-of-the-calibration) gives the counts.
 25 of the long candidates are session scripts.
 The report gives counts only. It names no task and shows no task text and no check output.
 The [task specification](../project/task-specification-4.0.md) defines the task form, the size groups and the controls.
@@ -161,10 +161,12 @@ Part 7, section 7.8 of the 4.0 plan gives 65 to 80 GPU hours for this calibratio
 
 ## Calibration at the time stop
 
-The calibration stopped on 2026-12-27 at 10:49:45 UTC, at its registered time limit. It has 215 of 400 runs.
+This section gives the state on 2026-12-27, before the last 185 runs. [Result of the calibration](#result-of-the-calibration) gives the complete round.
+
+The calibration stopped on 2026-12-27 at 10:49:45 UTC, at its registered time limit. It had 215 of 400 runs.
 The bookings used 43.44 GPU hours: 43.19 hours for the 25 bookings of the candidates and 0.26 hours for the smoke check. The time limit counts both.
 One more booking of 120 minutes could pass 45 GPU hours, so no booking started after that.
-No selection is made or frozen, and [#1103](https://github.com/inferstep/ATLAS/issues/1103) stays open.
+No selection was made at the stop.
 
 Before the first run, `driver.py check` passed on the suite. It ran from 2026-12-21 23:12:05 to 23:56:25 UTC.
 200 reference answers passed, and 200 wrong answers and 200 untouched starting folders failed.
@@ -186,9 +188,8 @@ Each row has the registered limits of its size group.
 | Other groups | 2 | 0 | 140 | 0 | 0 | | |
 | **All** | | **215** | **400** | **10** | **3** | | |
 
-**Delivered runs.** This report gives no number of delivered runs, except the one that follows from the messages of the session scripts. It gives no size of the regression group. No session read a grade.
-The round continues in a new work item. An early number could change a decision about the tasks or the rules before the last run.
-The report of the complete round gives these numbers.
+**Delivered runs.** At the stop, this report gave no number of delivered runs, except the one that follows from the messages of the session scripts. No session read a grade before the last run.
+An early number could change a decision about the tasks or the rules. [Result of the calibration](#result-of-the-calibration) gives the numbers.
 
 **Messages of the session scripts.** The harness sends each later message until a limit or a failure stops the run.
 Of the 25 runs, 22 sent one message and 3 sent two messages. The harness sent 28 of the 96 messages, and no run sent all of its messages.
@@ -273,13 +274,6 @@ The records of the 2 later second grades are in their own folder. The manifest d
 
 After the stop, one command that looked for leftover files printed the folder names of some runs. It printed no grade and no check output.
 
-### Next step
-
-- A new work item runs the last 185 runs, all with seed 2, by the same rules and settings. It has its own time limit. The estimate from the measured times is about 36 GPU hours.
-- It then applies the selection rules without the candidate of [Candidate left out of the selection](#candidate-left-out-of-the-selection). The selection script needs that change first.
-- Before the selection, the script must look for a missing second grade in all rows, also in the rows of runs that the harness could not measure. It must also read the 2 later second grades.
-- The proof run uses other seeds than 1 and 2.
-
 ## Amendment of the registration for the last 185 runs
 
 Registered on 2026-12-27, before the first of the last 185 runs. All of them have seed 2.
@@ -307,6 +301,116 @@ So the recorded start of a run can be some seconds inside the last 20 minutes of
 
 **What was known before this amendment.** No session read a grade. One result was known: none of the 25 session scripts is delivered with seed 1, because no run got all of its messages.
 No rule changes because of this result.
+
+## Result of the calibration
+
+The calibration is complete, and it missed its target. The main set of the selection rules has 160 tasks, and its regression group has 12 tasks.
+But the bare arm delivered only 21 of the 320 runs of the main set. That is 6.6 %, and the target is 20 % to 60 %, or 64 to 192 runs.
+By the [registered rule](#target), no selection is frozen, the private repository has no new tag, and [#1103](https://github.com/inferstep/ATLAS/issues/1103) stays open.
+The tag `confirmation-candidates-v1` did not move.
+
+The last 185 runs started on 2026-12-27 at 12:46:26 UTC, after the commit of the [amendment](#amendment-of-the-registration-for-the-last-185-runs). The last booking ended on 2026-12-30 at 09:38:57 UTC.
+The round has 400 rows, one for each pair of candidate and seed, in the registered order. The first 215 rows did not change.
+All rows have the same arm, harness commit, images, suite hash and budget, and each row has the registered limits of its group.
+The selection ran on 2026-12-30 at 09:49:23 UTC with the script of the amendment. No session read a grade before that time.
+A second run of the selection gave the same bytes for the two lists and the counts.
+
+### Runs of the complete round
+
+These counts have all 400 runs, also the 2 runs of the [candidate left out of the selection](#candidate-left-out-of-the-selection).
+
+| Group | Seed | Runs | Delivered | Unverified runs | Repeats | Median time, minutes | Median generated tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 1 | 55 | 24 | 0 | 0 | 5.43 | 13,000 |
+| Short | 2 | 55 | 20 | 0 | 0 | 5.26 | 13,000 |
+| Medium | 1 | 60 | 1 | 1 | 1 | 8.63 | 16,000 |
+| Medium | 2 | 60 | 0 | 2 | 0 | 7.43 | 16,000 |
+| Long, one message | 1 | 60 | 0 | 5 | 2 | 12.72 | 25,000 |
+| Long, one message | 2 | 60 | 0 | 6 | 1 | 12.28 | 25,000 |
+| Session script | 1 | 25 | 0 | 1 | 0 | 14.29 | 25,000 |
+| Session script | 2 | 25 | 0 | 0 | 0 | 12.44 | 25,000 |
+| **All** | | **400** | **45** | **15** | **4** | | |
+
+The next table applies the selection rules to the 199 other candidates. These lists are not frozen, and no later work may use them as the main set.
+
+| Group | Candidates | Delivered with both seeds | Regression group | Main set | Delivered runs of the main set |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 55 | 12 | 12 | 40 | 20 of 80 |
+| Medium | 59 | 0 | 0 | 50 | 1 of 100 |
+| Long, one message | 60 | 0 | 0 | 50 | 0 of 100 |
+| Session script | 25 | 0 | 0 | 20 | 0 of 40 |
+| **All** | **199** | **12** | **12** | **160** | **21 of 320** |
+
+**Unverified runs.** In all 15 runs, the client ended with exit code 1 while the engine continued to work. By rule 3, each of them is a result and has no repeat.
+In 2 of the 15 runs, a request was larger than the context of the engine, and the engine refused it.
+If all 15 runs were delivered, the main set would still have at most 36 delivered runs. So these runs did not cause the missed target.
+
+**Repeats.** Four different runs have one repeat each, with the same seed. The fourth one is new: booking 29 reached its maximum time and cut a run. Its repeat was complete.
+
+**Second grades.** 45 runs needed a second grade, 29 before the stop and 16 after it. 6 are short, 11 are medium, 20 are long with one message and 8 are session scripts.
+All 45 are valid. The largest write value in their records is 26,708 KiB/s, and the limit is 76,403 KiB/s. No second grade changed the result of a run.
+
+**Session scripts.** Of the 50 runs, 46 sent one message and 4 sent two messages. No run sent all of its messages.
+
+### What the counts show
+
+These counts come from a look at the rows after the selection. No rule asked for them, and they decide nothing.
+
+- 357 of the 400 runs stopped at their limit of generated tokens. 2 runs stopped at the call limit.
+- The limits come from runs on the [development split](4.0/generated-token-budget.md). There, 4 of 165 runs generated as many tokens as these limits or more, but the old limits stopped 47 of the runs earlier.
+- The 3 development tasks of the smoke check ran with the settings of this calibration. None of them stopped at a limit, and 2 of them passed.
+- In the short runs, 56 % of the generated tokens are in replies that an output limit cut. The share is 22 % for medium runs, 17 % for long runs with one message and 14 % for session scripts. The last reply of a run can be cut because the run has few tokens left, so a part of this share follows from the limit of the run.
+- The number of obligations alone does not explain the result: medium candidates with one obligation delivered 1 of 58 runs.
+
+**Observed:** the candidates use much more of the token limit than the development tasks did, and nearly all medium and long runs end there.
+**Not established:** the cause. The amount of text to read, the size of the change, the replies that are cut and the limits themselves can each have a part. No controlled comparison separates them.
+The risk named in the registration was the opposite one, a delivery above the target. The estimate from the development split was wrong for this pool.
+
+### Bookings of the last 185 runs
+
+These bookings used 30.92 of the 48 GPU hours. With the 43.44 GPU hours before the stop, the calibration used 74.36 GPU hours.
+In booking 28, one run started 7 seconds inside the last 20 minutes, for the reason that the amendment gives. It ended inside its booking, so its row is valid.
+
+| Booking | GPU hours | New rows | Note |
+| --- | ---: | ---: | --- |
+| 26 | 1.72 | 7 | |
+| 27 | 1.88 | 10 | |
+| 28 | 1.95 | 9 | |
+| 29 | 2.00 | 6 | Reached its maximum time; one run cut |
+| 30 | 1.74 | 7 | |
+| 31 | 1.72 | 9 | |
+| 32 | 1.73 | 7 | |
+| 33 | 1.96 | 6 | |
+| 34 | 1.76 | 8 | |
+| 35 | 1.69 | 10 | |
+| 36 | 1.77 | 11 | |
+| 37 | 1.76 | 13 | |
+| 38 | 1.72 | 13 | |
+| 39 | 1.67 | 11 | |
+| 40 | 1.69 | 18 | |
+| 41 | 1.76 | 17 | |
+| 42 | 1.77 | 17 | |
+| 43 | 0.64 | 6 | |
+| **All** | **30.92** | **185** | |
+
+### Private records of the complete round
+
+The new manifest replaces the manifest at the stop. The two lists are in the private records only, and they are not frozen.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the records after the selection (13,332 files) | `67fcb9008b48c2e895f387cf37a811a88d05d1d6b79021c7aedf8c4a73a9a748` |
+| The 400 rows | `1cbcf16a58c7ee0141f121ab03d856bf0e92ab95b6211b5b48af49e58c478203` |
+| Reasons of the repeats | `9f0cb3169a196e42e1e44aa499e07cca1448c1d3a1caf1c86b6b1fd693edd599` |
+| Second grades of the selection script (43) | `15edc82c1eb55cc83fd31380fdbd3bcf7de1adf37925c3b4330cdff2e507ddce` |
+| Counts of the selection | `ff775035c184491c107bfc72225794b21a8f00503e25fdae77edc0d19b6ba025` |
+| Main set, not frozen | `5126008044e1fe658aab31acb9f6a1e28273b7eccc80a8e8d526f948c853994e` |
+| Regression group, not frozen | `1669f6935cbb1f7e6046ddcc88ab231e7b5cff32c615a5af1f09cef96a8cf973` |
+
+### Next step
+
+- A new work item changes tasks by their difficulty properties, not by single results. It needs a new tag and a new registration, because the pool or its rows change.
+- The proof run uses other seeds than 1 and 2.
 
 ## Candidates and limits
 
@@ -889,8 +993,8 @@ These decisions are new in part 5:
 
 ## Not checked
 
-- The calibration has 215 of 400 runs, and no session read a grade of them. So the difficulty of the candidates is not known yet. No run of an ATLAS arm exists.
-- No task is selected yet. The calibration must be complete before the selection.
+- The calibration missed its target, so no task is selected. The cause of the low delivery is not established (see [What the counts show](#what-the-counts-show)).
+- No run of an ATLAS arm on a candidate exists.
 - The tag does not move. A candidate that changes after the freeze needs a new commit, a new tag and its controls again.
 - Some listed files to read are examples or tests that a solver can possibly skip. The count is then higher than the text that a solver must read.
 - Some medium authors added a sample file, a test or a worked example to reach a planned size. Each such file is realistic, but no tool shows that a solver needs it.
@@ -916,7 +1020,7 @@ These decisions are new in part 5:
 - The work of the message that gives the carried fact often shows that fact. The carried-fact control does not show that a solver keeps a fact only in its memory of the session.
 - Four conditions of section 5 have no tool check. Review sessions checked them by reading. Another reader can possibly find a later message that states the carried fact again, or that needs a fact from an unrelated message.
 - Each stage control meets the obligations of the earlier messages. No control meets a later message but breaks the work of an earlier message. So no control shows that the check finds such a regression.
-- No coding client sent the messages of a session script. The author session copied each message into the folder of the blind solver. Part 5 did not try to send a later message with the harness. The harness can now send later messages, but no run of the calibration sent all messages of a session script yet (see [Runs at the stop](#runs-at-the-stop)).
+- No coding client sent the messages of a session script. The author session copied each message into the folder of the blind solver. Part 5 did not try to send a later message with the harness. The harness can now send later messages, but no run of the calibration sent all messages of a session script (see [Runs of the complete round](#runs-of-the-complete-round)).
 - 10 blind solvers of part 5 ran a git command, although their brief did not allow it. Git and the Go builds then looked in the folders above the folder of the solver. Some tests of the starting files wrote to the system temporary folder. No tool blocked a read outside the folder of the solver.
 - Some reviews of part 5 left a doubt that this report does not count as a fault:
   - The checks of two session scripts delete a folder of a hidden case before they check its path. This is a risk only if the work plants a link to another folder.
