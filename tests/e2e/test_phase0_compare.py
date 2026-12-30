@@ -1,4 +1,6 @@
 """The Phase 0 comparison on synthetic rows and recorded client histories."""
+from __future__ import annotations
+
 from fractions import Fraction
 from itertools import product
 import json
