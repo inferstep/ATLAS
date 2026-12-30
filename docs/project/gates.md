@@ -828,12 +828,27 @@ give that one look, not several. The server only calls out: it has no open port,
 this. One look:
 
 1. sends each status that waits;
-2. starts nothing when Docker's disk has too little free room;
-3. runs the night, when the hour of the night has come (`--night-hour`, in
+2. starts nothing while the night is paused;
+3. starts nothing when Docker's disk has too little free room;
+4. runs the night, when the hour of the night has come (`--night-hour`, in
    UTC) and no night was started that day. A night whose lock of the card
    stayed held does not count: a later look of the hour starts it again;
-4. or else does nothing, and leaves no report.
+5. or else does nothing, and leaves no report.
 
+- The pause: the file `~/atlas-nightly/pause-until` holds one UTC time, the
+  end of the pause. Until that time each look starts nothing and says `the
+  night is paused until <time>`. The timer stays on. The night starts again
+  by itself at the first hour of the night after the end, also after a
+  restart of the server. When the end lies inside the hour of the night, a
+  later look of that hour starts the night. Nobody has to remove the file.
+- A file that cannot be read, that holds another form, or whose time is
+  more than 4 days ahead is not a pause: the night runs, and the look says
+  why the file is not used.
+- A night in a pause is reported as paused, never as passed. It has no
+  `server/nightly` status and no report, and the look says `paused`. The
+  report of the work that needed the pause names each paused night. After a
+  pause of three nights, the note of the canary check on nights with no
+  result is expected (see "The canary" below).
 - The room: a look that would start a run first reads the free room of
   Docker's disk, at Docker's own folder and at the folder of containerd.
   With too little it starts nothing and says `nothing is started: too
@@ -975,6 +990,12 @@ needs no change.
    (seen on RHEL 9).
    To switch the nightly run off:
    `systemctl --user disable --now atlas-nightly.timer`.
+9. To pause the nightly run, for example for 76 hours:
+   `date -u -d '+76 hours' +%FT%TZ > ~/atlas-nightly/pause-until`. The end
+   can be at most 4 days ahead. A pause does not stop a night that already
+   runs. Check the pause with the look of step 6: it must say that the night
+   is paused until that time. To end the pause early:
+   `rm ~/atlas-nightly/pause-until`.
 
 What a look needs on its path: `docker`, `git` and `openssl`. Docker needs
 its `buildx` plugin (`docker buildx version` shows it). The Python is

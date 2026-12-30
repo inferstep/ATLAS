@@ -81,7 +81,8 @@ status.
 With --tick the run is one look by the server's timer: it sends what
 waits; then it runs the night in its hour, once a day; else it does nothing
 and leaves no report. With --tick --look it says what is due and starts
-nothing (status 0: a run is due; 3: none). The rules of a look, the files of
+nothing (status 0: a run is due; 3: none). Until the time in the file
+<dir>/pause-until, no look starts the night. The rules of a look, the files of
 the timer (scripts/server/) and the steps on the server are on the gates
 page, docs/project/gates.md, sections "The result on GitHub" and "The timer".
 The server only calls out: nothing of this listens.
@@ -125,6 +126,9 @@ STARTED_AGAIN = "ATLAS_NIGHTLY_STARTED_AGAIN"
 # The exit status of a look that starts nothing (--look) and found nothing due.
 NOTHING_DUE = 3
 STAMP = "%Y%m%dT%H%M%SZ"
+PAUSE_FILE = "pause-until"  # in the folder of the run: one line, the UTC time at which the pause of the night ends
+PAUSE_FORM = "%Y-%m-%dT%H:%M:%SZ"
+LONGEST_PAUSE_DAYS = 4  # a typing error in the file cannot switch the night off for good
 NEW_COPY_LEFT_NO_REPORT = ("failed: taking the head changed the script of the run, the run started the new copy in its "
                            "place, and that copy left no report")
 # The judge of a run of tests that must all run, and the list of such tests: a file beside this one. And the file
@@ -694,10 +698,32 @@ def reports_of(args) -> list:
     return found
 
 
+def pause_end(args, now: dt.datetime) -> dt.datetime | None:
+    """The end of the pause that goes at this time, or None. A file that cannot be used is not a pause: the night runs."""
+    try:
+        text = (args.dir / PAUSE_FILE).read_text(encoding="utf-8")
+        end = dt.datetime.strptime(text.strip(), PAUSE_FORM).replace(tzinfo=dt.timezone.utc)
+    except FileNotFoundError:
+        return None
+    except OSError as fault:
+        print(f"tick: {PAUSE_FILE} is not used: it cannot be read ({fault.strerror})")
+        return None
+    except ValueError:
+        print(f"tick: {PAUSE_FILE} is not used: it does not hold one UTC time in the form YYYY-MM-DDTHH:MM:SSZ")
+        return None
+    if end > now + dt.timedelta(days=LONGEST_PAUSE_DAYS):
+        print(f"tick: {PAUSE_FILE} is not used: its time is more than {LONGEST_PAUSE_DAYS} days ahead")
+        return None
+    return end if end > now else None
+
+
 def what_is_due(args, now: dt.datetime) -> tuple:
     """What this look of the timer runs, and why, in one line: ("night", why) or (None, why not). A look that finds
     too little room on Docker's disk starts nothing: the usual stack is then not stopped. A night is started also
     when the lock of the card is held: its run asks the holder to give way (`take_the_card`)."""
+    paused_until = pause_end(args, now)
+    if paused_until:
+        return None, f"the night is paused until {paused_until.strftime(PAUSE_FORM)}"
     today = [report for report in reports_of(args) if str(report.get("started", "")).startswith(now.strftime("%Y-%m-%d"))]
     # A night whose lock stayed held through its wait does not count: a later look of its hour starts it again.
     if now.hour != args.night_hour or [report for report in today if report.get("mode") == "night" and "held_by" not in report]:
