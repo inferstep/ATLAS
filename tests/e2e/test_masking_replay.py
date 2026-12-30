@@ -120,33 +120,6 @@ def test_select_keeps_only_requests_that_masking_changes(tmp_path, launcher):
     assert on["messages"][:2] == long_body["messages"][:2]
 
 
-def test_select_compares_tuned_masking_with_masking(tmp_path, launcher):
-    seven_steps, four_steps = client_body("long task", results=7), client_body("long task", results=4)
-    round_folder = tmp_path / "round"
-    (round_folder / "requests").mkdir(parents=True)
-    write_jsonl(round_folder / "runs.jsonl", [
-        {"run": "run1", "client_image": {"id": "sha256:new"}, "requests_file": "requests/run1.jsonl"},
-        {"run": "run2", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "requests/run2.jsonl"}])
-    write_jsonl(round_folder / "requests" / "run1.jsonl", [{"kind": "work", "headers": HEADERS, "body": seven_steps},
-                                                            {"kind": "work", "headers": HEADERS, "body": four_steps}])
-    write_jsonl(round_folder / "requests" / "run2.jsonl", [{"kind": "work", "headers": HEADERS, "body": client_body("long task", results=8)}])
-    manifest = tmp_path / "manifest.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "masking-tuned",
-                                 "--client-image", "sha256:new", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, round_folder],
-                                capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 2\nno engine call: 0\neligible: 2\n" in result.stdout
-    entries = [json.loads(line) for line in manifest.read_text().splitlines()]
-    kept = [[[m["content"].startswith("line") for m in json.loads(entry[position])["messages"] if m["role"] == "tool"]
-             for position in ("off", "on")] for entry in entries]
-    assert kept == [[[False] * 4 + [True] * 3, [False] * 2 + [True] * 5],  # seven steps: 3 results, then 5 steps
-                    [[False] + [True] * 3, [True] * 4]]                    # four steps: the tuned rule keeps each one
-
-
 def test_select_refuses_rounds_without_the_client_image(tmp_path):
     round_folder = tmp_path / "round"
     round_folder.mkdir()
@@ -160,41 +133,6 @@ def test_select_refuses_rounds_without_the_client_image(tmp_path):
     assert result.returncode == 2
     assert result.stderr == "refused: no run of the given rounds has the client image sha256:new\n"
     assert not manifest.exists()
-
-
-def test_select_finds_the_requests_that_the_short_tool_view_changes(tmp_path, launcher):
-    # The profile of the client has a short text for this parameter. The request has no tool result.
-    tools = json.loads(json.dumps(TOOLS))
-    tools[0]["function"]["parameters"]["properties"]["path"]["description"] = "File or directory to read"
-    first_request = {**client_body("long task"), "messages": [{"role": "user", "content": "long task"}], "tools": tools}
-    without_texts = {**first_request, "tools": TOOLS}
-    other_client = {**first_request, "messages": [{"role": "user", "content": "other task"}]}
-    round_folder = tmp_path / "round"
-    round_folder.mkdir()
-    write_jsonl(round_folder / "runs.jsonl", [
-        {"run": "run1", "client_image": {"id": "sha256:new"}, "requests_file": "run1.jsonl"},
-        {"run": "run2", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run2.jsonl"}])
-    write_jsonl(round_folder / "run1.jsonl", [{"kind": "work", "headers": HEADERS, "body": first_request},
-                                              {"kind": "work", "headers": HEADERS, "body": without_texts}])
-    write_jsonl(round_folder / "run2.jsonl", [{"kind": "work", "headers": HEADERS, "body": other_client}])
-    manifest = tmp_path / "manifest.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "short-tool-view",
-                                 "--client-image", "sha256:new", "--launcher", launcher, "--engine",
-                                 f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, round_folder],
-                                capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 2\nno engine call: 0\neligible: 1\n" in result.stdout
-    assert "masking outcomes: unchanged 2\n" in result.stdout  # Masking is on, and these requests need none.
-    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
-    off, on = json.loads(entry["off"]), json.loads(entry["on"])
-    assert off["tools"] == tools
-    path = on["tools"][0]["function"]["parameters"]["properties"]["path"]
-    assert path["description"] == "File or folder"
-    path["description"] = "File or directory to read"
-    assert on == off
 
 
 def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher):

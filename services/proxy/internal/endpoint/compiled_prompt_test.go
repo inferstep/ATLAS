@@ -94,6 +94,14 @@ func messagesOf(t *testing.T, body []byte) (messages []string, packet string) {
 
 func TestCompiledPromptReplacesTheMessagesBeforeTheNewestSteps(t *testing.T) {
 	steps := sixSteps(bigResult)
+	steps[3] = []any{ // One step with two results.
+		map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{
+			map[string]any{"id": "call_4a", "type": "function", "function": map[string]any{"name": "read", "arguments": `{"path":"d.go"}`}},
+			map[string]any{"id": "call_4b", "type": "function", "function": map[string]any{"name": "shell", "arguments": `{"command":"ls"}`}},
+		}},
+		map[string]any{"role": "tool", "tool_call_id": "call_4a", "content": "Read file d.go, lines 1-1\n1: d"},
+		map[string]any{"role": "tool", "tool_call_id": "call_4b", "content": "d.go\n"},
+	}
 	steps[5] = toolStep("call_6", "write", "path", "f.go", "Wrote file successfully: f.go")
 	request := agentRequest(steps...)
 	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)

@@ -248,9 +248,7 @@ func setContextMethod(handler *endpoint.ChatCompletions, method string) {
 // An unknown or empty name is an error that names the setting and the known switches.
 func setSwitchesOn(handler *endpoint.ChatCompletions) error {
 	switches := map[string]*bool{
-		"MaskingTuned":  &handler.MaskingTuned,
-		"PlanElement":   &handler.PlanElement,
-		"ShortToolView": &handler.ShortToolView,
+		"PlanElement": &handler.PlanElement,
 	}
 	value := setting("ATLAS_SWITCHES_ON", "")
 	if strings.TrimSpace(value) == "" {
