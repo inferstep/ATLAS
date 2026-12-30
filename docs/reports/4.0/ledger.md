@@ -3,8 +3,10 @@
 Date 2026-12-22. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the ledger left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/compiled-prompt`. The [compiled prompt](compiled-prompt.md) was its only user.
+
 The ledger is a list of the facts of a session that the client messages show (Part 3, section 3.6, and Part 3b, section 3b.5).
-The Go package is [`services/proxy/internal/ledger`](../../../services/proxy/internal/ledger/ledger.go).
+The Go package is [`services/proxy/internal/ledger`](https://github.com/inferstep/ATLAS/blob/research/4.0/compiled-prompt/services/proxy/internal/ledger/ledger.go).
 
 **Only the [compiled prompt](compiled-prompt.md) uses the ledger, and its switch `CompiledPrompt` is off.** So the ledger changes nothing for a user.
 A later paired measurement decides if the two stay.

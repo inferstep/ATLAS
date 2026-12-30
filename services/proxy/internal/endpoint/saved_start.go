@@ -32,8 +32,7 @@ const (
 var checkpointMark = []byte("SCKP\x01\x00\x00\x00")
 
 // firstBody gives the body for the first engine call of a request, and prepares the engine slot for it.
-func (h ChatCompletions) firstBody(ctx context.Context, id string, fields *chatFields, sent []byte) []byte {
-	body := h.withCompiledPrompt(ctx, id, fields, sent)
+func (h ChatCompletions) firstBody(ctx context.Context, id string, fields *chatFields, body []byte) []byte {
 	if !h.SavedStart || h.slots == nil || fields.passThrough {
 		return body
 	}

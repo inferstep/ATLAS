@@ -1,120 +1,35 @@
 package main
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestContextMethodSetsOnlyItsSwitches(t *testing.T) {
-	layer1 := []string{"CompiledPrompt", "SessionScope"}
-	full := []string{"CompiledPrompt", "SessionScope", "SessionRank", "SessionRecall"}
-	for value, turnedOn := range map[string][]string{"": nil, "off": nil, "layer1": layer1, "full": full} {
-		t.Setenv("ATLAS_CONTEXT_METHOD", value)
-		want := productHandler("", "", "", 1)
-		for _, name := range turnedOn {
-			reflect.ValueOf(&want).Elem().FieldByName(name).SetBool(true)
-		}
+// The code behind the two settings is gone. An old configuration still starts the endpoint, and nothing else changes.
+func TestTheOldContextSettingsGiveOnlyAWarning(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+	for _, values := range [][2]string{{"full", "PlanElement"}, {"wrong", "Wrong"}, {"", ""}} {
+		t.Setenv("ATLAS_CONTEXT_METHOD", values[0])
+		t.Setenv("ATLAS_SWITCHES_ON", values[1])
 
-		method, err := contextMethodSetting(false)
-		got := productHandler("", "", "", 1)
-		setContextMethod(&got, method)
-
-		got.ClientKey, want.ClientKey = nil, nil // Functions are never equal.
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("ATLAS_CONTEXT_METHOD=%q: got %+v, error %v; want %+v", value, got, err, want)
-		}
-	}
-}
-
-func TestNoSwitchIsOnWithoutAResearchSetting(t *testing.T) {
-	for _, name := range []string{"ATLAS_SWITCHES_ON", "ATLAS_CONTEXT_METHOD", "ATLAS_EVIDENCE_CHAIN"} {
-		t.Setenv(name, "") // The test ends with the first value again, also after Unsetenv.
-	}
-	for _, absent := range []bool{false, true} {
-		if absent {
-			os.Unsetenv("ATLAS_SWITCHES_ON")
-		}
+		endpoint := startEndpoint(t, engine.URL)
 		got, want := productHandler("", "", "", 1), productHandler("", "", "", 1)
-
 		err := applyResearchSettings(&got)
 
-		got.ClientKey, want.ClientKey = nil, nil // Functions are never equal.
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("ATLAS_SWITCHES_ON absent=%v: got %+v, error %v; want %+v", absent, got, err, want)
+		wantWarnings := 1
+		if values[0] == "" {
+			wantWarnings = 0
 		}
-		for _, name := range waitingSwitches {
-			if reflect.ValueOf(got).FieldByName(name).Bool() {
-				t.Errorf("ATLAS_SWITCHES_ON absent=%v: %s is on", absent, name)
+		for _, name := range []string{"ATLAS_CONTEXT_METHOD", "ATLAS_SWITCHES_ON"} {
+			warning := `WARN this setting has no effect setting=` + name
+			if n := strings.Count(endpoint.output(), warning); n != wantWarnings {
+				t.Errorf("values %q: %d warnings for %s, want %d. The output:\n%s", values, n, name, wantWarnings, endpoint.output())
 			}
 		}
-	}
-}
-
-// waitingSwitches are the names that ATLAS_SWITCHES_ON knows.
-var waitingSwitches = []string{"PlanElement"}
-
-func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
-	for _, name := range waitingSwitches {
-		t.Setenv("ATLAS_SWITCHES_ON", " "+name+" ")
-		got, want := productHandler("", "", "", 1), productHandler("", "", "", 1)
-		reflect.ValueOf(&want).Elem().FieldByName(name).SetBool(true)
-
-		err := setSwitchesOn(&got)
-
 		got.ClientKey, want.ClientKey = nil, nil // Functions are never equal.
 		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("ATLAS_SWITCHES_ON=%s: got %+v, error %v; want %+v", name, got, err, want)
-		}
-	}
-}
-
-func TestTheEndpointStartsWithTheseSwitches(t *testing.T) {
-	engine, _ := newFakeEngine(t)
-	for _, settings := range [][]string{
-		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=layer1"},
-		// Without ATLAS_EVIDENCE_CHAIN, the endpoint does not read the wrong address.
-		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=full", "ATLAS_V3_URL=localhost:8070"},
-	} {
-		startEndpoint(t, engine.URL, settings...) // It stops the test when the program does not listen.
-	}
-}
-
-func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
-	const knownSwitches = "known switches are PlanElement"
-	dir := t.TempDir()
-	binary := filepath.Join(dir, "atlas-endpoint")
-	if out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binary, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-	for _, test := range []struct {
-		settings []string
-		want     string
-	}{
-		{[]string{"ATLAS_CONTEXT_METHOD=layer2"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
-		{[]string{"ATLAS_CONTEXT_METHOD=true"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
-		{[]string{"ATLAS_CONTEXT_METHOD=layer1", "ATLAS_EVIDENCE_CHAIN=true"}, "ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true"},
-		{[]string{"ATLAS_SWITCHES_ON=TextGates"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"TextGates\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=PlanElement,,PlanElement"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=planelement"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"planelement\"; ` + knownSwitches},
-		// The code of these switches is only in the tags research/4.0/loop-checks, masking-tuned and short-tool-view.
-		{[]string{"ATLAS_SWITCHES_ON=LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"LoopChecks\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=MaskingTuned"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"MaskingTuned\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=ShortToolView"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"ShortToolView\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=off"}, "PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off"},
-	} {
-		cmd := exec.Command(binary)
-		cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_SERVICE_TOKEN_FILE="+filepath.Join(dir, "absent-token"),
-			"ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT=0")
-		cmd.Env = append(cmd.Env, test.settings...)
-
-		output, err := cmd.CombinedOutput()
-
-		if err == nil || !strings.Contains(string(output), test.want) {
-			t.Errorf("%v: error %v, output\n%s\nwant an error exit with %q", test.settings, err, output, test.want)
+			t.Errorf("values %q: got %+v, error %v; want the product %+v", values, got, err, want)
 		}
 	}
 }

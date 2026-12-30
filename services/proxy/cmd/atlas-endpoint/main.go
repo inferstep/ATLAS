@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -57,6 +56,12 @@ func run() error {
 	}
 	if err := applyResearchSettings(&handler); err != nil {
 		return err
+	}
+	// Old research settings. The code behind them is gone.
+	for _, name := range []string{"ATLAS_CONTEXT_METHOD", "ATLAS_SWITCHES_ON"} {
+		if setting(name, "") != "" {
+			slog.Warn("this setting has no effect", "setting", name)
+		}
 	}
 
 	// Routes.
@@ -130,18 +135,8 @@ func applyResearchSettings(handler *endpoint.ChatCompletions) error {
 		return err
 	}
 	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
-	contextMethod, err := contextMethodSetting(evidenceChain)
-	if err != nil {
-		return err
-	}
-	setContextMethod(handler, contextMethod)
-	if err := setSwitchesOn(handler); err != nil {
-		return err
-	}
-	if handler.PlanElement && contextMethod == "off" {
-		return errors.New("PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off; use layer1 or full")
-	}
-	if evidenceChain { // The repair of the chain uses the V3 service.
+	if evidenceChain {
+		// The repair of the chain uses the V3 service.
 		handler.V3URL, handler.V3Limits, err = serviceSettings()
 		if err != nil {
 			return err
@@ -221,49 +216,6 @@ func evidenceChainSetting() (bool, error) {
 		return false, fmt.Errorf("ATLAS_EVIDENCE_CHAIN must be true or false: %w", err)
 	}
 	return on, nil
-}
-
-// contextMethodSetting reads the research setting of the context method: off, layer1 or full. No measurement has the context
-// method together with the evidence chain, so the endpoint does not start with both.
-func contextMethodSetting(evidenceChain bool) (string, error) {
-	method := setting("ATLAS_CONTEXT_METHOD", "off")
-	switch {
-	case method != "off" && method != "layer1" && method != "full":
-		return "", fmt.Errorf("ATLAS_CONTEXT_METHOD must be off, layer1 or full, not %q", method)
-	case method != "off" && evidenceChain:
-		return "", errors.New("ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true")
-	}
-	return method, nil
-}
-
-// setContextMethod sets the four switches of the context method (#1195). They are off until their gain is measured.
-func setContextMethod(handler *endpoint.ChatCompletions, method string) {
-	handler.CompiledPrompt = method != "off"
-	handler.SessionScope = method != "off"
-	handler.SessionRank = method == "full"
-	handler.SessionRecall = method == "full"
-}
-
-// setSwitchesOn reads the research setting ATLAS_SWITCHES_ON: a comma-separated list of switch names. It turns on each named switch.
-// An unknown or empty name is an error that names the setting and the known switches.
-func setSwitchesOn(handler *endpoint.ChatCompletions) error {
-	switches := map[string]*bool{
-		"PlanElement": &handler.PlanElement,
-	}
-	value := setting("ATLAS_SWITCHES_ON", "")
-	if strings.TrimSpace(value) == "" {
-		return nil
-	}
-	for _, part := range strings.Split(value, ",") {
-		name := strings.TrimSpace(part)
-		field, known := switches[name]
-		if !known {
-			return fmt.Errorf("ATLAS_SWITCHES_ON has the empty or unknown switch %q; known switches are %s",
-				name, strings.Join(slices.Sorted(maps.Keys(switches)), ","))
-		}
-		*field = true
-	}
-	return nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.

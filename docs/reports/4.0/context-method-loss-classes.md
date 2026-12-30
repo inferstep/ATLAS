@@ -340,7 +340,7 @@ The records do not separate a limit of the model from the other explanations. Th
 
 **The author found one repairable gap of `CompiledPrompt`.** The state table gives a row for each file that any task of the session changed.
 The row has the newest action, but it does not say if the current request or an earlier one made this change.
-The place in the code is the function `fileRows` in [compiler.go](../../../services/proxy/internal/compiler/compiler.go). The rows for commands use only the current request, so they do not have this gap.
+The place in the code is the function `fileRows` in [compiler.go](https://github.com/inferstep/ATLAS/blob/research/4.0/compiled-prompt/services/proxy/internal/compiler/compiler.go). The rows for commands use only the current request, so they do not have this gap.
 The records do not show that the gap caused a failure. This page does not repair it. It gets its own work item, for a session that did not read the hidden checks.
 
 The author found no other defect of `CompiledPrompt` or `SessionScope` in the records that were read.

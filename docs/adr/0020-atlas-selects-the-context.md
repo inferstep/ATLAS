@@ -1,6 +1,6 @@
 # ADR 0020: ATLAS selects what the model sees in one turn
 
-Status: Accepted 2026-12. RFC: #1227
+Status: Accepted 2026-12, revised 2026-12. RFC: #1227
 
 ## Context
 The client sends the full transcript with each request. A local model has a small context window,
@@ -56,3 +56,7 @@ covers the levels, the compiler and the stream to the client.
   it. Part 3b, section 3b.11, lists the other open questions.
 - Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
   [Gate G0 report](../reports/p0-5-first-round.md).
+- 2026-12-30: the condition of point 7 was not met, so release 4.0 has masking only. Two rounds with
+  the packet gave No difference ([first](../reports/4.0/integrated-round-context-method-results.md),
+  [second](../reports/4.0/integrated-round-small-parts-results.md)). The tag
+  `research/4.0/compiled-prompt` holds the code of the packet.
