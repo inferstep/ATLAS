@@ -292,6 +292,21 @@ def test_a_changed_work_folder_starts_the_grader_again(tmp_path, change):
     assert again.reused is False
 
 
+def test_an_unchanged_work_folder_with_a_protected_file_starts_the_grader_one_time(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original"}))[0]
+    folder = tmp_path / "ws"
+    G.build_workspace(task, folder)
+
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+    second = G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+
+    assert checks.grader_runs == 1
+    assert second.reused is True
+
+
 def test_a_grader_error_is_not_reused(tmp_path):
     task = S.load_suite(make_suite(tmp_path / "s"))[0]
     folder = make_work_folder(tmp_path / "ws")

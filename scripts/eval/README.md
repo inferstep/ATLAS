@@ -547,7 +547,7 @@ Within `observed` and `grade`, the state follows the whole workspace check.
 The separate `outcome` can show a pass for the obligations due so far.
 `reused` in `observed` and `grade` is true when the copy of the work folder was equal to the last graded copy of the run.
 Then no grader ran for this check: the record has the verdict of that copy, with the label for the messages sent so far.
-Two copies are equal when each path, type, mode, modification time, file content and link target is equal.
+Two copies are equal when each path, type, mode, file content and link target is equal, and the modification time of each file and link.
 A broken check is never reused, and the final work folder always gets a new grader run. Older records do not have `reused`.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.

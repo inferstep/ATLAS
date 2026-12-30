@@ -178,17 +178,20 @@ class RunChecks:
 
 
 def folder_digest(folder: Path) -> str:
-    """The SHA-256 of all that a grader can see in the folder: the path, type, mode and
-    modification time of each entry, the bytes of each file and the target of each link."""
+    """The SHA-256 of the path, type and mode of each entry, the modification time and the bytes
+    of each file, and the modification time and the target of each link."""
     digest = hashlib.sha256()
     for path in [folder, *sorted(folder.rglob("*"))]:
         info = path.lstat()
+        time_ns = info.st_mtime_ns
+        if stat.S_ISDIR(info.st_mode):
+            time_ns = 0  # restore_protected gives the folder of a protected file a new time in each copy
         content = b""
         if stat.S_ISLNK(info.st_mode):
             content = os.fsencode(os.readlink(path))
         elif stat.S_ISREG(info.st_mode):
             content = path.read_bytes()
-        entry = (os.fsencode(path.relative_to(folder)), info.st_mode, info.st_mtime_ns, hashlib.sha256(content).digest())
+        entry = (os.fsencode(path.relative_to(folder)), info.st_mode, time_ns, hashlib.sha256(content).digest())
         digest.update(repr(entry).encode())
     return digest.hexdigest()
 

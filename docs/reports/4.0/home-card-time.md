@@ -88,7 +88,7 @@ A rule in the README now prevents the cut runs: a round starts no run that canno
 ## The change
 
 The relay now compares the copied folder with the last folder that it graded in the same run.
-It compares the paths, types, modes, modification times, contents and link targets, before the grader starts.
+It compares the paths, types, modes, contents and link targets, and the modification times of the files and links, before the grader starts.
 When all are equal, the relay uses the stored grade again and marks it in the request record.
 
 - The label for the messages sent so far is calculated again for each request.
