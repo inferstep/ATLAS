@@ -55,9 +55,7 @@ func TestNoSwitchIsOnWithoutAResearchSetting(t *testing.T) {
 }
 
 // waitingSwitches are the names that ATLAS_SWITCHES_ON knows.
-var waitingSwitches = []string{
-	"ApplyGate", "LoopChecks", "MaskingTuned", "PlanElement", "SessionRowRepair", "SessionRuleGate", "ShortToolView", "SyntaxCheck",
-}
+var waitingSwitches = []string{"LoopChecks", "MaskingTuned", "PlanElement", "ShortToolView"}
 
 func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
 	for _, name := range waitingSwitches {
@@ -76,19 +74,19 @@ func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
 
 func TestTheEndpointStartsWithTheseSwitches(t *testing.T) {
 	engine, _ := newFakeEngine(t)
-	const allButSyntaxCheck = "PlanElement, SessionRuleGate, SessionRowRepair, MaskingTuned, ShortToolView, ApplyGate, LoopChecks"
+	const eachSwitch = "PlanElement, MaskingTuned, ShortToolView, LoopChecks"
 	for _, settings := range [][]string{
 		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=layer1"},
 		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=full"},
-		// Without SyntaxCheck, the endpoint does not read the wrong address.
-		{"ATLAS_SWITCHES_ON=" + allButSyntaxCheck, "ATLAS_CONTEXT_METHOD=full", "ATLAS_V3_URL=localhost:8070"},
+		// Without ATLAS_EVIDENCE_CHAIN, the endpoint does not read the wrong address.
+		{"ATLAS_SWITCHES_ON=" + eachSwitch, "ATLAS_CONTEXT_METHOD=full", "ATLAS_V3_URL=localhost:8070"},
 	} {
 		startEndpoint(t, engine.URL, settings...) // It stops the test when the program does not listen.
 	}
 }
 
 func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
-	const knownSwitches = "known switches are ApplyGate,LoopChecks,MaskingTuned,PlanElement,SessionRowRepair,SessionRuleGate,ShortToolView,SyntaxCheck"
+	const knownSwitches = "known switches are LoopChecks,MaskingTuned,PlanElement,ShortToolView"
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "atlas-endpoint")
 	if out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binary, ".").CombinedOutput(); err != nil {
@@ -102,11 +100,9 @@ func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
 		{[]string{"ATLAS_CONTEXT_METHOD=true"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
 		{[]string{"ATLAS_CONTEXT_METHOD=layer1", "ATLAS_EVIDENCE_CHAIN=true"}, "ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true"},
 		{[]string{"ATLAS_SWITCHES_ON=TextGates"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"TextGates\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=ApplyGate,,LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=applygate"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"applygate\"; ` + knownSwitches},
+		{[]string{"ATLAS_SWITCHES_ON=MaskingTuned,,LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
+		{[]string{"ATLAS_SWITCHES_ON=loopchecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"loopchecks\"; ` + knownSwitches},
 		{[]string{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=off"}, "PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off"},
-		{[]string{"ATLAS_SWITCHES_ON=SyntaxCheck", "ATLAS_V3_URL=localhost:8070"}, "ATLAS_V3_URL must be an http or https address"},
-		{[]string{"ATLAS_SWITCHES_ON=SyntaxCheck", "ATLAS_V3_REPAIRS=two"}, "ATLAS_V3_REPAIRS must be a whole number, 0 or more"},
 	} {
 		cmd := exec.Command(binary)
 		cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_SERVICE_TOKEN_FILE="+filepath.Join(dir, "absent-token"),

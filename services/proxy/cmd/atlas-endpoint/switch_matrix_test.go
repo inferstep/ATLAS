@@ -93,9 +93,8 @@ func TestSwitchesOnPositions(t *testing.T) {
 		t.Error("ShortToolView: the engine got the same requests as with no setting")
 	}
 
-	// engineRequests checks that each request gets a complete stream. No V3 service listens on this address.
-	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full",
-		"ATLAS_V3_URL=http://127.0.0.1:1")
+	// engineRequests checks that each request gets a complete stream.
+	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full")
 }
 
 // engineRequests starts the endpoint program with the settings and sends it the cases. Each case must get a complete stream.

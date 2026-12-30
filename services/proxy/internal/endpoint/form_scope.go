@@ -4,13 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
-	"slices"
 	"strings"
 
-	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
-	"github.com/itigges22/atlas-proxy/internal/toolmap"
 )
 
 // Compare every repair to the original. A rejected attempt cannot authorize a new operation.
@@ -63,29 +60,10 @@ func sameArguments(original, corrected openai.FunctionCall, failure gates.Failur
 		if len(old) != len(kept) {
 			return false
 		}
-	case applyCheck:
-		return sameOutside(original.Name, old, kept, toolmap.OldText, toolmap.NewText)
-	case syntaxCheck:
-		return sameOutside(original.Name, old, kept, toolmap.Content)
 	default:
 		return false
 	}
 	return retainedValues(old, kept, failure)
-}
-
-// A repair of an edit or of a written file can change only the arguments with the given roles. No argument can come or go.
-func sameOutside(tool string, old, kept map[string]json.RawMessage, roles ...toolmap.Role) bool {
-	var changeable []string
-	for _, role := range roles {
-		changeable = append(changeable, profiles.Tools[tool].Arguments[role])
-	}
-	for name, value := range old {
-		other, ok := kept[name]
-		if !ok || (!slices.Contains(changeable, name) && !bytes.Equal(value, other)) {
-			return false
-		}
-	}
-	return len(old) == len(kept)
 }
 
 // A scalar can lose its quotes at the failed field. Keep every other value, including nested arguments, intact.

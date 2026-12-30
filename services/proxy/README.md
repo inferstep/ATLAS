@@ -31,8 +31,8 @@ The endpoint reads these settings from the environment:
 | ATLAS_SAVED_START_FOLDER | empty | The folder with the saved starts. It must be the slot folder of the engine (`--slot-save-path`). Docker Compose sets it to `/run/atlas-slots`. With no folder, there is no saved start. |
 | ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. Its [measured round](../../docs/reports/4.0/integrated-round-evidence-chain.md#results) gave No difference, so it stays off. |
 | ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true`. The round of `layer1` against the product default gave No difference, so the setting stays off ([result](../../docs/reports/4.0/integrated-round-context-method-results.md)). `full` did not run in the round. |
-| ATLAS_SWITCHES_ON | empty | A research setting, not for daily use: a comma-separated list of switches to turn on for a test. The default is empty, so the setting turns on no switch. The eight names are `PlanElement`, `SessionRuleGate`, `SessionRowRepair`, `MaskingTuned`, `ShortToolView`, `ApplyGate`, `SyntaxCheck` and `LoopChecks`. The text below the table describes each switch. Spaces around a name are allowed. An unknown or empty name stops the start. `PlanElement` needs `ATLAS_CONTEXT_METHOD` with `layer1` or `full`: with `off`, the endpoint does not start. |
-| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the two counts below only when `ATLAS_EVIDENCE_CHAIN` is on, or when `ATLAS_SWITCHES_ON` names `SyntaxCheck`. It reads `ATLAS_V3_STAGES_OFF` below only when `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
+| ATLAS_SWITCHES_ON | empty | A research setting, not for daily use: a comma-separated list of switches to turn on for a test. The default is empty, so the setting turns on no switch. The four names are `PlanElement`, `MaskingTuned`, `ShortToolView` and `LoopChecks`. The text below the table describes each switch. Spaces around a name are allowed. An unknown or empty name stops the start. `PlanElement` needs `ATLAS_CONTEXT_METHOD` with `layer1` or `full`: with `off`, the endpoint does not start. |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three V3 settings below only when `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
 | ATLAS_V3_STAGES_OFF | empty | A setting for measurements: a comma-separated list of V3 stage names that go to the V3 service as off. The default is empty, so no stage is off. The two names are `pr_cot` and `refinement`. Spaces around a name are allowed. An unknown or empty name stops the start. |
@@ -115,26 +115,6 @@ When the client sends such pairs at the end of the messages, the endpoint append
 So the model sees the reasoning of a reply that stopped at its output limit.
 When the request with the added text does not fit the mask budget after masking, the endpoint drops the added text.
 The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
-
-The switch `ApplyGate` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test.
-With it on, the endpoint compares each edit of a reply with the text of the file that the messages show.
-When the client cannot apply an edit, the endpoint asks the model one time to correct the old text and the new text.
-When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
-The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
-
-The switch `SyntaxCheck` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, the endpoint sends each code file that a reply writes to the V3 service, which parses it and runs no code.
-When a file does not parse, the endpoint asks the model one time to correct the text of that file. `ApplyGate` and `SyntaxCheck` share this one repair.
-When the repair fails, the client gets the reply unchanged. A file that V3 does not parse is not checked, and that changes nothing.
-The switch needs `FormChecks` and the V3 address (`V3URL`). With `SyntaxCheck` in `ATLAS_SWITCHES_ON`, the endpoint also reads the V3 address and the V3 limits
-([rule and harm replay](../../docs/reports/4.0/apply-gate.md#the-parse-check-of-a-written-file)).
-
-The switch `SessionRuleGate` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, the endpoint reads rules such as "Never change `a.py`." or "Do not run `git push`." in the messages that the user typed.
-When a reply has a tool call against such a rule, the endpoint asks the model one time to select the next step again.
-
-The switch `SessionRowRepair` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, the endpoint finds a write or an edit that defines a Python function or class which the session already wrote to another file.
-It then asks the model one time to select the next step again. `SessionRuleGate` and `SessionRowRepair` share this one repair.
-When the repair fails, or when the model keeps its call, the client gets the reply unchanged. The two checks never block a call.
-Each switch needs `FormChecks` and a client that the profile recognizes ([rules, limits and harm replay](../../docs/reports/4.0/session-gates.md)).
 
 The switch `LoopChecks` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, the endpoint finds a reply that repeats its text or its tool calls,
 and asks the model for another reply. It shares the two repairs of the form checks ([replay](../../docs/reports/4.0/loop-gate-replay.md)).
