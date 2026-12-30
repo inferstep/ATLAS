@@ -350,6 +350,11 @@ If all 15 runs were delivered, the main set would still have at most 36 delivere
 **Second grades.** 45 runs needed a second grade, 29 before the stop and 16 after it. 6 are short, 11 are medium, 20 are long with one message and 8 are session scripts.
 All 45 are valid. The largest write value in their records is 26,708 KiB/s, and the limit is 76,403 KiB/s. No second grade changed the result of a run.
 
+**Effect of the changed second-grade check.** Point 4 of the [amendment](#amendment-of-the-registration-for-the-last-185-runs) changes more than the removal of the left-out candidate and the new counts, so its effect was measured.
+Both versions of the check ran on the same 400 rows, with the same removal and the same places for each group.
+The earlier version finds 43 runs that need a second grade. The amended version finds all 45 that the registered rule requires. The 2 other runs are unverified with both versions.
+All 400 results and both lists are the same. So the change completes the records and has no effect on the result.
+
 **Session scripts.** Of the 50 runs, 46 sent one message and 4 sent two messages. No run sent all of its messages.
 
 ### What the counts show
@@ -993,7 +998,7 @@ These decisions are new in part 5:
 
 ## Not checked
 
-- The calibration missed its target, so no task is selected. The cause of the low delivery is not established (see [What the counts show](#what-the-counts-show)).
+- The script selected 160 main tasks and 12 regression tasks. Neither list is frozen, because only 21 of the 320 runs of the main set are delivered and the target needs at least 64. The cause of the low delivery is not established (see [What the counts show](#what-the-counts-show)).
 - No run of an ATLAS arm on a candidate exists.
 - The tag does not move. A candidate that changes after the freeze needs a new commit, a new tag and its controls again.
 - Some listed files to read are examples or tests that a solver can possibly skip. The count is then higher than the text that a solver must read.
