@@ -810,6 +810,37 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
 ```
 
+## The Aider Polyglot suite
+
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
+A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.
+`SUITE` must be a new folder outside the repository, because the text of an exercise never enters the repository.
+
+Build the image on the grader image. The build needs the network. A new build gives a new image ID, so a round uses one image:
+
+```sh
+docker build --build-arg SANDBOX_IMAGE=phase0-grader:gf551-pinned -t atlas-aider-polyglot:gf1629 scripts/eval/aider-polyglot
+docker image inspect --format '{{.Id}}' atlas-aider-polyglot:gf1629
+```
+
+Build the suite with this image ID, and check the controls. The check needs no network, no model and no graphics card:
+
+```sh
+python3 scripts/eval/aider_polyglot_suite.py CHECKOUT IMAGE_ID SUITE
+python3 scripts/eval/driver.py check SUITE --image phase0-grader:gf551-pinned
+```
+
+Run the smoke test: the first task of each language, in both arms. [Phase 0 runs](#phase-0-runs) tells how to start the engine and the endpoint:
+
+```sh
+python3 scripts/eval/phase0.py SUITE --arm both --seeds 1629 --out OUT --generated-token-budget \
+    --tasks cpp-complex-numbers,go-pig-latin,java-ocr-numbers,javascript-book-store,python-zebra-puzzle,rust-macros \
+    --grader-image phase0-grader:gf551-pinned --client-image phase0-client:2.2.7-ripgrep \
+    --context-tokens 32768 --output-tokens 4096 --engine-url URL --endpoint-url URL --engine-door HOST:PORT
+```
+
+No other run uses the seed 1629.
+
 ## The reader test of the turn verifier on public agent runs
 
 [Registration](../../docs/reports/4.0/verifier-reader-test.md) fixes the data, the readers and the decisions of this test.

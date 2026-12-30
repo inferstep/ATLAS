@@ -1,6 +1,6 @@
 # Public benchmarks for ATLAS against the bare model
 
-Written on 2026-12-30. Each source on this page was read on that day. No benchmark run exists, and this page holds no result of ATLAS.
+Written on 2026-12-30. Each source on this page was read on that day. No scored benchmark run exists, and this page holds no result of ATLAS.
 
 **The choice:**
 
@@ -188,6 +188,49 @@ The later adapter parts apply it, and they record the exact dataset version and 
 If fewer than 40 tasks remain after step 3, the set uses all of them, and the record gives the number.
 Nobody replaces a selected task after a run.
 
+Note of 2026-12-30: step 3 also applies to Aider Polyglot, before any model run. An exercise is removed for one of two reasons:
+
+- Its untouched files pass the grader.
+- Its reference solution fails with no network. A failure that the container image causes is repaired in the image, and it removes no exercise.
+
+The next exercise of the same language in the hash order takes the place of a removed exercise. Thus each language keeps the number in the table.
+
+## The Aider Polyglot set
+
+`scripts/eval/aider_polyglot_suite.py` applies the rule. It takes the exercises from commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`.
+[The README of the harness](../../../scripts/eval/README.md#the-aider-polyglot-suite) gives the commands.
+The set has these 40 exercises, in the hash order:
+
+| Language | Exercises |
+| --- | --- |
+| C++ | complex-numbers, perfect-numbers, gigasecond, binary-search-tree, zebra-puzzle |
+| Go | pig-latin, dominoes, forth, transpose, word-search, connect, beer-song |
+| Java | ocr-numbers, wordy, protein-translation, phone-number, twelve-days, circular-buffer, zebra-puzzle, all-your-base |
+| JavaScript | book-store, go-counting, killer-sudoku-helper, alphametics, palindrome-products, poker, sum-of-multiples, space-age, grade-school |
+| Python | zebra-puzzle, food-chain, phone-number, grep, wordy, forth |
+| Rust | macros, say, scale-generator, bowling, dot-dsl |
+
+The control check removed two exercises:
+
+| Removed | Reason | Next exercise |
+| --- | --- | --- |
+| go/counter | The untouched files pass, because the test file has no test. The build of the reference fails. | go/beer-song |
+| javascript/ledger | The untouched files pass, because the exercise asks for a refactoring. | javascript/grade-school |
+
+- **Image.** Each task uses `sha256:a9edf332aaca02df5722d51eab9d16979f14e77621503907d298ff98df85a639`. `scripts/eval/aider-polyglot/Dockerfile` builds it.
+- **Suite.** The SHA-256 of `suite.json` is `62e099addd169ab6c4f5cd70e98bc3150b88529addc3494eaa7dcb7bb80b517d`. Two builds gave the same file.
+- **Controls.** For all 40 exercises, the reference solution passes and the untouched files fail, with no network.
+- **Tests.** The grader enables each test that the Java and JavaScript exercises disable. One of them, in javascript/palindrome-products, is a slow test that Exercism does not run on its own server. The reference solution passes it.
+- **Names that the session cannot see.** In 6 exercises, the hidden tests use names that the instructions and the start files do not give: the five C++ exercises and rust/dot-dsl. The official method shows the test output before its second try. This set has no second try, so a correct program with other names fails. The probe must take this into account.
+
+The smoke test ran on 2026-12-30: the first exercise of each language, in both arms, with the seed 1629. The probe and the full round must not use this seed.
+The endpoint was built from commit `edc94c48`. These 12 runs show only that the parts work. They measure no quality, and nobody changes ATLAS or a limit because of them.
+
+- **Client.** It started in all 12 runs, in the image of the task. Each run made at least 4 model calls.
+- **Limits.** Each row names the task image, 36 model calls and 13,000 generated tokens.
+- **Grader.** The hidden tests ran on the final files of all 12 runs, and each run got a pass or a failure. There was no grader error.
+- **One run without a final grade.** In 11 rows, the final grade is a pass or a failure. In one row, a Python run of the bare arm, it is `unverified` with the status `infra_error`. Three replies in a row reached the limit of 4,096 output tokens, and the client then stops with an error. The hidden tests failed on the files of this run. This is a known stop of the client and not a fault of the adapter, so the run was not repeated.
+
 ## Rule for the probe
 
 The full round starts with a probe. The bare arm runs the 40 tasks of each set one time, with a seed that the full round does not use.
@@ -281,7 +324,9 @@ A median is not a mean, so the real total can be higher.
 
 ## Work that follows
 
-The benchmarks do not run with our client yet. Three changes of the test harness come first:
+Note of 2026-12-30: the three changes of the test harness are done. [The Aider Polyglot set](#the-aider-polyglot-set) has its adapter and its smoke test.
+
+When this page was written, the benchmarks did not run with our client. Three changes of the test harness came first:
 
 - [#269](https://github.com/inferstep/ATLAS/issues/269): run the client and the grader in the container that the task supplies.
 - [#270](https://github.com/inferstep/ATLAS/issues/270): one limit for each set, the same for both arms.
