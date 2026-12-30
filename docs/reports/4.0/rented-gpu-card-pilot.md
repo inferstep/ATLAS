@@ -183,3 +183,18 @@ It then gives no speed of the RTX 5070 Ti. The RTX 5060 Ti stays the card for re
 - The two machines have different host processors. The part of the wall time without the engine depends on them.
 - In the stored round, runs of two other arms were between the `level1` runs. In this pilot, the `level1` runs follow each other.
 - The recorded requests of the list and the work folders go to a rented host. The data is deleted before the machine is destroyed.
+
+## Amendment of 2026-12-30: the other cards on offer
+
+The project owner ordered this addition after the start of the rental and before the first result. It changes no rule above and no call of the pilot.
+
+- The page compares the other cards on offer at the time of the pilot in each case, also when the RTX 5070 Ti is clearly better.
+  A later rental then has a second choice when no RTX 5070 Ti is free.
+- An offer of another card must obey the offer rules above, but not the card and the price limit. The card has 16 GB or more.
+- The comparison gives the valid runs for each dollar, the speed and the total time of the 24 tasks. A value without our measurement has the mark "estimate".
+- The estimate of the speed ratio is 1 / (0.114 + 0.886 × 448 / B). B is the published memory bandwidth of the card in GB/s.
+  The RTX 5060 Ti has 448 GB/s, and its engine worked in 88.6 percent of the wall time.
+  The estimate changes only the engine part of the time. It is rough, because the prompt speed also depends on the processor of the card.
+- The page also gives this estimate for the RTX 5070 Ti (896 GB/s) beside its measurement. The difference shows how good the estimate is.
+- The search does not continue after its registered 72 hours. When it gives no measurement, the page says what is known.
+  The best other card then gets its own pilot, with its own registration before its rental.
