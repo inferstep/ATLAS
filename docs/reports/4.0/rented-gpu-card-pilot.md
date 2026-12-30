@@ -254,7 +254,7 @@ The home server checked the suite with the hidden tests, and it used the registe
 | **Valid runs for each dollar, by the decision rule** | **101.4** | **66.9** | Calculated |
 | Prompt tokens for each second, one stream | 3,042 | 1,535 | Speed command |
 | Generated tokens for each second, one stream | 83.2 | 45.2 | Speed command |
-| Generated tokens for each second in total, two streams | 140.6 | 75.6 | Speed command |
+| Generated tokens for each second in total, two streams | 134.3 | 75.6 | Speed command, with the [corrected formula](multi-call-cost.md#the-changes-of-the-method) |
 | Mean use of the card in the rental | 62 % | 70 % | Ledger |
 | Idle time | 37 of 138 minutes | 1,172 of 4,866 minutes | Ledger |
 | Setup time | 30.5 minutes | 63 minutes | Ledger and setup log |
@@ -306,7 +306,7 @@ The lists also had offers of the RTX 4000 Ada, RTX A4000, L40, L40S, RTX 6000 Ad
 
 - The estimate for the RTX 5070 Ti is a ratio of 1.80. The measured ratios are 1.68 and 1.85, so the estimate was near for this card. It can be worse for a card of another generation.
 - The low prices of the RTX 5080 and the RTX 3090 were single offers, and each one was in only one of the two lists.
-  At the median price of each list, the estimates are 64 and 63 for the RTX 5080, and 61 and 60 for the RTX 3090.
+  At the median price of each list, the estimates are 64 and 63 for the RTX 5080, and 62 and 60 for the RTX 3090.
 
 ### The recommendation
 
