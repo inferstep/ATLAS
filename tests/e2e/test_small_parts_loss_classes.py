@@ -88,6 +88,8 @@ def test_answered_turns_skips_plan_element_and_refused_calls():
     assert turns[0].messages == [("user", "Go.", [])]
     assert splc.is_plan_call(plan_call)
     assert not splc.is_plan_call(main_call)
+    assert not splc.is_plan_call({"body": {"tool_choice": "none", "messages": []}})
+    assert not splc.is_plan_call({"body": {"tool_choice": "none", "messages": None}})
 
 
 def test_read_run_excludes_refused_engine_calls_and_cleans_commands_for_measure():

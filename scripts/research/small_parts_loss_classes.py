@@ -130,8 +130,8 @@ def is_plan_call(record):
     body = record.get("body") or {}
     if body.get("tool_choice") != "none":
         return False
-    messages = body.get("messages") or []
-    return bool(messages) and result_text(messages[-1]).startswith(PLAN_QUESTION_START)
+    last_message = next(reversed(body.get("messages") or ()), None)
+    return last_message is not None and result_text(last_message).startswith(PLAN_QUESTION_START)
 
 
 def answered_turns(records):

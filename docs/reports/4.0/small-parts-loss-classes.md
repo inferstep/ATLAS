@@ -168,18 +168,19 @@ The script verified all published totals and matched each one with no difference
 | First count (initial run with log `kept_steps` upper limit) | 2026-12-30, 09:29:34 to 09:33:20 UTC |
 | `TestSmallPartsReplay` on the 236 `integrated` runs (CPU) | 2026-12-30, 09:49:22 to 10:05:08 UTC (932.1 s, 236 of 236 passed) |
 | Initial two runs with `--integrated-replay` (original script) | 2026-12-30, 10:05:20 to 10:09:11 UTC and 10:09:11 to 10:12:58 UTC (output SHA-256 `cdf0ab67a172299d8d349e65c9b26b426e77c833d23735fdd740af6101eb914b`) |
-| Final two runs with `--integrated-replay` (corrected script) | 2026-12-30, 10:43:14 to 10:46:57 UTC and 10:46:57 to 10:50:24 UTC |
+| Final two runs with `--integrated-replay` (corrected script) | 2026-12-30, 11:06:18 to 11:09:49 UTC and 11:09:49 to 11:13:07 UTC |
 | Original SHA-256 of `scripts/research/small_parts_loss_classes.py` | `8e38a9070ac8c11eec02d4084fb7215dde3d0c7f228aebbe59f58a8c9ded30d9` |
-| Corrected SHA-256 of `scripts/research/small_parts_loss_classes.py` | `a2aece3b16f85142deca5c37892d75b0aa502941f99f386157b4ef1ddb96deb4` |
+| Corrected SHA-256 of `scripts/research/small_parts_loss_classes.py` | `886d9186d8f4b73c9761cb0cc34901789e92a1ae50f80a19da42dc501189684b` |
 | SHA-256 of the corrected script output, equal in both final runs | `afe36136f2d0e815d0893d23ebb98bf5ec5f6b9d270bb483fbb3e7afa5d8c310` |
 | SHA-256 of `integrated-small-parts.jsonl` (private replay output) | `587c8f1bcf026e6097c22de534ab74a9e91699950b5f5be913ea1b9f9254ac10` |
 
-**Later corrections after the rules commit (review of GF-1523).** No rule, outcome, loss class or Rule B result changed. Four corrections were made after review:
+**Later corrections after the rules commit (review and CI checks of GF-1523).** No rule, outcome, loss class or Rule B result changed. Five corrections were made:
 
 1. **Admitted engine calls only.** The original script counted all `engine_call` records, which included 60 requests refused by the relay at the token limit (24 in `level1`, 36 in `integrated`). The corrected script counts only records with a relay `"call"` number (matching `phase0_relay.py`), skips refused records in `answered_turns` and prints the refusal count separately.
 2. **Command cleaning before `measure`.** The original script ran `remove_variables` only on an unused command count after `measure` had already read the records. The corrected script applies `remove_variables` to a copy before `measure` and `loss_class` analyze commands, while keeping the original messages for comparing model inputs. No delivery total or loss class changed.
 3. **Turn index of first differences.** The corrected script prints the turn index of each `reply to an equal input` pair (227 on turn 0, 5 on turn 1 and 1 on turn 2 across all 233 pairs; 38 on turn 0 and 3 on turn 1 across the 41 changed pairs).
 4. **Power calculation for the follow-up test.** Repeating the registration's `power4.py` allocation on the round's `level1` distribution gave 0.445 (below 0.50) for a +5-point gain in the gain-and-loss case, so no follow-up round is proposed at this cost.
+5. **Safe last-message lookup in `is_plan_call`.** Replaced `messages[-1]` with `next(reversed(body.get("messages") or ()), None)` to fix SonarCloud finding `pythonbugs:S6466`; the script output did not change.
 
 **How `MaskingTuned` was found in View 1.** `TestSmallPartsReplay` ran on the 236 counted `integrated` runs on the processor of the development server, with the CPU tokenizer and the V3 parse service.
 It passed on all 236 runs with zero faults and found `masking_tuned_full > 0` in **76 runs** (105 requests changed; 1 request with a packet).
