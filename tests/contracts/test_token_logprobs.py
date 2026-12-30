@@ -8,11 +8,11 @@ It reads the source of the three runtime trees and finds:
 - a name with "logprob" in it: a reader such as `.logprobs` or
   `_parse_logprobs(...)`, or an opt-in such as `want_logprobs=True`;
 - a positional opt-in: `chat_completion` with a ninth argument
-  (`want_logprobs`), or `CandidateInfo` with a fourth argument (`logprobs`).
+  (`want_logprobs`).
 Comments and docstrings are not code, so the check does not read them.
 
-Two dormant definitions stay: the optional helper `chat_completion` with its
-parser `_parse_logprobs`, and the unused field `CandidateInfo.logprobs`.
+One dormant definition stays: the optional helper `chat_completion` with its
+parser `_parse_logprobs`.
 tests/v3-service/stages/test_llm_chat_completion.py checks that the helper asks
 for no scores by default. When runtime code starts to use the definitions, row 13
 of the failure table and its event `verifier_off` come back (ADR 0028).
@@ -62,8 +62,7 @@ def uses_scores(node):
         return is_score_name(node.arg)
     if isinstance(node, ast.Call):
         called = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
-        return (called == "chat_completion" and len(node.args) >= 9) or (
-            called == "CandidateInfo" and len(node.args) >= 4)
+        return called == "chat_completion" and len(node.args) >= 9
     return False
 
 
@@ -128,10 +127,9 @@ body["logprobs"] = True
 reply = chat_completion(url, want_logprobs=True)
 scores = candidate.logprobs
 reply = chat_completion(url, None, "system", None, 0.0, 100, None, False, True)
-info = CandidateInfo(0, "code", True, [0.5])
 '''
     assert python_score_code("example.py", python) == [
-        "example.py:4", "example.py:5", "example.py:6", "example.py:7", "example.py:8"]
+        "example.py:4", "example.py:5", "example.py:6", "example.py:7"]
 
     # Only the dormant definition itself is skipped, not the rest of its file.
     helper = '''

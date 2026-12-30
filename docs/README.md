@@ -63,7 +63,7 @@ Task-oriented index for everything under `docs/`. The
 ### Understand how it works
 
 - [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the services of release 4.0: the
-  endpoint, the engine and the V3 pipeline.
+  endpoint, the engine and the V3 service.
 - [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
@@ -130,9 +130,9 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 - **Endpoint** — the Go server with the OpenAI Chat Completions interface
   between a coding client and the model. The client runs the tools
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0013](adr/0013-atlas-is-an-endpoint.md)).
-- **V3 pipeline / inner layer** — a research service that repairs a code file
-  after a failed test, and checks the repair with a parse check. No chat
-  request of release 4.0 uses it ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
+- **V3 service** — a service that makes a step-by-step plan and checks code
+  with a parser. No chat request of release 4.0 uses it
+  ([ARCHITECTURE.md](reference/ARCHITECTURE.md#4-v3-service)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Tool-call grammar and form check** — llama-server builds a grammar from

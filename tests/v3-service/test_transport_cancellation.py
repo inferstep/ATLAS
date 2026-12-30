@@ -456,7 +456,7 @@ def test_cancel_after_the_final_chunk_before_cleanup(upstream):
 
 
 def test_a_second_scope_survives_the_first_being_cancelled(upstream):
-    """Stands in for repair/refinement running beside a cancelled generation."""
+    """Two model calls run side by side, and a client cancels only the first one."""
     Upstream.chunks = 30
     Upstream.chunk_gap = 0.05
     doomed, repair = adapters.CancelScope("gen"), adapters.CancelScope("repair")

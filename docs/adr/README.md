@@ -65,7 +65,7 @@ work separately.
 | [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Accepted, revised 2026-12 |
 | [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted, revised 2026-12 |
 | [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Accepted, revised 2026-12 |
-| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted, narrowed by 0026, 0030 and 0031 |
+| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted, narrowed by 0026, 0030, 0031 and 0032 |
 | [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Accepted |
 | [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Accepted |
 | [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Accepted, revised 2026-12 |
@@ -74,9 +74,10 @@ work separately.
 | [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Accepted |
 | [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted, revised 2026-12, narrowed by 0027 |
 | [0025](0025-the-proxy-checks-tool-arguments-with-jsonschema.md) | The proxy checks tool arguments with santhosh-tekuri/jsonschema | Accepted |
-| [0026](0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Accepted, revised 2026-12 |
+| [0026](0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Accepted, revised 2026-12, narrowed by 0032 |
 | [0027](0027-prospective-mechanism-elimination-rules.md) | Prospective mechanism elimination and integrated testing rules | Accepted |
 | [0028](0028-runtime-token-scores.md) | The runtime asks for no token scores | Accepted |
 | [0029](0029-the-harness-of-an-extension.md) | Both editor extensions use one harness program, in Go | Accepted, revised 2026-12 |
-| [0030](0030-the-candidate-step-leaves-release-4-0.md) | The candidate step leaves release 4.0 | Accepted, narrowed by 0031 |
-| [0031](0031-the-evidence-chain-leaves-release-4-0.md) | The evidence chain leaves release 4.0 | Accepted |
+| [0030](0030-the-candidate-step-leaves-release-4-0.md) | The candidate step leaves release 4.0 | Accepted, narrowed by 0031 and 0032 |
+| [0031](0031-the-evidence-chain-leaves-release-4-0.md) | The evidence chain leaves release 4.0 | Accepted, narrowed by 0032 |
+| [0032](0032-the-repair-stages-leave-release-4-0.md) | The two repair stages leave release 4.0 | Accepted |

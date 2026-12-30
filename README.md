@@ -77,9 +77,7 @@
    - Session slots - each session keeps an engine slot of its own
    - Release 3.x also ran atlas-proxy, a Go agent loop, and a sandbox that ran the code of the model. Release 4.0 removes them ([ADR 0015](docs/adr/0015-the-agent-loop-is-deleted.md), [ADR 0026](docs/adr/0026-atlas-runs-no-code-of-the-model.md)).
 
-3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - a research service that repairs a code change after a failed test. No chat request of release 4.0 uses it ([ADR 0031](docs/adr/0031-the-evidence-chain-leaves-release-4-0.md)).
-   - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs the code change from the error output of a failed check
-   - [Refinement Loops](docs/reference/ARCHITECTURE.md#pipeline-flow) - check and correct, then repeat
+3. **[V3 service](docs/reference/ARCHITECTURE.md#4-v3-service)** - a service that makes a step-by-step plan and checks code with a parser. No chat request of release 4.0 uses it ([ADR 0031](docs/adr/0031-the-evidence-chain-leaves-release-4-0.md)). Its repair stages left release 4.0 ([ADR 0032](docs/adr/0032-the-repair-stages-leave-release-4-0.md)).
 
 4. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
    - GPU-accelerated quantized inference (Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal (macOS hybrid), and Vulkan; Intel SYCL on the roadmap

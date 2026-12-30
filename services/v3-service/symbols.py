@@ -1,15 +1,13 @@
 """Tree-sitter structural tooling: friendly-selector structural edits, symbol
 indexing, direct-call resolution (structural_score), embedded-script syntax
-checking, traceback frame parsing, and cyclomatic complexity.
+checking, and cyclomatic complexity.
 
 This file holds the entry points that other code imports. Their helpers are
 in grammars.py (the grammars and the selector queries), edit_checks.py (the
 checks that refuse an edit) and embedded_script.py (the JavaScript and CSS
 inside HTML)."""
 
-import ast
 import contextlib
-import re
 from typing import Optional
 
 import node_splice
@@ -164,13 +162,13 @@ def symbol_index(file_map: dict, candidate_symbols: list, max_snippets: int = 3,
     return {"matched": matched, "skipped": skipped}
 
 
-# GH #39 point 1: structural verification of V3 candidates.
+# GH #39 point 1: structural verification of generated code.
 #
-# Sandbox tests whether code RUNS; structural verification tests whether
-# the candidate's calls actually resolve. The two answer different
-# questions — sandbox can pass for code with try/except ImportError
+# A test shows whether code RUNS; structural verification shows whether
+# its calls actually resolve. The two answer different
+# questions — a test can pass for code with try/except ImportError
 # fallbacks, lazy imports, or dead branches that never execute the
-# unresolved call. Tree-sitter sees what sandbox can't.
+# unresolved call. Tree-sitter sees what a test can't.
 #
 # v1 supports Python only. Direct-identifier calls only (skips method
 # calls like `obj.foo()` and chained calls — they'd need import-graph
@@ -486,36 +484,6 @@ def structural_score(project_symbols, candidate_code: str,
         "n_local_defs": len(local_defs),
         "n_imports": len(imports),
     }
-
-
-# GH #39 point 3: Phase 3 repair with call-graph context.
-#
-# When all candidates fail sandbox and we drop to PR-CoT / refinement,
-# the repair model gets `error` (raw stderr) + `code` (the failing
-# candidate). It has to guess from the traceback alone what the
-# failing function does inside the project. This module contributes the
-# traceback parse (which function failed); the context block itself is
-# built by graph.repair_context.
-
-# Python traceback frame: `File "path", line N, in funcname`
-_TRACEBACK_FRAME_RE = re.compile(r'File "[^"]+", line \d+, in (\S+)')
-
-
-def _failing_function_from_stderr(stderr: str):
-    """Return the deepest function name in a Python traceback, or None
-    if stderr doesn't look like a traceback. The deepest frame is the
-    one nearest the actual error; earlier frames are callers."""
-    if not stderr:
-        return None
-    matches = _TRACEBACK_FRAME_RE.findall(stderr)
-    if not matches:
-        return None
-    # Filter sentinels — `<module>`, `<lambda>`, `<genexpr>` aren't
-    # callable names we can look up. Walk back until we find one.
-    for name in reversed(matches):
-        if not name.startswith("<"):
-            return name
-    return None
 
 
 def cyclomatic_complexity(path: str, source_text: str) -> dict:
@@ -882,119 +850,6 @@ def _named_on_another_line(name: str, lines: list, def_line: int) -> bool:
     """Whether name appears on any line but its own def line, the loose
     test orphaned_new_symbols takes for a reference."""
     return any(name in line for i, line in enumerate(lines) if i != def_line)
-
-
-def _python_top_level_bindings(text: str):
-    """What a Python module binds at its top level, and how.
-
-    {name: "def" | "class" | "assign" | "import:<module>"}, read from the
-    statements directly in the module body. A name bound inside an `if`,
-    `try` or `with` is not read, so neither is the `if __name__ ==
-    "__main__":` block: its names exist only when the file runs as a script.
-    None when the text does not parse.
-    """
-    try:
-        tree = ast.parse(text.removeprefix("\ufeff"))
-    except (SyntaxError, ValueError):
-        return None
-    out = {}
-    for statement in tree.body:
-        out.update(_statement_bindings(statement))
-    return out
-
-
-def _statement_bindings(node) -> dict:
-    """What one top-level statement binds, in the form of
-    _python_top_level_bindings. Empty for a statement that binds no name."""
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return {node.name: "def"}
-    if isinstance(node, ast.ClassDef):
-        return {node.name: "class"}
-    if isinstance(node, ast.Assign):
-        return _assigned_names(node.targets)
-    if isinstance(node, ast.AnnAssign) and node.value is not None:
-        return _assigned_names([node.target])
-    if isinstance(node, ast.ImportFrom):
-        module = "." * node.level + (node.module or "")
-        return {alias.asname or alias.name: "import:" + module
-                for alias in node.names if alias.name != "*"}
-    if isinstance(node, ast.Import):
-        # `import pkg.util` binds `pkg`, and what it imports is
-        # pkg.util: the module is what says where the name comes from.
-        return {alias.asname or alias.name.split(".")[0]: "import:" + alias.name
-                for alias in node.names}
-    return {}
-
-
-def _assigned_names(targets: list) -> dict:
-    """{name: "assign"} for each bare name that the targets of an assignment
-    store. `a[0] = 1` and `a.b = 1` store no bare name."""
-    return {n.id: "assign"
-            for target in targets
-            for n in ast.walk(target)
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-
-
-def _project_module_names(project_files) -> set:
-    """The import names the project's own Python files answer to.
-
-    `pkg/util.py` answers to `pkg.util` and, for a relative or path-rooted
-    import, to `util`.
-    """
-    names = set()
-    for path in project_files or ():
-        p = re.sub(r"^(?:\./)+", "", str(path).replace("\\", "/"))
-        if not p.endswith(".py"):
-            continue
-        dotted = p[:-3].replace("/", ".")
-        if dotted.endswith(".__init__"):
-            dotted = dotted[:-len(".__init__")]
-        names.add(dotted)
-        names.add(dotted.rsplit(".", 1)[-1])
-    return names
-
-
-def dropped_top_level_names(incumbent_text: str, candidate_text: str,
-                            path: str, project_files=()) -> list:
-    """The file's top-level names a replacement no longer binds.
-
-    The role check (#259). A file's top-level names are how the rest of the
-    project uses it: other files import them, a test runner collects them, a
-    caller reads its constants. A replacement that drops one has changed what
-    the file is, whatever else it gets right. Observed: V3's winner for
-    test_stats.py was a module of median() implementations, test_mean and
-    test_median were gone, and running the file tested nothing; another
-    winner renamed store.py's FILE_PATH.
-
-    A name the file imports from ANOTHER PROJECT FILE is part of that role
-    too -- it is how a test or a script uses the code it exists for -- so it
-    must still be imported from the same module. Defining it locally instead
-    is the replacement no longer using that file. Names imported from outside
-    the project (the standard library, a package) may come and go.
-
-    Returns ["test_mean", "mean (imported from stats)", ...], sorted. Empty
-    when either side does not parse (the syntax check owns that) or the file
-    is not Python: this reads Python modules only.
-    """
-    if not str(path or "").lower().endswith((".py", ".pyw", ".pyi")):
-        return []
-    before = _python_top_level_bindings(incumbent_text or "")
-    after = _python_top_level_bindings(candidate_text or "")
-    if before is None or after is None:
-        return []
-    project = _project_module_names(project_files)
-    dropped = []
-    for name, kind in before.items():
-        if kind.startswith("import:"):
-            module = kind[len("import:"):]
-            bare = module.lstrip(".")
-            if bare not in project and bare.rsplit(".", 1)[-1] not in project:
-                continue
-            if after.get(name) != kind:
-                dropped.append(f"{name} (imported from {module})")
-        elif name not in after:
-            dropped.append(name)
-    return sorted(dropped)
 
 
 def embedded_script_check(path: str, source_text: str, previous_text: str = "") -> dict:

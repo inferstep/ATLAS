@@ -75,9 +75,7 @@
    - 格式检查 - 检查模型工具调用的格式，并尝试修复无效的调用
    - 掩码 - 把旧工具结果的正文替换为一行，再把请求发给引擎。客户端和会话存储保留完整历史
 
-3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 研究用的服务，在测试失败后修复代码修改。4.0 版本的聊天请求不使用它（[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)）。
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据失败检查的错误输出修复代码修改
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
+3. **[V3 服务](../../reference/ARCHITECTURE.md#4-v3-service)** - 制定分步计划并用解析器检查代码的服务。4.0 版本的聊天请求不使用它（[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)）。修复阶段已从 4.0 版本中删除（[ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)）。
 
 4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
    - GPU 加速的量化推理 (Q6_K / Q4_K_M) - NVIDIA CUDA、AMD ROCm、Apple Metal（macOS 混合方案）和 Vulkan；Intel SYCL 在路线图上

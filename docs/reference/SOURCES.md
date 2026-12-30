@@ -33,7 +33,9 @@ The premise behind ATLAS: scaling inference compute on a frozen model can match 
 - **Aytes et al., 2025.** *Sketch-of-Thought: Efficient LLM Reasoning with Adaptive Cognitive-Inspired Sketching.* EMNLP 2025, arXiv [2503.05179](https://arxiv.org/abs/2503.05179). Informed the compressed reasoning prompts of the thinking tiers.
 - **Li et al. (UC Berkeley), 2025.** *S\*: Test Time Scaling for Code Generation via Distinguishing Inputs.* arXiv [2502.14382](https://arxiv.org/abs/2502.14382). The source of the S\* selection of a candidate (it replaced the V2 Best-of-K approach).
 
-### V3 Pipeline — Phase 3 (Verified Iterative Refinement, shipped)
+### V3 repair stages (removed)
+
+[ADR 0032](../adr/0032-the-repair-stages-leave-release-4-0.md) removed PR-CoT repair and the Refinement Loop. Release 4.0 has no component for these papers. The tags `research/4.0/pr-cot` and `research/4.0/refinement` hold the code.
 
 - **Chen et al., 2022.** *CodeT: Code Generation with Generated Tests.* [ICLR 2023](https://openreview.net/forum?id=ktrw68Cmu9c). Blueprint for self-generated test harnesses in PR-CoT repair.
 - **Zhang et al., 2023.** *Self-Edit: Fault-Aware Code Editor for Code Generation.* arXiv [2305.04087](https://arxiv.org/abs/2305.04087). Execution feedback loop — informs the refinement phase.

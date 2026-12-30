@@ -1,6 +1,6 @@
 # ADR 0031: The evidence chain leaves release 4.0
 
-Status: Accepted 2026-12. RFC: #1988
+Status: Accepted 2026-12, narrowed by 0032 (2026-12). RFC: #1988
 
 ## Context
 The evidence chain is a part of the endpoint with one setting, `ATLAS_EVIDENCE_CHAIN`. It was off by default.

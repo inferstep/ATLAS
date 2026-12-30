@@ -135,7 +135,7 @@ def make_event(type: str, stage: str, payload: Optional[Dict[str, Any]] = None,
 # ---------------------------------------------------------------------------
 
 # v3-service legacy frames are {stage, detail} plus an optional "data" key
-# when structured data rides along (services/v3-service/stage_telemetry.py emit()).
+# when structured data rides along.
 _LEGACY_KEYS = {"stage", "detail", "data"}
 
 
