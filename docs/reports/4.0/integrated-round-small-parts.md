@@ -959,3 +959,4 @@ This text was public on [issue #1199](https://github.com/inferstep/ATLAS/issues/
 ## Results
 
 The [results page](integrated-round-small-parts-results.md) gives the outcome of the round.
+The [search for parts that offset each other](small-parts-loss-classes.md) reports the post-round search on the stored records.
