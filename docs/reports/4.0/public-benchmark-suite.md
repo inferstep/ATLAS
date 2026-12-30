@@ -1,0 +1,315 @@
+# Public benchmarks for ATLAS against the bare model
+
+Written on 2026-12-30. Each source on this page was read on that day. No benchmark run exists, and this page holds no result of ATLAS.
+
+**The choice:**
+
+1. **Main set:** 40 tasks of Terminal-Bench 2.1.
+2. **Second set:** 40 exercises of Aider Polyglot.
+3. **Smoke test only:** Terminal-Bench 4.1. The client runs in both arms, but there is no scored round for the present model.
+4. **Reserve:** SWE-bench Verified Mini. It replaces a set when the bare model is outside the target range in the probe.
+
+The full round has 480 runs. It needs about 72 hours of one graphics card, and the probe before it needs about 12 hours.
+The sets run only after a probe of the bare model shows that they can measure a gain.
+
+This page cites the ATLAS 4.0 plan by part and section only. The plan is not in the repository.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| AA | Artificial Analysis, a company that measures models and publishes the results |
+| Bare arm (arm A) | The OpenCode client sends its requests directly to the model server |
+| ATLAS arm (arm B) | The same client sends its requests to ATLAS, and ATLAS uses the same model server |
+| Client | The program that gives the model its tools and runs the tool calls. A benchmark source can call it a harness or an agent |
+| Run | One task, one arm and one seed |
+| Seed | The start number of the random choices of the model server |
+| Delivered | The hidden tests of the task pass after the run |
+| pass@1 | The part of the attempts that pass, with one attempt counted at a time |
+| Judge | A model that grades an answer against a list of criteria |
+| Probe | A short round of the bare arm, before the full round |
+| GPU | Graphics card |
+| GPU hour | One hour of one graphics card |
+| LLM | Large language model |
+
+## Method of Artificial Analysis
+
+AA has two indexes that contain coding benchmarks:
+
+| Index | Version | Coding benchmarks and weight | Source |
+| --- | --- | --- | --- |
+| AA Intelligence Index | 5.1.1 | FrontierCode-AA 2.0: 15 %. Terminal-Bench 4.1: 10 %. | [Method page](https://artificialanalysis.ai/methodology/intelligence-benchmarking), read on 2026-12-30 |
+| AA Coding Agent Index | 2.1 | FrontierCode-AA 2.0, Terminal-Bench 4.1 and SWE-Atlas-QnA-AA: equal weight | [Method page](https://artificialanalysis.ai/methodology/coding-agents-benchmarking), read on 2026-12-30 |
+
+The Intelligence Index measures a model with a fixed client. The Coding Agent Index measures a client together with a model.
+
+| Property | Terminal-Bench 4.1 in the Intelligence Index | FrontierCode-AA 2.0 in the Intelligence Index |
+| --- | --- | --- |
+| Tasks | 66 | 132 |
+| Repeats | 3 | 3 |
+| Weight | 10 % | 15 % |
+| Scoring rule | pass@1. A task passes only if each test passes. A grader that exceeds its time limit is a failure. | A failed blocking check or a mark of the integrity scanner gives 0. Other attempts get a weighted score. The index uses the mean of the tasks. |
+| Client | mini-swe-agent 3.1.0. It replaces old history with a summary at 90 % of the context window. | Stirrup, the client of AA |
+| Step limit | 500 steps | 500 turns |
+| Time limit | The limit of the task. Each of the 66 task files gives 8 hours. | There is a limit, but the page does not give the value. |
+| Network rule | The page of the Intelligence Index gives no rule. The page of the Coding Agent Index permits normal use, such as package installation. | The page of the Intelligence Index gives no rule. The page of the Coding Agent Index says that the clients have internet access. |
+| Judge | None for the score. The Coding Agent Index also uses an LLM judge to find reward hacking. | GPT-6 Luna (medium) for the criteria |
+
+General settings of the Intelligence Index:
+
+- The temperature is 0.6 for a reasoning model, if the maker of the model does not recommend a different value.
+- The output limit of a reasoning model is the maximum that its maker permits.
+
+AA used Terminal-Bench 2.1 before Terminal-Bench 4.0 and 4.1. The method page keeps the old settings:
+89 tasks, 3 repeats, pass@1, the Terminus 2 client and at most 250 episodes. The time limit is 7,200 seconds, or the limit of the task if that is longer.
+
+### Names and versions in the order
+
+| Name in the order | Official source | Result |
+| --- | --- | --- |
+| AA Intelligence Index, newest version | [Method page](https://artificialanalysis.ai/methodology/intelligence-benchmarking) | The newest version is 5.1.1. |
+| Terminal-Bench 4.1 | [Release 4.1.0](https://github.com/harbor-framework/terminal-bench/releases/tag/v4.1.0) and [announcement](https://www.tbench.ai/news/terminal-bench-4-1) | The name and the version agree. The release tag is of 2026-11-03. The announcement is of 2026-11-09. |
+| FrontierCode-AA 2.0 | [AA method page](https://artificialanalysis.ai/methodology/intelligence-benchmarking) and [announcement of FrontierCode 2.0](https://cognition.com/blog/frontier-code-2.0) | The name and the version agree. FrontierCode-AA 2.0 is the AA form of FrontierCode 2.0 of Cognition. |
+| SWE-bench Lite | [Benchmark page](https://www.swebench.com/lite.html) | The name agrees. The source gives no version number. |
+| Aider Polyglot | [Repository](https://github.com/Aider-AI/polyglot-benchmark) and [leaderboard](https://aider.chat/docs/leaderboards/) | The benchmark agrees. The repository name is `polyglot-benchmark`. The source gives no version number. |
+
+The announcement of Terminal-Bench 4.1 describes changes to the graders of version 4.0. It names no new task.
+
+### Access to FrontierCode 2.0
+
+The tasks of FrontierCode 2.0 are private. AA says that the tasks are not publicly released.
+The [announcement](https://cognition.com/blog/frontier-code-2.0) and the [benchmark page](https://cognition.com/frontiercode) of Cognition show results and the method.
+On these two pages, we found no form, process or contact for participation. This does not show that participation is impossible.
+We sent no message to Cognition or AA.
+
+## Candidates
+
+"Not found" means that the sources on this page do not give the value.
+
+### Access, size and requirements
+
+| Candidate | License and access | Tasks | Context that a task needs | Network | Disk and memory | Time limits |
+| --- | --- | ---: | --- | --- | --- | --- |
+| [Terminal-Bench 4.1](https://github.com/harbor-framework/terminal-bench/tree/v4.1.0) | Apache 2.0, public | 66 | Not found | No rule in the task files | Each task: 2 to 16 processors and 4 to 32 GB of memory. 47 tasks have 10 GB of disk, and one task has 1,024 GB. 3 tasks need a graphics card. | 8 hours for each task |
+| [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1) | Apache 2.0, public | 89 | Not found | Permitted for each task | Each task: 10 GB of disk and 2 to 8 GB of memory. 83 tasks need 1 processor. No task needs a graphics card. | 10 minutes to 3.3 hours. 48 tasks have 15 minutes. |
+| [FrontierCode-AA 2.0](https://cognition.com/frontiercode) | Private tasks. License not found. | 132 | Not found | Internet access, with a scanner | Not found | There is a limit, but its value is not found |
+| [SWE-Atlas-QnA-AA](https://huggingface.co/datasets/ArtificialAnalysis/SWE-Atlas-QnA-AA) | Apache 2.0, public | 124 | Not found | Permitted in the [task files of Scale AI](https://github.com/scaleapi/SWE-Atlas) | Each task: 20 GB of disk, 2 to 16 processors and 4 to 16 GB of memory | 3 hours for each task |
+| [SWE-bench Lite](https://huggingface.co/datasets/SWE-bench/SWE-bench_Lite) | Public. The program has the MIT license. License of the data not found. | 300 | Not found | Not found | For the [SWE-bench grader](https://github.com/SWE-bench/SWE-bench): 120 GB of free disk, 16 GB of memory and 8 processors. Value for Lite only: not found. | Agent: not found |
+| [SWE-bench Verified Mini](https://huggingface.co/datasets/MariusHobbhahn/swe-bench-verified-mini) | Public. License of the data not found. | 50 | Not found | Not found | 5 GB of disk. Memory not found. | Agent: not found |
+| [Aider Polyglot](https://github.com/Aider-AI/polyglot-benchmark) | Public. The content is of Exercism, under the open source licenses of Exercism. No license file at the root. | 225 | Small. The instructions and the start files of an exercise have 2,074 bytes (median) and at most 12,904 bytes. | Not found. The packages of the languages must be in the container. | Not found | 3 minutes for each test run |
+| [LiveCodeBench](https://huggingface.co/datasets/livecodebench/code_generation_lite) | Public. The data page says `cc`, with no exact license. | 1,055 in release 6 | Not found | Not found | Not found | Not found |
+
+We counted the values of the two Terminal-Bench sets, SWE-Atlas and Aider Polyglot in the task files. The commits are in the [last section](#versions-that-we-read).
+
+### Grading, fit and estimate
+
+The estimate uses 40 tasks, 2 arms and 3 seeds, thus 240 runs. The section [Estimates](#estimates) gives the inputs.
+Each candidate that runs with our model uses the same graphics memory, because the model server is the same. The fit column thus gives the other conditions.
+
+| Candidate | Grading | Fit with one 16 GB card and our model | Published score of our model or a near model | GPU hours | Cost, dollars |
+| --- | --- | --- | --- | ---: | ---: |
+| Terminal-Bench 4.1 | Tests in a separate container | 63 tasks need no graphics card. The 3 other tasks need the card that the model uses. | Gemma 4 12B: 0 % (AA) | 50.0 at our limit | 10.93 |
+| Terminal-Bench 2.1 | Tests in the task container | Good | Gemma 4 12B: 27.3 % (AA) | 50.0 | 10.93 |
+| FrontierCode-AA 2.0 | Tests and criteria with a judge | Not found, because we cannot read the tasks | Gemma 4 12B: 0 (AA) | Not found | Not found |
+| SWE-Atlas-QnA-AA | Criteria with a judge, five votes for each criterion | The model can run. The judge is an external paid model. | Not found | 50.0 | 10.93, and the judge (not found) |
+| SWE-bench Lite | Tests of the repository | The model can run. The disk need is large. | Not found for Lite | 50.0 | 10.93 |
+| SWE-bench Verified Mini | Tests of the repository | Good | Not found for Mini. Devstral Small (2512), 24 billion parameters: 56.4 % on the 500 tasks of [SWE-bench Verified](https://www.swebench.com/). | 50.0 | 10.93 |
+| Aider Polyglot | Tests of the exercise. The official method gives a second try with the test output. | Good | Gemma 3 27B: 4.9 %. Qwen3 32B: 40.0 % ([Aider data](https://github.com/Aider-AI/aider/blob/main/aider/website/_data/polyglot_leaderboard.yml), second try included). | 21.7 | 4.75 |
+| LiveCodeBench | Hidden tests of one program | Good | Gemma 4 12B: 72.0 % on version 6 ([model page of Google](https://huggingface.co/google/gemma-4-12B-it)) | 21.7 | 4.75 |
+
+The official time limit of Terminal-Bench 4.1 permits a much longer round: 66 tasks × 3 repeats × 2 arms × 8 hours = 3,168 GPU hours.
+
+## Published scores of models that fit the card
+
+These scores are in the data of the AA model pages, for example the page of [Gemma 4 12B](https://artificialanalysis.ai/models/gemma-4-12b).
+AA tested each model with its own settings, not with our model file. "Not found" means that the page data has no value.
+
+| Model, with reasoning if it has it | Parameters, billions | Terminal-Bench 2.1 | Terminal-Bench 4.1 | FrontierCode-AA 2.0 |
+| --- | ---: | ---: | ---: | ---: |
+| [Gemma 4 12B](https://artificialanalysis.ai/models/gemma-4-12b) | 12 | 27.3 % | 0 % | 0 |
+| [Qwen3.5 9B](https://artificialanalysis.ai/models/qwen3-5-9b) | 9.65 | 29.2 % | 0.5 % | Not found |
+| [Ministral 3 14B](https://artificialanalysis.ai/models/ministral-3-14b) | 14 | 9.7 % | 0 % | Not found |
+| [Qwen3 14B](https://artificialanalysis.ai/models/qwen3-14b-instruct-reasoning) | 14.8 | 4.9 % | 0 % | Not found |
+| [gpt-oss-20b, high](https://artificialanalysis.ai/models/gpt-oss-20b) | 21 | 13.9 % | 0 % | Not found |
+| [Devstral Small 2](https://artificialanalysis.ai/models/devstral-small-2) | 24 | 29.6 % | 0 % | Not found |
+
+We selected the last five models by their parameter count only. This page does not show that each of them fits the card with a full context window.
+
+A score of 0 is an observation under the settings of AA. It does not show the cause of the failures.
+Our client, context window, limits and quantized model file are different from those of AA. Thus we do not know our bare rate.
+The probe measures it.
+
+## Final suite
+
+| Role | Set | Reason |
+| --- | --- | --- |
+| Main | 40 tasks of Terminal-Bench 2.1 | It is the hardest public terminal benchmark here with a published score of our model that is not near zero. |
+| Second | 40 exercises of Aider Polyglot | It has short tasks in six languages, so it asks if ATLAS helps when a task needs little context. |
+| Smoke test only | Terminal-Bench 4.1 | It is the version that AA uses now. The published score of our model is 0 %, and a rate near zero cannot show a gain. |
+| Reserve | SWE-bench Verified Mini | It has changes to real repositories, and it needs 5 GB of disk and no judge. |
+
+Candidates that are left out:
+
+| Candidate | Reason |
+| --- | --- |
+| FrontierCode-AA 2.0 | Condition not met: the tasks are private, so we cannot run them. |
+| SWE-Atlas-QnA-AA | Condition not met: the grade needs an external paid judge. It grades an answer to a question, not a delivered change. |
+| SWE-bench Lite | The reserve asks the same question: can the model repair an issue in a Python repository? The reserve needs less disk. |
+| LiveCodeBench | Aider Polyglot asks the same question about small programs, with files and tests in a workspace. LiveCodeBench asks for one program and needs no tools. AA also retired it. |
+| DeepSWE and SWE-Bench-Pro-Hard-AA | The reserve asks the same question about changes to repositories. AA removed both from its Coding Agent Index. We did not examine their tasks. |
+
+A later model with a published Terminal-Bench 4.1 score above zero can use that set in a scored round. That needs a new decision.
+
+## Rule that selects the tasks
+
+This rule selects the 40 tasks of a set before any run. It uses no result of a model and no result of ATLAS.
+The later adapter parts apply it, and they record the exact dataset version and the list of the selected task names.
+
+1. Take the exact dataset version:
+   - Terminal-Bench 2.1: the 89 tasks of the [official 2.1 repository](https://github.com/harbor-framework/terminal-bench-2-1). The [dataset page](https://hub.harborframework.com/datasets/terminal-bench/terminal-bench-2-1/6) also gives 89 tasks, as version 2.0.2 and revision 6.
+     Do not take the `legacy` folder of the Terminal-Bench repository. It has 90 tasks. The extra task is `erp-procurement-planning`.
+   - Aider Polyglot: the 225 exercises of the repository.
+   - SWE-bench Verified Mini, only if the reserve is necessary: the 50 tasks of the dataset.
+2. For Terminal-Bench 2.1, keep each task that needs 1 processor, at most 4,096 MB of memory and no graphics card. On 2026-12-30, 78 of the 89 tasks meet this condition.
+3. Put the packages that the test script of each remaining task installs in its container, as the adapter does for the round. Then run the reference solution and the grader with no network. Remove the task if they fail. This check uses the processor only, and no model.
+4. For Aider Polyglot, use a fixed number of exercises for each language, in proportion to the 225 exercises.
+5. For each remaining task, calculate the SHA-256 of the text `1619:<task name>`. For Aider Polyglot, the task name is `<language>/<exercise>`. Sort by this value, and take the first 40 tasks. For Aider Polyglot, do this for each language, and take the number in the table. The number 1619 is the fixed random seed.
+
+| Language | Exercises in the set | Selected |
+| --- | ---: | ---: |
+| C++ | 26 | 5 |
+| Go | 39 | 7 |
+| Java | 47 | 8 |
+| JavaScript | 49 | 9 |
+| Python | 34 | 6 |
+| Rust | 30 | 5 |
+| **All** | **225** | **40** |
+
+If fewer than 40 tasks remain after step 3, the set uses all of them, and the record gives the number.
+Nobody replaces a selected task after a run.
+
+## Rule for the probe
+
+The full round starts with a probe. The bare arm runs the 40 tasks of each set one time, with a seed that the full round does not use.
+The first limits are those of the [calibration of the confirmation split](../confirmation-split.md):
+
+- Terminal-Bench 2.1: 120 model calls and 25,000 generated tokens for each run.
+- Aider Polyglot: 36 model calls and 13,000 generated tokens for each run.
+
+The probe decides only about a whole set and its token limit. It never decides about one task.
+
+1. If the bare arm delivers 20 % to 60 % of the set, the set is used at that limit. This is the target of Part 7, section 7.4 of the plan.
+2. If the rate is outside this range, the set is not used at that limit. Change the token limit one time: two times the limit if the rate is below 20 %, half the limit if it is above 60 %. Change the limit of the calls by the same factor. Then do the probe of that set again.
+3. If the rate is again outside the range, the reserve replaces the set. The reserve has its own probe, with 120 calls and 25,000 tokens.
+4. If the reserve is also outside the range, or if it is already in use, the round uses only the sets in the range. If no set is in the range, there is no scored round.
+
+The limits are then frozen for both arms, before the ATLAS arm runs a task of the set.
+
+A probe of 40 runs is not exact. For example, 16 of 40 delivered runs are 40 %, with a 95 % confidence interval of 26 % to 55 %.
+
+There is a risk that the first probe is below 20 %. In our calibration, the bare arm had the same limits on our long tasks with one message. It delivered 0 of 120 runs.
+Those tasks are different, so this does not predict the result here.
+
+## Differences from the official method and from the plan
+
+| Item | Official method | Part 7, section 7.3 of the plan | Our round |
+| --- | --- | --- | --- |
+| Client | AA: Terminus 2 for Terminal-Bench 2.1 and mini-swe-agent 3.1.0 for 4.1. Aider Polyglot: Aider. | OpenCode, pinned version | OpenCode, the same version in both arms |
+| Network | Terminal-Bench: permitted. Aider Polyglot: not found. | None | None. This agrees with the plan, and it can make a task harder. |
+| Time limit | Terminal-Bench 2.1: AA gives 7,200 seconds or the longer limit of the task. Terminal-Bench 4.1: 8 hours. Aider Polyglot: 3 minutes for each test run. | None for a run | None for a run. The grader keeps the time limit of the task. |
+| Turns | AA: 250 episodes for 2.1 and 500 steps for 4.1. Aider Polyglot: 2 tries, and the second try sees the test output. | The same limit in both arms | 120 model calls for the main set and 36 for the second set. The model never sees the output of the hidden tests. |
+| Tokens | AA: the maximum output of the model. Aider Polyglot: not found. | The same limit in both arms | 25,000 generated tokens for the main set and 13,000 for the second set, or the limit after the probe |
+| Context | AA page of Gemma 4 12B: 262,144 tokens | 32,768 tokens for each of two slots. The client of the ATLAS arm uses the context limit of the ATLAS guide. | The same as the plan. The model server is the same in both arms. |
+| Sampler settings | AA: temperature 0.6 for a reasoning model, or the value of the maker | The same in both arms, and written in the registration | The same in both arms, and written in the registration |
+| Model file | AA: the exact file is not found. | The same file in both arms | Gemma 4 12B, 4-bit file `Q4_K_M` ([registered files](registered-artifacts.md)) |
+| Repeats | AA: 3. Aider Polyglot: 1 run for each row of the leaderboard. | Not in section 7.3 | 3 seeds for each task and arm |
+| Grading container | Terminal-Bench 2.1: the task container, after the run. Terminal-Bench 4.1: a separate container. | Not in section 7.3. Section 7.8 keeps hidden tests off a rented card. | A separate step at home with no network, on the workspace after the run |
+| Tasks | The full set | Section 7.4: one public set | Two sets of 40 tasks |
+
+**A problem that the adapter must solve.** The test scripts of 89 of the 90 tasks in the `legacy` folder install packages from the network. In the official 2.1 repository, all 89 test scripts do this.
+Our grader has no network. The adapter must thus put these packages in the grading container before the round. It must not change what a test checks.
+Step 3 of the [selection rule](#rule-that-selects-the-tasks) finds each task where this does not work.
+
+## What the round measures and what it can claim
+
+The page of the result gives these measures for each arm and each set:
+
+- **Capability:** the number of delivered tasks, as delivered runs of all runs.
+- **Efficiency:** the delivered tasks for each GPU hour. This is the number of delivered runs divided by the time of all runs of the arm, also the runs that failed.
+
+The claim is only the paired difference between the two arms. Both arms use the same model file, client, limits and card.
+The two arms of one task and one seed run on the same card, one after the other.
+
+- No result is an official score or a leaderboard position.
+- No result is directly comparable with a score of AA, Terminal-Bench, SWE-bench or Aider.
+- The model can know public tasks from its training. Thus the absolute pass rate is not a claim. Both arms use the same model, so the paired difference stays valid.
+- Nobody uses these tasks to tune ATLAS.
+- A set of 40 tasks can show only a large difference. The proof run of the plan has 160 tasks for the main claim. The registration of the round gives the statistical test.
+
+## Estimates
+
+Inputs:
+
+- 12.5 minutes for each run of the main set. In the [calibration](../confirmation-split.md), the medians of the long tasks with one message were 12.72 and 12.28 minutes at 25,000 generated tokens.
+- 5.43 minutes for each run of the second set. This is the higher median of the short tasks in the calibration, at 13,000 generated tokens.
+- 0.2185 dollars for each hour of a rented 16 GB card, the price of [an earlier round](chance-rate-and-session-reach.md). The card of the development server costs no rent.
+
+| Step | Runs | Time | GPU hours | Cost, dollars |
+| --- | --- | --- | ---: | ---: |
+| Probe, main set | 40 tasks × 1 arm × 1 seed = 40 | 40 × 12.5 minutes | 8.3 | 1.82 |
+| Probe, second set | 40 tasks × 1 arm × 1 seed = 40 | 40 × 5.43 minutes | 3.6 | 0.79 |
+| **Probe, all** | **80** | | **12.0** | **2.61** |
+| Main set | 40 tasks × 2 arms × 3 seeds = 240 | 240 × 12.5 minutes | 50.0 | 10.93 |
+| Second set | 40 tasks × 2 arms × 3 seeds = 240 | 240 × 5.43 minutes | 21.7 | 4.75 |
+| **Full round** | **480** | | **71.7** | **15.67** |
+| **Probe and full round** | **560** | | **83.7** | **18.28** |
+
+The cost comes from the exact hours, not from the rounded hours of the table.
+
+The plan estimates 40 GPU hours for one public set of about 40 tasks (Part 7, section 7.8). Our main set alone needs 50.0 hours, because a run takes 12.5 minutes.
+The probe and the two sets need about 2.1 times the estimate of the plan. If the time is not available, leave out the second set first. The main set with its probe then needs 58.3 hours and 12.75 dollars.
+
+Other cases:
+
+- **A higher limit.** If the token limit of the main set becomes 50,000, a run can take about 25 minutes. The second probe then needs 16.7 hours, and the main set needs 100.0 hours and 21.85 dollars.
+- **The reserve.** Its probe needs 8.3 hours, and its 240 runs need 50.0 hours and 10.93 dollars.
+- **The smoke tests.** They need about 2 hours on the card of the development server. This is a guess of the needed bookings, not a measured time.
+
+These estimates do not contain the start of the model server, the build of the containers, the reference check without a network, the grading or a repeat of a failed run.
+The times come from our own tasks. The probe gives the real time for each set, and the estimate is then calculated again.
+A median is not a mean, so the real total can be higher.
+
+## Work that follows
+
+The benchmarks do not run with our client yet. Three changes of the test harness come first:
+
+- [#269](https://github.com/inferstep/ATLAS/issues/269): run the client and the grader in the container that the task supplies.
+- [#270](https://github.com/inferstep/ATLAS/issues/270): one limit for each set, the same for both arms.
+- [#271](https://github.com/inferstep/ATLAS/issues/271): ignore or reject changes to the test files of a benchmark.
+
+Then an adapter and a smoke test follow, first for Terminal-Bench and then for Aider Polyglot. SWE-bench Verified Mini gets its adapter only when the probe needs the reserve.
+A smoke test uses a small number of public tasks. No change of ATLAS comes from these tasks.
+
+The smoke test of each set must show these facts:
+
+| Set | The client starts | The grader works | The record |
+| --- | --- | --- | --- |
+| Terminal-Bench 2.1 | In both arms, in the container of the task | A correct solution passes and an untouched workspace fails, with no network | Names the task container and the limits |
+| Aider Polyglot | In both arms, for each of the six languages | A correct solution passes and an untouched workspace fails, with no network | Names the task container and the limits |
+| Terminal-Bench 4.1 | In both arms, on a task that needs no graphics card | A correct solution passes and an untouched workspace fails, in the separate grading container | Names the task container and the limits |
+| SWE-bench Verified Mini, only if it is used | In both arms, in the container of the task | A correct solution passes and an untouched workspace fails, with no network | Names the task container and the limits |
+
+The Terminal-Bench files ask that their data never appears in training data. Thus no text of a benchmark task or of a solution goes into this repository.
+
+## Versions that we read
+
+| Source | Version |
+| --- | --- |
+| Terminal-Bench 4.1 | Tag `v4.1.0`, commit `4070d6cef56a7d20cb5dc98d5e10ada88a6b9440` |
+| Terminal-Bench 2.1 | Commit `12b7565679ce5006230b820666353673a133db93` |
+| Aider Polyglot | Commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f` |
+| SWE-Atlas | Commit `b3cdddf44414c0ccca50c6e89fe978bb4d844d26` |
+| SWE-Atlas-QnA-AA | Dataset commit `1f28d51b6e191e9f2bfdc22b09d92eecdab6654e` |
+| SWE-bench Lite | Dataset commit `b0dde1093fe417d83b7184254edf8199c1f0dff5` |
+| SWE-bench Verified Mini | Dataset commit `b316c349947c29963fce3f4a65967c9807a4b673` |
+| LiveCodeBench | Dataset commit `0fe84c3912ea0c4d4a78037083943e8f0c4dd505` |
