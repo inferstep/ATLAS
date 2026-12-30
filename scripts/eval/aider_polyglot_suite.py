@@ -10,7 +10,8 @@ docs/reports/4.0/public-benchmark-suite.md has the rule that selects the exercis
 no model, no docker and no network. Two builds from the same checkout and image ID give the same suite.json.
 
 Each selected exercise becomes one task:
-- prompt.md: the documents of the exercise, then the files to change.
+- prompt.md: the documents of the exercise, then its interface text, then the files to change. Only an exercise with
+  a file in scripts/eval/aider-polyglot/interfaces/ has an interface text. We wrote these texts.
 - seed/: the solution files, and the files that the build needs. It has no test file.
 - grader/ and grade: the test files of the exercise, and the script that runs them on the work folder.
 - controls/pass: the reference solution under the names of the solution files. controls/fail: the untouched files.
@@ -28,6 +29,8 @@ from verifier_claim_suite import DOCUMENTS, REPO, check_commit, copy, file_hashe
 COMMIT = "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f"
 COUNTS = {"cpp": 5, "go": 7, "java": 8, "javascript": 9, "python": 6, "rust": 5}
 LIMITS = {"limit_calls": 36, "limit_generated_tokens": 13000}
+# One file <language>-<exercise>.md for each exercise whose tests need a fact that its documents and start files lack.
+INTERFACES = REPO / "scripts" / "eval" / "aider-polyglot" / "interfaces"
 
 # The exercises that the control check removed before any model run, each with its reason.
 REMOVED = {
@@ -100,7 +103,7 @@ def build(checkout: Path, image: str, out: Path, commit: str = COMMIT, counts: d
             task_ids.append(f"{language}-{name}")
             build_task(checkout / language / "exercises" / "practice" / name, language, image, out / "tasks" / task_ids[-1])
     write_json(out / "suite.json", {
-        "id": "aider-polyglot", "version": 1,
+        "id": "aider-polyglot", "version": 2,
         "tasks": [{"id": task_id, "files": file_hashes(out / "tasks" / task_id)} for task_id in task_ids]})
     return {"tasks": task_ids, "suite_sha256": sha256_file(out / "suite.json")}
 
@@ -133,6 +136,9 @@ def build_task(exercise: Path, language: str, image: str, task: Path) -> None:
                 copy_test(file, language, task / "grader" / file.relative_to(exercise))
 
     documents = [(exercise / ".docs" / name).read_text() for name in DOCUMENTS if (exercise / ".docs" / name).is_file()]
+    interface = INTERFACES / f"{task.name}.md"
+    if interface.is_file():
+        documents.append(interface.read_text())
     names = ", ".join(f"`{name}`" for name in solution)
     (task / "prompt.md").write_text("\n".join(documents) + PROMPT_END.format(files=names))
     (task / "grade").write_text(GRADE_START + GRADE[language].format(name=exercise.name, tests=" ".join(test_paths)))
