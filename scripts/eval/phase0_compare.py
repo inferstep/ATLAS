@@ -23,6 +23,7 @@ STRATA = ("short", "medium", "long")
 SETTINGS = ("suite_sha256", "model", "context_tokens", "output_tokens",
             "grader_image", "client_image")
 SIGNIFICANCE = Fraction(1, 10)
+WORK_FOLDER = "/workspace"  # of a task whose row names no work_folder
 
 
 class InputError(ValueError):
@@ -102,7 +103,7 @@ class Call:
     failed: bool
 
 
-def completed_call(function: dict, result: str) -> Call:
+def completed_call(function: dict, result: str, work_folder: str = WORK_FOLDER) -> Call:
     """Keep the facts needed to count calls after discarding the private transcript."""
     name = function.get("name") or ""
     raw = function.get("arguments") or "{}"
@@ -113,7 +114,7 @@ def completed_call(function: dict, result: str) -> Call:
     arguments = obj if isinstance(obj, dict) else raw
     path = obj.get("path") if isinstance(obj, dict) else None
     if isinstance(path, str) and path:
-        path = posixpath.normpath(posixpath.join("/workspace", path))
+        path = posixpath.normpath(posixpath.join(work_folder, path))
     else:
         path = ""
     return Call(signature(name, arguments), path, failed_call(name, result))
@@ -134,14 +135,14 @@ def history_calls(messages: list) -> Iterator[tuple]:
         pending = (message.get("tool_calls") or []) if message["role"] == "assistant" else []
 
 
-def tool_calls(work: list) -> list:
+def tool_calls(work: list, work_folder: str = WORK_FOLDER) -> list:
     """Keep each completed call when its result first appears, before or after compaction."""
     calls = {}
     for record in work:
         for call, result in history_calls(record["body"]["messages"]):
             key = (record["session"], call["id"])
             if key not in calls:
-                calls[key] = completed_call(call["function"], result_text(result))
+                calls[key] = completed_call(call["function"], result_text(result), work_folder)
     return list(calls.values())
 
 
@@ -262,7 +263,7 @@ def measure(row: dict, records: list) -> Run:
     for record in records:
         validate_request(record)
     work = turns(records)
-    calls = tool_calls(work)
+    calls = tool_calls(work, row.get("work_folder") or WORK_FOLDER)
     confirmed, excluded = regressions(work)
     return Run(
         stratum=row["stratum"], session_script=row["messages"] > 1,

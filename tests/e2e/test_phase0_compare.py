@@ -158,6 +158,23 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
     assert compare.prompt_tokens(records, "C") == [17500]
 
 
+@pytest.mark.parametrize(("work_folder", "absolute"), [("/app", "/app/a.py"), (None, "/workspace/a.py")])
+def test_a_relative_path_and_its_absolute_path_are_the_same_file(work_folder: str | None, absolute: str) -> None:
+    row = {"arm": "A", "stratum": "short", "messages": 1, "status": "ok", "grade": "pass", "check": "pass",
+           "obligations_met": 0, "obligations": 0, "stop": "client_ended", "wall_s": 1, "work_folder": work_folder}
+    messages = []
+    for number, path in enumerate(["a.py", absolute]):
+        messages += [
+            {"role": "assistant", "tool_calls": [{"id": f"call-{number}", "function": {
+                "name": "read", "arguments": json.dumps({"path": path})}}]},
+            {"role": "tool", "tool_call_id": f"call-{number}", "content": "text"}]
+    records = [{"kind": "work", "session": "main", "body": {"messages": messages}, "observed": {"outcome": "pass"}}]
+
+    run = compare.measure(row, records)
+
+    assert (run.calls, run.reads) == (2, 1)  # two calls, and the second one repeats the first
+
+
 def test_table_1_gives_the_compute_of_the_model_calls() -> None:
     """Only a record with a call number is a model call. A run that is not delivered also uses compute."""
     row = {"arm": "B", "stratum": "short", "messages": 1, "status": "ok", "grade": "pass", "check": "pass",

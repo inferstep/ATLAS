@@ -134,6 +134,23 @@ def test_a_task_with_its_own_image_needs_no_runtime(tmp_path):
     ({"protected": ["/etc/passwd"]}, "t01: protected must be"),
     ({"protected": ["../t02"]}, "t01: protected must be"),
     ({"protected": ["tests/../../t02"]}, "t01: protected must be"),
+    ({"grader_image": "debian:bookworm"}, "t01: grader_image must be"),
+    ({"grader_image": None}, "t01: grader_image must be"),
+    ({"work_folder": "app"}, "t01: work_folder must be"),
+    ({"work_folder": ""}, "t01: work_folder must be"),
+    ({"work_folder": 7}, "t01: work_folder must be"),
+    ({"work_folder": "/"}, "t01: work_folder must be"),
+    ({"work_folder": "//"}, "t01: work_folder must be"),
+    ({"work_folder": "/app/../etc"}, "t01: work_folder must be"),
+    ({"work_folder": "/app:ro"}, "t01: work_folder must be"),
+    ({"work_folder": "/app,readonly"}, "t01: work_folder must be"),
+    # A work folder in one of these would hide what the harness mounts there.
+    ({"work_folder": "/config"}, "t01: work_folder must be"),
+    ({"work_folder": "/relay/work"}, "t01: work_folder must be"),
+    ({"work_folder": "/grade"}, "t01: work_folder must be"),
+    ({"work_folder": "/grader/work"}, "t01: work_folder must be"),
+    ({"work_folder": "/phase0-client"}, "t01: work_folder must be"),
+    ({"work_folder": "//tmp/work"}, "t01: work_folder must be"),
 ])
 def test_a_wrong_image_limit_or_protected_path_is_refused_with_the_task_name(tmp_path, fields, error):
     suite = make_suite(tmp_path, extra={"task.json": json.dumps({"id": "t01", "runtime": "go", **fields})})
@@ -179,6 +196,18 @@ def test_the_grader_of_a_task_with_its_own_image_starts_from_that_image(tmp_path
     argv = G.grader_argv(task, tmp_path / "copy", "sandbox:x")
 
     assert argv[-6:] == [IMAGE_ID, "-k", "5", "120", "/grade", "/w"]
+
+
+def test_the_grader_image_goes_before_the_image_and_the_grader_works_in_the_work_folder(tmp_path):
+    grader_image = "sha256:" + "cd" * 32
+    [task] = S.load_suite(make_suite(tmp_path, extra={"task.json": json.dumps(
+        {"id": "t01", "image": IMAGE_ID, "grader_image": grader_image, "work_folder": "/app", "grader_timeout_s": 60})}))
+
+    argv = G.grader_argv(task, tmp_path / "copy", "sandbox:x")
+
+    assert f"{tmp_path / 'copy'}:/app" in argv
+    assert argv[argv.index("-w"):] == [
+        "-w", "/app", "--entrypoint", "timeout", grader_image, "-k", "5", "60", "/grade", "/app"]
 
 
 def files_below(folder: Path) -> dict:
@@ -425,6 +454,41 @@ def test_the_grader_seconds_do_not_include_the_restore_of_the_protected_files(tm
     G.copy_to_grade(task, folder, "img", grader_of_two_seconds, checks)()
 
     assert checks.totals() == {"grader_runs": 1, "grader_s": 2.0}
+
+
+def test_a_link_in_the_seed_stays_a_link_in_the_work_folder(tmp_path):
+    [task] = S.load_suite(make_suite(tmp_path / "s"))
+    seed = task.seed
+    (seed / "relative").symlink_to("README")
+    (seed / "dangling").symlink_to("not-there")
+    (seed / "replaced").symlink_to("README")
+    overlay = tmp_path / "overlay"
+    overlay.mkdir()
+    (overlay / "replaced").write_text("a file")
+
+    G.build_workspace(task, tmp_path / "work", overlay=overlay)
+
+    assert (tmp_path / "work" / "relative").readlink() == Path("README")
+    assert (tmp_path / "work" / "dangling").readlink() == Path("not-there")
+    # The overlay replaces the link. It does not write through the link into README.
+    assert not (tmp_path / "work" / "replaced").is_symlink()
+    assert (tmp_path / "work" / "replaced").read_text() == "a file"
+    assert (tmp_path / "work" / "README").read_text() == "toy\n"
+
+
+def test_a_link_that_changed_after_the_freeze_is_refused(tmp_path):
+    root = make_suite(tmp_path)
+    link = root / "tasks" / "t01" / "seed" / "link"
+    link.symlink_to("not-there")
+    manifest = {"tasks": [{"id": "t01", "files": S.file_digests(root / "tasks" / "t01")}]}
+    (root / "suite.json").write_text(json.dumps(manifest))
+    assert [task.id for task in S.load_suite(root)] == ["t01"]
+
+    link.unlink()
+    link.symlink_to("README")
+
+    with pytest.raises(S.SuiteError, match="changed since the freeze: seed/link"):
+        S.load_suite(root)
 
 
 def test_a_dangling_link_is_graded_as_a_link(tmp_path):

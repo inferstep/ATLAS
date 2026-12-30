@@ -25,23 +25,25 @@ tasks/<id>/
 - `mode` is `work` or `question`: the task contract's `task_mode`.
 - `runtime` is `python3.13`, `go` or `node`: a runtime the sandbox image has.
   A task with `image` can leave it out.
-- `image`, `limit_generated_tokens` and `protected` are optional:
+- `image`, `grader_image`, `work_folder`, `limit_generated_tokens` and `protected` are optional:
   see [A task that brings its own image, limits and tests](#a-task-that-brings-its-own-image-limits-and-tests).
 - `kind` and `lang` are optional labels. `report` gives pass rates by `kind`,
   so a kind is a category that several tasks share, never a task's name.
 - The driver refuses a suite whose files differ from `suite.json`, including
-  a file added after the freeze.
+  a file added after the freeze. A link in a task folder stays a link:
+  `suite.json` holds `link:` and its target text in place of a SHA-256.
 
 ## The grader
 
 - It runs on a copy of the finished workspace, in a throwaway container from
-  the sandbox image, or from the `image` of the task. The container has no network, runs as the caller's uid,
+  the sandbox image, or from the `grader_image` or the `image` of the task. The container has no network, runs as the caller's uid,
   and is stopped after `grader_timeout_s`.
 - The driver resolves `--image` to its image ID once, and grades every
   session of a run, and every control in `check`, with that ID. A tag that
   moves during a block cannot change the grader.
 - It is called as `/grade /w`, with the copy at `/w` as its cwd, and reads
-  only the workspace.
+  only the workspace. A task with `work_folder` has the copy at that path, and
+  the grader gets that path in place of `/w`.
 - The copy keeps links as links, as the sandbox saw them. A link can point
   anywhere in the grader's container, so a grader that compares the work with
   its own data checks that the work's paths resolve inside `/w`.
@@ -66,20 +68,29 @@ tasks/<id>/
   the seconds of each part: the copy, the container start, the check, the
   container removal and the removal of the copy. The line holds no task id,
   no path and no grader output.
-  It does not read `image` or `protected`, so do not use it for a task that has one of them.
+  It does not read `image`, `grader_image`, `work_folder` or `protected`, so do not use it for a task that has one of them.
 
 ## A task that brings its own image, limits and tests
 
 A task of a public benchmark brings its own container image, its own limits
-and test files that the session must not change. Three optional fields of
+and test files that the session must not change. Five optional fields of
 `task.json` hold them. `suite.json` has the SHA-256 of `task.json`, so the
 fields are the same in each arm.
 
 - `image`: the ID of a Docker image, `sha256:` and 64 lowercase hex digits. A
   tag is refused, because a tag can move. The client container and each grader
-  container of the task start from this image. The work folder stays
-  `/workspace` for the client and `/w` for the grader. `phase0.py` stops before
+  container of the task start from this image. `phase0.py` stops before
   the first run if Docker does not have the image.
+- `grader_image`: the ID of a second image, in the same form. Only the grader
+  starts from it, so it can hold the packages of the tests. The grader takes
+  `grader_image` first, then `image`, then the image of the command line.
+  `phase0.py` also stops if Docker does not have this image.
+- `work_folder`: the absolute path where the task expects its files, for example
+  `/app`. The client container has the workspace there and starts each message
+  there. The grader container has the copy there. Without the field, the paths are
+  `/workspace` and `/w`. The path must not be `/`, and it must have no `..` part,
+  colon or comma. It must not be in or above a folder that the harness uses:
+  `/config`, `/relay`, `/grade`, `/grader`, `/phase0-client` or `/tmp`.
 - `limit_generated_tokens`: a whole number from 1. With
   `--generated-token-budget`, the run uses this limit and the `limit_calls` of
   the task, also when the task has a `stratum`. Without the option, the field
@@ -99,6 +110,32 @@ starts with its own Node. This has these conditions:
   An Alpine image does not work.
 - The image must work for the caller's uid and with no network.
 - The mount needs Docker 28 or later. Docker 29.4.1 calls it experimental.
+
+### The tasks of Terminal-Bench 2.1
+
+`terminal_bench_suite.py` builds a suite of such tasks from a checkout of
+[terminal-bench-2-1](https://github.com/harbor-framework/terminal-bench-2-1) at its
+registered commit. It needs Python 3.11, git, Docker and a network. It uses no model.
+
+```
+python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT
+python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT --tasks NAME,NAME --keep-images
+```
+
+- [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that
+  selects the tasks. The command takes the tasks in the order of the rule, one after the other. It stops when 40 tasks passed the reference check.
+- `image` is the official image of the task. `seed/` is the content of its work folder.
+- `grader_image` is the official image after one run of the official test script with a network. The packages of the tests are in it, and the test files are not.
+  The grader then runs the same script with no network and with the user ID of the caller.
+- The reference check runs the official solution with no network and with the user ID of the caller, as a session does.
+  The grader must pass that work folder and fail the untouched one.
+- `controls/pass` holds the files that the official solution added or changed. The benchmark supplies no wrong
+  solution, so `controls/fail` is only one extra file with a placeholder text.
+- A second start with the same `OUT` continues after the last finished task. It repeats a check only if the check stopped with an error.
+- The command removes the images of a task after its check, so `driver.py check` and `phase0.py` cannot start that suite.
+  For a run, name the tasks with `--tasks` and use `--keep-images`. An image that Docker had before the start always stays.
+- `OUT/record` holds the logs. They have text of the benchmark, so keep `OUT` out of the repository.
+  `OUT/selection.json` holds only names, digests and causes.
 
 ## The runs
 
@@ -506,6 +543,7 @@ OUT/client/<run>.log         what the client printed
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - `task_image`: the `image` of the task, or null for a task with none;
+- `work_folder`: the `work_folder` of the task, or null for a task with none;
 - the six fields of the task that the command only carries (`stratum` and so on);
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
