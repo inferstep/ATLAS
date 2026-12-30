@@ -873,3 +873,7 @@ The program is that of [the amendment of GF-1574](#the-program-of-this-amendment
 
 **Who read which records.** Before this addition, the build session read the times of the bookings, the reports of the other sessions, the spend, the credit and the hashes.
 It read no reply text, no task text, no grade, no task state and no hidden test. It sent no scored seed.
+
+### The result
+
+The scored calls ended on 2026-12-30 (UTC). [The result page](second-change-collaboration-results.md) gives the outcome, the tables, the times, the hashes and the limits.
