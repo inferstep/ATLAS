@@ -39,7 +39,7 @@ func (r *summaryReply) record(forwardErr error) {
 	if r == nil || forwardErr != nil {
 		return
 	}
-	selected, err := openai.ReadSelected(&r.stream, func(string) error { return nil }, func(openai.Delta) error { return nil })
+	selected, err := openai.ReadSelected(&r.stream, func(string) error { return nil })
 	if err != nil {
 		return
 	}

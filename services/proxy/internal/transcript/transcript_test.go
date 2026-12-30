@@ -109,9 +109,6 @@ func TestResultsLinkToRequestsInObservedOrder(t *testing.T) {
 			t.Errorf("row %d: got %+v, want %+v", want.row, result, expected)
 		}
 	}
-	if !got.Facts[1].SameToolRequest(got.Facts[5]) || got.Facts[1].ID == got.Facts[5].ID {
-		t.Fatal("two distinct calls requested the same write")
-	}
 }
 
 func TestMissingAndUnrecognizedEvidence(t *testing.T) {
@@ -144,34 +141,6 @@ func TestMissingAndUnrecognizedEvidence(t *testing.T) {
 	for _, observation := range got.Facts[3:] {
 		if linked, ok := got.CallForResult(observation); !ok || !reflect.DeepEqual(linked, got.Facts[1]) {
 			t.Fatalf("result %d lost its call", observation.Message)
-		}
-	}
-}
-
-func TestEquivalentToolArguments(t *testing.T) {
-	for _, tc := range []struct {
-		left, right string
-		equal       bool
-	}{
-		{`{"a":[{"b":1,"c":"x"},null]}`, `{ "a" : [ {"c":"x","b":1.0}, null ] }`, true},
-		{`{"n":-0}`, `{"n":0e80}`, true},
-		{`{"n":-0.01200}`, `{"n":-12E-3}`, true},
-		{`{"n":9007199254740992}`, `{"n":9007199254740993}`, false},
-		{`{"n":[1,2]}`, `{"n":[2,1]}`, false},
-		{`{"n":1}`, `{"n":"1"}`, false},
-		{`{"n":true}`, `{"n":[]}`, false},
-		{`{}`, `{} trailing`, false},
-		{`null`, `null`, false},
-		{"", "", false},
-	} {
-		left := Fact{Kind: ToolCall, Name: "tool", Arguments: tc.left}
-		right := Fact{Kind: ToolCall, Name: "tool", Arguments: tc.right}
-		if left.SameToolRequest(right) != tc.equal {
-			t.Errorf("compare %q with %q: want %t", tc.left, tc.right, tc.equal)
-		}
-		right.Name = "another tool"
-		if left.SameToolRequest(right) {
-			t.Errorf("matched different tools with arguments %q and %q", tc.left, tc.right)
 		}
 	}
 }

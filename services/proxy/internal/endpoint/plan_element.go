@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/itigges22/atlas-proxy/internal/compiler"
-	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -151,7 +150,7 @@ func (h ChatCompletions) callForPlan(ctx context.Context, body []byte) (formCand
 	if err != nil {
 		return formCandidate{}, err
 	}
-	return readCandidate(ctx, resp, false, nil, &gates.LoopGate{})
+	return readCandidate(ctx, resp, false, nil)
 }
 
 func planFault(ctx context.Context, err error) string {

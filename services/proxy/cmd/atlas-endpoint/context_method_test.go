@@ -55,7 +55,7 @@ func TestNoSwitchIsOnWithoutAResearchSetting(t *testing.T) {
 }
 
 // waitingSwitches are the names that ATLAS_SWITCHES_ON knows.
-var waitingSwitches = []string{"LoopChecks", "MaskingTuned", "PlanElement", "ShortToolView"}
+var waitingSwitches = []string{"MaskingTuned", "PlanElement", "ShortToolView"}
 
 func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
 	for _, name := range waitingSwitches {
@@ -74,7 +74,7 @@ func TestEachNameSetsOnlyItsSwitch(t *testing.T) {
 
 func TestTheEndpointStartsWithTheseSwitches(t *testing.T) {
 	engine, _ := newFakeEngine(t)
-	const eachSwitch = "PlanElement, MaskingTuned, ShortToolView, LoopChecks"
+	const eachSwitch = "PlanElement, MaskingTuned, ShortToolView"
 	for _, settings := range [][]string{
 		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=layer1"},
 		{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=full"},
@@ -86,7 +86,7 @@ func TestTheEndpointStartsWithTheseSwitches(t *testing.T) {
 }
 
 func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
-	const knownSwitches = "known switches are LoopChecks,MaskingTuned,PlanElement,ShortToolView"
+	const knownSwitches = "known switches are MaskingTuned,PlanElement,ShortToolView"
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "atlas-endpoint")
 	if out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binary, ".").CombinedOutput(); err != nil {
@@ -100,8 +100,10 @@ func TestTheEndpointDoesNotStartWithAWrongResearchSetting(t *testing.T) {
 		{[]string{"ATLAS_CONTEXT_METHOD=true"}, "ATLAS_CONTEXT_METHOD must be off, layer1 or full"},
 		{[]string{"ATLAS_CONTEXT_METHOD=layer1", "ATLAS_EVIDENCE_CHAIN=true"}, "ATLAS_CONTEXT_METHOD must be off when ATLAS_EVIDENCE_CHAIN is true"},
 		{[]string{"ATLAS_SWITCHES_ON=TextGates"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"TextGates\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=MaskingTuned,,LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
-		{[]string{"ATLAS_SWITCHES_ON=loopchecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"loopchecks\"; ` + knownSwitches},
+		{[]string{"ATLAS_SWITCHES_ON=MaskingTuned,,ShortToolView"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"\"; ` + knownSwitches},
+		{[]string{"ATLAS_SWITCHES_ON=shorttoolview"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"shorttoolview\"; ` + knownSwitches},
+		// The code of this switch is only in the tag research/4.0/loop-checks.
+		{[]string{"ATLAS_SWITCHES_ON=LoopChecks"}, `ATLAS_SWITCHES_ON has the empty or unknown switch \"LoopChecks\"; ` + knownSwitches},
 		{[]string{"ATLAS_SWITCHES_ON=PlanElement", "ATLAS_CONTEXT_METHOD=off"}, "PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off"},
 	} {
 		cmd := exec.Command(binary)

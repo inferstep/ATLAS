@@ -31,8 +31,7 @@ func (reply *SelectedReply) SetUsage(u ReportedUsage) {
 }
 
 // ReadSelected holds visible output until selection. Only reasoning goes to the live writer.
-// The check sees each visible delta as it arrives. A check error stops the read.
-func ReadSelected(body io.Reader, reasoning func(string) error, check func(Delta) error) (SelectedReply, error) {
+func ReadSelected(body io.Reader, reasoning func(string) error) (SelectedReply, error) {
 	reader := bufio.NewReader(body)
 	var reply SelectedReply
 	var content strings.Builder
@@ -51,13 +50,13 @@ func ReadSelected(body io.Reader, reasoning func(string) error, check func(Delta
 		if data.Len() == 0 {
 			continue
 		}
-		if err := reply.addChunk(data.Bytes(), &content, reasoning, check); err != nil {
+		if err := reply.addChunk(data.Bytes(), &content, reasoning); err != nil {
 			return reply, err
 		}
 	}
 }
 
-func (reply *SelectedReply) addChunk(data []byte, content *strings.Builder, reasoning func(string) error, check func(Delta) error) error {
+func (reply *SelectedReply) addChunk(data []byte, content *strings.Builder, reasoning func(string) error) error {
 	var chunk struct {
 		Choices []ChunkChoice
 		Usage   *ReportedUsage
@@ -81,11 +80,6 @@ func (reply *SelectedReply) addChunk(data []byte, content *strings.Builder, reas
 	choice := chunk.Choices[0]
 	if choice.Delta.ReasoningContent != "" {
 		if err := reasoning(choice.Delta.ReasoningContent); err != nil {
-			return err
-		}
-	}
-	if choice.Delta.Content != nil || len(choice.Delta.ToolCalls) > 0 {
-		if err := check(choice.Delta); err != nil {
 			return err
 		}
 	}

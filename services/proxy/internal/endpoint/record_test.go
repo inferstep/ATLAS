@@ -533,24 +533,6 @@ func TestRecordTaskOfARequestWithAClientRow(t *testing.T) {
 	}
 }
 
-// The checked path saves each candidate, each gate decision and each repair, and sends the same events live.
-func TestRecordSavesTheChecksOfARepair(t *testing.T) {
-	t.Run("loop checks off", func(t *testing.T) {
-		checkRepairRecord(t, false, []string{
-			"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
-			"gate form pass c2", "request complete",
-			"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
-		})
-	})
-	t.Run("loop checks on", func(t *testing.T) {
-		checkRepairRecord(t, true, []string{
-			"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
-			"gate form pass c2", "gate loop pass c2", "request complete",
-			"stage session_wait acquired", "candidate c1", "gate form pass c1", "gate loop pass c1", "request complete",
-		})
-	})
-}
-
 // The first reply fails the form check, and both repairs repeat it. The client gets the first reply, so the saved
 // request has the outcome unrepaired, and the last candidate keeps reject. The reply has a tool call, so the turn
 // stays open until the final answer.
@@ -588,8 +570,8 @@ func TestRecordAnUnrepairedDelivery(t *testing.T) {
 	}
 }
 
-// checkRepairRecord runs a turn with one repair and checks its saved events, and the live events, against want.
-func checkRepairRecord(t *testing.T, loopChecks bool, want []string) {
+// The checked path saves each candidate, each gate decision and each repair, and sends the same events live.
+func TestRecordSavesTheChecksOfARepair(t *testing.T) {
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 	dataDir := t.TempDir()
@@ -598,7 +580,7 @@ func checkRepairRecord(t *testing.T, loopChecks bool, want []string) {
 		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main.go"`}},
 	}}
 	store := session.NewStore(session.Options{DataDir: dataDir})
-	x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: loopChecks, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
 		switch call {
 		case 1:
 			return wireResponse(200, engineWire(t, cutCall, "length", openai.Usage{}, false)), nil
@@ -612,6 +594,11 @@ func checkRepairRecord(t *testing.T, loopChecks bool, want []string) {
 	x.post(recordRequest(t, false, "Read main.go.", 0))
 	x.post(recordRequest(t, false, "Read main.go.", 1))
 
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
+		"gate form pass c2", "request complete",
+		"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
+	}
 	turns := savedTurns(t, dataDir)
 	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {
 		t.Fatalf("saved turns %+v, want one turn with the events %q", turns, want)
@@ -674,7 +661,7 @@ func TestRecordAValidatorFault(t *testing.T) {
 				outcome: "not_verified",
 				level:   0,
 				events: []string{
-					"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
+					"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
 					"stage level level_down", "candidate c3", "request complete",
 				},
 			},
@@ -690,7 +677,7 @@ func TestRecordAValidatorFault(t *testing.T) {
 func runFaultTurn(t *testing.T, tc faultTurn, request []byte, stream bool) {
 	dataDir := t.TempDir()
 	store := session.NewStore(session.Options{DataDir: dataDir})
-	x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
 		return wireResponse(200, tc.replies[call-1]), nil
 	})
 

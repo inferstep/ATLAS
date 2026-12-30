@@ -79,7 +79,7 @@ func TestCheckedRequestCleansReturnedProgress(t *testing.T) {
 func TestUncheckedRequestKeepsReturnedProgress(t *testing.T) {
 	clientBody := `{"model":"test-model","stream":true,"tools":` + historyTools +
 		`,"messages":[{"role":"user","content":"Say hello."},` + zedReply(t) + `,{"role":"user","content":"Read main.go."}]}`
-	x := switchedRoute(t, ChatCompletions{FormChecks: false, LoopChecks: false}, answerEngine(t, true))
+	x := switchedRoute(t, ChatCompletions{FormChecks: false}, answerEngine(t, true))
 
 	response := x.post([]byte(clientBody))
 

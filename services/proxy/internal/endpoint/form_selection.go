@@ -8,7 +8,6 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
-	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 const formRepairLimit = 2
@@ -22,9 +21,7 @@ type formRun struct {
 	stream     bool
 	turn       *session.Turn
 	report     func(openai.Progress) error
-	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form or loop.
-	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
+	unrepaired bool // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
 func (run *formRun) progress(stage string, number int, reasoning string) error {
@@ -45,7 +42,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		if err != nil {
 			return run.generationFailed(ctx, number, original, err)
 		}
-		failures, err := run.check(&candidate)
+		failures, err := run.check(candidate)
 		if err != nil {
 			return run.checkFault(ctx, candidate, number)
 		}
@@ -56,16 +53,16 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 			failures = candidate.checkRepair(original, originalFailures)
 		}
 		if len(failures) == 0 {
-			run.passed(number)
+			run.gate("pass", number)
 			return run.improve(ctx, candidate)
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
 		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
-			run.decide(repairKind(f), "reject", number)
+			run.gate("reject", number)
 			return run.withoutRepair(original), nil
 		}
-		run.decide(repairKind(f), "repair", number)
+		run.gate("repair", number)
 		var ok bool
 		body, ok = run.engineBody(ctx, run.id, run.fields, run.request.repairBody(candidate, failures))
 		if !ok {
@@ -73,45 +70,13 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 		stage = "repairing"
-		run.repair = repairKind(f)
 	}
 }
 
-// repairKind names the repair in the session record.
-func repairKind(f gates.Failure) string {
-	if f.Check == "loop" {
-		return "loop"
-	}
-	return "form"
-}
-
-// passed records a pass of each check that is on.
-func (run *formRun) passed(number int) {
-	if run.FormChecks {
-		run.gate("form", "pass", number)
-	}
-	run.loopPassed(number)
-}
-
-// loopPassed records a pass of the loop check when it is on.
-func (run *formRun) loopPassed(number int) {
-	if run.LoopChecks {
-		run.gate("loop", "pass", number)
-	}
-}
-
-// decide records a form or loop decision. The loop check runs first and a loop failure skips the
-// form check, so a form decision means that the loop check passed.
-func (run *formRun) decide(gate, decision string, number int) {
-	run.gate(gate, decision, number)
-	if gate == "form" {
-		run.loopPassed(number)
-	}
-}
-
-func (run *formRun) gate(gate, decision string, number int) {
-	run.record.check(gate, map[string]interface{}{
-		"record_type": "gate", "gate": gate, "decision": decision, "candidate_id": candidateID(number),
+// gate records a decision of the form check: pass, repair or reject.
+func (run *formRun) gate(decision string, number int) {
+	run.record.check("form", map[string]interface{}{
+		"record_type": "gate", "gate": "form", "decision": decision, "candidate_id": candidateID(number),
 	})
 }
 
@@ -125,28 +90,21 @@ func (run *formRun) generationFailed(ctx context.Context, number int, original f
 	return run.withoutRepair(original), nil
 }
 
-// withoutRepair ends a request that has no accepted repair. The client gets the first reply: a complete
-// reply as with the checks off, and a stream that a loop check cut up to the cut. The record keeps its
-// finish reason, not the one of the last repair.
+// withoutRepair ends a request that has no accepted repair. The client gets the first reply, as with
+// the checks off. The record keeps its finish reason, not the one of the last repair.
 func (run *formRun) withoutRepair(original formCandidate) formCandidate {
 	run.unrepaired = true
 	run.record.setFinish(original.selected.FinishReason)
 	return original
 }
 
-// checkCalls is the repeated-call check. The loop gate has no error path, so a test replaces it to force an internal error.
-var checkCalls = (*gates.LoopGate).CheckCalls
-
-// check runs the loop checks, then the form check. An error or a panic of a check is an internal error.
-func (run *formRun) check(candidate *formCandidate) (failures []gates.Failure, err error) {
+// check runs the form check. An error or a panic of the check is an internal error.
+func (run *formRun) check(candidate formCandidate) (failures []gates.Failure, err error) {
 	defer func() {
 		if recover() != nil {
 			failures, err = nil, errors.New("a check panicked")
 		}
 	}()
-	if candidate.loop == nil {
-		candidate.loop = checkCalls(&gates.LoopGate{Enabled: run.LoopChecks}, run.history, candidate.message.ToolCalls)
-	}
 	return candidate.check(run.request.form)
 }
 
@@ -164,7 +122,6 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
-	run.LoopChecks = false
 	run.fields.passThrough = true
 	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
@@ -184,10 +141,10 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 	}
 	if resp == nil {
 		if stage == "repairing" {
-			run.record.check(run.repair, map[string]interface{}{
-				"record_type": "repair", "gate": run.repair, "attempt": number - 1, "candidate_id": candidateID(number),
+			run.record.check("form", map[string]interface{}{
+				"record_type": "repair", "gate": "form", "attempt": number - 1, "candidate_id": candidateID(number),
 			})
-			run.turn.Record(session.Event{Kind: session.Repair, Repair: run.repair})
+			run.turn.Record(session.Event{Kind: session.Repair, Repair: "form"})
 			run.Logger.Info("form repair", "request_id", run.id, "repairs", run.turn.RepairCount)
 		}
 		var err error
@@ -196,8 +153,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 			return formCandidate{}, err
 		}
 	}
-	loops := gates.LoopGate{Enabled: run.LoopChecks}
-	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops)
+	candidate, err := readCandidate(ctx, resp, run.stream, publish)
 	if err != nil {
 		run.record.failedGeneration()
 		if ctx.Err() != nil {
@@ -223,10 +179,6 @@ func (run *formRun) readFailure(number int, err error) error {
 }
 
 func (c *formCandidate) checkRepair(original formCandidate, failures []gates.Failure) []gates.Failure {
-	// A loop repair must choose a different step, so the operation and call identifiers of the original do not apply.
-	if failures[0].Check == "loop" {
-		return nil
-	}
 	if original.missingIndex != 0 {
 		return failures
 	}
