@@ -122,7 +122,7 @@ class RunData:
     costs: list
     request_ids: set
     plan_engine_calls: list
-    cleaned_commands: int
+    refused_engine_calls: int
 
 
 def is_plan_call(record):
@@ -135,12 +135,12 @@ def is_plan_call(record):
 
 
 def answered_turns(records):
-    """Pair each client work request with its first main engine call (skipping PlanElement calls)."""
+    """Pair each client work request with its first admitted main engine call (skipping PlanElement calls)."""
     turns, waiting = [], None
     for record in records:
         if record["kind"] == "work":
             waiting = record
-        elif (record["kind"] == "engine_call" and record["body"].get("tools")
+        elif (record["kind"] == "engine_call" and "call" in record and record["body"].get("tools")
               and not is_plan_call(record) and waiting is not None):
             turns.append(Turn(
                 request_id=waiting.get("request_id"),
@@ -153,32 +153,27 @@ def answered_turns(records):
     return turns
 
 
-def count_cleaned_commands(records):
-    """Run remove_variables on a copy of the work requests before reading shell commands."""
-    requests = copy.deepcopy(client_requests(records))
-    remove_variables(requests)
-    commands = 0
-    for request in requests:
-        for message in request["body"]["messages"]:
-            for call in message.get("tool_calls") or []:
-                if call.get("function", {}).get("name") == "shell":
-                    commands += 1
-    return commands
-
-
 def read_run(row, records):
-    """Read one run's loss class, turns, engine costs and plan calls."""
-    engine_calls = [record for record in records if record["kind"] == "engine_call"]
+    """Read one run's loss class, turns, admitted engine costs and plan calls.
+
+    Original records are preserved for comparing model inputs in turns.
+    remove_variables runs on a copy before measure and loss_class analyze commands.
+    """
+    admitted_calls = [record for record in records if record["kind"] == "engine_call" and "call" in record]
+    refused_calls = sum(1 for record in records if record["kind"] == "engine_call" and "call" not in record)
     request_ids = {record["request_id"] for record in records if "request_id" in record}
+    turns = answered_turns(records)
+    cleaned = copy.deepcopy(records)
+    remove_variables(client_requests(cleaned))
     return RunData(
         row=row,
-        measured=measure(row, records),
-        loss=loss_class(row, records),
-        turns=answered_turns(records),
-        costs=[read_call(call, ()) for call in engine_calls],
+        measured=measure(row, cleaned),
+        loss=loss_class(row, cleaned),
+        turns=turns,
+        costs=[read_call(call, ()) for call in admitted_calls],
         request_ids=request_ids,
-        plan_engine_calls=[call for call in engine_calls if is_plan_call(call)],
-        cleaned_commands=count_cleaned_commands(records),
+        plan_engine_calls=[call for call in admitted_calls if is_plan_call(call)],
+        refused_engine_calls=refused_calls,
     )
 
 
@@ -493,16 +488,25 @@ def print_first_differences(pairs, log_by_request):
     by_outcome = {name: Counter() for name in PAIRS.values()}
     changed_before = Counter()
     changed_total = Counter()
+    reply_turns_all = Counter()
+    reply_turns_changed = Counter()
     for name, off, on in pairs:
-        kind, _, before = first_difference_pair(off.turns, on.turns, log_by_request)
+        kind, index, before = first_difference_pair(off.turns, on.turns, log_by_request)
         by_outcome[name][kind] += 1
+        if kind == REPLY:
+            reply_turns_all[index] += 1
         if name in ("harmed", "recovered"):
             changed_total[name] += 1
+            if kind == REPLY:
+                reply_turns_changed[index] += 1
             if before:
                 changed_before[name] += 1
                 changed_before[f"kind:{kind}"] += 1
     print_columns("First difference of all 236 pairs", KINDS,
                   by_outcome | {"all": sum(by_outcome.values(), Counter())})
+    all_turns = ", ".join(f"turn {idx}={count}" for idx, count in sorted(reply_turns_all.items()))
+    chg_turns = ", ".join(f"turn {idx}={count}" for idx, count in sorted(reply_turns_changed.items()))
+    print(f"\nTurn index of '{REPLY}' pairs: all ({all_turns}); changed ({chg_turns})")
     print("\n### First difference before each act other than ShortToolView (43 changed pairs)\n")
     table_header(["Group", "Changed pairs", "Before each act other than ShortToolView"])
     table_row(["harmed", changed_total["harmed"], changed_before["harmed"]])
@@ -540,6 +544,9 @@ def print_cost_split(pairs, integrated_acts, by_run):
             f"{sum(c.generate_s for c in off_costs):.1f}", f"{sum(c.generate_s for c in on_costs):.1f}",
             f"{sum(c.read_s for c in off_costs):.1f}", f"{sum(c.read_s for c in on_costs):.1f}",
         ])
+    off_refused = sum(off.refused_engine_calls for _, off, _ in pairs)
+    on_refused = sum(on.refused_engine_calls for _, _, on in pairs)
+    print(f"\nRefused engine requests (no call number, excluded above): level1={off_refused}, integrated={on_refused}")
 
     plan_log = [line for lines in by_run.values() for line in lines
                 if line.get("stage") == "plan_element" and int(line.get("calls", 0)) > 0]

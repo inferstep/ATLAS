@@ -19,8 +19,8 @@ Only the four complete seeds (88 to 91) count. Seed 92 is partial and is in no t
   - Rule B is a pointer to a test and not proof of a cause.
 - **No part meets Rule A (Link).** In 0 of the 19 harmed runs does the record show a program-only step chain from an act to the failure. In 9 of the 19 harmed runs, no part other than `ShortToolView` acted.
 - **No repairable defect was found** in the 43 changed pairs that were read.
-- **All extra GPU time comes from pairs with a packet.** The 61 pairs with a packet in `integrated` added 7,099 GPU seconds (+257,165 generated tokens). The 175 pairs without a packet used 919 fewer GPU seconds (+1,874 generated tokens). Extra `PlanElement` calls accounted for 211 calls, 23,174 generated tokens and 1,409.4 seconds of endpoint wall time (1,371.0 seconds of engine timing).
-- **Nothing is removed, and no default or switch changes.** Because the records point to `MaskingTuned` and a 4-seed test without it has power at or above 0.50 for a 5-point gain within 45 GPU hours, this page proposes [one follow-up test](#next-experiment) without `MaskingTuned`.
+- **Overall GPU time rose by 6,181 seconds (+259,039 generated tokens), all from pairs with a packet.** The 61 pairs with a packet in `integrated` added 7,099 GPU seconds (+257,165 generated tokens). The 175 pairs without a packet used 919 fewer GPU seconds (+1,874 generated tokens). Extra `PlanElement` calls accounted for 211 admitted calls, 23,174 generated tokens and 1,409.4 seconds of endpoint wall time (1,371.0 seconds of engine timing).
+- **Nothing is removed, no default or switch changes, and no follow-up round is proposed at this cost.** Although the records point to `MaskingTuned`, a 4-seed test without it (about 41.2 block GPU hours, within the 45 GPU hour limit) has power of **0.445** for a 5-point gain in the gain-and-loss case, which is below the 0.50 minimum ([Next experiment](#next-experiment)). All nine parts stay off and eligible for a later integrated round.
 
 ## Rules
 
@@ -167,11 +167,19 @@ The script verified all published totals and matched each one with no difference
 | Commit with the rules, the script and its test | `9ed0760f151b8009d499c185f0aefff5b8861208`, 2026-12-30 at 09:28:12 UTC |
 | First count (initial run with log `kept_steps` upper limit) | 2026-12-30, 09:29:34 to 09:33:20 UTC |
 | `TestSmallPartsReplay` on the 236 `integrated` runs (CPU) | 2026-12-30, 09:49:22 to 10:05:08 UTC (932.1 s, 236 of 236 passed) |
-| Two final runs of the script with `--integrated-replay` | 2026-12-30, 10:05:20 to 10:09:11 UTC and 10:09:11 to 10:12:58 UTC |
-| Corrections to rules or script after the rules commit | None |
-| SHA-256 of `scripts/research/small_parts_loss_classes.py` | `8e38a9070ac8c11eec02d4084fb7215dde3d0c7f228aebbe59f58a8c9ded30d9` |
-| SHA-256 of the script output, equal in both final runs | `cdf0ab67a172299d8d349e65c9b26b426e77c833d23735fdd740af6101eb914b` |
+| Initial two runs with `--integrated-replay` (original script) | 2026-12-30, 10:05:20 to 10:09:11 UTC and 10:09:11 to 10:12:58 UTC (output SHA-256 `cdf0ab67a172299d8d349e65c9b26b426e77c833d23735fdd740af6101eb914b`) |
+| Final two runs with `--integrated-replay` (corrected script) | 2026-12-30, 10:43:14 to 10:46:57 UTC and 10:46:57 to 10:50:24 UTC |
+| Original SHA-256 of `scripts/research/small_parts_loss_classes.py` | `8e38a9070ac8c11eec02d4084fb7215dde3d0c7f228aebbe59f58a8c9ded30d9` |
+| Corrected SHA-256 of `scripts/research/small_parts_loss_classes.py` | `a2aece3b16f85142deca5c37892d75b0aa502941f99f386157b4ef1ddb96deb4` |
+| SHA-256 of the corrected script output, equal in both final runs | `afe36136f2d0e815d0893d23ebb98bf5ec5f6b9d270bb483fbb3e7afa5d8c310` |
 | SHA-256 of `integrated-small-parts.jsonl` (private replay output) | `587c8f1bcf026e6097c22de534ab74a9e91699950b5f5be913ea1b9f9254ac10` |
+
+**Later corrections after the rules commit (review of GF-1523).** No rule, outcome, loss class or Rule B result changed. Four corrections were made after review:
+
+1. **Admitted engine calls only.** The original script counted all `engine_call` records, which included 60 requests refused by the relay at the token limit (24 in `level1`, 36 in `integrated`). The corrected script counts only records with a relay `"call"` number (matching `phase0_relay.py`), skips refused records in `answered_turns` and prints the refusal count separately.
+2. **Command cleaning before `measure`.** The original script ran `remove_variables` only on an unused command count after `measure` had already read the records. The corrected script applies `remove_variables` to a copy before `measure` and `loss_class` analyze commands, while keeping the original messages for comparing model inputs. No delivery total or loss class changed.
+3. **Turn index of first differences.** The corrected script prints the turn index of each `reply to an equal input` pair (227 on turn 0, 5 on turn 1 and 1 on turn 2 across all 233 pairs; 38 on turn 0 and 3 on turn 1 across the 41 changed pairs).
+4. **Power calculation for the follow-up test.** Repeating the registration's `power4.py` allocation on the round's `level1` distribution gave 0.445 (below 0.50) for a +5-point gain in the gain-and-loss case, so no follow-up round is proposed at this cost.
 
 **How `MaskingTuned` was found in View 1.** `TestSmallPartsReplay` ran on the 236 counted `integrated` runs on the processor of the development server, with the CPU tokenizer and the V3 parse service.
 It passed on all 236 runs with zero faults and found `masking_tuned_full > 0` in **76 runs** (105 requests changed; 1 request with a packet).
@@ -228,7 +236,7 @@ The two rows of each part add up to 236 in each view.
 - **`MaskingTuned` is the only part that meets Rule B.** It meets all four points in both views: 8 harmed vs 7 recovered (7 tasks) in View 1, and 11 harmed vs 6 recovered (6 tasks) in View 2, while the remaining pairs show net recovery in both views (+6 in View 1, +10 in View 2).
 - **Sensitivity note on `MaskingTuned`.** With the log upper limit (`kept_steps` not equal to 0, 104 runs) instead of the replay (76 runs), View 1 gave 10 harmed vs 11 recovered (Rule B not met in View 1). Removing the packet-overwritten runs via `TestSmallPartsReplay` dropped 6 recovered pairs and 2 harmed pairs from `MaskingTuned` and added 2 recovered pairs where `MaskingTuned` kept 5 steps (`kept_steps = 0`) while Level 1 masked. The margin in View 1 is one pair (8 vs 7).
 - **Packet group (`CompiledPrompt` + `SessionScope` + `SessionRank` + `SessionRecall` + `PlanElement`).** Pairs with a packet are tied in View 1 (7 harmed, 7 recovered) and slightly positive in View 2 (7 harmed, 8 recovered). Neither view meets Rule B.
-- **`ApplyGate` and `LoopChecks`.** Both have more recovered than harmed pairs in both views (`ApplyGate`: 4 recovered vs 1 harmed in View 1, 4 vs 3 in View 2; `LoopChecks`: 1 recovered vs 0 harmed in View 1, 0 vs 0 in View 2). `LoopChecks` has class Not tested for itself.
+- **`ApplyGate` and `LoopChecks`.** `ApplyGate` has more recovered than harmed pairs in both views (4 recovered against 1 harmed in View 1, 4 against 3 in View 2). `LoopChecks` has 1 recovered against 0 harmed in View 1 and a tie (0 recovered against 0 harmed) in View 2; it has class Not tested for itself.
 
 ## Loss classes of harmed and recovered pairs
 
@@ -303,7 +311,7 @@ No pair in either arm has class `correct work that a limit ended` (0 in every ro
 **First difference before each act other than `ShortToolView`.**
 In **all 43 of the 43 changed pairs** (19 of 19 harmed and 24 of 24 recovered), the first difference came before each act of a part other than `ShortToolView`.
 
-- In 41 of the 43 changed pairs (all 19 harmed and 22 recovered), the messages were equal on the first differing turn, while `ShortToolView` shortened the tool definitions (`tools`). The model wrote a different first reply.
+- In 41 of the 43 changed pairs (all 19 harmed and 22 recovered), the messages were equal on the first differing turn (38 on turn 0 and 3 on turn 1), while `ShortToolView` shortened the tool definitions (`tools`). The model wrote a different reply on that turn.
 - In 1 recovered pair (`other`), the date in the system message of the client changed across midnight.
 - In 1 recovered pair (`tool result`), a file search returned paths in a different order.
 
@@ -311,7 +319,8 @@ In **all 43 of the 43 changed pairs** (19 of 19 harmed and 24 of 24 recovered), 
 This round has **43 changed pairs of 236** (18.2 %: 19 harmed and 24 recovered).
 The [published chance rate](chance-rate-and-session-reach.md) for two equal passes of 108 pairs is **4 changed pairs of 108** (3.7 %, task bootstrap 95 % interval 0.9 % to 7.4 %).
 This comparison is descriptive and claims no proof.
-The two measurements used different task splits, seeds and machines, and here `ShortToolView` changed the tool definitions on every first turn, which causes the runs to diverge early.
+The two measurements used different task splits, seeds and machines.
+Here `ShortToolView` changed the tool definitions on every first turn, and 233 of 236 pairs first differed in a reply to equal messages (227 on turn 0, 5 on turn 1 and 1 on turn 2); whether `ShortToolView` caused that early divergence is a hypothesis, because neither cause rule isolates it.
 
 ## Reading of the 19 harmed and 24 recovered pairs
 
@@ -359,9 +368,13 @@ For a recovered pair, the last check and the unmet requirement describe the unde
 
 | Pairs | Number | GPU s, `level1` | GPU s, `integrated` | Extra GPU s | Generated tokens, `level1` | Generated tokens, `integrated` | Extra tokens | Engine calls, `level1` | Engine calls, `integrated` | Gen s, `level1` | Gen s, `integrated` | Prompt s, `level1` | Prompt s, `integrated` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| With a packet in `integrated` | 61 | 19,061 | 26,160 | +7,099 | 755,177 | 1,012,342 | +257,165 | 1,977 | 2,500 | 16,323 | 21,909 | 2,517 | 4,022 |
-| Without a packet in `integrated` | 175 | 40,450 | 39,531 | -919 | 1,649,209 | 1,651,083 | +1,874 | 3,715 | 3,416 | 35,580 | 35,557 | 4,500 | 3,679 |
-| All pairs | 236 | 59,511 | 65,692 | +6,181 | 2,404,386 | 2,663,425 | +259,039 | 5,692 | 5,916 | 51,904 | 57,466 | 7,017 | 7,701 |
+| With a packet in `integrated` | 61 | 19,061 | 26,160 | +7,099 | 755,177 | 1,012,342 | +257,165 | 1,970 | 2,478 | 16,323 | 21,909 | 2,517 | 4,022 |
+| Without a packet in `integrated` | 175 | 40,450 | 39,531 | -919 | 1,649,209 | 1,651,083 | +1,874 | 3,698 | 3,402 | 35,580 | 35,557 | 4,500 | 3,679 |
+| All pairs | 236 | 59,511 | 65,692 | +6,181 | 2,404,386 | 2,663,425 | +259,039 | 5,668 | 5,880 | 51,904 | 57,466 | 7,017 | 7,701 |
+
+Engine calls count only requests admitted by the relay (those with a `"call"` number).
+The relay refused 24 engine requests in `level1` and 36 in `integrated` at the token limit, and those refused requests are excluded above.
+All 211 extra `PlanElement` calls were admitted.
 
 ### Extra calls of `PlanElement`
 
@@ -383,11 +396,11 @@ For a recovered pair, the last check and the unmet requirement describe the unde
 | --- | --- |
 | In 9 of the 19 harmed pairs, no part other than `ShortToolView` acted, so those other parts did not cause those failures | established |
 | In all 43 changed pairs, the first difference between `level1` and `integrated` occurred before any act of a part other than `ShortToolView` | established |
-| All net extra GPU time (+7,099 s) occurred in the 61 pairs with a packet, while the 175 pairs without a packet used 919 fewer GPU seconds | established |
-| `PlanElement` made 211 extra calls (77 invalid, 132 made, 2 too large), totaling 23,174 generated tokens and 1,409.4 s of endpoint wall time | established |
+| Overall GPU time rose by 6,181 s (+7,099 s in the 61 pairs with a packet and -919 s in the 175 pairs without a packet) | established |
+| `PlanElement` made 211 admitted extra calls (77 invalid, 132 made, 2 too large), totaling 23,174 generated tokens and 1,409.4 s of endpoint wall time | established |
 | `MaskingTuned` harms delivery in the integrated arm or offsets gains of other parts | hypothesis (pointed to by Rule B, not proved) |
 | The packet and `PlanElement` caused longer runs or looping in some packet pairs | hypothesis |
-| `ShortToolView` reduced prompt reading time in pairs without a packet and caused early reply divergence on turn 0 | hypothesis |
+| `ShortToolView` reduced prompt reading time in pairs without a packet and caused early reply divergence (227 pairs on turn 0, 5 on turn 1 and 1 on turn 2) | hypothesis |
 
 The records do not separate a limit of the model from other explanations. This page does not name the size or a limit of the model as an established cause.
 
@@ -414,49 +427,44 @@ A part with the class Not tested leaves release 4.0 only with the explicit appro
 
 ## Next experiment
 
-Because the fixed rule (Rule B) points to `MaskingTuned` in both views and no repairable defect was found, this page proposes one follow-up live round without `MaskingTuned`.
-A separate board item registers this round, and its registration must merge into `dev` before the first scored run.
+The fixed rule (Rule B) points to `MaskingTuned` in both views, and no repairable defect was found.
+However, **no follow-up round is proposed at this cost**, because the 4-seed power for a +5-point gain falls below 0.50 in the gain-and-loss case within the 45 GPU hour limit.
 
-- **Question.** Does the integrated arm without `MaskingTuned` deliver more than Level 1 on the 59 development tasks?
-- **Arms (two arms, no `bare` arm).**
-  1. `level1`: `ATLAS_CONTEXT_METHOD=off`, `ATLAS_SWITCHES_ON=` (product default).
-  2. `integrated_no_masking_tuned`: `ATLAS_CONTEXT_METHOD=full`, `ATLAS_SWITCHES_ON=ApplyGate,LoopChecks,PlanElement,ShortToolView` (all remaining parts of the integrated arm, with `MaskingTuned` off).
-- **Tasks.** The same 59 tasks of `phase0-development-split-v7`. The sealed confirmation split stays untouched.
-- **New seeds.** Four new seeds: **93, 94, 95 and 96** (subject to a fresh seed scan on the development server before the first scored run; use the next free seeds if any is used). Total: 472 scored runs (236 per arm).
-- **Machine and cost (block time).** Run on the graphics card of the development server.
-  In the integrated round, 4 seeds of `level1` and `integrated` summed to 125,203 row GPU seconds (34.78 row GPU hours).
-  Applying the round's block-time factor of 1.171 (73.4 block GPU hours divided by 62.7 model-call GPU hours, about 17 % above the row sum) gives **40.7 block GPU hours**, plus about 0.5 GPU hours for a 6-run smoke check: **about 41.2 block GPU hours**, under the 45 GPU hour limit.
+- **Candidate design checked.** Two arms (`level1` with `ATLAS_CONTEXT_METHOD=off`, `ATLAS_SWITCHES_ON=` against `integrated` without `MaskingTuned`: `ATLAS_CONTEXT_METHOD=full`, `ATLAS_SWITCHES_ON=ApplyGate,LoopChecks,PlanElement,ShortToolView`) on the 59 tasks of `phase0-development-split-v7` across 4 new seeds (472 scored runs), using the graphics card of the development server.
+- **Cost from block time.** In the integrated round, 4 seeds of `level1` and `integrated` summed to 125,203 row GPU seconds (34.78 row GPU hours).
+  Applying the round's block-time factor of 1.171 (73.4 block GPU hours divided by 62.7 model-call GPU hours, about 17 % above the row sum) gives **40.7 block GPU hours**, plus about 0.5 GPU hours for a 6-run smoke check: **about 41.2 block GPU hours**.
+  Adding a fifth seed would cost about 51.4 block GPU hours, above the 45 GPU hour limit.
 - **Power (4 seeds of 59 tasks, exact one-sided sign test at alpha = 0.10).**
-  Simulations of 4,000 rounds each (random seeds 1552 and 1553, same method as the [registration](integrated-round-small-parts.md#power)) using the round's `level1` per-task delivery distribution (`0: 7, 1: 4, 2: 5, 3: 12, 4: 31` out of 4 seeds; Beta prior `k + 0.5, 4.5 - k`) give:
+  Simulations of 4,000 rounds each (random seeds 1552 and 1553) using the exact allocation method of the [registration](integrated-round-small-parts.md#power) (`power4.py`: gain-and-loss adds `gain + 3` points on half the tasks and subtracts 3 points on the other half) with the round's `level1` per-task delivery distribution (`0: 7, 1: 4, 2: 5, 3: 12, 4: 31` out of 4 seeds; Beta prior `k + 0.5, 4.5 - k`) give:
 
 | True gain | All tasks | Half of the tasks | Gain and loss |
 | --- | ---: | ---: | ---: |
-| 0 points (false Gain) | 0.08 | 0.08 | 0.08 |
-| +3 points | 0.32 | 0.31 | 0.29 |
-| +5 points | 0.55 | 0.54 | 0.50 |
+| 0 points (false Gain) | 0.077 (0.08) | 0.080 (0.08) | 0.065 (0.07) |
+| +3 points | 0.317 (0.32) | 0.318 (0.32) | 0.260 (0.26) |
+| +5 points | 0.549 (0.55) | 0.522 (0.52) | **0.445 (0.44)** |
 
-  For comparison, the registration's earlier v4 prior gives 4-seed power for +5 points of 0.57 (all tasks), 0.55 (half of the tasks) and 0.46 (gain and loss).
-  Because power for a +5-point gain is at or above 0.50 at 41.2 block GPU hours (within the 45 GPU hour budget), the round meets the power gate.
-- **Stop rule.** Run one pass of 4 seeds (472 runs). Stop at 45 block GPU hours or after 4 complete seeds, whichever comes first. Do not read grades before the last run, and do not add seeds after reading any grade. With 3 complete seeds, calculate the outcome on those 3 seeds; with fewer than 3 complete seeds, the outcome is No result. Apply the same primary sign test (alpha = 0.10), compute guard and count-after-the-round rules as [integrated-round-small-parts.md](integrated-round-small-parts.md).
+  In the gain-and-loss case for +5 points, seeds 1552 and 1553 gave 0.442 and 0.448 (mean **0.445**).
+  For comparison, the registration's earlier v4 prior gave 4-seed power for +5 points of 0.57 (all tasks), 0.55 (half of the tasks) and 0.46 (gain and loss).
+- **Consequence.** Because power for a +5-point gain is **0.445** (below 0.50) in the gain-and-loss case at 41.2 block GPU hours, the power gate is not met and **no follow-up round follows from this search at this cost**.
+  Board item GF-1613 (filed before this correction) does not meet the power gate and should not proceed.
+  All nine parts stay off and eligible for a later integrated round under [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md).
 
 ## Who read the private checks
 
-The session that wrote this page (GF-1523) read hidden check outputs and transcripts of the 43 changed pairs.
-The review session for this page can read them too.
+The build session that wrote this page (GF-1523) read hidden check outputs and transcripts of the 43 changed pairs.
+The review session for GF-1523 read anonymized actions and grade changes in both runs of 6 harmed and 8 recovered pairs and checked the form totals for all 43; it did not read every transcript or inspect the sealed confirmation set.
 The plan session read only ungraded act counts and published totals, with no hidden checks or expected values.
 
-Any session that read hidden checks or expected values must not:
+Any session that read hidden checks or expected values (including both the build session and the review session of GF-1523) must not:
 
 - tune a mechanism, a selector, a stop rule or prompt text on these 59 tasks;
-- choose tasks, seeds or limits for the follow-up test after inspecting more outcomes.
-
-A fresh session registers and runs the follow-up test without `MaskingTuned`.
+- choose tasks, seeds or limits for a later test after inspecting these outcomes.
 
 ## Limits
 
 - The splits in this page were not registered before the round. They have no hypothesis test and no p-value.
 - Rule B is a pointer to a test and not proof of a cause. In View 1, `MaskingTuned` passed Rule B by one pair (8 harmed vs 7 recovered), and the log upper limit did not meet Rule B in View 1.
-- The author alone read the 43 changed pairs and knew the arm and grade of each run.
-- `ShortToolView` acted in every run of `integrated` and diverged replies on turn 0 in 233 of 236 pairs, so this round cannot isolate `ShortToolView`.
+- The author alone read all 43 changed pairs and knew the arm and grade of each run.
+- `ShortToolView` acted in every run of `integrated` (changing tool definitions on every first turn). Replies to equal messages first differed in 233 of 236 pairs (227 on turn 0, 5 on turn 1 and 1 on turn 2), and neither cause rule isolates `ShortToolView`.
 - The 59 tasks are development tasks. Any decision on defaults needs fresh runs and follows the registered gate rules.
 - Private records, replay outputs and the completed reading form stay on the development server. This page contains no private task name, task text, model text, hidden check name or expected value.

@@ -62,26 +62,70 @@ def test_first_difference_classifies_kinds_and_timing_before_other_acts():
     ) == ("tool result, only digits differ", 1, False)
 
 
-def test_answered_turns_skips_plan_element_calls():
+def test_answered_turns_skips_plan_element_and_refused_calls():
     work = {"kind": "work", "request_id": "req-1", "status": 200,
             "body": {"messages": [{"role": "user", "content": "Go."}]},
             "reply": json.dumps({"choices": [{"message": {"content": "final"}}]})}
-    plan_call = {"kind": "engine_call", "status": 200,
+    plan_call = {"kind": "engine_call", "call": 1, "status": 200,
                  "body": {"tools": [{"name": "read"}], "tool_choice": "none",
                           "messages": [{"role": "user", "content": splc.PLAN_QUESTION_START + " ..."}]},
                  "reply": json.dumps({"choices": [{"message": {"content": "> Step 1\n- Step 2\n- Step 3"}}]})}
-    main_call = {"kind": "engine_call", "status": 200,
+    main_call = {"kind": "engine_call", "call": 2, "status": 200,
                  "body": {"tools": [{"name": "read"}],
                           "messages": [{"role": "user", "content": "Go."}]},
                  "reply": json.dumps({"choices": [{"message": {"content": "main"}}]})}
+    work_refused = {"kind": "work", "request_id": "req-2", "status": 200,
+                    "body": {"messages": [{"role": "user", "content": "More."}]},
+                    "reply": json.dumps({"choices": [{"message": {"content": "stopped"}}]})}
+    refused_call = {"kind": "engine_call", "refused": "token_limit",
+                    "body": {"tools": [{"name": "read"}],
+                             "messages": [{"role": "user", "content": "More."}]}}
 
-    turns = splc.answered_turns([work, plan_call, main_call])
+    turns = splc.answered_turns([work, plan_call, main_call, work_refused, refused_call])
 
     assert len(turns) == 1
     assert turns[0].request_id == "req-1"
     assert turns[0].messages == [("user", "Go.", [])]
     assert splc.is_plan_call(plan_call)
     assert not splc.is_plan_call(main_call)
+
+
+def test_read_run_excludes_refused_engine_calls_and_cleans_commands_for_measure():
+    row = {"task": "t1", "seed": 88, "requests_file": "req.jsonl", "stratum": "short", "messages": 1,
+           "status": "ok", "grade": "pass", "stop": "token_limit", "arm": "B",
+           "wall_s": 2.0, "gpu_s": 1.0, "generated_tokens": 10, "obligations": 0, "obligations_met": 0}
+    call_with_var = {"id": "c1", "type": "function",
+                     "function": {"name": "bash", "arguments": json.dumps({"command": "PYTHONPATH=. pytest -q"})}}
+    call_plain = {"id": "c2", "type": "function",
+                  "function": {"name": "bash", "arguments": json.dumps({"command": "pytest -q"})}}
+    work_msgs = [
+        {"role": "user", "content": "Run tests."},
+        {"role": "assistant", "content": "", "tool_calls": [call_with_var]},
+        {"role": "tool", "tool_call_id": "c1", "content": "1 passed in 0.1s"},
+        {"role": "assistant", "content": "", "tool_calls": [call_plain]},
+        {"role": "tool", "tool_call_id": "c2", "content": "1 passed in 0.1s"},
+    ]
+    records = [
+        {"kind": "work", "session": "s1", "request_id": "req-1", "status": 200, "elapsed_s": 1.0,
+         "body": {"tools": [{"name": "bash"}], "messages": work_msgs},
+         "reply": json.dumps({"choices": [{"message": {"content": "done"}}]})},
+        {"kind": "engine_call", "call": 1, "status": 200, "elapsed_s": 1.0,
+         "prompt_tokens": 10, "completion_tokens": 5, "finish_reason": "stop",
+         "body": {"tools": [{"name": "bash"}], "messages": work_msgs},
+         "reply": json.dumps({"choices": [{"message": {"content": "done"}}],
+                              "timings": {"predicted_ms": 500, "prompt_ms": 200, "prompt_n": 10}})},
+        {"kind": "engine_call", "refused": "token_limit",
+         "body": {"tools": [{"name": "bash"}], "messages": work_msgs}},
+    ]
+
+    run = splc.read_run(row, records)
+
+    assert len(run.costs) == 1
+    assert run.refused_engine_calls == 1
+    # After remove_variables strips PYTHONPATH=., both shell calls match as a repeat in measure().
+    assert run.measured.repeats == 1
+    # Original messages in turns preserve the variable prefix for input comparison.
+    assert "PYTHONPATH=. pytest -q" in run.turns[0].messages[1][2][0]["arguments"]
 
 
 def test_masking_tuned_changed_request_matches_mask_rule():
@@ -104,7 +148,7 @@ def test_masking_tuned_changed_request_matches_mask_rule():
 def test_rule_b_requires_all_four_conditions():
     def fake_pair(outcome, task):
         run = splc.RunData(row={"task": task, "seed": 88}, measured=None, loss=DELIVERED if outcome == "recovered" else FALSE_CLAIM,
-                           turns=[], costs=[], request_ids=set(), plan_engine_calls=[], cleaned_commands=0)
+                           turns=[], costs=[], request_ids=set(), plan_engine_calls=[], refused_engine_calls=0)
         return (outcome, run, run)
 
     with_four_tasks = [fake_pair("harmed", f"t{i}") for i in range(4)] + [fake_pair("recovered", "t9")]

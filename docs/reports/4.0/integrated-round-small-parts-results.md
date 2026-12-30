@@ -128,7 +128,7 @@ Of the 24 recovered runs, 18 have the class false claim in `level1`, and 6 have 
 The [table of the registration](integrated-round-small-parts.md#consequences) gives the consequence of No difference:
 
 - All parts of the arm stay off and eligible. No default changes.
-- The next step is the search for parts that offset each other. The board item GF-1523 did this search: [small-parts-loss-classes.md](small-parts-loss-classes.md). The search pointed to `MaskingTuned` by its fixed count rule and proposed one follow-up round without `MaskingTuned`.
+- The next step is the search for parts that offset each other. The board item GF-1523 did this search: [small-parts-loss-classes.md](small-parts-loss-classes.md). The search pointed to `MaskingTuned` by its fixed count rule in both views, found no repairable defect, and proposed no follow-up round at this cost because 4-seed power for a +5-point gain in the gain-and-loss case is 0.445 (below 0.50).
 
 **Nothing is removed.** Rule 2 of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md) needs both upper bounds against `level1` below the smallest useful gains.
 The upper bound of the delivery rate is +0.0763, and the smallest useful gain is +0.03. So the rule does not apply.
