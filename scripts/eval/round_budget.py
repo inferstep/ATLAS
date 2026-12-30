@@ -14,7 +14,7 @@ import json
 import time
 from pathlib import Path
 
-TEMPORARY_FOLDER = Path("/tmp")  # the development server deletes old files there, also during a round
+TEMPORARY_FOLDER = Path("/", "tmp")  # the development server deletes old files there, also during a round
 RESERVE = 1.1  # the open runs can take longer than the completed runs
 
 
@@ -77,7 +77,8 @@ def last_counts(log):
     """The blocks and the runs in the last line of the log."""
     if not log.exists():
         return 0, 0
-    fields = dict(field.split("=") for field in log.read_text().splitlines()[-1].split() if "=" in field)
+    last_line = log.read_text().splitlines()[-1]
+    fields = {name: value for name, _, value in (field.partition("=") for field in last_line.split())}
     return int(fields["blocks"]), int(fields["runs"])
 
 
