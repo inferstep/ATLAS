@@ -78,14 +78,14 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	}
 }
 
-// The endpoint, the V3 repair, the compiler, the ledger, the relevance package and the verifier ask the tool map for the class of a tool.
+// The endpoint, the V3 repair and the verifier ask the tool map for the class of a tool.
 // The names of the client tools are only in profiles/clients (ADR 0021).
 func TestNoCodeNamesAClientTool(t *testing.T) {
 	profiles, err := toolmap.Load(clients.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guarded := regexp.MustCompile(`^internal/(endpoint|candidates|compiler|ledger|relevance|verifier)/`)
+	guarded := regexp.MustCompile(`^internal/(endpoint|candidates|verifier)/`)
 	for _, path := range productionFiles(t) {
 		if !guarded.MatchString(path) {
 			continue

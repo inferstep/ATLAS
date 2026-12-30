@@ -64,9 +64,7 @@ func (h ChatCompletions) maskWithCutReasoning(ctx context.Context, id string, me
 		return sent, report
 	}
 	if !h.cutReasoningFits(ctx, sent, report) {
-		sent, report = h.mask(ctx, messages, base)
-		report.unmasked = body // A request with a packet can have room for the reasoning.
-		return sent, report
+		return h.mask(ctx, messages, base)
 	}
 	if report.outcome != "count_failed" && report.outcome != "engine_unavailable" {
 		h.logCutReasoning(id, cut)

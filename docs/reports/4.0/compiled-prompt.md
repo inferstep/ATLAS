@@ -3,6 +3,8 @@
 Date 2026-12-22. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the compiled prompt left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/compiled-prompt`.
+
 The compiled prompt replaces the old part of a long session with one message that ATLAS makes from the [ledger](ledger.md)
 (Part 3, sections 3.6 and 3.7, and Part 3b, sections 3b.5 and 3b.7). This page calls that message **the packet**.
 
@@ -132,7 +134,7 @@ These rules apply to the content:
 - **The same request gives the same bytes.** The packet has no time and no request number.
 - **All facts are from the packet's messages.** The kept part, the marks and the newest actions in these rules end with them.
 
-The Go package is [`services/proxy/internal/compiler`](../../../services/proxy/internal/compiler/compiler.go). It makes text only: it calls no model, opens no file and writes no log line.
+The Go package is [`services/proxy/internal/compiler`](https://github.com/inferstep/ATLAS/blob/research/4.0/compiled-prompt/services/proxy/internal/compiler/compiler.go). It makes text only: it calls no model, opens no file and writes no log line.
 It reads the ledger and not the messages.
 
 ### The phrases for a changed file

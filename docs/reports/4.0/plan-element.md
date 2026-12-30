@@ -3,6 +3,8 @@
 Date 2026-12-22. [Issue #1185](https://github.com/inferstep/ATLAS/issues/1185).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the switch `PlanElement` left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/plan-element`.
+
 The plan element asks the model for a short plan of the work that is left. The endpoint writes this plan at the end of the
 [packet of the compiled prompt](compiled-prompt.md) (Part 3, sections 3.6 and 3.7).
 

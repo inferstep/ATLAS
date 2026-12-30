@@ -42,9 +42,6 @@ const (
 	Correction    EventKind = "correction"
 	LedgerFact    EventKind = "ledger_fact"
 	Compacted     EventKind = "compacted"
-	// Plan has a plan of the model in Text. Task counts the typed messages and Request counts the steps before the plan.
-	// It belongs to the messages and not to a reply, so each attempt from the same messages has it.
-	Plan EventKind = "plan"
 )
 
 // The caller supplies task and turn boundaries. A tool result can continue the same turn.
@@ -60,7 +57,7 @@ type Event struct {
 	Model         string        `json:"model,omitempty"`
 	PreviousModel string        `json:"previous_model,omitempty"`
 	Usage         *openai.Usage `json:"usage,omitempty"`
-	Text          string        `json:"text,omitempty"` // A pinned request, a correction, a ledger fact or a plan.
+	Text          string        `json:"text,omitempty"` // A pinned request, a correction or a ledger fact.
 	Carried       []PathFact    `json:"carried,omitempty"`
 }
 
@@ -227,9 +224,7 @@ func (t *Turn) restoreEvents(history *history, events []Event) {
 		}
 		if t.isAnswered(event) {
 			t.attempt = max(t.attempt, event.Attempt+1)
-			if event.Kind != Plan {
-				continue
-			}
+			continue
 		}
 		t.Events = append(t.Events, event)
 		if t.Retry == UnansweredRetry && event.Head == t.head {
