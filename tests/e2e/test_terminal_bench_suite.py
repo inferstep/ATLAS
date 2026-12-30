@@ -79,6 +79,10 @@ elif argv[0] == "run" and "/solution/solve.sh" in argv:
 elif argv[0] == "run" and "/grade" in argv:
     answer = volume("/app") / "answer.txt"
     text = answer.read_text().strip() if answer.exists() else ""
+    print("Temporary failure resolving 'packages.example.org'", file=sys.stderr)  # each test script tries a download
+    print("==== test session starts ====")
+    if text == "data":
+        print("getaddrinfo failed for data.example.org")
     sys.exit({"42": 0, "crash": 3}.get(text, 1))
 '''
 
@@ -86,6 +90,7 @@ SOLVES = "echo 42 > answer.txt\n"
 NEEDS_ROOT = 'if [ "$AS_ROOT" = yes ]; then echo 42 > answer.txt; fi\n'
 NEEDS_NETWORK = "echo 'curl: (6) Could not resolve host: example.org'\n"
 SOLVES_NOTHING = "echo 41 > answer.txt\n"
+TESTS_NEED_NETWORK = "echo data > answer.txt\n"
 STOPS_THE_GRADER = "echo crash > answer.txt\n"
 
 
@@ -241,7 +246,7 @@ def test_the_grader_gives_an_error_for_a_missing_or_unknown_reward(tmp_path, rew
 # --- the reference check --------------------------------------------------------------
 
 @pytest.mark.parametrize("solution, cause", [
-    (NEEDS_ROOT, "user"), (NEEDS_NETWORK, "network"), (SOLVES_NOTHING, "other")])
+    (NEEDS_ROOT, "user"), (NEEDS_NETWORK, "network"), (TESTS_NEED_NETWORK, "network"), (SOLVES_NOTHING, "other")])
 def test_a_task_that_its_reference_does_not_solve_is_removed_with_one_cause(
         tmp_path, monkeypatch, calls, solution, cause):
     checkout = make_checkout(tmp_path / "bench", monkeypatch, {"red": solution})
@@ -264,7 +269,8 @@ def test_a_grader_error_is_no_result_and_the_next_start_checks_again(tmp_path, m
 
     assert sum(call[0] == "pull" for call in calls()) == pulls + 1
     result = json.loads((tmp_path / "out" / "record" / "red" / "result.json").read_text())
-    assert result == {"status": "error", "error": "grader error on solved: the grader exited 3: "}
+    error = "grader error on solved: the grader exited 3: ==== test session starts ===="
+    assert result == {"status": "error", "error": error}
 
 
 def test_a_failed_pull_is_no_result(tmp_path, monkeypatch, calls):

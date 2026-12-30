@@ -263,11 +263,19 @@ def check(source: Path, task_dir: Path, record: Path) -> dict:
         run_solution_as_root(source, task, solved_by_root, record / "solution-root.log")
         if grade_or_raise(task, solved_by_root, record) == PASS and grades["solution"] == FAIL:
             cause = "user"
-        elif any(FAILED_DOWNLOAD.search(log.read_text(errors="replace")) for log in record.glob("solution*.log")):
+        elif needs_network(record):
             cause = "network"
         else:
             cause = "other"
     return {"status": "removed by the reference check", "cause": cause, "grades": grades}
+
+
+def needs_network(record: Path) -> bool:
+    """True when a log shows a failed download of the reference solution or of the tests. The test script also tries
+    to download packages before pytest starts. The grader image has these packages, so that part does not count."""
+    solution = "".join(log.read_text(errors="replace") for log in record.glob("solution*.log"))
+    tests = (record / "grade-solved.log").read_text(errors="replace").partition("test session starts")[2]
+    return bool(FAILED_DOWNLOAD.search(solution + tests))
 
 
 def grade_or_raise(task, workspace: Path, record: Path) -> str:
@@ -275,8 +283,9 @@ def grade_or_raise(task, workspace: Path, record: Path) -> str:
     def run(argv, **options):
         done = subprocess.run(argv, **options)
         if argv[:2] == ["docker", "run"]:
-            with (record / "grades.log").open("a") as log:
-                log.write(f"== {workspace.name}: exit {done.returncode}\n{done.stdout}\n{done.stderr}\n")
+            # The errors come first, so that only the output of pytest follows the line with which pytest starts.
+            (record / f"grade-{workspace.name}.log").write_text(
+                f"exit {done.returncode}\n{done.stderr}\n{done.stdout}\n")
         return done
 
     found = grade(task, workspace, "", run)
