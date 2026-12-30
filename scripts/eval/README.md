@@ -497,6 +497,8 @@ OUT/client/<run>.log         what the client printed
   and how many the final work folder meets. An obligation of a message that
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
+- `grader_runs` and `grader_s`: how many times the harness started the grader in this run, and the seconds of these starts together.
+  A reused grade starts no grader. Older rows do not have these fields;
 - `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;
 - `engine_door`: true when the command opened an engine door, else false. Older rows do not have this field;
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
@@ -543,6 +545,10 @@ Side calls, engine calls and refused requests have no post-action check. Their p
 A side call can still have a conclusive arrival observation.
 Within `observed` and `grade`, the state follows the whole workspace check.
 The separate `outcome` can show a pass for the obligations due so far.
+`reused` in `observed` and `grade` is true when the copy of the work folder was equal to the last graded copy of the run.
+Then no grader ran for this check: the record has the verdict of that copy, with the label for the messages sent so far.
+Two copies are equal when each path, type, mode, modification time, file content and link target is equal.
+A broken check is never reused, and the final work folder always gets a new grader run. Older records do not have `reused`.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.
 
@@ -663,6 +669,15 @@ while python3 scripts/eval/round_budget.py next "$round" --rows "$round"/{bare,e
     bash "$round/booking.sh" "b$(date -u +%d%H%M%S)" 360 || break  # a block with an error needs a person
 done
 ```
+
+The next rules are about the length of a booking on the home card. They apply only to rounds that are registered after the change that added these rules.
+The night window is the time that the booking service keeps for the nightly run. These rules do not change the window, the limit of a booking or a guard.
+
+- **Length.** Ask for the minutes that are left before the night window, and for at most 120 minutes. The 10 minutes of cleanup after a booking must also end before the window.
+- **Shortest booking.** Do not ask for fewer than 45 minutes. Wait for the end of the window.
+- **Last run of a block.** Start no run that cannot end in the block. The registration gives the reserve in minutes for each run. The reserve comes from the measured run times.
+
+[The card time of the home card](../../docs/reports/4.0/home-card-time.md) gives the measurement behind these rules.
 
 For rounds registered after [ADR 0027](../../docs/adr/0027-prospective-mechanism-elimination-rules.md) merges on `dev`, ADR 0027 adds prospective elimination, proxy-number and integrated-testing rules. Each such round reports 95 % two-sided task-level bootstrap intervals for both mean task delivery rate difference (ON minus OFF) and relative change in `delivered runs / total GPU hours` (counting all scheduled runs, ON compared with OFF), using a draw count and fixed seed registered before the first scored run. Earlier rounds keep their registered rules, thresholds and consequences.
 
