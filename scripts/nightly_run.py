@@ -127,7 +127,7 @@ STARTED_AGAIN = "ATLAS_NIGHTLY_STARTED_AGAIN"
 NOTHING_DUE = 3
 STAMP = "%Y%m%dT%H%M%SZ"
 PAUSE_FILE = "pause-until"  # in the folder of the run: one line, the UTC time at which the pause of the night ends
-PAUSE_FORM = "%Y-%m-%dT%H:%M:%SZ"
+TIME_FORM = "%Y-%m-%dT%H:%M:%SZ"  # of the times in a report and in the pause file
 LONGEST_PAUSE_DAYS = 4  # a typing error in the file cannot switch the night off for good
 NEW_COPY_LEFT_NO_REPORT = ("failed: taking the head changed the script of the run, the run started the new copy in its "
                            "place, and that copy left no report")
@@ -702,7 +702,7 @@ def pause_end(args, now: dt.datetime) -> dt.datetime | None:
     """The end of the pause that goes at this time, or None. A file that cannot be used is not a pause: the night runs."""
     try:
         text = (args.dir / PAUSE_FILE).read_text(encoding="utf-8")
-        end = dt.datetime.strptime(text.strip(), PAUSE_FORM).replace(tzinfo=dt.timezone.utc)
+        end = dt.datetime.strptime(text.strip(), TIME_FORM).replace(tzinfo=dt.timezone.utc)
     except FileNotFoundError:
         return None
     except OSError as fault:
@@ -723,7 +723,7 @@ def what_is_due(args, now: dt.datetime) -> tuple:
     when the lock of the card is held: its run asks the holder to give way (`take_the_card`)."""
     paused_until = pause_end(args, now)
     if paused_until:
-        return None, f"the night is paused until {paused_until.strftime(PAUSE_FORM)}"
+        return None, f"the night is paused until {paused_until.strftime(TIME_FORM)}"
     today = [report for report in reports_of(args) if str(report.get("started", "")).startswith(now.strftime("%Y-%m-%d"))]
     # A night whose lock stayed held through its wait does not count: a later look of its hour starts it again.
     if now.hour != args.night_hour or [report for report in today if report.get("mode") == "night" and "held_by" not in report]:
@@ -791,7 +791,7 @@ def one_look(args, started: dt.datetime):
 
 def run(args, started: dt.datetime, first_start: bool, folder: Path, held) -> dict:
     """The run itself, under the lock of the folder: the night, then its report and its status. Gives the report."""
-    report = {"started": started.strftime("%Y-%m-%dT%H:%M:%SZ"), "step": "start", "mode": "night",
+    report = {"started": started.strftime(TIME_FORM), "step": "start", "mode": "night",
               "script": "as it was started" if first_start else "the new copy: taking the head changed the script"}
     folder.mkdir(parents=True, exist_ok=not first_start)
     report["free_gb_before"] = images.free_room(args.docker_folder)[0]
@@ -800,7 +800,7 @@ def run(args, started: dt.datetime, first_start: bool, folder: Path, held) -> di
             one_night(args, report, folder, first_start)
     except NewScript:
         start_the_new_copy(started.strftime(STAMP), report, folder, held)
-    report["ended"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    report["ended"] = dt.datetime.now(dt.timezone.utc).strftime(TIME_FORM)
     report["free_gb_after"] = images.free_room(args.docker_folder)[0]
     to_github(args, report, folder, started.strftime(STAMP))
     return report
