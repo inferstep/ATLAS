@@ -63,6 +63,8 @@ Use the first row that applies:
 - Each later rented machine answers the two proof requests before its first scored run, with the same comparison.
   When the first machine is IDENTICAL and a later machine is not, the later machine is not used.
 
+Added on 2026-12-30: the pilot of the RTX 5070 Ti has the [rule for another card type](rented-gpu-card-pilot.md#the-proof-for-another-card-type).
+
 ## Limits and stopping rule
 
 - The check stops after three failed machine starts or failed checks in total, or at 3 dollars before the first pass.
