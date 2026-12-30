@@ -142,13 +142,11 @@ func applyResearchSettings(handler *endpoint.ChatCompletions) error {
 	if handler.PlanElement && contextMethod == "off" {
 		return errors.New("PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off; use layer1 or full")
 	}
-	if evidenceChain || handler.SyntaxCheck { // The repair of the chain and the parse check use the V3 service.
+	if evidenceChain { // The repair of the chain uses the V3 service.
 		handler.V3URL, handler.V3Limits, err = serviceSettings()
 		if err != nil {
 			return err
 		}
-	}
-	if evidenceChain {
 		handler.V3StagesOff, err = v3StagesOff()
 	}
 	return err
@@ -251,14 +249,10 @@ func setContextMethod(handler *endpoint.ChatCompletions, method string) {
 // An unknown or empty name is an error that names the setting and the known switches.
 func setSwitchesOn(handler *endpoint.ChatCompletions) error {
 	switches := map[string]*bool{
-		"ApplyGate":        &handler.ApplyGate,
-		"LoopChecks":       &handler.LoopChecks,
-		"MaskingTuned":     &handler.MaskingTuned,
-		"PlanElement":      &handler.PlanElement,
-		"SessionRowRepair": &handler.SessionRowRepair,
-		"SessionRuleGate":  &handler.SessionRuleGate,
-		"ShortToolView":    &handler.ShortToolView,
-		"SyntaxCheck":      &handler.SyntaxCheck,
+		"LoopChecks":    &handler.LoopChecks,
+		"MaskingTuned":  &handler.MaskingTuned,
+		"PlanElement":   &handler.PlanElement,
+		"ShortToolView": &handler.ShortToolView,
 	}
 	value := setting("ATLAS_SWITCHES_ON", "")
 	if strings.TrimSpace(value) == "" {

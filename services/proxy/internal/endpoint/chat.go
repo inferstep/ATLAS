@@ -58,23 +58,12 @@ type ChatCompletions struct {
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
 	// an applied change, and it removes a returned note from the request. A research switch, off by default.
 	EvidenceChain bool
-	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
-	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
-	ApplyGate bool
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
 	CompiledPrompt bool
 	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
 	// which it needs (#1188). A research switch, off by default.
 	SessionScope bool
-	// SessionRuleGate asks the model one time to select the next step again when a tool call goes against a rule that the
-	// user typed, such as "Never change a.py." (#1188). It needs FormChecks, and it never blocks a call. A research switch,
-	// off by default.
-	SessionRuleGate bool
-	// SessionRowRepair asks the model one time to select the next step again when a write or an edit defines a Python name
-	// that the session already defined in another file (#1188). It needs FormChecks, and it never blocks a call.
-	// A research switch, off by default.
-	SessionRowRepair bool
 	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
 	// It needs CompiledPrompt and the session store. A research switch, off by default.
 	PlanElement bool
@@ -85,9 +74,6 @@ type ChatCompletions struct {
 	// SessionRecall brings back the best old region with a name that the newest model output has and the request does not
 	// show (#1188). It needs SessionRank and acts only where that switch acts. A research switch, off by default.
 	SessionRecall bool
-	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
-	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
-	SyntaxCheck bool
 	// SavedStart restores Part 1 of a new session, the system text and the tool definitions, from a file of the engine
 	// (docs/reports/4.0/saved-start-repair.md). It needs SessionSlots, and SavedStartFolder that the engine also uses.
 	SavedStart        bool

@@ -566,7 +566,7 @@ Resolve every direct-identifier call in a Python source against its local defs, 
 
 ### POST /internal/parse_check
 
-Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint calls this route only when its research switch `SyntaxCheck` is on ([services/proxy/README.md](../../services/proxy/README.md)).
+Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint does not call this route.
 
 **Request:**
 ```json
