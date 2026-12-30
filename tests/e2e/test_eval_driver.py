@@ -101,6 +101,42 @@ def test_a_runtime_the_sandbox_lacks_is_refused(tmp_path):
         S.load_suite(suite)
 
 
+IMAGE_ID = "sha256:" + "ab" * 32
+
+
+def test_a_task_with_its_own_image_needs_no_runtime(tmp_path):
+    suite = make_suite(tmp_path, extra={"task.json": json.dumps({"id": "t01", "image": IMAGE_ID})})
+
+    [task] = S.load_suite(suite)
+
+    assert (task.image, task.limit_generated_tokens, task.protected) == (IMAGE_ID, None, ())
+
+
+@pytest.mark.parametrize("fields, error", [
+    ({"image": "debian:bookworm"}, "t01: image must be"),
+    ({"image": "ab" * 32}, "t01: image must be"),
+    ({"image": "sha256:" + "AB" * 32}, "t01: image must be"),
+    ({"image": IMAGE_ID + "0"}, "t01: image must be"),
+    ({"image": ""}, "t01: image must be"),
+    ({"image": None}, "t01: image must be"),
+    ({"limit_generated_tokens": 0}, "t01: limit_generated_tokens must be"),
+    ({"limit_generated_tokens": 1.5}, "t01: limit_generated_tokens must be"),
+    ({"limit_generated_tokens": True}, "t01: limit_generated_tokens must be"),
+    ({"protected": "tests"}, "t01: protected must be"),
+    ({"protected": [7]}, "t01: protected must be"),
+    ({"protected": [""]}, "t01: protected must be"),
+    ({"protected": ["."]}, "t01: protected must be"),
+    ({"protected": ["/etc/passwd"]}, "t01: protected must be"),
+    ({"protected": ["../t02"]}, "t01: protected must be"),
+    ({"protected": ["tests/../../t02"]}, "t01: protected must be"),
+])
+def test_a_wrong_image_limit_or_protected_path_is_refused_with_the_task_name(tmp_path, fields, error):
+    suite = make_suite(tmp_path, extra={"task.json": json.dumps({"id": "t01", "runtime": "go", **fields})})
+
+    with pytest.raises(S.SuiteError, match=error):
+        S.load_suite(suite)
+
+
 # --- grading ---------------------------------------------------------------------
 
 @pytest.mark.parametrize("code, outcome", [
@@ -129,6 +165,78 @@ def test_grading_uses_a_copy_and_leaves_the_workspace_alone(tmp_path):
     (ws / "answer.txt").write_text("42\n")
     assert G.grade(task, ws, "img", run=fake_docker).outcome == G.PASS
     assert not (ws / "grader-was-here").exists()
+
+
+def test_the_grader_of_a_task_with_its_own_image_starts_from_that_image(tmp_path):
+    suite = make_suite(tmp_path, extra={"task.json": json.dumps({"id": "t01", "image": IMAGE_ID})})
+    [task] = S.load_suite(suite)
+
+    argv = G.grader_argv(task, tmp_path / "copy", "sandbox:x")
+
+    assert argv[-6:] == [IMAGE_ID, "-k", "5", "120", "/grade", "/w"]
+
+
+def files_below(folder: Path) -> dict:
+    return {p.relative_to(folder).as_posix(): p.read_text() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_the_grader_gets_the_original_protected_files_and_the_work_folder_stays_as_it_is(tmp_path):
+    suite = make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go",
+                                 "protected": ["check.py", "gone.py", "tests", "conftest.py"]}),
+        "seed/check.py": "original", "seed/gone.py": "original", "seed/tests/test_a.py": "original"})
+    [task] = S.load_suite(suite)
+    work = tmp_path / "work"
+    G.build_workspace(task, work)
+    (work / "check.py").write_text("edited")
+    (work / "gone.py").unlink()
+    (work / "tests" / "test_a.py").write_text("edited")
+    (work / "tests" / "added.py").write_text("added")
+    (work / "conftest.py").write_text("planted")  # seed/ has no conftest.py
+    (work / "answer.txt").write_text("42")
+    before = files_below(work)
+    graded = {}
+
+    def docker(argv, **kw):
+        copy = Path(next(a.split(":")[0] for a in argv if a.endswith(":/w")))
+        graded.update(files_below(copy))
+        return fake_docker(argv, **kw)
+
+    assert G.grade(task, work, "img", run=docker).outcome == G.PASS
+    assert graded == {"README": "toy\n", "answer.txt": "42", "check.py": "original", "gone.py": "original",
+                      "tests/test_a.py": "original"}
+    assert files_below(work) == before
+
+
+@pytest.mark.parametrize("in_the_way", ["link", "file", "read-only folder", "nothing"])
+def test_what_the_session_puts_above_a_protected_file_does_not_stop_the_restore(tmp_path, in_the_way):
+    suite = make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/unit/test_a.py"]}),
+        "seed/tests/unit/test_a.py": "original"})
+    [task] = S.load_suite(suite)
+    outside = tmp_path / "outside"
+    (outside / "unit").mkdir(parents=True)
+    (outside / "unit" / "test_a.py").write_text("outside")
+    work = tmp_path / "work"
+    work.mkdir()
+    if in_the_way == "link":
+        (work / "tests").symlink_to(outside)
+    elif in_the_way == "file":
+        (work / "tests").write_text("a file")
+    elif in_the_way == "read-only folder":
+        (work / "tests" / "unit").mkdir(parents=True)
+        (work / "tests" / "unit").chmod(0o500)
+    graded = {}
+
+    def docker(argv, **kw):
+        copy = Path(next(a.split(":")[0] for a in argv if a.endswith(":/w")))
+        graded["is_link"] = (copy / "tests").is_symlink()
+        graded["text"] = (copy / "tests" / "unit" / "test_a.py").read_text()
+        return fake_docker(argv, **kw)
+
+    assert G.grade(task, work, "img", run=docker).outcome == G.FAIL  # no answer.txt
+    assert graded == {"is_link": False, "text": "original"}
+    assert files_below(outside) == {"unit/test_a.py": "outside"}
 
 
 def test_a_dangling_link_is_graded_as_a_link(tmp_path):

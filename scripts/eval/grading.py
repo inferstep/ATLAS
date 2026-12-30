@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 PASS, FAIL, GRADER_ERROR = "pass", "fail", "grader_error"
@@ -103,7 +103,14 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
         copy = Path(tmp.name) / "w"
         # Links stay links, as the sandbox saw them: the host never follows
         # one out of the workspace, and a dangling one is part of the work.
-        shutil.copytree(workspace, copy, symlinks=True)
+        protected = {PurePosixPath(p) for p in task.protected}
+
+        def protected_names(folder, names):
+            place = Path(folder).relative_to(workspace)
+            return [name for name in names if PurePosixPath(place / name) in protected]
+
+        shutil.copytree(workspace, copy, symlinks=True, ignore=protected_names)
+        restore_protected(protected, task.seed, copy)
     except OSError as e:  # shutil.Error too: one task's copy must not stop the block
         if tmp is not None:
             tmp.cleanup()
@@ -116,6 +123,25 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
         finally:
             tmp.cleanup()
     return grade_the_copy
+
+
+def restore_protected(protected: set, seed: Path, copy: Path) -> None:
+    """Put each protected path from seed/ into the copy, which has none of them.
+    A protected path that seed/ does not have stays absent."""
+    for path in protected:
+        if protected.intersection(path.parents):
+            continue  # a protected folder brings all that is in it
+        for folder in [copy / parent for parent in reversed(path.parents)]:  # from the top of the copy down
+            if folder.is_symlink() or folder.is_file():
+                folder.unlink()  # the session put it in the way: a link can point out of the copy
+            elif folder.is_dir():
+                folder.chmod(folder.stat().st_mode | 0o700)  # the session can have made it read-only
+        original = seed / path
+        if original.is_dir():
+            shutil.copytree(original, copy / path)
+        elif original.exists():
+            (copy / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(original, copy / path)
 
 
 def run_grader(task, copy: Path, image: str, run) -> Grade:
@@ -165,7 +191,7 @@ def resolve_image(image: str, run=subprocess.run) -> str:
 
 
 def grader_argv(task, copy: Path, image: str) -> list:
-    """A throwaway container from the sandbox image: no network, the caller's
+    """A throwaway container from the image of the task, or else from the sandbox image: no network, the caller's
     uid, the copy at /w, the grader (and its data, if any) read-only. Its name
     is the name of the copy's temporary folder, which no other grade has."""
     argv = ["docker", "run", "--rm", "--network", "none", "--name", copy.parent.name,
@@ -174,7 +200,7 @@ def grader_argv(task, copy: Path, image: str) -> list:
     data = task.dir / "grader"
     if data.is_dir():
         argv += ["-v", f"{data}:/grader:ro"]
-    return argv + ["-w", "/w", "--entrypoint", "timeout", image,
+    return argv + ["-w", "/w", "--entrypoint", "timeout", task.image or image,
                    "-k", str(KILL_AFTER_S), str(task.grader_timeout_s), "/grade", "/w"]
 
 
