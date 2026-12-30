@@ -1,11 +1,15 @@
 """Grade a workspace with a task's grader, in a container with no network."""
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
-from dataclasses import dataclass
+import threading
+import time
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Optional
@@ -74,6 +78,7 @@ class Grade:
     outcome: str      # PASS, FAIL or GRADER_ERROR
     reason: str       # the grader's first line, or why it could not grade
     output: str = ""  # the grader's whole output, for the private record
+    reused: bool = False  # the grade of an equal copy that was checked before: no grader ran
 
     @property
     def grader_state(self) -> GraderState:
@@ -93,10 +98,11 @@ def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
     return copy_to_grade(task, workspace, image, run)()
 
 
-def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
+def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run, check=None):
     """Copy the workspace now. Give the function that runs the grader on the
     copy and then removes the copy: call it one time. The copy is fast and the
-    grader is slow, so a caller can keep the state of one moment and grade it later."""
+    grader is slow, so a caller can keep the state of one moment and grade it later.
+    `check` can take the place of run_grader: RunChecks.check, for example."""
     tmp = None
     try:
         tmp = tempfile.TemporaryDirectory(prefix="eval-grade-")
@@ -119,7 +125,7 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
 
     def grade_the_copy() -> Grade:
         try:
-            return run_grader(task, copy, image, run)
+            return (check or run_grader)(task, copy, image, run)
         finally:
             tmp.cleanup()
     return grade_the_copy
@@ -142,6 +148,49 @@ def restore_protected(protected: set, seed: Path, copy: Path) -> None:
         elif original.exists():
             (copy / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(original, copy / path)
+
+
+class RunChecks:
+    """The checks of the work folder of one run. The model call waits for each check, so a copy
+    that is equal to the last graded copy gets that grade again and no grader runs."""
+
+    def __init__(self):
+        self.reuse = True         # the caller sets it to False before the check of the final work folder
+        self.lock = threading.Lock()  # two requests can arrive together; held for each change of the fields below
+        self.graded_digest = ""   # of the last copy with a verdict, before its grader ran
+        self.last_grade = None    # the grade of that copy
+        self.grader_runs = 0
+        self.grader_s = 0.0
+
+    def check(self, task, copy: Path, image: str, run) -> Grade:
+        digest = folder_digest(copy)
+        with self.lock:
+            if self.reuse and digest == self.graded_digest:
+                return replace(self.last_grade, reused=True)
+        started = time.monotonic()
+        grade = run_grader(task, copy, image, run)
+        with self.lock:
+            self.grader_runs += 1
+            self.grader_s += time.monotonic() - started
+            if grade.outcome != GRADER_ERROR:  # a broken check says nothing about the folder
+                self.graded_digest, self.last_grade = digest, grade
+        return grade
+
+
+def folder_digest(folder: Path) -> str:
+    """The SHA-256 of all that a grader can see in the folder: the path, type, mode and
+    modification time of each entry, the bytes of each file and the target of each link."""
+    digest = hashlib.sha256()
+    for path in [folder, *sorted(folder.rglob("*"))]:
+        info = path.lstat()
+        content = b""
+        if stat.S_ISLNK(info.st_mode):
+            content = os.fsencode(os.readlink(path))
+        elif stat.S_ISREG(info.st_mode):
+            content = path.read_bytes()
+        entry = (os.fsencode(path.relative_to(folder)), info.st_mode, info.st_mtime_ns, hashlib.sha256(content).digest())
+        digest.update(repr(entry).encode())
+    return digest.hexdigest()
 
 
 def run_grader(task, copy: Path, image: str, run) -> Grade:

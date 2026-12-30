@@ -4,6 +4,7 @@ Nothing here comes from the held-out suite: the tasks are made up in each
 test, and docker is never called.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -237,6 +238,74 @@ def test_what_the_session_puts_above_a_protected_file_does_not_stop_the_restore(
     assert G.grade(task, work, "img", run=docker).outcome == G.FAIL  # no answer.txt
     assert graded == {"is_link": False, "text": "original"}
     assert files_below(outside) == {"unit/test_a.py": "outside"}
+
+
+def make_work_folder(folder: Path) -> Path:
+    folder.mkdir()
+    (folder / "answer.txt").write_text("42\n")
+    (folder / "notes.txt").write_text("a note\n")
+    (folder / "link").symlink_to("answer.txt")
+    return folder
+
+
+def test_an_unchanged_work_folder_starts_the_grader_one_time(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    grader_calls = []
+
+    def docker(argv, **kw):
+        grader_calls.append(argv)
+        return fake_docker(argv, **kw)
+
+    checks = G.RunChecks()
+    first = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+
+    assert len(grader_calls) == checks.grader_runs == 1
+    assert (first.outcome, first.reused) == (G.PASS, False)
+    assert (second.outcome, second.reason, second.reused) == (first.outcome, first.reason, True)
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param(lambda folder: (folder / "answer.txt").write_text("41\n"), id="file-content"),
+    pytest.param(lambda folder: (folder / "new.txt").write_text(""), id="new-file"),
+    pytest.param(lambda folder: (folder / "notes.txt").unlink(), id="deleted-file"),
+    pytest.param(lambda folder: (folder / "notes.txt").chmod(0o755), id="file-mode"),
+    pytest.param(lambda folder: os.utime(folder / "notes.txt", (1, 1)), id="modification-time"),
+    pytest.param(lambda folder: ((folder / "link").unlink(), (folder / "link").symlink_to("notes.txt")), id="link-target"),
+])
+def test_a_changed_work_folder_starts_the_grader_again(tmp_path, change):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    times_before = {path: path.lstat().st_mtime_ns for path in [folder, *folder.iterdir()]}
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+
+    change(folder)
+    # Only the change itself can start the grader again, and not a new modification time beside it.
+    for path, time_ns in times_before.items():
+        if path.name != "notes.txt" and path.exists():
+            os.utime(path, ns=(time_ns, time_ns), follow_symlinks=False)
+    again = G.copy_to_grade(task, folder, "img", fake_docker, checks.check)()
+
+    assert checks.grader_runs == 2
+    assert again.reused is False
+
+
+def test_a_grader_error_is_not_reused(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    exit_codes = [3, 0]  # the grader breaks one time, and then it passes the same folder
+
+    def docker(argv, **kw):
+        return subprocess.CompletedProcess(argv, exit_codes.pop(0), "", "")
+
+    checks = G.RunChecks()
+    first = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks.check)()
+
+    assert [first.outcome, second.outcome] == [G.GRADER_ERROR, G.PASS]
+    assert second.reused is False
 
 
 def test_a_dangling_link_is_graded_as_a_link(tmp_path):

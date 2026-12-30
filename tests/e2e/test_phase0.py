@@ -645,6 +645,38 @@ def test_the_grade_of_a_request_tests_only_the_obligations_of_the_messages_sent_
     assert row["grade"] == "pass"
 
 
+def test_a_reused_grade_is_marked_and_the_grade_of_the_run_comes_from_a_new_grader_run(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    docker = FakeDocker()
+
+    _, [row], out = run_phase0(tmp_path, docker, ScriptedModel([{"write": "42"}, {"say": "Done."}]))
+
+    first, second = requests_of(out, row)
+    assert (first["observed"]["reused"], first["grade"]["reused"]) == (False, False)
+    # The final text of request 2 changed no file after its arrival.
+    assert (second["observed"]["reused"], second["grade"]["reused"]) == (False, True)
+    assert second["grade"]["outcome"] == "pass"
+    # The seed, the work of request 1, and the final work folder although it did not change again.
+    controls = 3
+    graders = [argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]
+    assert len(graders) - controls == row["grader_runs"] == 3
+    assert row["grader_s"] >= 0
+
+
+def test_a_reused_grade_gets_the_label_for_the_messages_sent_so_far(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": three_message_task(limit_calls=3)})
+    # Message 1 is done. The request with message 2 arrives before any work for it.
+    model = ScriptedModel([{"write": "1"}, {"say": "Done."}, {"say": "Done."}])
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(obligations=THREE_OBLIGATIONS), model)
+
+    end_of_message_1 = requests_of(out, row)[1]["grade"]
+    start_of_message_2 = requests_of(out, row)[2]["observed"]
+    assert (end_of_message_1["reused"], start_of_message_2["reused"]) == (True, True)
+    assert (end_of_message_1["outcome"], start_of_message_2["outcome"]) == ("pass", "fail")
+    assert start_of_message_2["reason"] == "not met: second"
+
+
 def test_the_grade_of_the_run_tests_the_whole_task_also_when_a_limit_ended_it_early(tmp_path):
     make_suite(tmp_path / "suite", {"t01": three_message_task(limit_calls=2)})
     model = ScriptedModel([{"write": "1"}, {"say": "Done."}])
