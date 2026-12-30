@@ -416,6 +416,7 @@ The new manifest replaces the manifest at the stop. The two lists are in the pri
 
 - A new work item changes tasks by their difficulty properties, not by single results. It needs a new tag and a new registration, because the pool or its rows change.
 - The proof run uses other seeds than 1 and 2.
+- The [limit test](4.0/confirmation-split-token-use.md) gives the reason to change the tasks and not the limits: no run of 16 is delivered with 3 times the limits.
 
 ## Candidates and limits
 
