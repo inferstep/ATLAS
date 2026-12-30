@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from driver import refused, select
-from grading import FAIL, PASS, build_workspace, check_controls, copy_to_grade, resolve_image
+from grading import FAIL, PASS, RunChecks, build_workspace, check_controls, copy_to_grade, resolve_image
 from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer, gpu_seconds
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
@@ -257,8 +257,10 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     The row of a run that the harness could not complete has the status
     "infra_error", so each attempted run has one row."""
     workspace = out / "workspaces" / run_id
+    checks = RunChecks()
     relay = Relay(context["upstream"], args.key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
-                  lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
+                  lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker, checks),
+                  task.obligations,
                   engine_url=args.engine_url if engine_door(args) else "",
                   generated_only=args.generated_token_budget)
     started = time.time()
@@ -294,6 +296,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     # UnicodeError is a ValueError. HTTPException: the engine gave a reply that is no HTTP.
     except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as e:
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
+    checks.reuse = False  # the grade of the run always comes from a grader that ran on the final work folder
     final = relay.finish(client_broke=True)  # it closes the run only if a fault came before close()
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:
         for record in relay.records:
@@ -325,6 +328,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "obligations": len(task.obligations),
             "obligations_met": obligations_met(task, final["output"], len(exits)),
             "grader_errors": relay.grader_errors,
+            **checks.totals(),
             "requests_file": f"requests/{run_id}.jsonl"}
 
 
