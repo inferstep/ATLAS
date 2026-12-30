@@ -11,6 +11,7 @@ import threading
 import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -387,6 +388,43 @@ def test_a_grader_error_is_not_reused(tmp_path):
 
     assert [first.outcome, second.outcome] == [G.GRADER_ERROR, G.PASS]
     assert second.reused is False
+
+
+def test_a_failed_restore_of_a_protected_file_is_an_error_and_counts_no_grader(tmp_path, monkeypatch):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original"}))[0]
+    folder = make_work_folder(tmp_path / "ws")
+
+    def failed_restore(*_):
+        raise PermissionError("no access to tests/test_a.py")
+
+    monkeypatch.setattr(G, "restore_protected", failed_restore)
+    checks = G.RunChecks()
+    grade = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert (grade.outcome, grade.reason) == (G.GRADER_ERROR, "the workspace could not be copied: no access to tests/test_a.py")
+    assert checks.totals() == {"grader_runs": 0, "grader_s": 0}
+
+
+def test_the_grader_seconds_do_not_include_the_restore_of_the_protected_files(tmp_path, monkeypatch):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    clock = SimpleNamespace(now=100.0)
+
+    def restore_of_five_seconds(*_):
+        clock.now += 5
+
+    def grader_of_two_seconds(argv, **kw):
+        clock.now += 2
+        return fake_docker(argv, **kw)
+
+    monkeypatch.setattr(G, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(G, "restore_protected", restore_of_five_seconds)
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", grader_of_two_seconds, checks)()
+
+    assert checks.totals() == {"grader_runs": 1, "grader_s": 2.0}
 
 
 def test_a_dangling_link_is_graded_as_a_link(tmp_path):

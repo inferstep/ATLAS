@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path, PurePosixPath
@@ -128,7 +129,8 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run, checks=
             restore_protected(protected, task.seed, copy)
         except OSError as e:
             return copy_error(e)
-        return run_grader(task, copy, image, run)
+        with checks.count_grader() if checks else nullcontext():
+            return run_grader(task, copy, image, run)
 
     def grade_the_copy() -> Grade:
         try:
@@ -171,7 +173,7 @@ class RunChecks:
         self.lock = threading.Lock()  # two requests can arrive together; held for each use of the fields below
         self.graded_digest = None  # of the last copy with a verdict
         self.last_grade = None    # the grade of that copy
-        self.started = 0          # the number of checks that started a grader
+        self.started = 0          # the number of graders that started
         self.running = []         # the start time of each of them that did not end
         self.ended_s = 0.0        # the seconds of those that ended
 
@@ -179,22 +181,28 @@ class RunChecks:
         """The stored grade of an equal copy, or the grade that grade_the_copy() gives now. The copy
         must not have its protected files yet: they are always the same, and their restore changes folder times."""
         digest = digest_or_none(copy) if self.reuse else None
-        started = time.monotonic()
         with self.lock:
             if self.reuse and digest is not None and digest == self.graded_digest:
                 return replace(self.last_grade, reused=True)
+        grade = grade_the_copy()
+        with self.lock:
+            if digest is not None and grade.outcome != GRADER_ERROR:
+                self.graded_digest, self.last_grade = digest, grade
+        return grade
+
+    @contextmanager
+    def count_grader(self):
+        """Count one grader from now to the end of the with block."""
+        started = time.monotonic()
+        with self.lock:
             self.started += 1
             self.running.append(started)
-        grade = None
         try:
-            grade = grade_the_copy()
+            yield
         finally:
             with self.lock:
                 self.running.remove(started)
                 self.ended_s += time.monotonic() - started
-                if digest is not None and grade is not None and grade.outcome != GRADER_ERROR:
-                    self.graded_digest, self.last_grade = digest, grade
-        return grade
 
     def totals(self) -> dict:
         """The two fields of the run row. A grader that still runs counts, with its seconds until now."""

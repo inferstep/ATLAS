@@ -498,6 +498,7 @@ OUT/client/<run>.log         what the client printed
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
 - `grader_runs` and `grader_s`: how many checks of this run started a grader, and the seconds of these graders together.
+  The restore of the protected files comes before the start of the grader, so its time is not in `grader_s`.
   A grader that still runs when the harness makes the row counts, with its seconds until then.
   A reused grade starts no grader and adds no seconds, so `grader_s` alone does not show the saved time. Older rows do not have these fields;
 - `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;

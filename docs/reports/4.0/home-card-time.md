@@ -9,13 +9,13 @@ It changes no registered round, no threshold and no published result.
 
 - Bookings held the card for 21.7 of the 24 hours of a day. The night window takes 1.17 hours. About 1.1 hours are idle.
 - The largest known loss is inside the bookings. The harness graded the same unchanged work folder again and again.
-  In the calibration this used about 11.4 of 74.1 hours (15 %, ESTIMATE).
+  In the calibration this used about 11.4 of 74.1 hours of its blocks (15 %, ESTIMATE). This is 16 % of its run time.
 - The harness now uses the last grade again when the folder is equal. New rules for new rounds also use a part of the idle time before the night window.
 - The comparison has four development tasks. In the 32 pauses with a reused grade, the pauses became 62.0 seconds shorter.
   This is 8.0 % of the run time without the change. The total run time fell by 10.6 %, but the server also did other work. So no value is the exact effect of the change.
-- The gain is less than the estimate, so the forecast uses 8.0 %.
+- The gain is less than the estimate of 16 % of the run time, so the forecast uses 8.0 %.
 - All verdicts were equal with both versions of the harness. All requests to the model were equal after the removal of random identifiers and times.
-- For 8.3 of the 21.7 hours, no record shows what the booking did. These hours are UNKNOWN.
+- For 8.1 of the 21.7 hours, no record shows what the booking did. These hours are UNKNOWN.
 
 ## Terms
 
@@ -50,7 +50,7 @@ For the first bookings of 2026-12-23 the end record is gone, so the first line o
 In the 106 bookings that have both, that line is less than 1 second from the end record.
 The table leaves out the booking of the personal model, because it gives the card to each experiment.
 
-The gap after the window is 45 to 80 seconds each day. It is a part of the start of the first booking, and the page does not count it as recoverable.
+The first booking after the window started 18 to 83 seconds after 09:00 UTC. The median is 52 seconds. The page does not count this gap as recoverable.
 One longer gap started on 12-24 at 05:41, one minute after the last start time of a booking of 120 minutes. The cause of the two longer gaps is UNKNOWN.
 
 ## Inside the bookings by day
@@ -69,17 +69,21 @@ The values are hours for the same seven days. The first part is the calibration.
 | Runs that the block end cut | MEASURED | 0.59 | 0 | 0 | 0 | 0 | 0.35 | 0 | 0.13 |
 | Stop of the blocks | MEASURED | 0.01 | 0.01 | 0.09 | 0.06 | 0.06 | 0.06 | 0.06 | 0.05 |
 | Empty block | MEASURED | 0 | 0 | 0.03 | 0 | 0 | 0 | 0 | 0.00 |
-| Other bookings: model calls | MEASURED | 0 | 0 | 0 | 3.69 | 10.94 | 9.05 | 10.11 | 4.83 |
+| Other bookings: model calls | MEASURED | 0 | 0.86 | 0 | 3.69 | 10.94 | 9.05 | 10.11 | 4.95 |
 | Other bookings: start of the blocks | MEASURED | 0 | 0 | 0 | 0.02 | 0.14 | 0.25 | 0.45 | 0.12 |
 | Other bookings: stop of the blocks | MEASURED | 0 | 0 | 0 | 0.03 | 0.20 | 0.43 | 0.61 | 0.18 |
 | Other bookings: between model calls | UNKNOWN | 0 | 0 | 0 | 0.03 | 0.08 | 0.06 | 0.07 | 0.03 |
-| Other bookings: no record of the model calls | UNKNOWN | 18.27 | 18.60 | 8.60 | 10.79 | 1.54 | 0 | 0.02 | 8.26 |
+| Other bookings: remainder of three bookings with no clock time | UNKNOWN | 0 | 0.19 | 0 | 0 | 0 | 0 | 0 | 0.03 |
+| Other bookings: no record of the model calls | UNKNOWN | 18.27 | 17.55 | 8.60 | 10.79 | 1.54 | 0 | 0.02 | 8.11 |
 | **Held by a booking** | MEASURED | **22.02** | **22.03** | **20.73** | **21.99** | **22.07** | **20.78** | **22.27** | **21.70** |
 
 **Source.** The engine log of a block gives the start and the end of each model call. The end time of this log is inside one booking of the first table.
 For the calibration, the run rows give the start and the length of each run, and the request records give the tools of each reply.
 The start of a block goes from the start of the booking to the first run, or to the first model call when the booking is not of the calibration.
-The time of a cut run also has the stop of its block. The empty block is of 12-25. It ended after 113 seconds with no run.
+The time of a cut run also has the stop of its block.
+Three bookings of 12-24 have engine logs with elapsed times and no clock time. These logs give the length of 559 model calls, together 3,089 seconds.
+They do not show how the other 0.19 hours divide into the start, the stop and the time between the calls.
+The empty block is of 12-25. It ended after 113 seconds with no run.
 Most bookings of the first four days left no engine log on the server. The page does not guess what they did.
 
 ## The recoverable hours by day
@@ -102,11 +106,11 @@ Each value is an ESTIMATE and an upper limit.
 - **Wake delays.** A gap was 0.02 to 0.29 minutes when another booking waited. The value is the part of each gap above 0.2 minutes.
 - **Not recoverable:** the model calls, because they are the experiment, and the check of a changed folder, because the record needs its grade.
   The page also counts the client, the tools, and the start and stop of the blocks as not recoverable. "Two changes that this page does not recommend" gives the reasons for the block starts.
-- **Not known:** if the 8.3 hours without a record and the two longer gaps have a recoverable part.
+- **Not known:** if the 8.1 hours without a record, the other unknown time in the bookings and the two longer gaps have a recoverable part.
 
 ## The complete calibration
 
-The calibration is 43 blocks with 400 runs and 74.1 hours, from 2026-12-22 to 2026-12-30. Its smoke check is one more booking of 0.25 hours, and the page does not count it here.
+The calibration is 43 blocks with 400 runs and 74.1 hours, from 2026-12-22 to 2026-12-30. Its smoke check is one more booking of 922 seconds, and the page does not count it here.
 
 | Cause | Hours | Share | Kind |
 | --- | ---: | ---: | --- |
@@ -195,15 +199,21 @@ Its share is the time that these pauses saved, divided by the run time without t
 
 This second table was made after the result was known. The rule did not name it.
 
-**Why the gain is smaller than the estimate.** A pause after a reply that only read files took a mean of 1.3 seconds here, and 4.7 seconds in the calibration.
-The method of the estimate is not too high on these tasks: it gives 19.6 seconds for the pauses after such replies, and the change saved 27.7 seconds there.
+**Why the gain is smaller than the estimate.** The pauses were shorter here than in the calibration. The method of the estimate is not too high on these tasks, because the change saved more than the estimate.
+Both groups of replies show this:
+
+| Pauses after these replies | Mean here, without the change | Mean in the calibration | Estimate here | Saved here |
+| --- | ---: | ---: | ---: | ---: |
+| Only read files, or no tool call (25 pauses) | 1.31 s | 4.74 s | 19.6 s | 27.7 s |
+| Only read files (20 of these pauses) | 1.54 s | 4.29 s | 18.3 s | 26.2 s |
+
 So a round with slower graders can save more than 8.0 %. This is a HYPOTHESIS until such a round runs with the change.
 
 **The fourth pair ended early.** The last request was larger than the context of 32,768 tokens, and the engine refused it.
 This happened with both commits, so the change did not cause it.
 
 **After the comparison**, the harness changed in four points. It now makes the comparison before the restore of the protected files. It makes no comparison for the final folder.
-It reads files in parts of 1 MiB. It counts a grader when it starts. The four tasks have no protected files.
+It reads files in parts of 1 MiB. It counts a grader when it starts, after this restore. The four tasks have no protected files.
 The measured version also compared the times of folders. No new measurement was made.
 
 ## The forecast for the proof run
@@ -217,9 +227,9 @@ The new rule needs a reserve that is longer than the longest run: 46 minutes. Ea
 
 | Case | Card hours, reserve 20 | Hours each day | Days | Card hours, reserve 46 | Hours each day | Days |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Before this change | 191 | 21.2 | 9.0 | 189 | 20.4 | 9.3 |
+| Before this change | 191 | 21.2 | 9.0 | 189 | 20.3 | 9.3 |
 | With the change | 176 | 21.2 | 8.3 | 175 | 20.3 | 8.6 |
-| Also the next booking in the queue | 176 | 21.4 | 8.2 | 175 | 21.4 | 8.2 |
+| Also the next booking in the queue | 176 | 21.4 | 8.2 | 175 | 21.4 | 8.1 |
 | Also a shorter last booking before the window | 176 | 22.5 | 7.8 | 175 | 22.1 | 7.9 |
 | Also a window that ends at about 08:20 UTC | 176 | 23.0 | 7.6 | 175 | 22.7 | 7.7 |
 
@@ -230,15 +240,15 @@ With doubled token limits, each run takes two times as long in the simulation, a
 
 | Case, token limits doubled | Card hours, reserve 40 | Hours each day | Days | Card hours, reserve 92 | Hours each day | Days |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Before this change | 389 | 20.6 | 18.9 | 379 | 19.2 | 19.7 |
+| Before this change | 388 | 20.6 | 18.9 | 378 | 19.2 | 19.7 |
 | With the change | 353 | 20.6 | 17.2 | 349 | 19.1 | 18.3 |
 | Also the next booking in the queue | 353 | 21.5 | 16.5 | 349 | 21.0 | 16.6 |
-| Also a shorter last booking before the window | 354 | 22.2 | 16.0 | 349 | 21.3 | 16.4 |
+| Also a shorter last booking before the window | 354 | 22.2 | 15.9 | 349 | 21.3 | 16.4 |
 | Also a window that ends at about 08:20 UTC | 354 | 22.8 | 15.5 | 349 | 21.9 | 15.9 |
 
-If the proof run has as many slow checks as the calibration, the change saves about 15 % and not 8.0 %.
-The first blocks of the proof run can show which value is correct. `grader_s` alone cannot show it, because a reused grade adds no seconds.
-Multiply the number of reused grades by the mean seconds of one grader (`grader_s` divided by `grader_runs`), and compare the product with the time of the runs.
+The proof run can save more than 8.0 % when its checks are as slow as those of the calibration. The estimate for the calibration is 11.4 of 70.5 hours of run time (16 %).
+The fields of the run rows cannot show which value is correct. A reused grade adds no seconds, and the graders that ran include slow checks of changed folders.
+A new comparison of pairs on tasks with slow checks can show it.
 
 **The assumptions**
 
@@ -252,7 +262,7 @@ Multiply the number of reused grades by the mean seconds of one grader (`grader_
 
 **An earlier forecast** multiplied the hours from the median runs of each group by 1.199 and named this factor the overhead of the bookings.
 Most of it is not overhead. The runs took 70.47 hours, and the medians of the groups give 62.00 hours. This is a factor of 1.137, because long runs are above the median.
-All bookings of the calibration took 74.36 hours: 74.11 hours for the 43 blocks and 0.25 hours for the smoke check. Divided by 70.47, this is a factor of 1.055. The product is 1.199.
+All bookings of the calibration took 74.36 hours: 74.11 hours for the 43 blocks and 922 seconds for the smoke check. Divided by 70.47, this is a factor of 1.055. The product is 1.199.
 
 ## Limits
 
@@ -260,5 +270,5 @@ All bookings of the calibration took 74.36 hours: 74.11 hours for the 43 blocks 
 - The comparison has four tasks with one seed. It shows that the change works and gives a first size of the gain. It gives no error range.
 - The server also did other work. Its load was from 1 to 19, with a median of 4. A data preparation ran during the first run.
 - The load was above 10 during most of the fourth pair, and this can make its gain too large. Without this pair, the saved share is 5.7 %.
-- The page does not know what the bookings without an engine log did. They are 8.3 of the 21.7 hours, most of them from 12-23 to 12-26.
+- The page does not know what the bookings without an engine log did. They are 8.1 of the 21.7 hours, most of them from 12-23 to 12-26.
 - The page did not examine the two longer gaps.
