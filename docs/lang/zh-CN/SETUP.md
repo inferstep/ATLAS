@@ -523,7 +523,7 @@ llama-server \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
   --flash-attn on --fit off
 
-# Terminal 2: V3 Pipeline (optional: the endpoint does not call it)
+# Terminal 2: V3 service (optional: the endpoint does not call it)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \
 python main.py
@@ -638,7 +638,7 @@ K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、V3 和端点�
 | 配置文件 | `.env` | `atlas.conf` |
 | 服务暴露方式 | 主机端口（`8090`、`8080`、`8070`） | NodePort（`32735`、`30070`，端点为 `30080`） |
 | 模型文件 | 绑定挂载（`ATLAS_MODELS_DIR` → `/models:ro`） | GPU 节点上的 `hostPath`（`ATLAS_MODELS_DIR`，`Directory`，只读） |
-| 有状态存储 | 命名卷（`v3-telemetry`、`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
+| 有状态存储 | 命名卷（`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
 | 密钥 | `secrets/` 中的文件 | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 分配 | `deploy.resources.reservations.devices`（nvidia） | `resources.limits.nvidia.com/gpu: 1`（需要 GPU Operator 或设备插件） |
 
@@ -692,7 +692,7 @@ medium tier 是 ATLAS 的开发目标 —— `atlas-bootstrap.sh` 默认使用�
 | GPU 显存 | 8 GB | 16 GB | 见上方 tier 表 |
 | 系统内存 | 14 GB | 16 GB+ | PyTorch 运行时 + 容器开销 |
 | 磁盘 | 15 GB | 25 GB | 模型（4.4–23 GB，取决于 tier）+ 容器镜像（5–8 GB）+ 工作空间 |
-| CPU | 4 核 | 8+ 核 | V3 pipeline 在修复阶段对 CPU 要求较高 |
+| CPU | 4 核 | 8+ 核 | 端点、llama-server 和 V3 服务共用这些核心 |
 
 ### 支持的 GPU
 

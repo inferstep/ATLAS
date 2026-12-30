@@ -23,7 +23,7 @@ endpoint `:8090/health`, v3 `:8070/health`.
 ```bash
 docker compose logs -f llama-server  # the model server
 docker compose logs -f atlas-endpoint  # the endpoint: requests and replies
-docker compose logs -f v3-service    # pipeline phases
+docker compose logs -f v3-service    # plans and code checks
 docker compose logs --tail 100      # everything recent
 ```
 
@@ -41,7 +41,7 @@ TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 | Disk full | models dir is the usual consumer; `atlas model remove <name> --yes` |
 | Failed upgrade | § Rolling back (pin the previous tag, restore `.env.bak`); from 3.1.x, § What an upgrade can and cannot touch |
 | Bad/revoked artifact | [SECURITY.md](../../.github/SECURITY.md) § artifact revocation; `atlas model verify` checks the model file against the pinned hash |
-| Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`v3-telemetry`, `endpoint-data` and `saved-starts`), keeps models/config. Last resort |
+| Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`endpoint-data` and `saved-starts`), keeps models/config. Last resort |
 
 ## Resource tuning
 
@@ -169,7 +169,11 @@ signed; `sha-*` tags never move.
 - **Models and artifacts:** never modified by image upgrades. An ASA
   vector is per model, and llama-server loads it only when its marker
   matches the served model.
-- **Telemetry:** the `v3-telemetry` volume persists across upgrades.
+- **An old telemetry volume:** the V3 service writes no telemetry files in
+  release 4.0, and no command deletes the volume of an earlier install. Find
+  it with `docker volume ls --filter name=v3-telemetry`. When you do not need
+  its records, remove it with `docker volume rm <name>`. If Docker says that
+  the volume is in use, remove the old V3 container first.
 
 ### An upgrade from 3.1.x
 
@@ -334,7 +338,6 @@ What actually holds state, where it lives, and what losing it costs.
 | Steering vectors | `models/*.gguf(.model)` | Rebuild with `llama-cvector-generator` | copy the files |
 | TUI sessions | `<user cache dir>/atlas-tui/sessions/` (`~/.cache/atlas-tui/sessions/` on Linux, `~/Library/Caches/atlas-tui/sessions/` on macOS) | Lose the chat sessions of an earlier `atlas-tui`; the present version does not read them | copy the dir |
 | Secrets | `secrets/` (`service-token`), and `secrets/endpoint-key` on installations with an endpoint client key. When `ATLAS_SECRETS_DIR` names another folder, the commands and the services use `service-token` and `endpoint-key` in that folder | Clients need new API keys. If you lose `secrets/endpoint-key` and cannot restore it, run `atlas key --new`. A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`. Give the new key to each client that stores a copy of the old key. | copy the dir, and the folder of `ATLAS_SECRETS_DIR` when you set it (`atlas init` makes new ones) |
-| V3 telemetry | the `v3-telemetry` volume | Lose the pipeline's stage records | copy the volume's contents |
 | Upgrade restore points | `.atlas-upgrade/` | Lose `atlas rollback`'s target and the `.env` backups | copy the dir |
 | Project files | your repo | — | your VCS |
 

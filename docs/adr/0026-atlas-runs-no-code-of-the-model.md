@@ -1,6 +1,6 @@
 # ADR 0026: ATLAS runs no code of the model
 
-Status: Accepted 2026-12, revised 2026-12. RFC: #1488
+Status: Accepted 2026-12, revised 2026-12, narrowed by 0032 (2026-12): decisions 3 to 5 and 7. RFC: #1488
 
 ## Context
 In release 3.x, ATLAS runs candidate code in a scratch sandbox container. V3 is the pipeline that

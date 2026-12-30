@@ -1,22 +1,15 @@
-"""Graph-backed context builders for the repair loop and symbol injection.
+"""Graph-backed context builder for symbol injection (#39 point 4).
 
-Phase 2 (#39 point 3): `repair_context` builds the failure-context block for
-the repair model — with `transitive=True` a real reachability slice (the path
-from an entry point down to the failing function, its transitive callers, and
-its callees), with `transitive=False` the direct 1-hop callers/callees only
-(the flag-off repair path). Phase 3 (#39 point 4): `symbol_neighborhood`
-returns a named symbol's graph neighborhood so context injection can pull in
-the structurally related code instead of name-matched snippets.
-
-Both reuse the native analyses; no new traversal logic.
+`symbol_neighborhood` returns a named symbol's graph neighborhood so context
+injection can pull in the structurally related code instead of name-matched
+snippets. It reuses the native analyses; no new traversal logic.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict
 
 from . import analyses
-from .extract import is_supported
 
 
 def _project_graph(file_map: Dict[str, str]):
@@ -43,81 +36,3 @@ def symbol_neighborhood(
         "callees": analyses.callees(graph, symbol)[:max_items],
         "impact": analyses.impact(graph, symbol)[:max_items],
     }
-
-
-def _entry_path_to(graph, function_name: str) -> List[str]:
-    """A call path from some entry point down to `function_name`, or []."""
-    for entry in analyses.detect_entry_points(graph):
-        if entry == function_name:
-            continue
-        chain = analyses.path(graph, entry, function_name)
-        if chain:
-            return chain
-    return []
-
-
-def repair_context(
-    file_map: Dict[str, str],
-    function_name: str,
-    max_items: int = 8,
-    transitive: bool = True,
-) -> str:
-    """Markdown call-graph slice around a failing function for the repair
-    model. `transitive=True` adds the entry-point witness path and the
-    transitive impact set; `transitive=False` stays at direct callers and
-    callees (1 hop). Returns "" when the function isn't in the graph (caller
-    skips the block rather than diluting the error with a useless
-    'no matches')."""
-    if not function_name or not file_map:
-        return ""
-    if not any(is_supported(p) for p in file_map):
-        return ""
-
-    graph = _project_graph(file_map)
-    defined_files = sorted({d.file for d in graph.defines if d.name == function_name})
-    if not defined_files:
-        return ""
-
-    direct_callers = analyses.callers(graph, function_name)
-    callees = analyses.callees(graph, function_name)
-    impact = analyses.impact(graph, function_name) if transitive else []
-    witness = _entry_path_to(graph, function_name) if transitive else []
-
-    sb: List[str] = [f"## Call-graph context for failing function `{function_name}`", ""]
-    sb.append(f"Defined in: {', '.join('`' + f + '`' for f in defined_files)}")
-    sb.append("")
-
-    if witness:
-        sb.append("**Call path from an entry point (how execution reaches it):**")
-        sb.append("`" + " → ".join(witness) + "`")
-        sb.append("")
-
-    if direct_callers:
-        sb.append(f"**Direct callers ({len(direct_callers)}):** " + _capped_names(direct_callers, max_items))
-    else:
-        sb.append("**Direct callers:** none (entry point or called only externally)")
-
-    # The impact set beyond the direct callers is the transitive blast radius.
-    direct_set = set(direct_callers)
-    beyond_callers = [n for n in impact if n not in direct_set]
-    if beyond_callers:
-        sb.append(f"**Also transitively affected ({len(beyond_callers)}):** "
-                  + _capped_names(beyond_callers, max_items))
-
-    if callees:
-        sb.append(f"**Calls out to ({len(callees)}):** " + _capped_names(callees, max_items))
-    else:
-        sb.append(f"**Calls out to:** none (`{function_name}` is a leaf)")
-
-    sb.append("")
-    sb.append(f"Scope the fix with this: changing what `{function_name}` returns or "
-              "raises can break everything in the affected set above; changing what "
-              "it calls usually can't.")
-    return "\n".join(sb)
-
-
-def _capped_names(names: List[str], max_items: int) -> str:
-    """The first max_items names, each in backticks, and how many more there are."""
-    capped = names[:max_items]
-    more = f" … +{len(names) - max_items} more" if len(names) > max_items else ""
-    return ", ".join("`" + c + "`" for c in capped) + more

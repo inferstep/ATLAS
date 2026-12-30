@@ -283,19 +283,6 @@ def test_schema_check_reads_only_keys_that_are_literal_text(statement, tmp_path,
     test_operational_record_schema_is_closed()
 
 
-# --- 12: governed private evidence keeps what it must ------------------------
-
-def test_private_evidence_still_retains_candidate_bytes():
-    """Sanitising operational logs must not destroy the governed evidence
-    records, which are required to carry the candidate and its hash."""
-    import pool_capture
-    with open(os.path.join(V3, "pool_capture.py"), encoding="utf-8") as fh:
-        src = fh.read()
-    assert "code_b64" in src, "the pool capture stopped retaining candidate bytes"
-    assert "code_sha256" in src, "the pool capture stopped retaining the content hash"
-    assert hasattr(pool_capture, "_PoolCapture")
-
-
 # --- the SSE progress emitter ------------------------------------------------
 # The first-delta sample was not the only content-bearing log. emit_progress
 # logged `detail[:80]`, and for a token stage the detail IS model output --
@@ -326,7 +313,7 @@ def test_multiline_detail_is_reduced_whatever_the_stage():
 
 def test_ordinary_metadata_detail_still_reads_normally():
     safe = _safe_detail()
-    assert safe("pr_cot", "Attempting PR-CoT repair...") == "Attempting PR-CoT repair..."
+    assert safe("plan_start", "generating 3 candidate plans") == "generating 3 candidate plans"
     assert safe("llm_end", "125 tok · 2ms") == "125 tok · 2ms"
 
 

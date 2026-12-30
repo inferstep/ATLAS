@@ -1,4 +1,3 @@
-"""V3 pipeline stages — the repair modules
-shared by the V3 service (pipeline.py) and the bench harness.
-Importable as `stages.<module>` with services/v3-service/ on sys.path, mirroring
-the sibling `graph/` package."""
+"""The model client of the V3 service (llm_client.py). Importable as
+`stages.<module>` with services/v3-service/ on sys.path, like the sibling
+`graph/` package."""

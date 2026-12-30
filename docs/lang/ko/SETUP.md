@@ -524,7 +524,7 @@ llama-server \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
   --flash-attn on --fit off
 
-# Terminal 2: V3 Pipeline (선택: 엔드포인트는 V3를 호출하지 않습니다)
+# Terminal 2: V3 service (선택: 엔드포인트는 V3를 호출하지 않습니다)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \
 python main.py
@@ -639,7 +639,7 @@ K3s는 설정에 `.env`가 아닌 `atlas.conf`를 사용합니다. 엔진, V3, �
 | 설정 파일 | `.env` | `atlas.conf` |
 | 서비스 노출 | 호스트 포트 (`8090`, `8080`, `8070`) | NodePorts (`32735`, `30070`, 엔드포인트는 `30080`) |
 | 모델 파일 | 바인드 마운트 (`ATLAS_MODELS_DIR` → `/models:ro`) | GPU 노드의 `hostPath` (`ATLAS_MODELS_DIR`, `Directory`, 읽기 전용) |
-| 상태 저장 스토리지 | 명명된 볼륨 (`v3-telemetry`, `endpoint-data`) | 엔드포인트의 세션 폴더 (`hostPath`, `ATLAS_DATA_DIR/endpoint`) |
+| 상태 저장 스토리지 | 명명된 볼륨 (`endpoint-data`) | 엔드포인트의 세션 폴더 (`hostPath`, `ATLAS_DATA_DIR/endpoint`) |
 | 키 | `secrets/`의 파일 | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU 할당 | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (GPU Operator 또는 디바이스 플러그인 필요) |
 
@@ -693,7 +693,7 @@ medium 등급이 ATLAS 개발 타깃입니다 — `atlas-bootstrap.sh`는 그 �
 | GPU VRAM | 8 GB | 16 GB | 위의 등급 표 참고 |
 | 시스템 RAM | 14 GB | 16 GB+ | PyTorch 런타임 + 컨테이너 오버헤드 |
 | 디스크 | 15 GB | 25 GB | 모델(등급에 따라 4.4–23 GB) + 컨테이너 이미지(5–8 GB) + 작업 공간 |
-| CPU | 4 코어 | 8+ 코어 | V3 파이프라인은 수리 단계에서 CPU 집약적 |
+| CPU | 4 코어 | 8+ 코어 | 엔드포인트, llama-server, V3 서비스가 코어를 함께 씁니다 |
 
 ### 지원 GPU
 

@@ -1,4 +1,4 @@
-# V3 pipeline service runtime dependencies. Pinned to the versions the
+# V3 service runtime dependencies. Pinned to the versions the
 # current image resolves so builds are reproducible.
 #
 # No torch: this service parses and orchestrates, it never scores. It does

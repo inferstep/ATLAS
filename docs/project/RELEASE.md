@@ -22,7 +22,7 @@ marks *audience* rather than maturity and composes with a level:
 | Terminal interface `atlas-tui`, an optional debug tool for the endpoint | Experimental | Hermetic Go race tests |
 | Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
 | V3 candidate selection in `atlas-endpoint` | Removed ([ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md)) | None |
-| V3 repair after a failed test in `atlas-endpoint` | Removed ([ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md)) | None |
+| V3 repair after a failed test in `atlas-endpoint` | Removed ([ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md), [ADR 0032](../adr/0032-the-repair-stages-leave-release-4-0.md)) | None |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
 | CUDA backend | Supported | Hardware integration (maintainer hardware) |
 | ROCm backend | Community-tested | Community hardware validation (SUPPORT_MATRIX § inference backends) |
@@ -35,7 +35,7 @@ marks *audience* rather than maturity and composes with a level:
 
 | Service surface | Status | Notes |
 |---|---|---|
-| V3 generate, plan, and health | Internal | `atlas-endpoint` does not call it |
+| V3 plan and health | Internal | `atlas-endpoint` does not call it |
 | V3 structural edit, symbol index, and complexity endpoints | Experimental (Internal) | Tree-sitter availability determines capability |
 | llama-server inference, completion, embedding, and health | Internal (upstream llama.cpp contract, qualified against the pinned revision) | — |
 

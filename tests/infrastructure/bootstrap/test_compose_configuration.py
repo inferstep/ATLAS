@@ -232,24 +232,18 @@ def test_v3_has_a_home_that_its_user_can_write():
     assert "HOME=/tmp" in services["v3-service"]["environment"]
 
 
-@pytest.mark.parametrize("service, dockerfile, folder, group_command, owner", [
-    ("v3-service", "services/v3-service/Dockerfile", "/data/telemetry", "groupadd --gid 1001 appuser", "appuser:appuser"),
-    ("atlas-endpoint", "services/proxy/Dockerfile", "/data/endpoint", "addgroup -g 1001 -S atlas", "atlas:atlas"),
-])
-def test_a_folder_that_a_service_writes_on_a_named_volume_is_writable_through_its_group(
-    service, dockerfile, folder, group_command, owner
-):
+def test_the_folder_that_the_endpoint_writes_on_a_named_volume_is_writable_through_its_group():
     # A new named volume takes the owner and mode of the image's folder, and
     # the service runs as the installing user, not as the image's own user.
     # The folder belongs to group 1001, which compose adds to the service, and
     # no other user may write it.
     yaml = pytest.importorskip("yaml")
-    config = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"][service]
-    assert [v for v in config["volumes"] if v.endswith(f":{folder}") and not v.startswith((".", "/", "$"))]
+    config = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
+    assert "endpoint-data:/data/endpoint" in config["volumes"]
     assert config["group_add"] == ["1001"]
-    image = (ROOT / dockerfile).read_text()
-    assert group_command in image
-    assert f"chown {owner} {folder} && chmod 770 {folder}" in image
+    image = (ROOT / "services" / "proxy" / "Dockerfile").read_text()
+    assert "addgroup -g 1001 -S atlas" in image
+    assert "chown atlas:atlas /data/endpoint && chmod 770 /data/endpoint" in image
 
 
 def test_legacy_runtime_keys_are_upgrade_fallbacks_only():

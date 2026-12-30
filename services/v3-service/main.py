@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 """
-ATLAS V3 Pipeline Service — HTTP wrapper around the V3 benchmark pipeline.
+ATLAS V3 service — the planner and the structural checks over HTTP.
 
-Exposes the repair stages of the V3 pipeline (PR-CoT and the refinement
-loop) as an HTTP service that the Go proxy can call for T2/T3 tasks.
+/v3/plan makes a plan with the model and streams its progress events as SSE.
+The /internal routes edit, index and check source text with tree-sitter.
 
-The service runs no code of a candidate: its one check of a candidate is
-the parse check of parse_check.py.
+The service runs no code of a request.
 
-Streams progress events back as SSE for real-time feedback.
-
-The pipeline itself lives in flat sibling modules: adapters.py (service
-clients), scoring.py (candidate verification), symbols.py (tree-sitter
-tooling), planning.py (/v3/plan), and pipeline.py (the orchestrator), with
-its run steps, candidate cases and pool capture in run_steps.py,
-candidate_cases.py and pool_capture.py.
+The work lives in flat sibling modules: adapters.py (the model client),
+planning.py (/v3/plan), symbols.py (tree-sitter tooling) and graph/ (the
+call graph).
 """
 
 import json
@@ -56,18 +51,12 @@ REQUEST_SOCKET_TIMEOUT_SECONDS = 30
 REQUEST_HEADERS_SECONDS = 10
 import os
 import sys
-from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 # Force line-buffered stdout
 sys.stdout.reconfigure(line_buffering=True)
 
 import adapters
-import contract
-from parse_check import parse_check
-from pipeline import V3PipelineService, _build_problem_from_request
-from run_steps import START_LIMITS
-from stage_telemetry import STAGES, stage_switches
 from planning import generate_plan
 from symbols import (structural_edit, structural_score, build_project_symbols,
                      symbol_index, cyclomatic_complexity, embedded_script_check,
@@ -91,16 +80,13 @@ __all__ = [
     "structural_edit", "structural_score", "build_project_symbols",
     "symbol_index", "cyclomatic_complexity", "embedded_script_check",
     "embedded_region_outline", "orphaned_new_symbols",
-    "generate_plan", "V3PipelineService", "_build_problem_from_request",
+    "generate_plan",
 ]
 
 PORT = int(os.environ.get("ATLAS_V3_PORT", "8070"))
 
 
 # --- HTTP Handler (SSE streaming) --------------------------------------------
-
-pipeline = V3PipelineService()
-
 
 def _service_log(msg):
     """The one emitter for the watcher lifecycle.
@@ -210,7 +196,7 @@ def _release_scope(scope, stop_watch, watcher, label):
 #
 # The SSE payload the proxy receives is unchanged. Only the local debug line is
 # reduced to metadata.
-_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning", "reasoning_token"})
+_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning"})
 
 
 def _safe_progress_detail(stage, detail):
@@ -234,58 +220,6 @@ def json_object(raw: bytes) -> dict:
     if not isinstance(body, dict):
         raise ValueError("the body is not a JSON object")
     return body
-
-
-TURN_KEYS = ("start_stage", "failures")
-TURN_FAILURE_KEYS = ("code", "error")
-
-
-def check_turn(value):
-    """Raise TypeError or ValueError unless the value is a turn object: a
-    start_stage of STAGES, and failures, a list that is not
-    empty of the failed attempts of the turn, oldest first."""
-    if not isinstance(value, dict):
-        raise TypeError("turn must be an object")
-    unknown = sorted(set(value) - set(TURN_KEYS))
-    if unknown:
-        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(TURN_KEYS)}")
-    if value.get("start_stage") not in STAGES:
-        raise ValueError(f"start_stage must be one of: {', '.join(STAGES)}")
-    failures = value.get("failures")
-    if not isinstance(failures, list) or not failures:
-        raise TypeError("failures must be a list with at least one failure")
-    for failure in failures:
-        _check_failure(failure)
-
-
-def check_limits(body):
-    """Raise TypeError or ValueError unless the limits of the request body,
-    when it has them, are an object of whole numbers (run_steps.START_LIMITS)."""
-    if "limits" not in body:
-        return
-    limits = body["limits"]
-    if not isinstance(limits, dict):
-        raise TypeError("limits must be an object")
-    unknown = sorted(set(limits) - set(START_LIMITS))
-    if unknown:
-        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(START_LIMITS)}")
-    for key, value in limits.items():
-        # Not isinstance: a bool is an int in Python.
-        if type(value) is not int or value < 0:
-            raise ValueError(f"{key} must be a whole number, 0 or more")
-
-
-def _check_failure(value):
-    """Raise TypeError or ValueError unless the value is one failed attempt:
-    code and error, strings that are not empty."""
-    if not isinstance(value, dict):
-        raise TypeError("each failure must be an object")
-    unknown = sorted(set(value) - set(TURN_FAILURE_KEYS))
-    if unknown:
-        raise ValueError(f"unknown failure key(s): {', '.join(unknown)}; known: {', '.join(TURN_FAILURE_KEYS)}")
-    for key in TURN_FAILURE_KEYS:
-        if not isinstance(value.get(key), str) or not value[key]:
-            raise TypeError(f"failure {key} must be a string that is not empty")
 
 
 class V3Handler(BaseHTTPRequestHandler):
@@ -354,9 +288,7 @@ class V3Handler(BaseHTTPRequestHandler):
             return
         if not self._read_body_length():
             return
-        if self.path == "/v3/generate":
-            self._handle_generate()
-        elif self.path == "/v3/plan":
+        if self.path == "/v3/plan":
             self._handle_plan()
         elif self.path == "/internal/structural_edit":
             self._handle_structural_edit()
@@ -372,8 +304,6 @@ class V3Handler(BaseHTTPRequestHandler):
             self._handle_embedded_script_check()
         elif self.path == "/internal/orphaned_symbols":
             self._handle_orphaned_symbols()
-        elif self.path == "/internal/parse_check":
-            self._handle_parse_check()
         elif self.path == "/health":
             self._json_response(200, {"status": "ok"})
         else:
@@ -389,227 +319,11 @@ class V3Handler(BaseHTTPRequestHandler):
         else:
             self._json_response(404, {"error": "not found"})
 
-    def _handle_generate(self):
-        """Handle /v3/generate — accepts arbitrary file generation requests from Go proxy.
-
-        Request format (V3GenerateRequest):
-            file_path: str          — target file path
-            baseline_code: str      — the caller's own content. Prose in
-                                      the problem statement, and no
-                                      candidate. Every replacement must keep
-                                      its top-level names (#259)
-            project_context: dict   — other files in project {path: content}
-            framework: str          — detected framework
-            build_command: str      — build verification command
-            constraints: list[str]  — extracted requirements
-            tier: int               — 2 or 3
-            working_dir: str        — project root
-            stages: dict            — optional; stage name to true (on) or
-                                      false (off). See stage_switches.
-            turn: dict              — the stage to run and the failed
-                                      attempts. See check_turn. A request
-                                      without it gets HTTP 400.
-            limits: dict            — optional; see check_limits.
-
-        Response format (V3GenerateResponse):
-            code: str               — the repair, "" when there is none
-            passed: bool            — whether a candidate is returned: it passed
-                                      V3's own check, the parse check. Not proof
-                                      the task is done; the evidence envelope
-                                      says what was shown.
-            phase_solved: str       — pr_cot or refinement, the stage whose repair
-                                      passed, or no_replacement when no
-                                      new file passed (code "")
-            candidates_tested: int
-            winning_score: float
-            total_tokens: int
-            total_time_ms: float
-        """
-        body = self._generate_body()
-        if body is None:
-            return
-
-        file_path = body.get("file_path", "")
-        baseline_code = body.get("baseline_code", "")
-        project_context = body.get("project_context", {})
-        framework = body.get("framework", "")
-        build_command = body.get("build_command", "")
-        constraints = body.get("constraints", [])
-        user_message = body.get("user_message", "")
-        tier = body.get("tier", 2)
-        working_dir = body.get("working_dir", "")
-
-        problem, files = self._pipeline_inputs(file_path, baseline_code, project_context, framework,
-                                               build_command, constraints, user_message, tier)
-
-        emit_progress = self._open_generate_stream()
-        scope, stop_watch, watcher = _watch_parent_for(self, "generate")
-        # Trace identity is a JOIN KEY, never authority: it may be missing, it
-        # may repeat, and the invocation id is what makes a pool unique.
-        trace_id = self.headers.get(REQUEST_ID_HEADER, "") or ""
-
-        try:
-            result = pipeline.run(
-                cancel_scope=scope,
-                trace_request_id=trace_id,
-                v3_invocation_id=scope.invocation_id,
-                problem=problem,
-                task_id=f"gen-{Path(file_path).stem}",
-                progress_callback=emit_progress,
-                files=files,
-                file_path=file_path,  # PC-048: language-aware smoke check
-                build_command=build_command,
-                working_dir=working_dir or "/workspace",
-                # The exact request bytes of the caller's file, before
-                # _build_problem_from_request wrapped them in prose.
-                baseline_code=baseline_code,
-                stages=body.get("stages"),
-                turn=body["turn"], limits=body.get("limits"),
-            )
-        except (adapters.ClientDisconnected, adapters.Cancelled) as e:
-            print(f"[generate] pipeline aborted: {e}", flush=True)
-            return
-        finally:
-            _release_scope(scope, stop_watch, watcher, "generate")
-        self._write_generate_result(result)
-
-    def _generate_body(self):
-        """The /v3/generate request body, or None after a 400 answer for a
-        body that cannot run. The checks come before the stream opens, so
-        a bad body never starts a run."""
-        try:
-            body = json_object(self.rfile.read(self.body_length) or b"{}")
-        except JSON_BODY_ERRORS as e:
-            self._json_response(400, {"error": f"invalid JSON body: {e}"})
-            return None
-        if not body.get("file_path") and not body.get("baseline_code"):
-            self._json_response(400, {"error": "file_path or baseline_code required"})
-            return None
-        try:
-            stage_switches(body.get("stages"))
-        except (TypeError, ValueError) as e:
-            self._json_response(400, {"error": f"invalid stages: {e}"})
-            return None
-        if "turn" not in body:
-            self._json_response(400, {"error": "turn required"})
-            return None
-        try:
-            check_turn(body["turn"])
-        except (TypeError, ValueError) as e:
-            self._json_response(400, {"error": f"invalid turn: {e}"})
-            return None
-        try:
-            check_limits(body)
-        except (TypeError, ValueError) as e:
-            self._json_response(400, {"error": f"invalid limits: {e}"})
-            return None
-        return body
-
-    @staticmethod
-    def _pipeline_inputs(file_path, baseline_code, project_context, framework,
-                         build_command, constraints, user_message, tier):
-        """The problem statement and the file context the pipeline runs on,
-        built from the request fields. Logs what was asked."""
-        # Build problem description from the adapter request
-        problem = _build_problem_from_request(
-            file_path, baseline_code, project_context,
-            framework, build_command, constraints, user_message,
-        )
-
-        # Build file context for the pipeline
-        files = dict(project_context) if project_context else {}
-
-        print(f"[generate] file={file_path} framework={framework} tier=T{tier}", flush=True)
-        if build_command:
-            print(f"[generate] requested build command: {build_command}", flush=True)
-        print(f"[generate] constraints: {constraints}", flush=True)
-        return problem, files
-
-    def _open_generate_stream(self):
-        """Start the SSE response, and return the progress callback that
-        writes the pipeline's events to it."""
-        # Stream V3 pipeline progress as SSE events, then final result as JSON
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-
-        def emit_progress(stage, detail="", **data):
-            """Stream progress events to the Go proxy."""
-            payload = {"stage": stage, "detail": detail}
-            if data:
-                payload["data"] = data
-            try:
-                event = json.dumps(payload)
-                self.wfile.write(f"data: {event}\n\n".encode())
-                self.wfile.flush()
-                # Also log for debugging
-                print(f"  [SSE] {stage}: {_safe_progress_detail(stage, detail)}",
-                      flush=True)
-            except (BrokenPipeError, ConnectionResetError):
-                # Client gone — flag it so pipeline.run aborts at the
-                # next phase boundary instead of grinding on.
-                emit_progress.disconnected = True
-            except Exception as e:
-                print(f"  [SSE ERROR] {e}", flush=True)
-
-        return emit_progress
-
-    def _write_generate_result(self, result):
-        """The final result of /v3/generate: the response fields and the
-        evidence envelope."""
-        # Structured evidence, serialised by evidence_wire. No policy is
-        # decided here: this handler neither ranks, nor closes, nor infers a
-        # strength -- it asks the serialiser for an envelope and writes it.
-        # A record that cannot be serialised is sent as no evidence at all
-        # rather than as a malformed envelope; the reason travels beside it so
-        # the gap is visible instead of silent.
-        evidence_envelope, evidence_unavailable = None, ""
-        if result.get("phase_solved") == "no_replacement":
-            evidence_unavailable = "no_replacement: no candidate other than the old file passed"
-        try:
-            evidence_envelope = adapters.evidence_envelope(
-                result, delivered_code=result.get("code", ""))
-        except contract.ContractError as e:
-            evidence_unavailable = str(e)
-            print(f"[generate] evidence not serialisable: {e}", flush=True)
-
-        # Send final result
-        response = {
-            "code": result.get("code", ""),
-            "passed": result.get("passed", False),
-            "phase_solved": result.get("phase_solved", "none"),
-            "candidates_tested": result.get("candidates_generated", 0),
-            "winning_score": result.get("winning_score", 0.0),
-            "total_tokens": result.get("total_tokens", 0),
-            "total_time_ms": result.get("total_time_ms", 0.0),
-            "verification_evidence": result.get("verification_evidence", []),
-            # Nested, versioned, and absent rather than empty when nothing was
-            # measured. A consumer that does not know the field ignores it.
-            "evidence": evidence_envelope,
-            "evidence_unavailable_reason": evidence_unavailable,
-        }
-
-        self._write_result(response)
-
-    def _write_result(self, response: dict) -> None:
-        """The terminal `event: result` frame and the stream's end."""
-        final = json.dumps(response)
-        try:
-            self.wfile.write(f"event: result\ndata: {final}\n\n".encode())
-            self.wfile.write(b"data: [DONE]\n\n")
-            self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            # Client closed mid-stream (timed out, cancelled, etc).
-            # See ISSUES.md PC-026.
-            pass
-
     def _handle_plan(self):
         """Handle /v3/plan — generate a structured plan for an agent task.
 
-        Same SSE shape as /v3/generate so the Go proxy's SSE parser can
-        reuse its frame-reading logic; only the stage names and the
-        final result envelope differ.
+        The reply is an SSE stream: a `data:` frame for each progress event,
+        then one `event: result` frame with the plan.
 
         Request:
             user_message: str       — the prompt the user typed
@@ -940,24 +654,6 @@ class V3Handler(BaseHTTPRequestHandler):
                   f"{', '.join(o['name'] for o in orphans)}", flush=True)
         self._json_response(200, {"orphans": orphans})
 
-    def _handle_parse_check(self):
-        """POST /internal/parse_check: does this file parse? It runs no code.
-
-        Request:  {"path": "app.py", "source": "<file text>"}
-        Response: {"status": "passed" | "failed" | "not_checked", "error": "<empty unless failed>"}
-        """
-        try:
-            body = json_object(self.rfile.read(self.body_length))
-        except JSON_BODY_ERRORS as e:
-            self._json_response(400, {"error": f"invalid JSON body: {e}"})
-            return
-        path, source = body.get("path"), body.get("source")
-        if not isinstance(path, str) or not path or not isinstance(source, str):
-            self._json_response(400, {"error": "path and source must be strings, and path must not be empty"})
-            return
-        status, error = parse_check(path, source)
-        self._json_response(200, {"status": status, "error": error})
-
     def _handle_outline(self):
         """POST /internal/outline — list a file's top-level functions/classes.
 
@@ -1150,18 +846,15 @@ if __name__ == "__main__":
     sys.stderr = _PrivateValueStream(sys.stderr)
     from structured_log import install as _install_logging
     _install_logging("v3-service")
-    print(f"ATLAS V3 Pipeline Service starting on :{PORT}")
+    print(f"ATLAS V3 service starting on :{PORT}")
     print(f"  Inference:     {adapters.INFERENCE_URL}")
 
-    # ThreadingHTTPServer: a long pipeline call must not starve /health and
+    # ThreadingHTTPServer: a long plan call must not starve /health and
     # the /internal/* endpoints. Shared state is thread-safe by construction:
     # LLMAdapter._slots bounds the generations in flight to the backend's slot
     # count (at one slot that is one at a time; above one, llama.cpp batches
-    # them), pipeline components are read-only after __init__ except telemetry
-    # appends (each stage event is one small O_APPEND write; the per-task
-    # pipeline summary takes pipeline._SUMMARY_LOCK), per-run state (events,
-    # adapters) is local to each request, and the graph package's
-    # FileGraphCache carries its own lock.
+    # them), per-run state (events, adapters) is local to each request, and
+    # the graph package's FileGraphCache carries its own lock.
     server = ThreadingHTTPServer(("0.0.0.0", PORT), V3Handler)
     try:
         server.serve_forever()

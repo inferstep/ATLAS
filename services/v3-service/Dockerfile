@@ -22,29 +22,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 COPY services/v3-service/requirements-lock.txt /tmp/v3-requirements.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/v3-requirements.txt
 
-# V3 pipeline stages (repair)
+# The model client
 COPY services/v3-service/stages/ /app/stages/
 COPY services/v3-service/main.py /app/main.py
 COPY services/v3-service/adapters.py /app/adapters.py
-COPY services/v3-service/scoring.py /app/scoring.py
 COPY services/v3-service/symbols.py /app/symbols.py
 COPY services/v3-service/grammars.py /app/grammars.py
 COPY services/v3-service/edit_checks.py /app/edit_checks.py
 COPY services/v3-service/embedded_script.py /app/embedded_script.py
 COPY services/v3-service/node_splice.py /app/node_splice.py
 COPY services/v3-service/planning.py /app/planning.py
-COPY services/v3-service/pipeline.py /app/pipeline.py
-COPY services/v3-service/pool_capture.py /app/pool_capture.py
-COPY services/v3-service/candidate_cases.py /app/candidate_cases.py
-COPY services/v3-service/parse_check.py /app/parse_check.py
-COPY services/v3-service/run_steps.py /app/run_steps.py
-COPY services/v3-service/stage_telemetry.py /app/stage_telemetry.py
-COPY services/v3-service/candidate_records.py /app/candidate_records.py
-# contract.py was added and the image kept building without it: this COPY
-# list enumerates modules, so a new one is silently excluded and the service
-# dies at import with the whole suite green. A DELETED one breaks the build
-# instead, which is how evidence.py's retirement surfaced here.
-COPY services/v3-service/contract.py /app/contract.py
 COPY services/v3-service/private_values.py /app/private_values.py
 COPY services/v3-service/structured_log.py /app/structured_log.py
 # Structural call-graph reasoning (issue #39): tree-sitter-backed call graph.
@@ -53,23 +40,17 @@ COPY services/v3-service/graph/ /app/graph/
 
 # Prove the image can import what it ships. A missing module is a build
 # failure here rather than a service that starts, fails at import and is
-# discovered by a container that will not come up.
-RUN cd /app && python -c "import main, adapters, pipeline, contract"
+# discovered by a container that will not come up: the COPY list above
+# enumerates the modules, so it silently excludes a new one.
+RUN cd /app && python -c "import main, adapters"
 
 # Non-root application account created inside this image. The V3 service
-# writes only to /data/telemetry (stage telemetry, fail-soft) and HOME
-# (library caches) — everything else it does is proxied to
-# llama-server — so /app stays root-owned + world-readable and the
+# writes only to HOME (library caches) — everything else it does is proxied
+# to llama-server — so /app stays root-owned + world-readable and the
 # app user needs no writable app directory. Bytecode caching is disabled
 # so Python never tries to write .pyc into the read-only /app.
 ENV PYTHONDONTWRITEBYTECODE=1
-RUN groupadd --gid 1001 appuser && useradd --create-home --uid 1001 --gid 1001 appuser && \
-    # Pre-create the telemetry path: a named volume copies its owner and
-    # mode on first mount, so stage telemetry is writable without a root
-    # init step. docker-compose.yml runs the service as the installing user,
-    # not as appuser, and adds group 1001 to it: the folder is writable for
-    # its owner and that group only.
-    mkdir -p /data/telemetry && chown appuser:appuser /data/telemetry && chmod 770 /data/telemetry
+RUN groupadd --gid 1001 appuser && useradd --create-home --uid 1001 --gid 1001 appuser
 USER appuser
 ENV HOME=/home/appuser
 

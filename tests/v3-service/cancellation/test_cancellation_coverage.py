@@ -1,10 +1,8 @@
 """No production inference path may run without request-scoped cancellation.
 
-The first cancellation fix covered /v3/generate and missed /v3/plan, which
-builds its own LLMAdapter and serves real traffic. A generation there was as
-uncancellable as the one that cost a real acquisition its 27th case. These
-tests fail if a new handler, or a new adapter construction on a server path,
-reintroduces that hole.
+The first cancellation fix missed /v3/plan, which builds its own LLMAdapter. A
+generation there could not be cancelled. These tests fail if a new handler, or
+a new adapter construction on a server path, reintroduces that hole.
 """
 import ast
 import os
@@ -30,7 +28,7 @@ def src(name):
 def test_every_adapter_construction_is_accounted_for():
     """Each LLMAdapter build is either scope-assigned or an explicit exception."""
     found = []
-    for name in ("pipeline.py", "run_steps.py", "planning.py", "adapters.py", "main.py"):
+    for name in ("planning.py", "adapters.py", "main.py"):
         for i, line in enumerate(src(name).split("\n"), 1):
             if "LLMAdapter(" in line and "class " not in line and not line.strip().startswith("#"):
                 found.append((name, i, line.strip()))
@@ -45,13 +43,13 @@ def test_every_adapter_construction_is_accounted_for():
             f"scope within the next few lines: {line}")
 
 
-def test_both_inference_handlers_create_a_scope():
+def test_the_inference_handler_creates_a_scope():
     body = src("main.py")
     tree = ast.parse(body)
     handlers = {n.name for n in ast.walk(tree)
                 if isinstance(n, ast.FunctionDef) and n.name.startswith("_handle_")}
     # Handlers that reach inference must take a scope; the rest must not need one.
-    inference_handlers = {"_handle_generate", "_handle_plan"}
+    inference_handlers = {"_handle_plan"}
     assert inference_handlers <= handlers, handlers
     for h in sorted(inference_handlers):
         i = body.index(f"def {h}(")

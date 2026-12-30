@@ -3,7 +3,7 @@
 
 # ATLAS 架构
 
-ATLAS 的系统架构。采用双层设计。外层端点（atlas-endpoint）在编码客户端与模型之间提供 OpenAI Chat Completions 接口。内层 V3 pipeline 是研究用的服务，端点不调用它。
+ATLAS 的系统架构。端点（atlas-endpoint）在编码客户端与模型之间提供 OpenAI Chat Completions 接口。V3 服务是一个单独的服务，负责制定计划和检查代码，端点不调用它。
 
 ---
 
@@ -50,7 +50,7 @@ llama-server 是唯一使用 GPU 的服务；其余每个 ATLAS 服务都跑在 
 
 **后端选择发生在安装时，而非运行时。** `atlas init` 运行 `tier.detect_gpu()`（见 `atlas/commands/tier.py`），在所有检测到的厂商中挑选显存最大的 GPU（可用 `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX` 覆盖），并把 `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` 写入 `.env`。当主机存在打包好的原生后端时，检测会解析到它：NVIDIA 用 CUDA，x86_64 上的 AMD 用 ROCm，macOS 用混合 Metal 路径。当主机没有打包好的原生后端时（Intel Arc、arm64 上的 AMD、无法识别的厂商），向导会提供 Vulkan 通用回退（默认选是）：一个镜像覆盖 AMD、Intel、Adreno、MoltenVK 和 lavapipe CPU 光栅化器，性能比调优过的原生后端低大约 20–40%。只有当完全不存在可用的后端时，它才会拒绝 —— 而不是写出一个无法启动的 `.env`。每个后端都有自己预构建的镜像；用户不会运行一个打包了所有后端库的臃肿镜像。
 
-**与厂商无关的部分**（在每个后端上都可用）：语法约束的 JSON、ASA 控制向量（由 llama.cpp 的 `control_vector_load` 加载，与后端无关）、KV 缓存量化、端点以及 V3 pipeline。
+**与厂商无关的部分**（在每个后端上都可用）：语法约束的 JSON、ASA 控制向量（由 llama.cpp 的 `control_vector_load` 加载，与后端无关）、KV 缓存量化、端点以及 V3 服务。
 
 **逐后端有差异的部分：**
 - **Flash attention。** CUDA + ROCm：完整支持。Metal：受限（llama.cpp 的 Metal 后端对部分 head 尺寸支持 flash-attn；不支持时默认关闭）。Vulkan：取决于驱动。
@@ -71,13 +71,13 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推理（CUDA / ROCm / Metal / Vulkan；SYCL 在路线图上 —— 见 §1.1）、语法约束的 JSON |
 | **atlas-endpoint** | 8090 | Go | 编码客户端与引擎之间的 OpenAI Chat Completions 接口。`/v1/chat/completions`、`/v1/models`、`/events` 需要客户端密钥；`/health`、`/ready`、`/version` 不需要。见 §3。 |
 | **atlas-tui** | （客户端） | Go | 4.0 版端点的可选 Bubbletea 调试工具；只调用端点的 `/events`、`/v1/models` 和 `/v1/chat/completions`。 |
-| **v3-service** | 8070 | Python | V3 pipeline 的 HTTP 封装（PR-CoT、Refinement 等）。端点不调用它（见 §4） |
+| **v3-service** | 8070 | Python | 任务的分步计划，以及用解析器进行的代码检查。端点不调用它（见 §4） |
 
 3.x 版还运行 atlas-proxy（agent 循环）和 sandbox（代码运行器）。4.0 版删除了它们。
 
 ---
 
-## 3. atlas-endpoint（外层）
+## 3. atlas-endpoint
 
 atlas-endpoint 是编码客户端与引擎（llama-server）之间的服务器。它提供 OpenAI Chat Completions 接口。客户端拥有工具和工作目录。端点不运行工具，也不运行代码。模型的回复连同工具调用一起回到客户端，由客户端运行工具。
 
@@ -120,80 +120,13 @@ atlas-endpoint 是编码客户端与引擎（llama-server）之间的服务器�
 
 ---
 
-## 4. V3 Pipeline（内层）
+## 4. V3 服务
 
-4.0 版本的聊天请求不使用这个 pipeline。以前，端点在客户端的测试失败后调用 V3 进行修复。[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md) 删除了这一部分。代码保存在标签 `research/4.0/evidence-chain` 中。该服务在后续变更之前仍留在仓库中，下文描述该服务。4.0 版本没有候选步骤（[ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)）。
+V3 服务制定计划并检查代码。4.0 版本的聊天请求不使用这个服务。该服务在后续变更之前仍留在仓库中。它不运行代码，也不调用 sandbox。
 
-### Pipeline 流程
+修复阶段 PR-CoT 和 Refinement Loop 已从 4.0 版本中删除（[ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)）。代码保存在标签 `research/4.0/pr-cot` 和 `research/4.0/refinement` 中。
 
-Pipeline 流程见 [ARCHITECTURE.md § Pipeline Flow](../../reference/ARCHITECTURE.md#pipeline-flow)。
-
-### 各阶段细节
-
-**Phase 0: Probe** 以渐进式预算重试（light → standard → nothink）生成单个基线候选。
-
-探测检查、调用方的文件和候选分配见 [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details)。
-
-**Phase 1: 约束驱动的生成**
-
-- **PlanSearch** 通过提取不同的约束集合，生成 3 个结构上不同的实现计划
-- **DivSampling** 施加扰动多样性：4 个角色（competitive_programmer、systems_engineer、mathematician、pragmatist）+ 4 条指令（step_by_step、edge_case_first、complexity_aware、constraint_driven）+ 4 种风格（functional、pythonic、optimize_iteratively、structured）
-- **Budget Forcing** 控制思考 token 的分配：
-
-| Tier | 思考 token | Wait 注入 |
-|------|----------------|----------------|
-| nothink | 0 | 模板级禁用思考 |
-| light | 1,024 | 无 |
-| standard | 2,048 | 若思考结束时 < 512 token |
-| hard | 4,096 | 若思考结束时 < 1,024 token |
-| extreme | 8,192 | 若思考结束时 < 2,048 token |
-
-Wait 注入会追加 "Wait, let me reconsider.\n" 以请求更长的一轮推理。
-
-**Phase 2: 验证与选择**
-
-Phase 2 的检查、否决和选择见 [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details)。
-
-**Phase 3: 修复**（若 0/K 通过）—— 三种策略，顺序执行并带提前退出：
-
-- **失败分析**：对失败分类（wrong_algorithm、implementation_bug、edge_case_miss、time_limit、format_error、partial_correct）
-- **元认知评估**：从观察到的失败类别推导并注入补偿性约束
-- **PR-CoT**：4 个视角（logical_consistency、information_completeness、biases、alternative_solutions）×（分析 + 修复）= 约 8 次 LLM 调用，最多 3 轮
-- **Refinement Loop**：失败分析 → 约束精炼 → 代码生成 → 测试 → 学习。2 次迭代，120s 预算，每次约 5+ 次 LLM 调用
-
-### 模块图
-
-pipeline 阶段是 `services/v3-service/stages/` 中的 10 个 Python 模块。`services/v3-service/pipeline.py` 编排全部模块（9 个直接调用，`constraint_refinement` 通过精化循环）：
-
-```mermaid
-graph LR
-    Main["pipeline.py"] --> CG["Allocation record"]
-    Main --> PS["PlanSearch 1A"]
-    Main --> DS["DivSampling 1B"]
-    Main --> BF["BudgetForcing 1C"]
-    Main --> CS["CandidateSelection"]
-    Main --> FA["FailureAnalysis 3A"]
-    Main --> PRCOT["PR-CoT 3C"]
-    Main --> RL["RefinementLoop 3E"]
-    Main --> LLM["LLMClient"]
-
-    RL --> FA
-    RL --> CR["ConstraintRefiner 3B"]
-
-    style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
-    style PS fill:#1a3a5c,color:#fff
-    style DS fill:#1a3a5c,color:#fff
-    style BF fill:#1a3a5c,color:#fff
-    style CS fill:#2d5016,color:#fff
-    style FA fill:#5c3a1a,color:#fff
-    style CR fill:#5c3a1a,color:#fff
-    style PRCOT fill:#5c3a1a,color:#fff
-    style RL fill:#5c3a1a,color:#fff
-    style LLM fill:#333,color:#fff
-```
-
-图例：蓝色 = Phase 1（生成），绿色 = Phase 2（选择），棕色 = Phase 3（修复），灰色 = 工具。服务本身是 `main.py`（HTTP 处理器）→ `pipeline.py`（编排器）→ `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` 这样的扁平同级模块。
+路由说明和之前删除的部分见 [ARCHITECTURE.md § V3 service](../../reference/ARCHITECTURE.md#4-v3-service)。
 
 ---
 

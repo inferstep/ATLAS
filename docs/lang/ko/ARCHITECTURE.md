@@ -3,7 +3,7 @@
 
 # ATLAS 아키텍처
 
-ATLAS의 시스템 아키텍처입니다. 2계층 설계입니다. 바깥쪽 엔드포인트(atlas-endpoint)는 코딩 클라이언트와 모델 사이에서 OpenAI Chat Completions 인터페이스를 제공합니다. 안쪽 V3 파이프라인은 연구용 서비스이며, 엔드포인트는 호출하지 않습니다.
+ATLAS의 시스템 아키텍처입니다. 엔드포인트(atlas-endpoint)는 코딩 클라이언트와 모델 사이에서 OpenAI Chat Completions 인터페이스를 제공합니다. V3 서비스는 계획을 만들고 코드를 검사하는 별도의 서비스이며, 엔드포인트는 호출하지 않습니다.
 
 ---
 
@@ -50,7 +50,7 @@ llama-server는 GPU를 사용하는 유일한 서비스입니다. 다른 모든 
 
 **백엔드 선택은 런타임이 아니라 설치 시점에 이루어집니다.** `atlas init`는 `tier.detect_gpu()`(`atlas/commands/tier.py` 참고)를 실행해 감지된 모든 벤더 중 VRAM이 가장 큰 GPU를 고르고(`ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`로 재정의), `.env`에 `ATLAS_BACKEND={cuda|rocm|metal|vulkan}`를 기록합니다. 패키징된 네이티브 백엔드가 있으면 감지는 그것으로 귀결됩니다: NVIDIA는 CUDA, x86_64의 AMD는 ROCm, macOS는 하이브리드 Metal 경로. 호스트용으로 패키징된 네이티브 백엔드가 없으면(Intel Arc, arm64의 AMD, 인식되지 않는 벤더) 마법사가 Vulkan 범용 폴백을 제안합니다(기본값: 예) — 이미지 하나가 AMD, Intel, Adreno, MoltenVK, lavapipe CPU 래스터라이저를 커버하며, 성능은 튜닝된 네이티브 백엔드 대비 대략 20–40% 낮습니다. 마법사가 부팅되지 않을 `.env`를 쓰는 대신 거부하는 것은 쓸 수 있는 것이 아무것도 없을 때뿐입니다. 각 백엔드는 자체 이미지를 가지므로(CUDA와 Vulkan은 GHCR에 사전 빌드되어 있고, ROCm은 첫 `up` 때 AMD 호스트에서 컴파일됨), 사용자는 모든 백엔드의 라이브러리를 담은 무거운 이미지를 실행하지 않습니다.
 
-**벤더 비의존적인 것**(모든 백엔드에서 동작): 문법 제약 JSON, ASA 제어 벡터(백엔드와 무관하게 llama.cpp의 `control_vector_load`로 로드), KV 캐시 양자화, 엔드포인트, V3 파이프라인.
+**벤더 비의존적인 것**(모든 백엔드에서 동작): 문법 제약 JSON, ASA 제어 벡터(백엔드와 무관하게 llama.cpp의 `control_vector_load`로 로드), KV 캐시 양자화, 엔드포인트, V3 서비스.
 
 **백엔드별로 다른 것:**
 - **Flash attention.** CUDA + ROCm: 완전 지원. Metal: 제한적(llama.cpp Metal 백엔드는 일부 head size에 대해 flash-attn을 지원하며, 지원되지 않으면 기본 비활성화). Vulkan: 드라이버에 따라 다름.
@@ -71,13 +71,13 @@ Kubernetes에서 ROCm을 지원하려면 `/dev/kfd`와 `/dev/dri`의 `hostPath` 
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 추론(CUDA / ROCm / Metal / Vulkan; SYCL은 로드맵 — §1.1 참고), 문법 제약 JSON |
 | **atlas-endpoint** | 8090 | Go | 코딩 클라이언트와 엔진 사이의 OpenAI Chat Completions 인터페이스. `/v1/chat/completions`, `/v1/models`, `/events`는 클라이언트 키가 필요하고, `/health`, `/ready`, `/version`은 필요 없습니다. §3 참고. |
 | **atlas-tui** | (클라이언트) | Go | 릴리스 4.0 엔드포인트용 선택적 Bubbletea 디버그 도구. 엔드포인트의 `/events`, `/v1/models`, `/v1/chat/completions`만 호출합니다. |
-| **v3-service** | 8070 | Python | V3 파이프라인 HTTP 래퍼(PR-CoT, Refinement 등). 엔드포인트는 호출하지 않습니다(§4 참고) |
+| **v3-service** | 8070 | Python | 작업의 단계별 계획과 파서를 쓰는 코드 검사. 엔드포인트는 호출하지 않습니다(§4 참고) |
 
 릴리스 3.x는 atlas-proxy(에이전트 루프)와 sandbox(코드 실행기)도 실행했습니다. 릴리스 4.0은 이것들을 제거합니다.
 
 ---
 
-## 3. atlas-endpoint (바깥 계층)
+## 3. atlas-endpoint
 
 atlas-endpoint는 코딩 클라이언트와 엔진(llama-server) 사이의 서버입니다. OpenAI Chat Completions 인터페이스를 제공합니다. 클라이언트가 도구와 작업 폴더를 가집니다. 엔드포인트는 도구를 실행하지 않고, 코드도 실행하지 않습니다. 모델의 응답은 도구 호출을 포함한 채 클라이언트로 돌아가고, 클라이언트가 도구를 실행합니다.
 
@@ -120,81 +120,13 @@ atlas-endpoint는 코딩 클라이언트와 엔진(llama-server) 사이의 서�
 
 ---
 
-## 4. V3 파이프라인 (안쪽 계층)
+## 4. V3 서비스
 
-릴리스 4.0의 채팅 요청은 이 파이프라인을 쓰지 않습니다. 이전 엔드포인트는 클라이언트의 테스트가 실패한 뒤 수리를 위해 V3를 호출했습니다. [ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)이 그 부분을 제거했습니다. 코드는 태그 `research/4.0/evidence-chain`에 있습니다. 서비스는 이후 변경까지 저장소에 남습니다. 아래에서 그 서비스를 설명합니다. 릴리스 4.0에는 후보 단계가 없습니다([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)).
+V3 서비스는 계획을 만들고 코드를 검사합니다. 릴리스 4.0의 채팅 요청은 이 서비스를 쓰지 않습니다. 서비스는 이후 변경까지 저장소에 남습니다. 코드를 실행하지 않고 샌드박스도 호출하지 않습니다.
 
-### 파이프라인 흐름
+수리 단계인 PR-CoT와 Refinement Loop는 릴리스 4.0에서 제거되었습니다([ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)). 코드는 태그 `research/4.0/pr-cot`와 `research/4.0/refinement`에 있습니다.
 
-파이프라인 흐름은 [ARCHITECTURE.md § Pipeline Flow](../../reference/ARCHITECTURE.md#pipeline-flow)를 참고하세요.
-
-### 페이즈 상세
-
-**Phase 0: Probe**는 점진적 예산 재시도(light → standard → nothink)로 단일 기준 후보를 생성합니다.
-
-프로브 검사, 호출자의 파일, 후보 할당은 [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details)를 참고하세요.
-
-**Phase 1: 제약 기반 생성(Constraint-Driven Generation)**
-
-**V3로 보낸 요청에서는 V3가 항상 실행됩니다.** 계획 수립과 후보 생성은 라우팅 규칙이 보내는 모든 요청에서 실행됩니다: 등급 2 이상의 파일, 구성된 V3 서비스, 그리고 방금 실패하는 것을 본 파일을 반복 수정하고 있지 않은 세션. 둘 중 어느 것도 끄는 요청 필드는 없습니다. `bypass_v3`, `v3_mode`, `feasibility_mode`는 제거되었으며, V3를 끄거나, 플래너만 쓰거나, `enforce`를 요구하는 요청은 다른 시스템에서 조용히 실행되는 일 없이 400입니다. V3 없이 측정하려면 연구용 빌드가 필요합니다.
-
-- **PlanSearch**는 서로 다른 제약 집합을 추출하여 구조적으로 다른 구현 계획을 생성합니다 — 프로브가 아직 채우지 않은 할당된 후보 슬롯마다 하나씩(k-1). 계획 구성과 코드 생성 단계는 워커 스레드로 퍼져 나가며(`services/v3-service/stages/plan_search.py`의 `_fan_out`), 이 때문에 PlanSearch는 요청 스레드 밖에서 추론을 디스패치하는 유일한 V3 스테이지입니다. 워커는 부모로부터 ContextVar도 로컬도 물려받지 않으므로, 요청 범위의 상태는 요청 범위의 `LLMAdapter` — 취소 범위와 같은 운반체 — 를 통해 워커에 닿습니다. 각 추론 호출이 보내지는 신원(`LLMAdapter.request_identity`)이 있는 곳도 여기입니다. 헤더 리졸버는 ContextVar 폴백을 쓰지 않습니다. 워커에서 폴백은 "요청 없음"으로 읽혀 귀속 정보를 조용히 없애기 때문입니다. 모델에 전혀 닿지 못하는 PlanSearch 호출은 짧은 후보 목록을 돌려주는 대신 `PlanSearchInfrastructureError`를 발생시킵니다: DivSampling은 여전히 아래의 슬롯을 채우며, 그렇지 않으면 하위 단계에서 빈 배치와 거부된 배치를 구별할 수 없습니다.
-- **DivSampling**은 섭동 다양성을 적용합니다: 4개 역할(competitive_programmer, systems_engineer, mathematician, pragmatist) + 4개 지시(step_by_step, edge_case_first, complexity_aware, constraint_driven) + 4개 스타일(functional, pythonic, optimize_iteratively, structured)
-- **Budget Forcing**은 사고 토큰 할당을 제어합니다:
-
-| 등급(Tier) | 사고 토큰 |
-|------|----------------|
-| nothink | 0 (템플릿 수준에서 사고 비활성화) |
-| light | 1,024 |
-| standard | 2,048 |
-| hard | 4,096 |
-| extreme | 8,192 |
-
-각 등급은 시스템 프롬프트(직접 vs. 단계별 사고)와 최대 토큰 예산에 대응합니다.
-
-**Phase 2: 검증 및 선택**
-
-Phase 2의 검사, 거부권, 선택은 [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details)를 참고하세요.
-
-**Phase 3: 수리**(0/K 통과 시, 또는 모든 통과 후보가 거부된 경우) — 두 가지 전략, 조기 종료를 동반한 순차 실행:
-
-- **실패 분석(Failure Analysis)**: 실패를 분류(wrong_algorithm, implementation_bug, edge_case_miss, time_limit, format_error, partial_correct)
-- **PR-CoT**: 4개 관점(logical_consistency, information_completeness, biases, alternative_solutions) x (분석 + 수리) = ~8회 LLM 호출, 최대 3라운드
-- **Refinement 루프**: 실패 분석 → 제약 정제 → 코드 생성 → 테스트 → 학습. 2회 반복, 120초 예산, 각 ~5회 이상 LLM 호출. 예산 게이트 적용: 오케스트레이터는 남은 실시간(라이브에서는 `ATLAS_V3_TIMEOUT` 상한, 벤치에서는 루프 자체의 120초 예산)이 반복 1회(관측된 호출당 지연 기준 순차 LLM 호출 ~3회)를 감당할 수 있을 때만 루프에 들어갑니다 — 그렇지 않으면 `refinement_skip`을 방출하고 곧바로 폴백으로 갑니다
-
-### 모듈 맵
-
-파이프라인 스테이지는 `services/v3-service/stages/`에 있는 10개의 Python 모듈입니다. `services/v3-service/pipeline.py`가 그 모두를 오케스트레이션합니다(9개는 직접, `constraint_refinement`는 리파인먼트 루프를 통해):
-
-```mermaid
-graph LR
-    Main["pipeline.py"] --> CG["Allocation record"]
-    Main --> PS["PlanSearch 1A"]
-    Main --> DS["DivSampling 1B"]
-    Main --> BF["BudgetForcing 1C"]
-    Main --> CS["CandidateSelection"]
-    Main --> FA["FailureAnalysis 3A"]
-    Main --> PRCOT["PR-CoT 3C"]
-    Main --> RL["RefinementLoop 3E"]
-    Main --> LLM["LLMClient"]
-
-    RL --> FA
-    RL --> CR["ConstraintRefiner 3B"]
-
-    style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
-    style PS fill:#1a3a5c,color:#fff
-    style DS fill:#1a3a5c,color:#fff
-    style BF fill:#1a3a5c,color:#fff
-    style CS fill:#2d5016,color:#fff
-    style FA fill:#5c3a1a,color:#fff
-    style CR fill:#5c3a1a,color:#fff
-    style PRCOT fill:#5c3a1a,color:#fff
-    style RL fill:#5c3a1a,color:#fff
-    style LLM fill:#333,color:#fff
-```
-
-범례: 파랑 = Phase 1(생성), 초록 = Phase 2(선택), 갈색 = Phase 3(수리), 회색 = 유틸리티. 서비스 자체는 `main.py`(HTTP 핸들러) → `pipeline.py`(오케스트레이터) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` 라는 평면적 형제 모듈 구성입니다.
+라우트 설명과 앞서 제거된 부분은 [ARCHITECTURE.md § V3 service](../../reference/ARCHITECTURE.md#4-v3-service)를 참고하세요.
 
 ---
 

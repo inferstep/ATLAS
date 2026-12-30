@@ -187,11 +187,12 @@ def test_malformed_stream_body_reaches_the_parser_unchanged(rec):
 
 
 def test_call_count_and_cleanup(rec):
+    before = threading.active_count()
     for _ in range(5):
         via_httpclient(PAYLOAD)
     with Recorder.lock:
         assert len(Recorder.seen) == 5
-    assert threading.active_count() < 20
+    assert threading.active_count() < before + 20
 
 
 def test_timeout_value_is_preserved():

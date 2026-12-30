@@ -50,9 +50,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_V3_PORT": Field("port"),
     # services/proxy/cmd/atlas-endpoint/main.go accepts only Go strconv.ParseBool forms, not yes/no.
     "ATLAS_SAVED_START": Field("enum", enum=_GO_BOOLS),
-    # Container-side stage-telemetry dir for the live V3 pipeline
-    # (telemetry/*.jsonl + per-task pipeline summary); 0/off disables.
-    "ATLAS_V3_TELEMETRY_DIR": Field("str"),
     "ATLAS_PLAN_THINKING": Field("str"),
     "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": Field("bool"),
     "ATLAS_CONTROL_VECTOR_LAYER_RANGE": Field("str"),
@@ -103,6 +100,8 @@ SCHEMA: Dict[str, Field] = {
         deprecated=_LEFT_WITH_EVIDENCE_CHAIN),
     "ATLAS_V3_STAGES_OFF": Field("str",
         deprecated=_LEFT_WITH_EVIDENCE_CHAIN),
+    "ATLAS_V3_TELEMETRY_DIR": Field("str",
+        deprecated="removed; the V3 repair stages left release 4.0"),
     "ATLAS_ENABLE_TRAINING": Field("bool",
         deprecated="removed; training is always available"),
     "ATLAS_REGISTRY": Field("str",

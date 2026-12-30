@@ -531,11 +531,10 @@ def generate_plan(
     plan_thinking = os.environ.get("ATLAS_PLAN_THINKING", "0").lower() in ("1", "true", "yes")
     plan_max_tokens = 8192 if plan_thinking else 2048
     llm = adapters.LLMAdapter(progress_callback=progress_callback, thinking=plan_thinking)
-    # Same request-scoped cancellation as the generate path: a planner call is
-    # inference like any other, and an uncancellable one outlives its parent
-    # exactly the same way.
+    # Request-scoped cancellation: a planner call that cannot be cancelled
+    # outlives its parent.
     llm.cancel_scope = cancel_scope
-    # Same reason as the generate path: the adapter carries the identity its
+    # The adapter carries the identity its
     # calls are sent under. The planner runs on the request thread today, so
     # nothing here needs a thread hop -- but the adapter no longer falls back
     # to the request-ID ContextVar, so an unset identity here would strip

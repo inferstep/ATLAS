@@ -75,6 +75,17 @@ def test_a_dotenv_with_the_removed_pooling_key_validates_and_reports_it_deprecat
         "ATLAS_EMBED_POOLING: deprecated — removed; the engine serves no embeddings"]
 
 
+def test_a_dotenv_with_the_removed_v3_telemetry_key_validates_and_reports_it_deprecated(tmp_path):
+    from atlas import compose
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ATLAS_V3_TELEMETRY_DIR=/data/telemetry\n")
+    result = cs.validate(compose.read_env_path(str(env_file)))
+    assert result["errors"] == []
+    assert result["warnings"] == [
+        "ATLAS_V3_TELEMETRY_DIR: deprecated — removed; the V3 repair stages left release 4.0"]
+
+
 def test_empty_value_is_default_not_error():
     r = cs.validate({"ATLAS_CTX_SIZE": ""})
     assert not r["errors"]
