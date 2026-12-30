@@ -47,9 +47,8 @@ GROUPS = {
         "tests/infrastructure/test_engine_conformance.py")),
     "docker": Group("a Docker engine and the network", "the job `sandbox tests (containerized)`", 1, (
         "tests/infrastructure/test_nightly_images_docker.py",)),
-    "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 15, (
+    "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 8, (
         "tests/infrastructure/test_pipeline_connections.py",
-        "tests/infrastructure/test_v3_connections.py",
         "tests/infrastructure/test_guide_with_a_client.py")),
     "tui": Group("the built TUI", "the job `proxy and TUI tests (no model)`", 12, (
         "tests/infrastructure/test_tui_render.py",

@@ -130,15 +130,9 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 - **Endpoint** — the Go server with the OpenAI Chat Completions interface
   between a coding client and the model. The client runs the tools
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0013](adr/0013-atlas-is-an-endpoint.md)).
-- **V3 pipeline / inner layer** — the repair of non-trivial code files after a
-  failed test, and the parse check
-  ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
-- **File tier (T1, T2)** — the rule that decides which file writes and edits
-  go to the V3 pipeline. Configuration, data, style, text and shell files are
-  T1, and so is a file of fewer than 10 lines. Another file is T2 when it has
-  a source or markup extension or shows application logic. When
-  `ATLAS_EVIDENCE_CHAIN=true`, the endpoint sends a write or edit of a T2 file
-  to the pipeline for a repair after a failed test ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
+- **V3 pipeline / inner layer** — a research service that repairs a code file
+  after a failed test, and checks the repair with a parse check. No chat
+  request of release 4.0 uses it ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Tool-call grammar and form check** — llama-server builds a grammar from
@@ -181,7 +175,7 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 
 | Directory | Owns | More |
 |---|---|---|
-| `services/` | The services of the stack, one folder each. `proxy/` is the Go endpoint (`cmd/atlas-endpoint`): the OpenAI Chat Completions interface, the form gates and the V3 routing, with one package for each subject in `internal/`. `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `sandbox/` is isolated multi-language code execution and shell, with workspace containment. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
+| `services/` | The services of the stack, one folder each. `proxy/` is the Go endpoint (`cmd/atlas-endpoint`): the OpenAI Chat Completions interface, the form gates and masking, with one package for each subject in `internal/`. `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `sandbox/` is isolated multi-language code execution and shell, with workspace containment. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
 | `clients/` | The clients of the endpoint in this repository, one folder each. A coding client, for example OpenCode, comes from outside this repository. `tui/` is the Bubbletea terminal interface, an optional debug tool: it shows the stages and the events of the endpoint (`/events`), and it can send one test message. `harness/` is the program that runs the tools of the editor extensions and asks for permission. `extensions/` holds the editor extensions: `extensions/vscode/` for VS Code and `extensions/jetbrains/` for the JetBrains IDEs. Each one has a chat that uses the program in `harness/`. Each one also shows the state of the endpoint in the status bar, shows the saved turns and can send one test message. | [reference/CLI.md § The terminal interface](reference/CLI.md#the-terminal-interface), [clients/harness/README.md](../clients/harness/README.md), [clients/extensions/vscode/README.md](../clients/extensions/vscode/README.md), [clients/extensions/jetbrains/README.md](../clients/extensions/jetbrains/README.md) |
 | `atlas/` | Python CLI package: `atlas` subcommand dispatch (init, doctor, tier, model, onboard, compose, upgrade, rollback, diagnostics, config). It is the product's own package and stays at the root, where `pyproject.toml` builds it | — |
 | `deploy/` | How the stack is deployed: `compose/` holds the Docker Compose overlays (rocm, vulkan, cpu, macos) layered on the root `docker-compose.yml`, and the dev-mode override example; `k3s/` holds the K3s manifest templates rendered from `atlas.conf` via envsubst | — |

@@ -1,7 +1,6 @@
 {
   "name": "OpenCode",
   "version": "2.2.7",
-  "user_agent": "opencode/*/2.2.7/*",
   "session_header": "x-opencode-session-id",
   "title_prompt_file": "opencode-title.txt",
   "compaction": {
@@ -45,13 +44,7 @@
         "^Read file .+, (0 lines|lines \\d+-\\d+)( \\(offset \\d+ is past the end; the file has \\d+ lines?\\))?(\\n\\d+: .*)*(\\n\\[Output truncated\\. Continue reading with offset: \\d+\\])?$",
         "^Read directory .+, (0 entries|entries \\d+-\\d+)(\\n.*)*$",
         "^(Image|PDF) read successfully$"
-      ],
-      "complete_read": {
-        "first_row": "Read file <path>, lines 1-<lines>",
-        "row": "<number>: ",
-        "cut_line": "... (line truncated to 2000 chars)",
-        "line_limit": 2000
-      }
+      ]
     },
     "shell": {
       "class": "shell",

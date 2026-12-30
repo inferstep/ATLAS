@@ -39,7 +39,7 @@ func (t *slotTable) take(key session.Key) (slot int, held bool) {
 }
 
 // setPartOne records Part 1 of the request that goes to the slot, and tells if the slot already holds it.
-// shortcut: the table does not see the requests of the V3 service and of plain chat, which can use a slot too.
+// shortcut: the table does not see the requests of plain chat, which can use a slot too.
 // A wrong entry costs a new session only its saved start. Read the slots of the engine when this occurs often.
 func (t *slotTable) setPartOne(slot int, partOne string) (same bool) {
 	t.mu.Lock()

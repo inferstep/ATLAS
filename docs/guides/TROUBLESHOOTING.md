@@ -68,7 +68,6 @@ Exact error strings and symptoms, mapped to their entries.
 | `failed to load model` at startup | [Model File Not Found](#model-file-not-found) |
 | llama-server crashes / OOMKilled, VRAM near 100% | [Out of VRAM](#out-of-vram) |
 | `unexpected end of JSON` on tool calls | [Context Window Too Small](#context-window-too-small) |
-| `_curses.error: addwstr() returned ERR` | [Curses Bottom-Row `addwstr() returned ERR`](#curses-bottom-row-addwstr-returned-err) |
 | System sluggish, services OOMKilled | [High RAM Usage](#high-ram-usage) |
 
 ---
@@ -586,36 +585,19 @@ To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](OPERAT
 
 ---
 
-## V3 Repair Issues
-
-This entry applies only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`.
-
-### Curses Bottom-Row `addwstr() returned ERR`
-
-**Symptom:** Your curses program crashes at runtime with `_curses.error: addwstr() returned ERR`, but ATLAS reported the edit passed V3 verification.
-
-**What's happening:** Writing to the last cell of a curses window (row=LINES-1 or column=COLS-1) returns ERR by documented curses behavior. `interactive_lint` rejects candidates that write there without a `try/except curses.error` wrap, so V3 has to find a wrapped variant before certifying. The idiomatic fix:
-```python
-try:
-    stdscr.addstr(curses.LINES - 1, 0, border)
-except curses.error:
-    pass  # writing the bottom-right cell errors; benign
-```
-
-**What to do:** If V3 can't synthesize the wrap on its own, tell the model explicitly: *"wrap the addstr call at line N in `try: ... except curses.error: pass`."* Check `docker compose logs v3-service | grep interactive_lint` to confirm the lint gate fired.
-
----
-
 ## Performance
 
-### V3 Pipeline Takes Several Minutes
+### An Old V3 Container Still Runs
 
-When the research setting `ATLAS_EVIDENCE_CHAIN` is `true`, this is normal for T2 files after a failed test. A repair (PR-CoT or Refinement) makes multiple LLM calls and takes ~2-5 minutes.
+**Symptom:** `docker compose ps` shows `v3-service`, but no chat request uses it.
 
-To get faster (but lower quality) results:
-- Keep files under 10 lines (stays T1, no V3) — recognized code extensions at 10+ lines go T2 regardless of complexity
-- Reduce logic complexity (fewer functions, control flow)
-- V3 only fires after a failed test at the client — other files are written instantly
+**What's happening:** An earlier version started the V3 service when `ATLAS_EVIDENCE_CHAIN` was `true`. That setting has no effect now ([ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md)). `atlas serve` does not stop the old container.
+
+**What to do:** Stop the container:
+
+```bash
+atlas compose --profile endpoint stop v3-service
+```
 
 ### High RAM Usage
 

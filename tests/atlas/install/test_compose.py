@@ -129,12 +129,12 @@ def test_read_env_file_expands_the_home_folder(tmp_path, monkeypatch):
          "http://inference.test:9000"),
         ("proxy", None, {"ATLAS_PROXY_PORT": "7777"},
          {"ATLAS_PROXY_PORT": "8888"}, "http://localhost:8888"),
-        ("v3", "ATLAS_V3_PORT=31111\n", None, {},
+        ("llama", "ATLAS_LLAMA_PORT=31111\n", None, {},
          "http://localhost:31111"),
-        ("v3", None, None, {}, "http://localhost:8070"),
+        ("proxy", None, None, {}, "http://localhost:8090"),
     ],
     ids=["explicit-url-wins", "port-variable-beats-dotenv",
-         "port-from-dotenv-file", "v3-default"],
+         "port-from-dotenv-file", "proxy-default"],
 )
 def test_service_url_resolution_order(tmp_path, service, dotenv, values,
                                       environ, expected):

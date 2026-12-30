@@ -84,7 +84,6 @@ def test_service_health_saves_filtered_addresses(tmp_path, monkeypatch):
     proxy = "https://demo:fake-password@proxy.invalid:8090"
     monkeypatch.setenv("ATLAS_PROXY_URL", proxy)
     monkeypatch.setenv("ATLAS_INFERENCE_URL", "http://llama.invalid:8080")
-    monkeypatch.setenv("ATLAS_V3_URL", "http://v3.invalid:8000")
     urlopen = MagicMock()
     reply = urlopen.return_value.__enter__.return_value
     reply.status = 200
@@ -97,7 +96,6 @@ def test_service_health_saves_filtered_addresses(tmp_path, monkeypatch):
         "proxy": {"url": "https://demo:[FILTERED]@proxy.invalid:8090",
                   "health": 200},
         "llama": {"url": "http://llama.invalid:8080", "health": 200},
-        "v3": {"url": "http://v3.invalid:8000", "health": 200},
         "proxy_ready": 200,
     }
     assert "fake-password" not in json.dumps(services)
@@ -105,7 +103,6 @@ def test_service_health_saves_filtered_addresses(tmp_path, monkeypatch):
     assert urlopen.call_args_list == [
         call(proxy + "/health", timeout=5),
         call("http://llama.invalid:8080/health", timeout=5),
-        call("http://v3.invalid:8000/health", timeout=5),
         call(proxy + "/ready", timeout=5),
     ]
     reply.read.assert_not_called()

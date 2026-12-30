@@ -31,13 +31,13 @@ type maskReport struct {
 }
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule,
-// cut reasoning return, the work state block or masking applies.
+// cut reasoning return or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 // When the engine is unavailable during a count, engineBody returns the body before cut reasoning and masking, and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	sent, ok := h.prepareBody(ctx, id, fields, body)
 	if !ok {
-		h.levelDown(id, "mask", 1)
+		h.levelDown(id, "mask")
 	}
 	return sent, ok
 }
@@ -55,7 +55,7 @@ func (h ChatCompletions) prepareBody(ctx context.Context, id string, fields *cha
 		return body, true
 	}
 	started := time.Now()
-	sent, report := h.maskWithWorkState(ctx, id, fields.Messages, base, body, cut)
+	sent, report := h.maskWithCutReasoning(ctx, id, fields.Messages, base, body, cut)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "compaction", compaction, "original", report.original,
 		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)

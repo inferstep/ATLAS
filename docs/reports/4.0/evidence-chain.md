@@ -3,6 +3,8 @@
 Date 2026-12-21. [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the evidence chain left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1, and [ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)). Its code and its tests are under the tag `research/4.0/evidence-chain`.
+
 The evidence chain is a research configuration of the endpoint. The model runs its tests with the tools of the client, and ATLAS uses only the results that the client sends.
 This page was part 1 of 5: the design, and a baseline count on stored runs. The endpoint now also has part 2 (the work state block), part 3 (the repair) and part 4 (the completion note).
 One switch controls them, and it is off.

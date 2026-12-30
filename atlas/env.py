@@ -38,7 +38,6 @@ def _env_int(name: str, default: int) -> int:
 # model explicitly.
 PROXY_URL    = compose_config.service_url("proxy",   values=_ENV)
 LLAMA_URL    = compose_config.service_url("llama",   values=_ENV)
-V3_URL       = compose_config.service_url("v3",      values=_ENV)
 MODEL_DIR    = os.environ.get("ATLAS_MODELS_DIR")  or _ENV.get("ATLAS_MODELS_DIR", "./models")
 MODEL_FILE   = os.environ.get("ATLAS_MODEL_FILE")  or _ENV.get("ATLAS_MODEL_FILE", "")
 MODEL_NAME   = os.environ.get("ATLAS_MODEL_NAME")  or _ENV.get("ATLAS_MODEL_NAME", "local-model")

@@ -413,7 +413,7 @@ For Jetson, swap to `nvcr.io/nvidia/l4t-jetpack:r36.3.0` in both build args (l4t
    below.
 2. llama-server loads the 7GB model into GPU VRAM
 3. All services start health checks
-4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. With the research setting `ATLAS_EVIDENCE_CHAIN=true`, it also starts `v3-service`.
+4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. `atlas serve` does not start `v3-service`, because the endpoint does not call it.
 
 Subsequent `docker compose up -d` starts are fast (seconds) since images are cached.
 
@@ -475,7 +475,7 @@ If you'd rather check by hand:
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
-# Only when ATLAS_EVIDENCE_CHAIN=true:
+# Only when you started v3-service by hand:
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 ```
 
@@ -527,7 +527,7 @@ that it will remove, with its path.
 
 Run the engine and the endpoint as local processes without containers. Useful for development or systems where Docker isn't available.
 
-This walk-through starts only llama-server and atlas-endpoint. The repair of the V3 service is off by default, so the walk-through does not start the V3 service. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
+This walk-through starts only llama-server and atlas-endpoint. The endpoint does not call the V3 service, so the walk-through does not start it. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
 
 ### Additional Prerequisites
 

@@ -230,7 +230,7 @@ def test_tests_are_measured_for_complexity_in_go_and_python(monkeypatch):
     monkeypatch.setattr(ch, "missing_go_tools", lambda: [])
     monkeypatch.setattr(ch, "python_cognitive", record_python)
     ch.measure_complexity({}, update=False)
-    assert "services/proxy/internal/endpoint/candidates_test.go" in measured
+    assert "services/proxy/internal/endpoint/chat_test.go" in measured
     assert "tests/infrastructure/pipeline/test_code_health.py" in measured
     assert "tests/e2e/conftest.py" in measured  # a helper in the test folder
 

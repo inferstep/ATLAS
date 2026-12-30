@@ -1,9 +1,9 @@
 package toolmap
 
 import (
-	"encoding/json"
-	"io/fs"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -13,7 +13,7 @@ import (
 )
 
 func TestLoadGivesTheClassOfEachTool(t *testing.T) {
-	files := fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "user_agent": "client/*", "tools": {
+	files := fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "tools": {
 		"save":  {"class": "write", "arguments": {"path": "file"}, "results": ["^Saved$"]},
 		"find":  {"class": "search"},
 		"guide": {"class": "other", "keeps_files": true},
@@ -46,21 +46,19 @@ func TestLoadGivesTheClassOfEachTool(t *testing.T) {
 
 func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 	for _, test := range []struct{ name, profile, want string }{
-		{"unknown class", `{"user_agent": "client/*", "tools": {"save": {"class": "writer"}}}`, `tool save: unknown class "writer"`},
-		{"no class", `{"user_agent": "client/*", "tools": {"save": {}}}`, `tool save: unknown class ""`},
-		{"unknown argument role", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "arguments": {"folder": "dir"}, "results": ["^Saved$"]}}}`,
+		{"unknown class", `{"tools": {"save": {"class": "writer"}}}`, `tool save: unknown class "writer"`},
+		{"no class", `{"tools": {"save": {}}}`, `tool save: unknown class ""`},
+		{"unknown argument role", `{"tools": {"save": {"class": "write", "arguments": {"folder": "dir"}, "results": ["^Saved$"]}}}`,
 			`tool save: unknown argument role "folder"`},
-		{"result form with a syntax error", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "results": ["("]}}}`,
+		{"result form with a syntax error", `{"tools": {"save": {"class": "write", "results": ["("]}}}`,
 			"tool save: error parsing regexp"},
-		{"read with no result form", `{"user_agent": "client/*", "tools": {"open": {"class": "read"}}}`, "tool open: class read and no results"},
-		{"write with no result form", `{"user_agent": "client/*", "tools": {"save": {"class": "write"}}}`, "tool save: class write and no results"},
-		{"edit with no result form", `{"user_agent": "client/*", "tools": {"patch": {"class": "edit"}}}`, "tool patch: class edit and no results"},
-		{"unknown member", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
-		{"no user agent", `{"tools": {"save": {"class": "write"}}}`, `client.json: tools and no user_agent`},
-		{"user agent with a syntax error", `{"user_agent": "client/[", "tools": {"save": {"class": "write"}}}`, `user_agent "client/[": syntax error in pattern`},
-		{"unknown compaction member", `{"user_agent": "client/*", "compaction": {"summary_prompt": "Sum up"}, "tools": {"find": {"class": "search"}}}`,
+		{"read with no result form", `{"tools": {"open": {"class": "read"}}}`, "tool open: class read and no results"},
+		{"write with no result form", `{"tools": {"save": {"class": "write"}}}`, "tool save: class write and no results"},
+		{"edit with no result form", `{"tools": {"patch": {"class": "edit"}}}`, "tool patch: class edit and no results"},
+		{"unknown member", `{"tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
+		{"unknown compaction member", `{"compaction": {"summary_prompt": "Sum up"}, "tools": {"find": {"class": "search"}}}`,
 			`compaction: json: unknown field "summary_prompt"`},
-		{"no title prompt file", `{"user_agent": "client/*", "title_prompt_file": "title.txt", "tools": {"find": {"class": "search"}}}`,
+		{"no title prompt file", `{"title_prompt_file": "title.txt", "tools": {"find": {"class": "search"}}}`,
 			"title_prompt_file: open title.txt: file does not exist"},
 	} {
 		_, err := Load(fstest.MapFS{"client.json": {Data: []byte(test.profile)}})
@@ -73,7 +71,7 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 
 func TestLoadGivesTheSessionTextsOfAProfile(t *testing.T) {
 	loaded, err := Load(fstest.MapFS{
-		"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {"find": {"class": "search"}},
+		"client.json": {Data: []byte(`{"tools": {"find": {"class": "search"}},
 			"session_header": "Client-Session", "title_prompt_file": "title.txt",
 			"compaction": {"summary_prompts": ["Sum up"], "checkpoint": "<start>", "summary_start": "<sum>", "summary_end": "</sum>",
 				"recent_start": "<new>", "recent_end": "</new>", "user_entry": "User: ", "entry_markers": ["User: ", "Tool: "],
@@ -101,7 +99,7 @@ func TestLoadGivesTheSessionTextsOfAProfile(t *testing.T) {
 }
 
 func TestTheSessionTextsOfAProfileAreOptional(t *testing.T) {
-	loaded, err := Load(fstest.MapFS{"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {"find": {"class": "search"}}}`)}})
+	loaded, err := Load(fstest.MapFS{"client.json": {Data: []byte(`{"tools": {"find": {"class": "search"}}}`)}})
 
 	if err != nil || len(loaded) != 1 {
 		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
@@ -177,7 +175,8 @@ func TestTheShippedProfileKnowsTheResultsOfTheClient(t *testing.T) {
 		{"edit", "Edited a.py (2 replacements)", true},
 		{"edit", "Saved: a.py", false},
 	} {
-		if got := loaded[0].Tools.KnownResult(tc.tool, tc.result); got != tc.want {
+		got := slices.ContainsFunc(loaded[0].Tools[tc.tool].Results, func(form *regexp.Regexp) bool { return form.MatchString(tc.result) })
+		if got != tc.want {
 			t.Errorf("%s result %q: got %v, want %v", tc.tool, tc.result, got, tc.want)
 		}
 	}
@@ -191,40 +190,10 @@ func TestLoadSkipsAProfileWithoutTools(t *testing.T) {
 	}
 }
 
-func TestOneShippedProfileHasToolsAndRecognizesItsVersion(t *testing.T) {
+func TestOneShippedProfileHasTools(t *testing.T) {
 	loaded, err := Load(clients.Files)
 
 	if err != nil || len(loaded) != 1 {
 		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
-	}
-	for userAgent, want := range map[string]bool{
-		"opencode/latest/2.2.7/cli":  true,
-		"opencode/dev/2.2.7/desktop": true,
-		"opencode/latest/2.5.1/cli":  false,
-		"opencode/latest/2.2.70/cli": false,
-		"Go-http-client/1.1":         false,
-		"":                           false,
-	} {
-		if got := loaded[0].Sent(userAgent); got != want {
-			t.Errorf("User-Agent %q: got %v, want %v", userAgent, got, want)
-		}
-	}
-}
-
-// A new version of the client changes both members of the profile.
-func TestTheShippedUserAgentHasTheVersionOfTheProfile(t *testing.T) {
-	data, err := fs.ReadFile(clients.Files, "opencode.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var profile struct {
-		Version   string `json:"version"`
-		UserAgent string `json:"user_agent"`
-	}
-	if err := json.Unmarshal(data, &profile); err != nil {
-		t.Fatal(err)
-	}
-	if profile.Version == "" || !strings.Contains(profile.UserAgent, "/"+profile.Version+"/") {
-		t.Errorf("user_agent %q does not have the version %q", profile.UserAgent, profile.Version)
 	}
 }

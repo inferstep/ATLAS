@@ -15,35 +15,17 @@ import subprocess
 import sys
 import time
 
-from atlas import compose, config_schema, endpoint_key
+from atlas import compose, endpoint_key
 from atlas.commands import connect
 from atlas.checkout import checkout_root
 
 ENDPOINT = "atlas-endpoint"
-V3 = "v3-service"
 SERVICES = ("llama-server", ENDPOINT)
-SERVICES_WITH_V3 = ("llama-server", ENDPOINT, V3)
 # .env can select no profile, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
-# Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint/main.go).
-_TRUE_VALUES = frozenset({"1", "t", "T", "true", "TRUE", "True"})
-_FALSE_VALUES = frozenset({"0", "f", "F", "false", "FALSE", "False"})
 # How the endpoint starts the message of a request line (services/proxy/internal/endpoint/request_log.go).
 REQUEST_LINE = " INFO client request "
 READY_TIMEOUT_S = 60
-
-
-def evidence_chain_enabled(root: str, environ=None) -> bool:
-    """Return whether ATLAS_EVIDENCE_CHAIN is enabled, matching Go strconv.ParseBool."""
-    raw = config_schema.resolve("ATLAS_EVIDENCE_CHAIN", compose.read_env_file(root), environ=environ)
-    if not raw:
-        return False
-    if raw in _TRUE_VALUES:
-        return True
-    if raw in _FALSE_VALUES:
-        return False
-    raise ValueError(
-        "ATLAS_EVIDENCE_CHAIN has an invalid value; set true, false, 1, 0, t, f, T, F, TRUE, FALSE, True, or False.")
 
 
 def compose_env(environ=None):
@@ -52,16 +34,7 @@ def compose_env(environ=None):
     return {key: value for key, value in source.items() if not (key.startswith("ATLAS_") and value == "")}
 
 
-def services_for(root: str, environ=None):
-    """Return the Docker Compose services that `atlas serve` manages for this install."""
-    return SERVICES_WITH_V3 if evidence_chain_enabled(root, environ=environ) else SERVICES
-
-
-def _stop_command(services):
-    return " ".join(("atlas compose", *PROFILE, "stop", *services))
-
-
-STOP_COMMAND = _stop_command(SERVICES)
+STOP_COMMAND = " ".join(("atlas compose", *PROFILE, "stop", *SERVICES))
 
 
 def main(argv=None) -> int:
@@ -74,7 +47,6 @@ def main(argv=None) -> int:
         print("Run `atlas serve` from your ATLAS installation. Run `atlas init` to make one.", file=sys.stderr)
         return 1
     try:
-        services = services_for(root)
         values = connect.connection_values(root)
         _check_docker()
     except KeyboardInterrupt:  # nothing is started, so there is nothing to stop
@@ -83,7 +55,7 @@ def main(argv=None) -> int:
         print(f"atlas serve: {error}", file=sys.stderr)
         return 1
     try:
-        _start(root, services)
+        _start(root)
         _wait_until_ready(values[connect.BASE_URL])
         key = endpoint_key.read_key(endpoint_key.key_path(root))
         context_limit = _context_limit(values, key)
@@ -93,9 +65,9 @@ def main(argv=None) -> int:
             return 0
         _show_requests(root, ready_at)
         raise connect.Stop("The log of the endpoint ended, so the endpoint stopped. Run `atlas serve` to start it "
-                           f"again, or `{_stop_command(services)}` to stop the other services.")
+                           f"again, or `{STOP_COMMAND}` to stop the engine.")
     except KeyboardInterrupt:
-        _stop(root, services)
+        _stop(root)
         return 130
     except (connect.Stop, OSError, ValueError) as error:
         print(f"atlas serve: {error}", file=sys.stderr)
@@ -119,21 +91,21 @@ def _run_compose(root, *args):
     ).returncode
 
 
-def _start(root, services=SERVICES):
+def _start(root):
     # --remove-orphans removes a container of a 3.x service, which can hold the port of the endpoint.
-    if _run_compose(root, "up", "-d", "--remove-orphans", *services) != 0:
+    if _run_compose(root, "up", "-d", "--remove-orphans", *SERVICES) != 0:
         raise connect.Stop("Docker Compose could not start the endpoint. Correct the cause that it shows above, "
                            "then run `atlas serve` again.")
 
 
-def _stop(root, services=SERVICES):
+def _stop(root):
     print("Stopping ATLAS.", file=sys.stderr)
     try:
-        stopped = _run_compose(root, "stop", *services) == 0
+        stopped = _run_compose(root, "stop", *SERVICES) == 0
     except KeyboardInterrupt:  # a second Ctrl-C
         stopped = False
     if not stopped:
-        print(f"Some services can still run. To stop them, run `{_stop_command(services)}`.", file=sys.stderr)
+        print(f"Some services can still run. To stop them, run `{STOP_COMMAND}`.", file=sys.stderr)
 
 
 def _wait_until_ready(base_url):

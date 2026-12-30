@@ -3,7 +3,7 @@
 # ATLAS Architecture
 
 System architecture for ATLAS V3.1.8. The services are those of release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model.
-The client owns the tools and the workspace. After a failed test at the client, the endpoint can send a code change to the V3 pipeline for a repair.
+The client owns the tools and the workspace.
 
 ---
 
@@ -14,8 +14,7 @@ graph LR
     User["User"] --> Client["coding client\n(OpenCode, editor extension)"]
     Client -->|"/v1/chat/completions"| Endpoint["atlas-endpoint\n:8090"]
     Endpoint --> LLM["llama-server\n:8080"]
-    Endpoint -.->|"ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
-    V3Service --> LLM
+    V3Service["v3-service\n:8070"] --> LLM
 
     style User fill:#333,color:#fff
     style Client fill:#1a3a5c,color:#fff
@@ -65,7 +64,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
-| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PR-CoT, Refinement, etc.). The endpoint calls it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`. |
+| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PR-CoT, Refinement, etc.). The endpoint does not call it (section 4). |
 
 Release 3.x also ran `atlas-proxy` (the agent loop on `/v1/agent`), `sandbox` (the code runner on host port 30820), and `geometric-lens`.
 [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them from the stack. To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](../guides/OPERATIONS.md#an-upgrade-from-31x).
@@ -86,9 +85,6 @@ The client owns the tools and the workspace. The endpoint runs no tool, and it h
 
 The client runs each tool call and sends the result in its next request.
 
-When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint also sends a code write or edit after a failed test to v3-service (`POST /v3/generate`). The reply must pass its checks first.
-The service can return a new file. The endpoint puts that file in the tool call when the new message passes the form check. Section 4 describes the pipeline.
-
 | Route | API key | Purpose |
 |---|---|---|
 | `POST /v1/chat/completions` | Yes | A chat completion with tool calls |
@@ -107,7 +103,7 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 ## 4. V3 Pipeline (Inner Layer)
 
-The endpoint calls the pipeline only when `ATLAS_EVIDENCE_CHAIN=true`, for a write or edit of a code file of Tier 2 or above after a failed test at the client (section 3). Its requests start at PR-CoT or at Refinement.
+No chat request of release 4.0 runs this pipeline. The endpoint called it for a repair after a failed test, and [ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md) removed that part. The tag `research/4.0/evidence-chain` holds its code. The service stays in the repository until a later change, and this section describes the service.
 
 > **No candidate step in release 4.0.** V3 has two stages: PR-CoT and the Refinement Loop. [ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md) removed the stages that made and selected candidates. The tag `research/4.0/candidate-step` holds their code.
 
@@ -117,7 +113,7 @@ The endpoint calls the pipeline only when `ATLAS_EVIDENCE_CHAIN=true`, for a wri
 
 ```mermaid
 flowchart LR
-    Entry["Failed test at the client"] --> Start{"Start stage?"}
+    Entry["Failed attempts\nfrom the caller"] --> Start{"Start stage?"}
     Start -->|"pr_cot"| PRCOT["PR-CoT"] --> Check["Role check\nand parse check"]
     Start -->|"refinement"| Refine["Refinement Loop"] --> Check
     Check -->|"passed"| Done["The repair replaces\nthe file of the reply"]
@@ -267,7 +263,6 @@ sequenceDiagram
 ```
 
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
-When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint can send a write or edit of a code file after a failed test to v3-service before it streams the reply (sections 3 and 4).
 
 The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
 When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.

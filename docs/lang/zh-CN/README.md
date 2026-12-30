@@ -75,7 +75,7 @@
    - 格式检查 - 检查模型工具调用的格式，并尝试修复无效的调用
    - 掩码 - 把旧工具结果的正文替换为一行，再把请求发给引擎。客户端和会话存储保留完整历史
 
-3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 在客户端的测试失败后修复代码修改。端点只在研究设置 `ATLAS_EVIDENCE_CHAIN=true` 时调用 V3。此时 V3 不运行代码，只用语法解析检查来检查修复。
+3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 研究用的服务，在测试失败后修复代码修改。4.0 版本的聊天请求不使用它（[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)）。
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据失败检查的错误输出修复代码修改
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
 
