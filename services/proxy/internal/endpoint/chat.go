@@ -37,7 +37,6 @@ type ChatCompletions struct {
 	Sessions          *session.Store    // Shared by all agent turns on this route.
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
-	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
@@ -193,7 +192,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		fields.slot = slot
 		fields.newSession = !held && !slices.ContainsFunc(fields.Messages, func(m openai.Message) bool { return m.Role == "assistant" })
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
+	if len(fields.Tools) > 0 && h.FormChecks {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}

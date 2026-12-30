@@ -17,10 +17,8 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
-	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
-	"github.com/itigges22/atlas-proxy/internal/transcript"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -196,7 +194,6 @@ func checkCutReasoningLevelZero(t *testing.T, tc cutReasoningLevelZeroCase, retu
 	engine := &recordingEngine{replies: []string{reply}, countFailsFrom: tc.countFailsFrom}
 	x := recordingRoute(ChatCompletions{
 		FormChecks:         true,
-		LoopChecks:         false,
 		Masking:            true,
 		ReturnCutReasoning: returnCut,
 		ContextTokens:      32768,
@@ -269,7 +266,7 @@ func TestLevelDownBeforeTheEngineCall(t *testing.T) {
 			reply := engineWire(t, finalAnswer, "stop", openai.Usage{CompletionTokens: 5}, tc.stream)
 			engine := &recordingEngine{replies: []string{reply}, countFailsFrom: tc.countFailsFrom}
 			// The tool result does not fit the window, so masking changes the body when it runs.
-			x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: 4096 + 1000}, engine)
+			x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: 4096 + 1000}, engine)
 			sub := events.Default.Subscribe()
 			defer events.Default.Unsubscribe(sub)
 
@@ -288,20 +285,17 @@ func TestLevelDownBeforeTheEngineCall(t *testing.T) {
 	}
 }
 
-// The loop gate has no error path, so this test makes the repeated-call check panic after the engine reply.
+// The validator faults on the call of the first engine reply.
 // The client gets that reply without the gates, and no further engine call follows.
 func TestLevelDownAfterTheEngineReply(t *testing.T) {
-	original := checkCalls
-	t.Cleanup(func() { checkCalls = original })
-	checkCalls = func(*gates.LoopGate, transcript.Transcript, []openai.ToolCall) *gates.Failure { panic("test fault") }
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
 			request := agentRequest(readStep("call_1", "a.go", "private request text"))
-			request["tools"] = json.RawMessage(readTools)
+			request["tools"] = json.RawMessage(faultTools)
 			request["stream"] = stream
-			call := oneCall("read", `{"filePath":"b.go"}`)
+			call := oneCall("act", `{}`)
 			engine := &recordingEngine{replies: []string{engineWire(t, call, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
-			x := recordingRoute(ChatCompletions{LoopChecks: true}, engine)
+			x := recordingRoute(ChatCompletions{FormChecks: true}, engine)
 			sub := events.Default.Subscribe()
 			defer events.Default.Unsubscribe(sub)
 
@@ -336,7 +330,7 @@ func TestLevelDownAfterARepair(t *testing.T) {
 				engineWire(t, oneCall("act", `{}`), "tool_calls", usage, stream),    // The validator faults.
 				engineWire(t, finalAnswer, "stop", usage, stream),
 			}}
-			x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true}, engine)
+			x := recordingRoute(ChatCompletions{FormChecks: true}, engine)
 			sub := events.Default.Subscribe()
 			defer events.Default.Unsubscribe(sub)
 
@@ -567,7 +561,7 @@ func TestDisabledStoreSendsNoStoreOff(t *testing.T) {
 	}
 }
 
-// With masking, form checks and loop checks on, the engine gets the masked body of an overflow request.
+// With masking and form checks on, the engine gets the masked body of an overflow request.
 // The first reply fails the form check. The repair request is masked too, and it fits the window.
 func TestOverflowMaskedWithChecks(t *testing.T) {
 	for _, stream := range []bool{false, true} {
@@ -589,7 +583,7 @@ func checkOverflowMaskedWithChecks(t *testing.T, stream bool) {
 		engineWire(t, oneCall("read", `{"filePath":"e.go"`), "tool_calls", usage, stream), // Not JSON: the form check fails.
 		engineWire(t, fixed, "tool_calls", usage, stream),
 	}}
-	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: window}, engine)
+	x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: window}, engine)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 
@@ -616,7 +610,7 @@ func checkOverflowMaskedWithChecks(t *testing.T, stream bool) {
 	}
 }
 
-// With masking, form checks and loop checks on, one tool result that is too large after masking is cut.
+// With masking and form checks on, one tool result that is too large after masking is cut.
 // The engine gets its first and last lines around the line that counts the removed lines.
 func TestOverflowCutWithChecks(t *testing.T) {
 	for _, stream := range []bool{false, true} {
@@ -637,7 +631,7 @@ func checkOverflowCutWithChecks(t *testing.T, stream bool) {
 	budget := len(body) / 2
 	call := oneCall("read", `{"filePath":"e.go"}`)
 	engine := &recordingEngine{replies: []string{engineWire(t, call, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
-	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: 1000 + budget, OutputTokens: 1000}, engine)
+	x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: 1000 + budget, OutputTokens: 1000}, engine)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 
@@ -686,7 +680,7 @@ func checkOverflowMaskedWithTheEvidenceChain(t *testing.T, stream bool) {
 		toolCall("call_5", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
 	engine := &recordingEngine{replies: []string{engineWire(t, reply, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
 	service := newStandInService(t, newFile(serviceTotal))
-	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: window,
+	x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: window,
 		EvidenceChain: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Repairs: 2}}, engine)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)

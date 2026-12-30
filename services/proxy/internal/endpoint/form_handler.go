@@ -15,7 +15,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	fields *chatFields, body []byte, started time.Time) {
 	// At Level 0 the engine gets the client body, without cleanup, masking and checks.
 	cleaned := editHistory(fields.Messages, body, openai.CleanHistory)
-	form, err := parseFormRequest(cleaned, h.FormChecks)
+	form, err := parseFormRequest(cleaned)
 	if err != nil {
 		h.levelDown(id, "form", 1)
 		fields.passThrough = true
@@ -31,8 +31,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		return
 	}
 	h.record.setLevel(1)
-	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream,
-		history: taskHistory(fields.Messages, h.Sessions.ClientRows())}
+	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream}
 	defer func() {
 		if run.turn != nil {
 			run.endTurn(id, started, run.turn)

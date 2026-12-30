@@ -89,7 +89,7 @@ func (r *requestRecord) candidate(reply openai.SelectedReply) {
 	defer r.mu.Unlock()
 	r.finish = reply.FinishReason
 	r.addReused(reply.CachedTokens)
-	// A loop cut counts its chunks as completion tokens, but it has no prompt count.
+	// An engine can report no usage, or a usage with no prompt count.
 	if !reply.HasCompletionCount || reply.Usage.PromptTokens == 0 {
 		r.unmeasured = true
 		return

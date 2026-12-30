@@ -2,6 +2,8 @@
 
 Freeze these cases before implementing the gate. Use the same input in both switch positions.
 
+The code of the gate and the fixtures are in the tag `research/4.0/loop-checks`, not on `dev`.
+
 ## Recorded excerpts
 
 Each row in `streams.jsonl` starts at token one. Each string is one original `llm_token` fragment.
