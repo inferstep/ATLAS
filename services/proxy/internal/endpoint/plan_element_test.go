@@ -159,6 +159,7 @@ func TestTheRequestWithThePlan(t *testing.T) {
 			if rest := bytes.Replace(with, encodeJSON(packet), encodeJSON(oldPacket), 1); !bytes.Equal(rest, without) {
 				t.Errorf("the plan changed another part of the request:\n%s\nwant\n%s", rest, without)
 			}
+			reply = newInEachReply.ReplaceAllString(reply, "") // The clock time can contain the digits of the checks below.
 			if resp.StatusCode != http.StatusOK || strings.Contains(reply, "main.go") || strings.Contains(reply, "8642") {
 				t.Errorf("status %d. The client got a part of the plan call:\n%s", resp.StatusCode, reply)
 			}
