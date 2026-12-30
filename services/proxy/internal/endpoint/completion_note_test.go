@@ -11,10 +11,8 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
-	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
-	"github.com/itigges22/atlas-proxy/internal/transcript"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
 
@@ -173,17 +171,20 @@ func TestRepliesWithNoNote(t *testing.T) {
 	}
 }
 
-// A check has an internal error after the engine reply, so the client gets that reply at Level 0.
+// The form check faults on the call of the engine reply, so the client gets that reply at Level 0.
 func TestNoNoteAfterACheckFault(t *testing.T) {
-	original := checkCalls
-	t.Cleanup(func() { checkCalls = original })
-	checkCalls = func(*gates.LoopGate, transcript.Transcript, []openai.ToolCall) *gates.Failure { panic("test fault") }
-	x := switchedRoute(t, ChatCompletions{LoopChecks: true, EvidenceChain: true}, answerEngine(t, false))
+	reply, text := oneCall("act", `{}`), "Done."
+	reply.Content = &text
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, EvidenceChain: true}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(http.StatusOK, engineWire(t, reply, "stop", openai.Usage{CompletionTokens: 5}, false)), nil
+	})
+	request := agentRequest(toolStep("call_1", "edit", "path", "a.py", "Edit applied successfully."))
+	request["tools"] = json.RawMessage(faultTools)
 
-	w := x.post(marshal(t, agentRequest(toolStep("call_1", "edit", "path", "a.py", "Edit applied successfully."))))
+	w := x.post(marshal(t, request))
 
-	if got := readClient(t, w.Body.String(), false); got.text() != "Done." {
-		t.Errorf("client got %s, want the text of the model", w.Body.String())
+	if got := readClient(t, w.Body.String(), false); got.text() != text || len(x.generations) != 1 {
+		t.Errorf("client got %s after %d engine calls, want the text of the model after one", w.Body.String(), len(x.generations))
 	}
 }
 

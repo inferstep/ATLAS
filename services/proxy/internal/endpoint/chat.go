@@ -37,7 +37,6 @@ type ChatCompletions struct {
 	Sessions          *session.Store    // Shared by all agent turns on this route.
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
-	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
@@ -45,36 +44,19 @@ type ChatCompletions struct {
 	SessionSlots      bool              // With AgentSlot: give each session a slot of its own. Off, all agent turns ask for slot 0.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking bool
-	// MaskingTuned makes Masking keep the newest steps in full, as many as the client profile names, and not the 3 newest
-	// results (#1183). It has no effect without Masking or for a client that no profile recognizes. Off by default.
-	MaskingTuned bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
-	// ShortToolView replaces the known tool texts of the client by the short texts of its profile in the engine request.
-	// Unknown texts stay unchanged. Off by default.
-	ShortToolView bool
 	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
 	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
 	// an applied change, and it removes a returned note from the request. A research switch, off by default.
 	EvidenceChain bool
-	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
-	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
-	ApplyGate bool
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
 	CompiledPrompt bool
 	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
 	// which it needs (#1188). A research switch, off by default.
 	SessionScope bool
-	// SessionRuleGate asks the model one time to select the next step again when a tool call goes against a rule that the
-	// user typed, such as "Never change a.py." (#1188). It needs FormChecks, and it never blocks a call. A research switch,
-	// off by default.
-	SessionRuleGate bool
-	// SessionRowRepair asks the model one time to select the next step again when a write or an edit defines a Python name
-	// that the session already defined in another file (#1188). It needs FormChecks, and it never blocks a call.
-	// A research switch, off by default.
-	SessionRowRepair bool
 	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
 	// It needs CompiledPrompt and the session store. A research switch, off by default.
 	PlanElement bool
@@ -85,9 +67,6 @@ type ChatCompletions struct {
 	// SessionRecall brings back the best old region with a name that the newest model output has and the request does not
 	// show (#1188). It needs SessionRank and acts only where that switch acts. A research switch, off by default.
 	SessionRecall bool
-	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
-	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
-	SyntaxCheck bool
 	// SavedStart restores Part 1 of a new session, the system text and the tool definitions, from a file of the engine
 	// (docs/reports/4.0/saved-start-repair.md). It needs SessionSlots, and SavedStartFolder that the engine also uses.
 	SavedStart        bool
@@ -103,9 +82,8 @@ type ChatCompletions struct {
 	V3Limits           wire.V3Limits   // The counts that bound the V3 work of one chat request.
 	V3StagesOff        map[string]bool // V3 stages to switch off for each request, each as false. Empty keeps each stage on.
 
-	slots     *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
-	record    *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
-	keptSteps int            // engineBody sets it on its own copy when MaskingTuned applies. 0: keep the 3 newest results.
+	slots  *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
+	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
 }
 
 // Register adds the routes of the public interface (ADR 0022) to mux.
@@ -153,16 +131,14 @@ type chatFields struct {
 	Stream        bool                  `json:"stream"`
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
-	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
-	newSession    bool // The session has no slot yet and the request has no reply of the model.
-	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
-	recognized    bool // A client profile has the version of the client. The repair of the evidence chain needs it.
-	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
-	toolView *toolView
-	unmasked unmaskedRequest // engineBody sets it when a packet can replace the old messages.
-	carried  []string        // The typed user messages from before a compaction, when the request has its session.
-	turn     *session.Turn   // The turn of the session that holds the plan, when the request has its session.
-	planned  bool            // The request made its one plan call.
+	slot          int             // The engine slot of an agent turn or summary request, also for its repair calls.
+	newSession    bool            // The session has no slot yet and the request has no reply of the model.
+	passThrough   bool            // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
+	recognized    bool            // A client profile has the version of the client. The repair of the evidence chain needs it.
+	unmasked      unmaskedRequest // engineBody sets it when a packet can replace the old messages.
+	carried       []string        // The typed user messages from before a compaction, when the request has its session.
+	turn          *session.Turn   // The turn of the session that holds the plan, when the request has its session.
+	planned       bool            // The request made its one plan call.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +183,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		fields.slot = slot
 		fields.newSession = !held && !slices.ContainsFunc(fields.Messages, func(m openai.Message) bool { return m.Role == "assistant" })
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
+	if len(fields.Tools) > 0 && h.FormChecks {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}

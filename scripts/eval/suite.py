@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 PROMPT_FILENAME = "prompt.md"
 # Keys of the task specification of the 4.0 plan that the harness only carries into its rows.
 METADATA_KEYS = ("stratum", "text_tokens", "tokenizer", "reference_files", "early_fact", "unrelated_messages")
@@ -33,6 +35,10 @@ class Task:
     limit_tokens: Optional[int] = None  # the most tokens of a run, prompt and output together
     obligations: tuple = ()             # {"name": ..., "message": N}: what the check tests, and from which message
     metadata: dict = field(default_factory=dict)  # the METADATA_KEYS of task.json, for the row of each run
+    # A task of a public benchmark brings these.
+    image: Optional[str] = None  # the ID of the image that the client and the grader run in
+    limit_generated_tokens: Optional[int] = None  # the limit of a run with --generated-token-budget
+    protected: tuple = ()        # paths in the work folder that each grade takes from seed/
 
     @property
     def prompt(self) -> str:
@@ -88,6 +94,8 @@ def load_suite(root: Path) -> list[Task]:
 def _load_task(task_dir: Path, entry: dict) -> Task:
     _check_frozen(task_dir, entry.get("files") or {})
     meta = _read_json(task_dir / "task.json")
+    if "image" in meta and not IMAGE_ID.fullmatch(str(meta["image"])):
+        raise SuiteError(f"task {entry['id']}: image must be an image ID, sha256: and 64 lowercase hex digits")
     task = Task(id=str(meta.get("id", "")), dir=task_dir,
                 mode=meta.get("mode", "work"), runtime=meta.get("runtime", ""),
                 network=meta.get("network", False),
@@ -95,7 +103,9 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 kind=meta.get("kind", ""), lang=meta.get("lang", ""),
                 limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"),
                 obligations=meta.get("obligations", ()),
-                metadata={key: meta.get(key) for key in METADATA_KEYS})
+                metadata={key: meta.get(key) for key in METADATA_KEYS},
+                image=meta.get("image"), limit_generated_tokens=meta.get("limit_generated_tokens"),
+                protected=meta.get("protected", ()))
     _check_task(task, entry["id"])
     return task
 
@@ -121,7 +131,7 @@ def _check_task(task: Task, listed_id: str) -> None:
         problems.append(f"task.json id {task.id!r} is not the listed {listed_id!r}")
     if task.mode not in MODES:
         problems.append(f"mode {task.mode!r} is not one of {MODES}")
-    if task.runtime not in RUNTIMES:
+    if not task.image and task.runtime not in RUNTIMES:
         problems.append(f"runtime {task.runtime!r} is not one of {RUNTIMES}")
     if not isinstance(task.network, bool):
         problems.append("network must be true or false")
@@ -133,13 +143,15 @@ def _check_task(task: Task, listed_id: str) -> None:
         if not (task.dir / need).is_file():
             problems.append(f"no {need}")
     problems += _limit_and_message_problems(task)
+    if not all(_is_path_in_work_folder(p) for p in _as_list(task.protected)):
+        problems.append("protected must be a list of relative paths, each with a name and with no '..' part")
     if problems:
         raise SuiteError(f"task {listed_id}: " + "; ".join(problems))
 
 
 def _limit_and_message_problems(task: Task) -> list:
     """What is wrong in the fields of the task specification of the 4.0 plan."""
-    problems = [f"{name} must be a whole number from 1" for name in ("limit_calls", "limit_tokens")
+    problems = [f"{name} must be a whole number from 1" for name in ("limit_calls", "limit_tokens", "limit_generated_tokens")
                 if getattr(task, name) is not None and not _from_one(getattr(task, name))]
     later = _later_messages(task.dir)
     if later != {f"{n}.md" for n in range(2, len(later) + 2)}:
@@ -151,6 +163,13 @@ def _limit_and_message_problems(task: Task) -> list:
 
 def _as_list(value) -> list:
     return list(value) if isinstance(value, (list, tuple)) else [None]
+
+
+def _is_path_in_work_folder(value) -> bool:
+    if not isinstance(value, str) or "\0" in value:
+        return False
+    path = PurePosixPath(value)  # "" and "." have no parts
+    return bool(path.parts) and not path.is_absolute() and ".." not in path.parts
 
 
 def _is_obligation(value, message_count: int) -> bool:

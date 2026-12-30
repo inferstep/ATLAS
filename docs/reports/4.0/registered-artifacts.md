@@ -185,6 +185,13 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Repository digests: `ghcr.io/inferstep/atlas-llama@sha256:b3e027af1a2b0b481e5706157d963794061ef16642819ac13fcf3fbc3e5e8f3c`
 - Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `75029682d357fc2bf6bb4b9bd9cad484fb3830fb` (a rebuild gives a different digest).
 
+### 22. Image of the Aider Polyglot tasks
+
+- Full digest: `sha256:a9edf332aaca02df5722d51eab9d16979f14e77621503907d298ff98df85a639`
+- Local and registry tags: `atlas-aider-polyglot:gf1629`
+- Repository digests: `atlas-aider-polyglot@sha256:a9edf332aaca02df5722d51eab9d16979f14e77621503907d298ff98df85a639`
+- Recovery: No registry copy and no offline archive exist. Rebuild from `scripts/eval/aider-polyglot/` on image `phase0-grader:gf551-pinned`. A rebuild gives a different digest, so build the suite again with the new image ID and check its controls.
+
 ### Rule for the two client images
 
 Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.

@@ -630,7 +630,7 @@ func TestRecoverySummaryStaysAtLevelZeroWithChecksOn(t *testing.T) {
 	dataDir := t.TempDir()
 	engine := &fakeEngine{replies: []engineReply{streamedReply(t, inventedSummary)}}
 	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
-	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine, FormChecks: true, LoopChecks: true})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine, FormChecks: true})
 	// The client sends the recovery summary without tools.
 	conversation := chatRow{"user", "user: " + workRow.Content + "\nassistant: " + workReply.Content}
 	body := chatRequest(t, false, systemRow, conversation, summaryPrompt)

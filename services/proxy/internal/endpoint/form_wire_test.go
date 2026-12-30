@@ -255,7 +255,6 @@ func TestCheckedReplyEngineFailure(t *testing.T) {
 	connection := errors.New("synthetic connection reset")
 	for _, tc := range []engineFailureCase{
 		{"form stream cut", ChatCompletions{FormChecks: true}, true, func() io.Reader { return strings.NewReader(cut) }, stopped, "unexpected EOF"},
-		{"loop stream cut", ChatCompletions{LoopChecks: true}, true, func() io.Reader { return strings.NewReader(cut) }, stopped, "unexpected EOF"},
 		{"stream connection", ChatCompletions{FormChecks: true}, true, func() io.Reader { return iotest.ErrReader(connection) }, stopped, connection.Error()},
 		{"complete connection", ChatCompletions{FormChecks: true}, false, func() io.Reader { return iotest.ErrReader(connection) }, stopped, connection.Error()},
 		{"invalid chunk", ChatCompletions{FormChecks: true}, true, func() io.Reader { return strings.NewReader("data: {\n\n") }, "could not read the engine reply", "invalid engine stream chunk"},

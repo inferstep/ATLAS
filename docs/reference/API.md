@@ -120,9 +120,6 @@ A reply without tool calls ends the turn with the outcome `not_verified`.
 An engine error ends the turn with `failed`.
 When a reply fails a form check and no repair passes, the client gets the first reply of the engine, as with the checks off.
 The saved request then has the outcome `unrepaired`, and the turn continues as after each delivered reply.
-When the first reply fails the loop check and no repair passes, the client also gets the first reply, and the saved request has the outcome `unrepaired`.
-A complete first reply, for example a repeated call, goes to the client as it is.
-A stream that the loop check cut goes to the client up to the cut, with the finish reason `length`. Its usage has the frame count as `completion_tokens` and the prompt count 0, because the engine sends the usage only at the end of a stream.
 A lost client, or a new user message while a turn is open, ends the turn with `stopped`.
 A request can end before it holds its session, for example when another request of the session runs.
 The endpoint then saves that request as a turn of its own: `failed` after an engine error, `stopped` after a lost client.
@@ -132,11 +129,9 @@ A turn that stays open after a tool-call reply stays in `open-turn` until the se
 
 On the checked path, a candidate gets its gate records when its checks end without an internal error.
 It gets one gate record for each check that gave a result: pass, repair or reject.
-The loop check runs first. A loop failure stops the checks, so that candidate gets no form gate record.
-With `LoopChecks` on, each candidate gets the loop gate record.
 The last candidate of a request without an accepted repair gets reject. A reject does not stop the delivery of the first reply.
 An internal error of a check moves the request to Level 0, and the turn saves one level_down event.
-That candidate gets no gate record, also when the loop check passed before the error.
+That candidate gets no gate record.
 When the error comes on the first candidate, the endpoint delivers that candidate.
 When the error comes on a repaired candidate, the engine answers the client request again without checks.
 The endpoint delivers this new candidate, which gets no gate record.
@@ -166,7 +161,7 @@ The endpoint sends two event types: `stage_end` and `metric`. Release 3.x also s
 
 ##### `stage_end`
 
-A logical stage finished. The endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check or loop check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
+A logical stage finished. The endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
 
 Four stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. It also has this outcome when a failure of the V3 service moves the request from Level 2 to Level 1; the stage `candidates` then has the outcome `service_failed`. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage. The stage `profile` has the outcome `profile_drift` when the evidence chain switch is on and a request with tools has one of four causes. (1) No client profile recognizes the `User-Agent` header of the request: the header is absent, or it names another client or another version. (2) A declared tool does not have an argument that the profile names. (3) A tool with arguments in the profile is missing, and the request declares a tool name that the profile does not have. (4) A successful result of a `read`, `write` or `edit` tool has none of the forms that the profile gives for the tool. A client that only hides a tool gives no `profile_drift`. With one of the causes 1 to 3, the request runs at Level 1. With cause 4, the request continues with the repair: the text of a file whose change has such a result counts as not known. The endpoint sends one `profile_drift` event for such a request, whatever the number of these results is. `profile_drift` never sends a `level_down` event.
 
@@ -566,7 +561,7 @@ Resolve every direct-identifier call in a Python source against its local defs, 
 
 ### POST /internal/parse_check
 
-Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint calls this route only when its research switch `SyntaxCheck` is on ([services/proxy/README.md](../../services/proxy/README.md)).
+Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint does not call this route.
 
 **Request:**
 ```json

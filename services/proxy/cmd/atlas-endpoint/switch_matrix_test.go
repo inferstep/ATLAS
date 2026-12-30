@@ -82,20 +82,20 @@ func TestContextMethodPositions(t *testing.T) {
 	}
 }
 
-// TestSwitchesOnPositions starts the endpoint program with no name, one name and all names in ATLAS_SWITCHES_ON.
+// TestSwitchesOnPositions starts the endpoint program with no name and with PlanElement in ATLAS_SWITCHES_ON.
 func TestSwitchesOnPositions(t *testing.T) {
 	cases := recordedCases(t)
 	unset := engineRequests(t, cases)
 	if empty := engineRequests(t, cases, "ATLAS_SWITCHES_ON="); !slices.Equal(empty, unset) {
 		t.Error("an empty setting: the engine got other requests than with no setting")
 	}
-	if short := engineRequests(t, cases, "ATLAS_SWITCHES_ON=ShortToolView"); slices.Equal(short, unset) {
-		t.Error("ShortToolView: the engine got the same requests as with no setting")
-	}
 
-	// engineRequests checks that each request gets a complete stream. No V3 service listens on this address.
-	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full",
-		"ATLAS_V3_URL=http://127.0.0.1:1")
+	// PlanElement acts only on a compiled prompt, so it needs the context method and a long session.
+	cases = append(cases, mechanismCases(t)...)
+	full := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full")
+	if plan := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full", "ATLAS_SWITCHES_ON=PlanElement"); slices.Equal(plan, full) {
+		t.Error("PlanElement: the engine got the same requests as without it")
+	}
 }
 
 // engineRequests starts the endpoint program with the settings and sends it the cases. Each case must get a complete stream.
@@ -256,8 +256,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 		}
 		got, gotFinish := readReply(t, c.name, stream)
 		want, wantFinish := expectedReply(t, c, name, on)
-		// The loop check stops the reply of the loop case, so the client can get another one.
-		if c.name != "loop" && (gotFinish != wantFinish || !reflect.DeepEqual(got, want)) {
+		if gotFinish != wantFinish || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: the client got another reply than the engine gave:\n%s\nwant\n%s", c.name, stream, c.reply)
 		}
 	}
@@ -302,8 +301,7 @@ func expectedReply(t *testing.T, c matrixCase, name string, on bool) (openai.Ass
 // readReply gives the message and the finish reason of a stream. A stream with no finish reason fails the test.
 func readReply(t *testing.T, caseName, stream string) (openai.AssistantReply, string) {
 	t.Helper()
-	reply, err := openai.ReadSelected(strings.NewReader(stream),
-		func(string) error { return nil }, func(openai.Delta) error { return nil })
+	reply, err := openai.ReadSelected(strings.NewReader(stream), func(string) error { return nil })
 	if err != nil {
 		t.Fatalf("%s: %v in the stream:\n%s", caseName, err, stream)
 	}
@@ -397,21 +395,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: numbers.py"})
 	functionWritten := encode(t, request)
 
-	// The first row of the loop excerpts is an answer that counts until its end.
-	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	var loop struct {
-		Channel string
-		Tokens  []string
-	}
-	if err := json.NewDecoder(file).Decode(&loop); err != nil || loop.Channel != "answer" {
-		t.Fatalf("read a loop in the channel %q (error %v), want an answer", loop.Channel, err)
-	}
-	loopText, done := strings.Join(loop.Tokens, ""), "Done."
-
+	done := "Done."
 	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
 	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
 		Name: "write", Arguments: string(encode(t, map[string]string{"path": "total.py", "content": code}))}}
@@ -429,7 +413,6 @@ func mechanismCases(t *testing.T) []matrixCase {
 		{"write against a rule", forbiddenWrite, codeWrite},
 		{"function of another file", functionWritten, codeWrite},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
-		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
 	}
 }
 

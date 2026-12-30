@@ -1,6 +1,6 @@
 # ADR 0021: A client is a data file
 
-Status: Accepted 2026-12. RFC: #1228
+Status: Accepted 2026-12, revised 2026-12. RFC: #1228
 
 ## Context
 ATLAS must work with more than one coding client. Each client has its own tool names, its own system
@@ -14,9 +14,9 @@ In release 4.0, a client is a data file: the client profile.
    job ("Name guard") fails when endpoint code outside the profile files names a client. The gate
    code and the ledger code name tool classes only, not the tools of a client.
 2. A client profile holds: how to recognize the client, the session header, the map from each tool
-   to a tool class (`read`, `search`, `write`, `edit`, `shell`, `other`), the short tool
-   descriptions, the parsers of the tool results, the blocks of the system prompt that ATLAS can
-   replace, and the prompts of the side calls.
+   to a tool class (`read`, `search`, `write`, `edit`, `shell`, `other`), the parsers of
+   the tool results, the blocks of the system prompt that ATLAS can replace, and the prompts of the
+   side calls.
 3. The client tiers:
 
    | Tier | Clients | What the release tests | Level |

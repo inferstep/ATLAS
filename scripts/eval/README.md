@@ -24,6 +24,9 @@ tasks/<id>/
 
 - `mode` is `work` or `question`: the task contract's `task_mode`.
 - `runtime` is `python3.13`, `go` or `node`: a runtime the sandbox image has.
+  A task with `image` can leave it out.
+- `image`, `limit_generated_tokens` and `protected` are optional:
+  see [A task that brings its own image, limits and tests](#a-task-that-brings-its-own-image-limits-and-tests).
 - `kind` and `lang` are optional labels. `report` gives pass rates by `kind`,
   so a kind is a category that several tasks share, never a task's name.
 - The driver refuses a suite whose files differ from `suite.json`, including
@@ -32,7 +35,7 @@ tasks/<id>/
 ## The grader
 
 - It runs on a copy of the finished workspace, in a throwaway container from
-  the sandbox image. The container has no network, runs as the caller's uid,
+  the sandbox image, or from the `image` of the task. The container has no network, runs as the caller's uid,
   and is stopped after `grader_timeout_s`.
 - The driver resolves `--image` to its image ID once, and grades every
   session of a run, and every control in `check`, with that ID. A tag that
@@ -63,6 +66,39 @@ tasks/<id>/
   the seconds of each part: the copy, the container start, the check, the
   container removal and the removal of the copy. The line holds no task id,
   no path and no grader output.
+  It does not read `image` or `protected`, so do not use it for a task that has one of them.
+
+## A task that brings its own image, limits and tests
+
+A task of a public benchmark brings its own container image, its own limits
+and test files that the session must not change. Three optional fields of
+`task.json` hold them. `suite.json` has the SHA-256 of `task.json`, so the
+fields are the same in each arm.
+
+- `image`: the ID of a Docker image, `sha256:` and 64 lowercase hex digits. A
+  tag is refused, because a tag can move. The client container and each grader
+  container of the task start from this image. The work folder stays
+  `/workspace` for the client and `/w` for the grader. `phase0.py` stops before
+  the first run if Docker does not have the image.
+- `limit_generated_tokens`: a whole number from 1. With
+  `--generated-token-budget`, the run uses this limit and the `limit_calls` of
+  the task, also when the task has a `stratum`. Without the option, the field
+  has no effect.
+- `protected`: a list of paths in the work folder. A path is a file or a folder.
+  It must be relative, with no `..` part. Before each grade, the harness
+  puts these paths from `seed/` into the copy that the grader gets. A
+  protected path that `seed/` does not have is not in the copy. The work folder
+  itself stays as the session left it. The same holds for the controls, so a
+  protected path wins over a file in `controls/`.
+
+The harness mounts the client image read-only at `/phase0-client` in the client
+container of such a task, and its `rg` at `/usr/local/bin/rg`. The client thus
+starts with its own Node. This has these conditions:
+
+- The image must have the GNU C library, `libstdc++`, `libgcc_s` and GNU coreutils.
+  An Alpine image does not work.
+- The image must work for the caller's uid and with no network.
+- The mount needs Docker 28 or later. Docker 29.4.1 calls it experimental.
 
 ## The runs
 
@@ -137,7 +173,8 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
   command refuses a task that has no limit. With `--generated-token-budget`,
-  the command does not use these two values.
+  the command does not use `limit_tokens`. It uses `limit_calls` only for a
+  task that has `limit_generated_tokens`.
 - The folder `messages/`: the user messages after the first. Message 1 is
   `prompt.md`. Each later message is one file: `messages/2.md`,
   `messages/3.md` and so on. The suite does not load if the numbers have a
@@ -295,6 +332,7 @@ One run is one task with one seed. For each run the command:
    client and its row has the status `infra_error`.
 2. Starts a new client container with no network. The container has three
    mounts: the work folder, the client configuration and the socket of the relay.
+   For a task with `image`, the container starts from that image and also mounts the client image.
 3. Starts the client in the work folder (the working directory and `PWD`).
 4. Puts the relay (`phase0_relay.py`) between the client and the model. The
    relay keeps each request and each reply, applies the limit of the run and
@@ -347,11 +385,11 @@ Each run has a limit of calls and a limit of tokens. The command has two budgets
 | Budget in the row | Option | The limits come from | Tokens that count |
 | --- | --- | --- | --- |
 | `all_tokens` | none | `limit_calls` and `limit_tokens` of the task | the prompt tokens and the generated tokens |
-| `generated_tokens` | `--generated-token-budget` | the table in `phase0.py`, by the size group of the task | the generated tokens |
+| `generated_tokens` | `--generated-token-budget` | `limit_calls` and `limit_generated_tokens` of the task, or else the table in `phase0.py`, by the size group of the task | the generated tokens |
 
 The size group is the field `stratum` of the task: `short`, `medium` or `long`.
 [The report page](../../docs/reports/4.0/generated-token-budget.md#the-limits-of-a-run) gives the values and their rule.
-With the option, the command refuses a task that has no size group or an unknown one.
+With the option, the command refuses a task that has no `limit_generated_tokens` and no known size group.
 
 The rules are those of the task specification of the 4.0 plan. In rule 2, `limit_tokens` is the token limit of the run.
 
@@ -463,6 +501,7 @@ OUT/client/<run>.log         what the client printed
 - `engine_door`: true when the command opened an engine door, else false. Older rows do not have this field;
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
+- `task_image`: the `image` of the task, or null for a task with none;
 - the six fields of the task that the command only carries (`stratum` and so on);
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
@@ -609,6 +648,22 @@ Experiments that were registered before keep their rules, their thresholds and t
 - **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
 - **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
 
+The next rules are about the cap of a round. They apply only to rounds that are registered after the change that added these rules.
+[`round_budget.py`](round_budget.py) does the count. Its option `--help` gives the arguments.
+
+- **Block time.** The cap counts the time of the blocks on the card, from the start to the end of each block, with the smoke checks. It does not count only the time of the model calls. A block with no end counts with its requested minutes.
+- **Before the first scored run.** Run `round_budget.py check`. It refuses a round whose forecast is above the cap. It writes the limits to `limits.json` in the round folder one time, and they do not change after that. Give it the usable cap: the registered cap minus the hours that you keep for other work on the machine.
+- **Files.** Keep the files of a long run out of `/tmp`, because the development server deletes old files there. Name each file and folder that the round needs in `--needs`.
+- **Before each block.** Run `round_budget.py next` in the loop that starts the blocks. It prints the hours that are left and the projected total, and adds the line to `budget.log`. It stops the loop when all runs are complete, when the time is too short for a block, or when the last block gave no run.
+- **Duties of the session.** Read the last line of `budget.log` after each block. The registration names its rule for an ALERT. On an ALERT, act by that rule, and write a dated public note before the next seed starts. The ALERT does not stop the loop and does not change a limit.
+
+```bash
+round=$HOME/example-round
+while python3 scripts/eval/round_budget.py next "$round" --rows "$round"/{bare,endpoint}/runs.jsonl; do
+    bash "$round/booking.sh" "b$(date -u +%d%H%M%S)" 360 || break  # a block with an error needs a person
+done
+```
+
 For rounds registered after [ADR 0027](../../docs/adr/0027-prospective-mechanism-elimination-rules.md) merges on `dev`, ADR 0027 adds prospective elimination, proxy-number and integrated-testing rules. Each such round reports 95 % two-sided task-level bootstrap intervals for both mean task delivery rate difference (ON minus OFF) and relative change in `delivered runs / total GPU hours` (counting all scheduled runs, ON compared with OFF), using a draw count and fixed seed registered before the first scored run. Earlier rounds keep their registered rules, thresholds and consequences.
 
 This paragraph is for the rounds that were registered with the private suite tag `phase0-development-split-v1`. It is not a rule for a new round.
@@ -754,6 +809,37 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 ```sh
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
 ```
+
+## The Aider Polyglot suite
+
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
+A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.
+`SUITE` must be a new folder outside the repository, because the text of an exercise never enters the repository.
+
+Build the image on the grader image. The build needs the network. A new build gives a new image ID, so a round uses one image:
+
+```sh
+docker build --build-arg SANDBOX_IMAGE=phase0-grader:gf551-pinned -t atlas-aider-polyglot:gf1629 scripts/eval/aider-polyglot
+docker image inspect --format '{{.Id}}' atlas-aider-polyglot:gf1629
+```
+
+Build the suite with this image ID, and check the controls. The check needs no network, no model and no graphics card:
+
+```sh
+python3 scripts/eval/aider_polyglot_suite.py CHECKOUT IMAGE_ID SUITE
+python3 scripts/eval/driver.py check SUITE --image phase0-grader:gf551-pinned
+```
+
+Run the smoke test: the first task of each language, in both arms. [Phase 0 runs](#phase-0-runs) tells how to start the engine and the endpoint:
+
+```sh
+python3 scripts/eval/phase0.py SUITE --arm both --seeds 1629 --out OUT --generated-token-budget \
+    --tasks cpp-complex-numbers,go-pig-latin,java-ocr-numbers,javascript-book-store,python-zebra-puzzle,rust-macros \
+    --grader-image phase0-grader:gf551-pinned --client-image phase0-client:2.2.7-ripgrep \
+    --context-tokens 32768 --output-tokens 4096 --engine-url URL --endpoint-url URL --engine-door HOST:PORT
+```
+
+No other run uses the seed 1629.
 
 ## The reader test of the turn verifier on public agent runs
 

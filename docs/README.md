@@ -89,6 +89,7 @@ Task-oriented index for everything under `docs/`. The
   which of them are required, how the outside tools are set, and the
   measured baselines.
 - [project/baseline-4.0.md](project/baseline-4.0.md) — the test counts, the CI job times and the checks of `dev` before the 4.0 refactor.
+- [reports/4.0/repository-quality-audit.md](reports/4.0/repository-quality-audit.md) — the repository quality before the cleanup of 4.0, and the cleanup list.
 - [RELEASE.md](project/RELEASE.md) — the release contract, verification levels,
   versioning, and the release and hotfix steps.
 - [GOVERNANCE.md § Triage](../.github/GOVERNANCE.md#triage) — how new issues become Ready work.

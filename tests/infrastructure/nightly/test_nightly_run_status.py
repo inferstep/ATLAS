@@ -774,6 +774,58 @@ def test_a_look_that_starts_nothing_without_tick_is_refused_with_what_to_give_an
     assert night.asked() == []
 
 
+# --- a pause of the night -----------------------------------------------------------------------------------------
+
+def test_a_pause_stops_the_night_until_its_end_and_the_same_file_stops_nothing_from_then_on(server):
+    night, _github = server
+    args = settings(night)
+    (night.dir / "pause-until").write_text("2026-10-08T08:30:00Z\n")
+    paused = (None, "the night is paused until 2026-10-08T08:30:00Z")
+    assert nightly.what_is_due(args, at(8, day=7)) == paused
+    # Also outside the hour of the night, so that a person can check a pause directly after it is set.
+    assert nightly.what_is_due(args, at(20, day=7)) == paused
+    assert nightly.what_is_due(args, at(8, 29)) == paused
+    # The end lies inside the hour of the night: a later look of that hour starts the night, and so do the days after.
+    assert nightly.what_is_due(args, at(8, 30)) == ("night", "the night is due")
+    assert nightly.what_is_due(args, at(8, 45)) == ("night", "the night is due")
+    assert nightly.what_is_due(args, at(9)) == (None, "nothing is due")
+    assert nightly.what_is_due(args, at(8, day=9)) == ("night", "the night is due")
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("", "it does not hold one UTC time in the form YYYY-MM-DDTHH:MM:SSZ"),
+    ("2026-10-09 08:00", "it does not hold one UTC time in the form YYYY-MM-DDTHH:MM:SSZ"),
+    ("2026-10-09T08:00:00Z\n2026-10-10T08:00:00Z\n", "it does not hold one UTC time in the form YYYY-MM-DDTHH:MM:SSZ"),
+    ("2026-10-12T08:10:01Z", "its time is more than 4 days ahead")],
+    ids=["an empty file", "another form", "two times", "one second more than 4 days"])
+def test_a_pause_file_that_cannot_be_used_is_no_pause_and_the_look_says_why(server, capsys, text, reason):
+    night, _github = server
+    (night.dir / "pause-until").write_text(text)
+    assert nightly.what_is_due(settings(night), at(8, 10)) == ("night", "the night is due")
+    assert capsys.readouterr().out == f"tick: pause-until is not used: {reason}\n"
+
+
+def test_a_pause_file_that_cannot_be_read_is_no_pause_and_the_look_says_why(server, capsys):
+    night, _github = server
+    (night.dir / "pause-until").mkdir()
+    assert nightly.what_is_due(settings(night), at(8, 10)) == ("night", "the night is due")
+    assert capsys.readouterr().out == "tick: pause-until is not used: it cannot be read (Is a directory)\n"
+
+
+def test_a_look_in_a_pause_sends_what_waits_and_leaves_no_report_and_no_status_of_the_night(server, monkeypatch, capsys):
+    night, github = server
+    # Exactly 4 days ahead is still a pause.
+    (night.dir / "pause-until").write_text("2026-10-12T08:15:00Z")
+    statuses.keep_for_sending(settings(night), to_send(), "20261007T080003Z")
+    monkeypatch.setattr(nightly, "start_time", lambda: (at(8, 15), True, None))
+    argv = night.command("--tick", "--look", *night.with_the_key())[2:]
+    assert nightly.main(argv) == 3
+    assert capsys.readouterr().out.splitlines() == ["tick: statuses: sent: 1", "tick: the night is paused until 2026-10-12T08:15:00Z"]
+    # The one status that went out is the one that waited from the night before.
+    assert [call["call"] for call in github.seen] == three_calls(HEAD)
+    assert not (night.dir / "reports").exists()
+
+
 # --- a look that runs the night -----------------------------------------------------------------------------------
 
 def test_a_look_in_the_hour_of_the_night_runs_the_night_once_and_sends_its_status(server, monkeypatch, capsys):
@@ -886,6 +938,8 @@ def test_the_gates_page_says_what_the_script_does_with_its_own_names_and_numbers
     assert f"Its status is 0 when\n  a run is due and {nightly.NOTHING_DUE} when none is" in timer
     assert "The folder `to-send` is checked like the key" in result
     assert "every 15 minutes" in timer
+    assert f"`~/atlas-nightly/{nightly.PAUSE_FILE}`" in timer
+    assert f"more than {nightly.LONGEST_PAUSE_DAYS} days ahead" in timer
     options = set(re.findall(r"add_argument\(\"(--[a-z-]+)\"", script))
     for option in ("--tick", "--look", "--night-hour", "--status-writer"):
         assert option in timer, option

@@ -98,11 +98,10 @@ func productHandler(keyFile, engineURL, serviceToken string, engineSlots int) en
 		ClientKey:          func() string { return readClientKey(keyFile, serviceToken) },
 		EngineURL:          engineURL,
 		EngineKey:          serviceToken,
-		FormChecks:         true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
-		LoopChecks:         false, // #1142: the check failed its frozen rule.
-		Masking:            true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
-		ReturnCutReasoning: true,  // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
-		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
+		FormChecks:         true, // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
+		Masking:            true, // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
+		ReturnCutReasoning: true, // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
+		OutputTokens:       4096, // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
 		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
 		TitleSystemPrompt:  profiles.TitlePrompt,
 		V3Key:              serviceToken,
@@ -142,13 +141,11 @@ func applyResearchSettings(handler *endpoint.ChatCompletions) error {
 	if handler.PlanElement && contextMethod == "off" {
 		return errors.New("PlanElement in ATLAS_SWITCHES_ON has no effect with ATLAS_CONTEXT_METHOD=off; use layer1 or full")
 	}
-	if evidenceChain || handler.SyntaxCheck { // The repair of the chain and the parse check use the V3 service.
+	if evidenceChain { // The repair of the chain uses the V3 service.
 		handler.V3URL, handler.V3Limits, err = serviceSettings()
 		if err != nil {
 			return err
 		}
-	}
-	if evidenceChain {
 		handler.V3StagesOff, err = v3StagesOff()
 	}
 	return err
@@ -251,14 +248,7 @@ func setContextMethod(handler *endpoint.ChatCompletions, method string) {
 // An unknown or empty name is an error that names the setting and the known switches.
 func setSwitchesOn(handler *endpoint.ChatCompletions) error {
 	switches := map[string]*bool{
-		"ApplyGate":        &handler.ApplyGate,
-		"LoopChecks":       &handler.LoopChecks,
-		"MaskingTuned":     &handler.MaskingTuned,
-		"PlanElement":      &handler.PlanElement,
-		"SessionRowRepair": &handler.SessionRowRepair,
-		"SessionRuleGate":  &handler.SessionRuleGate,
-		"ShortToolView":    &handler.ShortToolView,
-		"SyntaxCheck":      &handler.SyntaxCheck,
+		"PlanElement": &handler.PlanElement,
 	}
 	value := setting("ATLAS_SWITCHES_ON", "")
 	if strings.TrimSpace(value) == "" {
