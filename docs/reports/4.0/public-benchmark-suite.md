@@ -218,18 +218,41 @@ The control check removed two exercises:
 | javascript/ledger | The untouched files pass, because the exercise asks for a refactoring. | javascript/grade-school |
 
 - **Image.** Each task uses `sha256:a9edf332aaca02df5722d51eab9d16979f14e77621503907d298ff98df85a639`. `scripts/eval/aider-polyglot/Dockerfile` builds it.
-- **Suite.** The SHA-256 of `suite.json` is `62e099addd169ab6c4f5cd70e98bc3150b88529addc3494eaa7dcb7bb80b517d`. Two builds gave the same file.
+- **Suite.** The SHA-256 of `suite.json` is `1b9c7f7970d33f6f99cf4c3c6cef7e4c95af011d1dc1c1e1e38d86ada021d7c2`. Two builds gave the same file. This is version 2, which adds the interface texts. The exercises, their order, the image, the limits, the graders, the hidden tests and the start files are those of version 1.
 - **Controls.** For all 40 exercises, the reference solution passes and the untouched files fail, with no network.
 - **Tests.** The grader enables each test that the Java and JavaScript exercises disable. One of them, in javascript/palindrome-products, is a slow test that Exercism does not run on its own server. The reference solution passes it.
-- **Names that the session cannot see.** In 6 exercises, the hidden tests use names that the instructions and the start files do not give: the five C++ exercises and rust/dot-dsl. The official method shows the test output before its second try. This set has no second try, so a correct program with other names fails. The probe must take this into account.
+- **Names that the session cannot see.** The hidden tests of many exercises use facts that the instructions and the start files do not give. The official method shows the test output before its second try. This set has no second try, so a correct program with other names fails. The prompt of such an exercise thus has an interface text, which gives the missing facts. [The next section](#interface-texts) gives the rule and the list.
 
-The smoke test ran on 2026-12-30: the first exercise of each language, in both arms, with the seed 1629. The probe and the full round must not use this seed.
+The smoke test ran on 2026-12-30 with version 1 of the suite: the first exercise of each language, in both arms, with the seed 1629. The probe and the full round must not use this seed.
 The endpoint was built from commit `edc94c48`. These 12 runs show only that the parts work. They measure no quality, and nobody changes ATLAS or a limit because of them.
 
 - **Client.** It started in all 12 runs, in the image of the task. Each run made at least 4 model calls.
 - **Limits.** Each row names the task image, 36 model calls and 13,000 generated tokens.
 - **Grader.** The hidden tests ran on the final files of all 12 runs, and each run got a pass or a failure. There was no grader error.
 - **One run without a final grade.** In 11 rows, the final grade is a pass or a failure. In one row, a Python run of the bare arm, it is `unverified` with the status `infra_error`. Three replies in a row reached the limit of 4,096 output tokens, and the client then stops with an error. The hidden tests failed on the files of this run. This is a known stop of the client and not a fault of the adapter, so the run was not repeated.
+
+### Interface texts
+
+The rule: An exercise gets an interface text when its hidden tests need a name, a type, an argument order, a value format or an exact error message that neither the instructions nor the start files give.
+
+The rule was applied to all 40 exercises before the probe. The smoke test showed the problem in a C++ exercise. No pass rate of a model was used to make the rule or the list.
+The rule selects 29 exercises:
+
+| Language | Exercises with an interface text |
+| --- | --- |
+| C++ | complex-numbers, perfect-numbers, gigasecond, binary-search-tree, zebra-puzzle |
+| Go | word-search, connect, beer-song |
+| Java | ocr-numbers, wordy, protein-translation, phone-number, twelve-days, circular-buffer, all-your-base |
+| JavaScript | go-counting, killer-sudoku-helper, alphametics, palindrome-products, poker, sum-of-multiples, space-age, grade-school |
+| Python | food-chain, phone-number, grep, forth |
+| Rust | scale-generator, dot-dsl |
+
+The other 11 exercises need no such text.
+
+- **Place.** The texts are in `scripts/eval/aider-polyglot/interfaces/`. The builder puts a text between the instructions and the last lines of the prompt.
+- **Content.** A text has only the facts that the rule names. It has no function body, no algorithm and no test input with its expected result. We wrote the texts. Only the exact error messages are copied from the tests.
+- **Boost.** The text of cpp/gigasecond permits the Boost date_time library, because the tests use its type.
+- **Fair comparison.** Both arms get the same text, so the paired comparison stays valid. The absolute pass rate is not comparable with a score of Aider.
 
 ## Rule for the probe
 
@@ -261,6 +284,7 @@ Those tasks are different, so this does not predict the result here.
 | Network | Terminal-Bench: permitted. Aider Polyglot: not found. | None | None. This agrees with the plan, and it can make a task harder. |
 | Time limit | Terminal-Bench 2.1: AA gives 7,200 seconds or the longer limit of the task. Terminal-Bench 4.1: 8 hours. Aider Polyglot: 3 minutes for each test run. | None for a run | None for a run. The grader keeps the time limit of the task. |
 | Turns | AA: 250 episodes for 2.1 and 500 steps for 4.1. Aider Polyglot: 2 tries, and the second try sees the test output. | The same limit in both arms | 120 model calls for the main set and 36 for the second set. The model never sees the output of the hidden tests. |
+| Interface of the hidden tests | Aider Polyglot: the test output is in the prompt of the second try. | Not in section 7.3 | Aider Polyglot: the prompt of 29 exercises gives the [interface](#interface-texts) before the only try. |
 | Tokens | AA: the maximum output of the model. Aider Polyglot: not found. | The same limit in both arms | 25,000 generated tokens for the main set and 13,000 for the second set, or the limit after the probe |
 | Context | AA page of Gemma 4 12B: 262,144 tokens | 32,768 tokens for each of two slots. The client of the ATLAS arm uses the context limit of the ATLAS guide. | The same as the plan. The model server is the same in both arms. |
 | Sampler settings | AA: temperature 0.6 for a reasoning model, or the value of the maker | The same in both arms, and written in the registration | The same in both arms, and written in the registration |
@@ -345,6 +369,7 @@ The smoke test of each set must show these facts:
 | SWE-bench Verified Mini, only if it is used | In both arms, in the container of the task | A correct solution passes and an untouched workspace fails, with no network | Names the task container and the limits |
 
 The Terminal-Bench files ask that their data never appears in training data. Thus no text of a benchmark task or of a solution goes into this repository.
+There is one exception, for Aider Polyglot only: the [interface texts](#interface-texts), which we wrote. Their exact error messages come from the tests.
 
 ## Versions that we read
 

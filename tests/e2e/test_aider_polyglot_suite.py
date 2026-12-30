@@ -98,6 +98,37 @@ def test_a_java_task_shows_the_model_no_test_and_no_reference(tmp_path):
     assert [loaded.id for loaded in load_suite(tmp_path / "suite")] == ["java-double"]
 
 
+def test_only_an_exercise_with_an_interface_file_shows_that_text_in_its_prompt(tmp_path, monkeypatch):
+    files = {}
+    for name in ("one", "two"):
+        folder = f"python/exercises/practice/{name}"
+        files[f"{folder}/.meta/config.json"] = json.dumps(
+            {"files": {"solution": [f"{name}.py"], "test": [f"{name}_test.py"], "example": [".meta/example.py"]}})
+        files[f"{folder}/.meta/example.py"] = "VALUE = 1\n"
+        files[f"{folder}/.docs/instructions.md"] = "# Instructions\n\nGive the value.\n"
+        files[f"{folder}/{name}.py"] = "VALUE = 0\n"
+        files[f"{folder}/{name}_test.py"] = "def test_value(): pass\n"
+    commit = checkout(tmp_path / "set", files)
+    (tmp_path / "interfaces").mkdir()
+    (tmp_path / "interfaces" / "python-one.md").write_text("# Interface that the tests use\n\n`VALUE` is a number.\n")
+    monkeypatch.setattr(suite_builder, "INTERFACES", tmp_path / "interfaces")
+
+    suite_builder.build(tmp_path / "set", IMAGE, tmp_path / "suite", commit, {"python": 2}, removed={})
+
+    tasks = tmp_path / "suite" / "tasks"
+    assert (tasks / "python-one" / "prompt.md").read_text() == (
+        "# Instructions\n\nGive the value.\n\n"
+        "# Interface that the tests use\n\n`VALUE` is a number.\n\n"
+        "Change these files in the work folder: `one.py`.\n"
+        "Keep the names of the functions and classes that exist.\n"
+        "Use the standard libraries only. Do not install a package.\n")
+    assert (tasks / "python-two" / "prompt.md").read_text() == (
+        "# Instructions\n\nGive the value.\n\n"
+        "Change these files in the work folder: `two.py`.\n"
+        "Keep the names of the functions and classes that exist.\n"
+        "Use the standard libraries only. Do not install a package.\n")
+
+
 def test_each_language_protects_its_tests_and_its_build_files(tmp_path):
     cpp, go, javascript, rust = (f"{language}/exercises/practice/add-one" for language in ("cpp", "go", "javascript", "rust"))
     commit = checkout(tmp_path / "set", {

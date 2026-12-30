@@ -815,6 +815,7 @@ cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run
 [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
 A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.
 `SUITE` must be a new folder outside the repository, because the text of an exercise never enters the repository.
+`scripts/eval/aider-polyglot/interfaces/` has the interface texts, which we wrote. The builder adds the text `<language>-<exercise>.md` to the prompt of that exercise, after its instructions.
 
 Build the image on the grader image. The build needs the network. A new build gives a new image ID, so a round uses one image:
 
