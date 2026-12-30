@@ -1,16 +1,12 @@
 // Package wire holds the shapes that cross a boundary: the model's messages,
-// tool inputs and results, the V3 service's JSON, the /events envelope and the
-// request id header. It depends on nothing else in the proxy.
+// tool inputs and results, the V3 service's JSON and the /events envelope. It
+// depends on nothing else in the proxy.
 package wire
 
 import (
 	"encoding/json"
 	"fmt"
 )
-
-// RequestIDHeader carries a request's correlation id: the proxy reads it from
-// a client, echoes it back, and forwards it to the services it calls.
-const RequestIDHeader = "X-ATLAS-Request-ID"
 
 // MaxTaskContractEntries bounds each list in a TaskContract, matching the
 // ceiling the session's other per-path state already uses.
@@ -266,26 +262,6 @@ func StrengthRank(s string) int {
 		}
 	}
 	return -1
-}
-
-// PlanStep is a single step in a Plan. Mirrors services/v3-service/planning.py's
-// PLAN_PROMPT_TEMPLATE shape: id, action, target, why.
-type PlanStep struct {
-	ID     string `json:"id"`
-	Action string `json:"action"`
-	Target string `json:"target"`
-	Why    string `json:"why"`
-}
-
-// Plan is the structured plan returned by /v3/plan. The agent loop
-// consults this to gate tool calls (PC plan-adherence) and replays
-// VerifyStep at the verification gate.
-type Plan struct {
-	Steps            []PlanStep `json:"steps"`
-	VerifyStep       string     `json:"verify_step"`
-	Rationale        string     `json:"rationale"`
-	CandidatesTested int        `json:"candidates_tested"`
-	WinningScore     float64    `json:"winning_score"`
 }
 
 type SSEEvent struct {

@@ -66,7 +66,6 @@ curl -s http://localhost:8090/health
 | 시작 시 `failed to load model` | [모델 파일을 찾을 수 없음](#모델-파일을-찾을-수-없음) |
 | llama-server 크래시 / OOMKilled, VRAM이 거의 100% | [VRAM 부족](#vram-부족) |
 | 도구 호출에서 `unexpected end of JSON` | [컨텍스트 윈도우가 너무 작음](#컨텍스트-윈도우가-너무-작음) |
-| `_curses.error: addwstr() returned ERR` | [Curses 하단 행 `addwstr() returned ERR`](#curses-하단-행-addwstr-returned-err) |
 | 시스템이 느려지고 서비스가 OOMKilled됨 | [높은 RAM 사용량](#높은-ram-사용량) |
 
 ---
@@ -535,39 +534,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## V3 파이프라인 문제
-
-이 절은 `ATLAS_EVIDENCE_CHAIN=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
-
-### Curses 하단 행 `addwstr() returned ERR`
-
-**증상:** ATLAS는 편집이 V3 검증을 통과했다고 보고했는데, curses 프로그램이 런타임에 `_curses.error: addwstr() returned ERR`로 크래시합니다.
-
-**무슨 일인가:** curses 윈도우의 마지막 셀(row=LINES-1 또는 column=COLS-1)에 쓰는 것은 문서화된 curses 동작상 ERR를 반환합니다. `interactive_lint`는 `try/except curses.error` 래핑 없이 거기에 쓰는 후보를 거부하므로, V3는 인증 전에 래핑된 변형을 찾아야 합니다. 관용적인 수정:
-```python
-try:
-    stdscr.addstr(curses.LINES - 1, 0, border)
-except curses.error:
-    pass  # writing the bottom-right cell errors; benign
-```
-
-**할 일:** V3가 스스로 래핑을 합성하지 못하면 모델에게 명시적으로 말하세요: *"N번째 줄의 addstr 호출을 `try: ... except curses.error: pass`로 감싸라."* `docker compose logs v3-service | grep interactive_lint`로 lint 게이트가 발동했는지 확인하세요.
-
----
-
 ## 성능
-
-### V3 파이프라인이 수 분 소요됨
-
-T2 파일에 대해서는 정상입니다. V3 파이프라인은 여러 번의 LLM 호출을 수행합니다:
-- **프로브만 (최상의 경우):** 약 10-15초 (생성 1회 + 스코어링 1회 + 테스트 1회)
-- **Phase 1 생성:** 약 1-2분 (PlanSearch + DivSampling + 스코어링)
-- **Phase 3 수리:** 약 2-5분 (필요 시 PR-CoT + Refinement)
-
-더 빠른(그러나 품질이 낮은) 결과를 원한다면:
-- 파일을 10줄 미만으로 유지 (T1 유지, V3 미실행) — 인식되는 코드 확장자는 10줄 이상이면 복잡도와 무관하게 T2가 됩니다
-- 로직 복잡도 줄이기 (함수, 제어 흐름 감소)
-- V3는 진정으로 필요할 때만 실행됩니다 — 단순 파일은 즉시 작성됩니다
 
 ### 높은 RAM 사용량
 

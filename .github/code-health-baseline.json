@@ -42,7 +42,6 @@
  },
  "cyclomatic": {
   "clients/tui/internal/app/demo.go:formatDemoModelLabel": 21,
-  "clients/tui/internal/app/model.go:extractPaneSelection": 16,
-  "services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier": 16
+  "clients/tui/internal/app/model.go:extractPaneSelection": 16
  }
 }

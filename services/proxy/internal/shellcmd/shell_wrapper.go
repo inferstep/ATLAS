@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 const (
@@ -518,65 +517,4 @@ func CommandProgram(command string) string {
 		return head
 	}
 	return ""
-}
-
-// inlineInterpreterFlags are the flags that make an interpreter run code
-// given on its command line rather than a file.
-var inlineInterpreterFlags = map[string][]string{
-	"python": {"-c"},
-	"node":   {"-e", "--eval", "-p", "--print"},
-	"ruby":   {"-e"},
-	"perl":   {"-e", "-E"},
-	"php":    {"-r"},
-}
-
-// InlineCode returns the code an interpreter segment runs from its command
-// line (`python -c "..."`), and whether the segment is such a run. The code
-// is cut from the raw segment, so its own line breaks survive.
-func InlineCode(segment string) (string, bool) {
-	fields := strings.Fields(segment)
-	i := CommandPosition(fields)
-	if i >= len(fields) {
-		return "", false
-	}
-	prog := filepath.Base(fields[i])
-	if strings.HasPrefix(prog, "python") {
-		prog = "python"
-	}
-	for j := i + 1; j < len(fields); j++ {
-		// Past the script, the module or stdin, a flag is the program's own
-		// argument: `node app.js -e` runs app.js.
-		if tok := strings.Trim(fields[j], `"'`); tok == "-" || tok == "-m" ||
-			(!strings.HasPrefix(tok, "-") && filepath.Ext(tok) != "") {
-			return "", false
-		}
-		for _, f := range inlineInterpreterFlags[prog] {
-			if fields[j] != f {
-				continue
-			}
-			code := strings.Join(fields[j+1:], " ")
-			if k := flagOffset(segment, f); k >= 0 {
-				code = segment[k+len(f):]
-			}
-			return strings.Trim(strings.TrimSpace(code), `"'`), true
-		}
-	}
-	return "", false
-}
-
-// flagOffset is the byte offset of flag as a whole word in segment, or -1.
-func flagOffset(segment, flag string) int {
-	for from := 0; ; {
-		k := strings.Index(segment[from:], flag)
-		if k < 0 {
-			return -1
-		}
-		k += from
-		end := k + len(flag)
-		if (k == 0 || unicode.IsSpace(rune(segment[k-1]))) &&
-			(end == len(segment) || unicode.IsSpace(rune(segment[end]))) {
-			return k
-		}
-		from = end
-	}
 }

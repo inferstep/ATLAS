@@ -75,7 +75,7 @@
    - 形式チェック - モデルのツールコールの形式を確認し、不正なコールの修復を試みます
    - マスキング - 古いツール結果の本文を1行に置き換えてから、リクエストをエンジンに送ります。クライアントとセッションストアは全履歴を保持します
 
-3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - クライアントのテストが失敗した後に、コードの変更を修復します。エンドポイントは、研究用の設定が `ATLAS_EVIDENCE_CHAIN=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで修復の結果を確認します。
+3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - テストが失敗した後にコードの変更を修復する研究用のサービスです。リリース 4.0 のチャットリクエストは使いません（[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)）。
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 失敗したチェックのエラー出力をもとにコードの変更を修復
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
 

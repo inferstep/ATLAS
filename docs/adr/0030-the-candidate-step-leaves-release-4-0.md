@@ -1,6 +1,6 @@
 # ADR 0030: The candidate step leaves release 4.0
 
-Status: Accepted 2026-12. RFC: #1911
+Status: Accepted 2026-12, narrowed by 0031 (2026-12). RFC: #1911
 
 ## Context
 [ADR 0017](0017-one-turn-is-one-v3-run.md) makes each turn of the client one run of the V3 pipeline.

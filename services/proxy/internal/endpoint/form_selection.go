@@ -54,7 +54,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		if len(failures) == 0 {
 			run.gate("pass", number)
-			return run.improve(ctx, candidate)
+			return candidate, nil
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
@@ -110,7 +110,7 @@ func (run *formRun) check(candidate formCandidate) (failures []gates.Failure, er
 // checkFault moves the request to Level 0 after an internal error of a check. A first reply goes to the client
 // without the gates. After a repair, the first reply failed a check, so the engine answers the client body again.
 func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, number int) (formCandidate, error) {
-	run.levelDown(run.id, "check", 1)
+	run.levelDown(run.id, "check")
 	if number == 1 {
 		run.fields.passThrough = true
 		run.record.setLevel(0)

@@ -26,14 +26,9 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
     command = (ROOT / COMMAND).read_text(encoding="utf-8")
     handler = re.search(r"^\treturn endpoint\.ChatCompletions\{\n(.*?)^\t\}", command, re.M | re.S)
     assert handler, f"no handler was read from {COMMAND}. Fix: change this test to the new form of the handler."
-    defaults = dict(re.findall(r'setting\("(ATLAS_EVIDENCE_CHAIN)", "(true|false)"\)', command))
-    assert len(defaults) == 1, f"the defaults {defaults} were read from {COMMAND}. Fix: change this test to its new form."
-    by_setting = {"evidenceChain": defaults["ATLAS_EVIDENCE_CHAIN"]}
-
     position = dict.fromkeys(switches, "off")  # A field that the handler does not set is false in Go.
     for name, value in re.findall(r"^\t\t(\w+): +(.+?),", handler.group(1), re.M):
         if name in position:
-            value = by_setting.get(value, value)
             assert value in ("true", "false"), f"{COMMAND} sets {name} to `{value}`. Fix: teach this test to read that position."
             position[name] = "on" if value == "true" else "off"
 

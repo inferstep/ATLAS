@@ -49,10 +49,9 @@ are not runtime code.
    engine unchanged.
 2. **Tests in continuous integration (CI) hold item 1.** They fail on a score field that ATLAS adds,
    and they require at least one request from each sender:
-   - `tests/e2e/test_endpoint_v3_auth.py::test_matching_service_token_reaches_v3_and_delivers_replacement`
-     runs the real endpoint and the real V3 service with the candidate switch on. The fake engine
-     gives no scores, and the replacement of V3 arrives. The test checks each chat request of both
-     senders.
+   - `tests/v3-service/stages/test_llm_chat_completion.py` checks the request that the V3 service
+     sends to the engine. 2026-12-30: the earlier test of the endpoint together with the V3 service
+     left with the evidence chain ([ADR 0031](0031-the-evidence-chain-leaves-release-4-0.md)).
    - `tests/e2e/test_chat.py::test_chat_returns_each_file_result_to_the_endpoint` runs `atlas chat`
      through the registered handler with the candidate switch off. The fake engine gives no scores,
      and the reply arrives. The test checks both requests of the command.

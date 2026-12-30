@@ -43,9 +43,6 @@ and falls through. The CLI applies this order
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
 | `ATLAS_V3_PORT` | `8070` | V3 Pipeline service host port |
 | `ATLAS_SAVED_START` | `true` | A new session starts from a saved state of the engine when an earlier session had the same system text and the same tools. `false` turns this off. It needs two or more engine slots and an engine in Docker. The files use at most 2 GiB of host memory ([how it works](../../services/proxy/README.md#the-saved-start-of-a-new-session)). |
-| `ATLAS_EVIDENCE_CHAIN` | `false` | A research setting, not for daily use ([what it does](../../services/proxy/README.md)). It is on when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When it is on, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
-| `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of V3 model calls that `atlas-endpoint` allows per chat request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
-| `ATLAS_V3_REPAIRS` | `2` | Maximum number of V3 repairs that `atlas-endpoint` allows per chat request (`0` or more, and at most 2 have an effect). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |
 | `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container. |
 | `ATLAS_PROXY_MEM` | `256m` | Memory cap on the atlas-endpoint container. |
@@ -62,11 +59,11 @@ and falls through. The CLI applies this order
 
 Docker Compose also sets inter-service URLs using Docker networking (e.g., `http://llama-server:8080`). These are fixed inside the Docker network and usually do not need to be configured by users. On macOS Metal, `deploy/compose/docker-compose.macos.yml` keeps the container-side URL at `llama-server:8080` but forwards it to the native host-side `${ATLAS_LLAMA_PORT:-8080}`, so the port can move when 8080 is already occupied.
 
-**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` and the V3 keys `ATLAS_EVIDENCE_CHAIN`, `ATLAS_V3_MODEL_CALLS` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
+**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` (atlas-endpoint) and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
-**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (the 3.x candidate policy left with the 3.x agent loop), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only), and `ATLAS_LENS_PORT` and `ATLAS_LENS_MODELS` (removed with the lens service). The keys of the 3.x services, the removed lens keys, and the K3s-side removals are listed in § 8.9.
+**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (the 3.x candidate policy left with the 3.x agent loop), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only), `ATLAS_LENS_PORT` and `ATLAS_LENS_MODELS` (removed with the lens service), and `ATLAS_EVIDENCE_CHAIN`, `ATLAS_V3_URL`, `ATLAS_V3_MODEL_CALLS`, `ATLAS_V3_REPAIRS` and `ATLAS_V3_STAGES_OFF` (removed with the evidence chain, [ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md)). The keys of the 3.x services, the removed lens keys, and the K3s-side removals are listed in § 8.9.
 
 `PARALLEL_SLOTS` and `KV_CACHE_TYPE_K/V` are accepted as fallbacks, but the
 canonical `ATLAS_*` names take precedence and are what `atlas init` and
@@ -164,15 +161,14 @@ place. #1146 removed it from the stack. Its settings are in § 8.9.
 | `ATLAS_PROXY_PORT` | `8090` | Port to listen on |
 | `ATLAS_INFERENCE_URL` | `http://localhost:8080` (compose sets `http://llama-server:8080`) | llama-server address |
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | File that holds the API key of the clients. `atlas serve` prints the key. |
-| `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_EVIDENCE_CHAIN` is on |
 | `ATLAS_SAVED_START_FOLDER` | (none) (compose sets `/run/atlas-slots`) | Folder of the saved starts. It must be the `SLOT_SAVE_PATH` of llama-server. With no folder, there is no saved start. |
 
-`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START` and the V3 keys of § 1
+`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_SAVED_START` of § 1
 also apply. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
 
 ## 3. V3 Pipeline Service
 
-Python HTTP service that runs the V3 repair stages: PR-CoT and the Refinement Loop.
+Python HTTP service that runs the V3 repair stages: PR-CoT and the Refinement Loop. The endpoint does not call it, and `atlas serve` does not start it.
 
 ### Environment Variables
 
@@ -301,8 +297,7 @@ An erase of a slot does not remove a copy in the host prompt cache. With the shi
 
 The standalone Python CLI (`pip install -e . && atlas`) reads these variables. Service URLs resolve in order: explicit URL env var → the corresponding `ATLAS_*_PORT` key (shell env, then the checkout's Docker `.env`) → built-in default — so on a Docker install with non-default ports, bare `atlas` commands work without any `ATLAS_*_URL` exports.
 
-The inter-service URLs (`ATLAS_INFERENCE_URL`,
-`ATLAS_V3_URL`) use the port-fallback chain described above. This table lists only vars unique to the
+The inter-service URL `ATLAS_INFERENCE_URL` uses the port-fallback chain described above. This table lists only vars unique to the
 CLI. TUI-only variables (`ATLAS_TUI_LOG`, `ATLAS_TUI_MOUSE`,
 `ATLAS_TUI_STARTUP_NOTE`) are documented in [CLI.md](../reference/CLI.md)'s environment
 table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in

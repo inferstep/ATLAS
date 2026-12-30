@@ -164,7 +164,7 @@ def test_main_skips_an_integration_test_file_and_passes_without_running_python_t
 
 
 def test_changed_go_test_files_give_a_run_pattern(verify):
-    pattern = verify.changed_go_tests(["services/proxy/internal/endpoint/candidates_test.go", "services/proxy/internal/endpoint/chat.go", "clients/tui/chat_test.go"])
+    pattern = verify.changed_go_tests(["services/proxy/internal/endpoint/chat_test.go", "services/proxy/internal/endpoint/chat.go", "clients/tui/chat_test.go"])
     assert pattern.startswith("^(Test")
     assert pattern.endswith(")$")
     assert verify.changed_go_tests(["services/proxy/internal/endpoint/chat.go"]) == ""

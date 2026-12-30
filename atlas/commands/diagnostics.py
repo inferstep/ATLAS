@@ -56,7 +56,6 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
     services = {
         "proxy": compose_config.service_url("proxy"),
         "llama": compose_config.service_url("llama"),
-        "v3": compose_config.service_url("v3"),
     }
     out: Dict[str, object] = {}
     for name, base in services.items():

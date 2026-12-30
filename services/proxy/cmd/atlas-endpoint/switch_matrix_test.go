@@ -19,7 +19,6 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
-	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
 // matrixCase is one client request and the stream that the fake engine answers.
@@ -29,7 +28,7 @@ type matrixCase struct {
 	reply   string
 }
 
-// sentRequest is one request that the endpoint sent to the model, to the slots of the engine or to the V3 service.
+// sentRequest is one request that the endpoint sent to the model or to the slots of the engine.
 type sentRequest struct{ to, caseName, body string }
 
 // TestSwitchMatrix replays the cases with each switch of the endpoint off and on, one switch at a time.
@@ -54,26 +53,17 @@ func TestSwitchMatrix(t *testing.T) {
 // checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
 func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 	t.Helper()
-	switch name {
-	case "SaveEngineRequests":
+	if name == "SaveEngineRequests" {
 		return // A debug switch: it writes only to the session folder and changes no request.
-	case "EvidenceChain":
-		toService := func(request sentRequest) bool { return request.to == "V3 service" }
-		codeWrite := func(request sentRequest) bool {
-			return toService(request) && request.caseName == "code write after a failed test"
-		}
-		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
-			t.Error("the V3 service must get the code write with EvidenceChain on, and no request with EvidenceChain off")
-		}
 	}
 	if slices.Equal(off, on) {
-		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
+		t.Errorf("no case shows the switch %s: the model gets the same requests in both positions. "+
 			"Fix: add a case to mechanismCases that makes %s act.", name, name)
 	}
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
-// It gives the requests that the model, the slots of the engine and the V3 service received.
+// It gives the requests that the model and the slots of the engine received.
 func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []sentRequest {
 	var mu sync.Mutex
 	var current matrixCase
@@ -105,14 +95,8 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 		}
 	}))
 	defer engine.Close()
-	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		receive("V3 service", r)
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer service.Close()
 
 	handler := productHandler("", engine.URL, serviceToken, 2)
-	handler.V3URL, handler.V3Limits = service.URL, wire.V3Limits{ModelCalls: 40, Repairs: 2}
 	handler.ClientKey = func() string { return firstKey }
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.SavedStartFolder = t.TempDir()
@@ -135,7 +119,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 			continue
 		}
 		got, gotFinish := readReply(t, c.name, stream)
-		want, wantFinish := expectedReply(t, c, name, on)
+		want, wantFinish := readReply(t, c.name, c.reply)
 		if gotFinish != wantFinish || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: the client got another reply than the engine gave:\n%s\nwant\n%s", c.name, stream, c.reply)
 		}
@@ -162,16 +146,6 @@ func countingReply(t *testing.T, r *http.Request) string {
 		return `{"tokens":[0` + strings.Repeat(",0", 4095) + `]}`
 	}
 	return `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
-}
-
-// expectedReply gives the reply of the engine. With EvidenceChain on, the final reply after a file change also has the completion note.
-func expectedReply(t *testing.T, c matrixCase, name string, on bool) (openai.AssistantReply, string) {
-	t.Helper()
-	message, finish := readReply(t, c.name, c.reply)
-	if name == "EvidenceChain" && on && c.name == "file change" {
-		*message.Content += "\n\nATLAS note: changed files: notes.md. No test command was recognized after the last change."
-	}
-	return message, finish
 }
 
 // readReply gives the message and the finish reason of a stream. A stream with no finish reason fails the test.
@@ -226,23 +200,6 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "user", "content": profiles.Compaction.ClientRows[0]})
 	cutReply := encode(t, request)
 
-	// The last message is the result of a write, so the turn has an applied file change.
-	request["messages"] = append(slices.Clone(start),
-		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
-			`"function":{"name":"write","arguments":"{\"path\":\"notes.md\",\"content\":\"One line.\"}"}}]}`),
-		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: notes.md"})
-	fileChange := encode(t, request)
-
-	// The client wrote total.py and then ran a test that failed, so the next write of total.py starts a repair.
-	request["messages"] = append(slices.Clone(start),
-		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
-			`"function":{"name":"write","arguments":"{\"path\":\"total.py\",\"content\":\"print(14)\"}"}}]}`),
-		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: total.py"},
-		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_2","type":"function",`+
-			`"function":{"name":"shell","arguments":"{\"command\":\"pytest\"}"}}]}`),
-		map[string]string{"role": "tool", "tool_call_id": "call_2", "content": "1 failed\n\nExit code: 1"})
-	failedTest := encode(t, request)
-
 	// The client read the complete file, so the endpoint knows its text. The reply edits a text that is not in it.
 	request["messages"] = append(slices.Clone(start),
 		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
@@ -269,9 +226,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 	return []matrixCase{
 		{"old tool results", longTask, answer},
 		{"cut reply", cutReply, answer},
-		{"file change", fileChange, answer},
 		{"code write", newTask, codeWrite},
-		{"code write after a failed test", failedTest, codeWrite},
 		{"write against a rule", forbiddenWrite, codeWrite},
 		{"function of another file", functionWritten, codeWrite},
 		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
