@@ -266,8 +266,8 @@ Inputs:
 
 The cost comes from the exact hours, not from the rounded hours of the table.
 
-The plan estimates 40 GPU hours for one public set of about 40 tasks (Part 7, section 7.8). Our main set alone needs 50.0 hours, because a run takes 12.5 minutes.
-The probe and the two sets need about 2.1 times the estimate of the plan. If the time is not available, leave out the second set first. The main set with its probe then needs 58.3 hours and 12.75 dollars.
+The main set alone needs 50.0 hours, because a run takes 12.5 minutes.
+If the time is not available, leave out the second set first. The main set with its probe then needs 58.3 hours and 12.75 dollars.
 
 Other cases:
 
