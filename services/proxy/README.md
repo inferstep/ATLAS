@@ -31,7 +31,7 @@ The endpoint reads these settings from the environment:
 | ATLAS_SAVED_START_FOLDER | empty | The folder with the saved starts. It must be the slot folder of the engine (`--slot-save-path`). Docker Compose sets it to `/run/atlas-slots`. With no folder, there is no saved start. |
 | ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. The final reply of a turn with a file change ends with a one-line [completion note](../../docs/reports/4.0/evidence-chain.md#the-end-of-the-work) for the user: the changed files, and what the client showed about the last test command. The model does not get this note. Its [measured round](../../docs/reports/4.0/integrated-round-evidence-chain.md#results) gave No difference, so it stays off. |
 | ATLAS_CONTEXT_METHOD | off | A research setting, not for daily use: `off`, `layer1` or `full`. It turns on the parts that shorten the old part of a long session. `layer1` turns on the switches `CompiledPrompt` and `SessionScope`. `full` also turns on `SessionRank` and `SessionRecall`. The text below the table describes each switch. Another value stops the start. With `layer1` or `full`, the endpoint does not start together with `ATLAS_EVIDENCE_CHAIN=true`. The round of `layer1` against the product default gave No difference, so the setting stays off ([result](../../docs/reports/4.0/integrated-round-context-method-results.md)). `full` did not run in the round. |
-| ATLAS_SWITCHES_ON | empty | A research setting, not for daily use: a comma-separated list of switches to turn on for a test. The default is empty, so the setting turns on no switch. The three names are `PlanElement`, `MaskingTuned` and `ShortToolView`. The text below the table describes each switch. Spaces around a name are allowed. An unknown or empty name stops the start. `PlanElement` needs `ATLAS_CONTEXT_METHOD` with `layer1` or `full`: with `off`, the endpoint does not start. |
+| ATLAS_SWITCHES_ON | empty | A research setting, not for daily use: a comma-separated list of switches to turn on for a test. The default is empty, so the setting turns on no switch. The only name is `PlanElement`. The text below the table describes this switch. Spaces around a name are allowed. An unknown or empty name stops the start. `PlanElement` needs `ATLAS_CONTEXT_METHOD` with `layer1` or `full`: with `off`, the endpoint does not start. |
 | ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three V3 settings below only when `ATLAS_EVIDENCE_CHAIN` is on. A wrong value of a setting that it reads stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
@@ -72,14 +72,9 @@ When the read of the slot size or the count fails, the endpoint sends the reques
 and logs `level_down`. The paired replay showed no harm from masking, not better replies
 ([results](../../docs/reports/4.0/product-masking-replay-results.md)).
 
-The switch `MaskingTuned` is off (`false`). The research setting `ATLAS_SWITCHES_ON` turns it on for a test. With it on, masking keeps the results of the newest steps in full.
-A step is one assistant message with tool calls and all its results. The member `mask_kept_steps` of the client profile gives the number of steps.
-When these steps do not fit the engine slot, or the profile does not know the client, the rule of the 3 newest results applies
-([registration of its replay](../../docs/reports/4.0/tuned-masking-replay.md)).
-The log line with `stage=mask` gives the number of steps that this rule kept in `kept_steps`. It is 0 when the rule did not apply.
-
 The switch `CompiledPrompt` is off. The research setting `ATLAS_CONTEXT_METHOD` turns it on with `layer1` or `full`. With it on, the endpoint can replace the old part of a long session
 with one message that it makes from the [ledger](../../docs/reports/4.0/ledger.md). The 5 to 9 newest steps stay in full.
+A step is one assistant message with tool calls and all its results. The member `mask_kept_steps` of the client profile gives the smallest number of steps.
 The message stays the same for up to 5 steps, so that the engine can use its text again. A new user message always starts a new one.
 This happens only for a request of a known client with tools and at least 16,384 tokens. The new request has at most 16,384 tokens.
 In each other case the engine gets the masked request, byte for byte. The switch needs `Masking`.
@@ -115,12 +110,6 @@ When the client sends such pairs at the end of the messages, the endpoint append
 So the model sees the reasoning of a reply that stopped at its output limit.
 When the request with the added text does not fit the mask budget after masking, the endpoint drops the added text.
 The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
-
-The switch `ShortToolView` is off. The research setting `ATLAS_SWITCHES_ON` turns it on for a test. When it is on, the endpoint replaces the known description
-texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
-The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.
-A paired replay of 600 pairs found [no harm](../../docs/reports/4.0/short-tool-view-replay-results.md): the invalid first replies were 27 with the switch off and 27 with it on.
-It does not show better replies, and the switch stays off.
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.

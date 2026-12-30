@@ -69,7 +69,7 @@ work separately.
 | [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Accepted |
 | [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Accepted |
 | [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Accepted |
-| [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Accepted |
+| [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Accepted, revised 2026-12 |
 | [0022](0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | Accepted |
 | [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Accepted |
 | [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted, revised 2026-12, narrowed by 0027 |

@@ -82,19 +82,20 @@ func TestContextMethodPositions(t *testing.T) {
 	}
 }
 
-// TestSwitchesOnPositions starts the endpoint program with no name, one name and all names in ATLAS_SWITCHES_ON.
+// TestSwitchesOnPositions starts the endpoint program with no name and with PlanElement in ATLAS_SWITCHES_ON.
 func TestSwitchesOnPositions(t *testing.T) {
 	cases := recordedCases(t)
 	unset := engineRequests(t, cases)
 	if empty := engineRequests(t, cases, "ATLAS_SWITCHES_ON="); !slices.Equal(empty, unset) {
 		t.Error("an empty setting: the engine got other requests than with no setting")
 	}
-	if short := engineRequests(t, cases, "ATLAS_SWITCHES_ON=ShortToolView"); slices.Equal(short, unset) {
-		t.Error("ShortToolView: the engine got the same requests as with no setting")
-	}
 
-	// engineRequests checks that each request gets a complete stream.
-	engineRequests(t, cases, "ATLAS_SWITCHES_ON="+strings.Join(waitingSwitches, ","), "ATLAS_CONTEXT_METHOD=full")
+	// PlanElement acts only on a compiled prompt, so it needs the context method and a long session.
+	cases = append(cases, mechanismCases(t)...)
+	full := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full")
+	if plan := engineRequests(t, cases, "ATLAS_CONTEXT_METHOD=full", "ATLAS_SWITCHES_ON=PlanElement"); slices.Equal(plan, full) {
+		t.Error("PlanElement: the engine got the same requests as without it")
+	}
 }
 
 // engineRequests starts the endpoint program with the settings and sends it the cases. Each case must get a complete stream.

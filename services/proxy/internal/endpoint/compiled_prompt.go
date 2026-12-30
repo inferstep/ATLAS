@@ -26,7 +26,7 @@ const (
 	regionCounts = 24   // The largest number of token counts for one choice of the regions. A recall makes a second choice.
 )
 
-// unmaskedRequest is the request before masking. It has the short tool view, the cut reasoning and the work state block,
+// unmaskedRequest is the request before masking. It has the cut reasoning and the work state block,
 // also when masking left one of them out for its budget.
 type unmaskedRequest struct {
 	body   []byte
@@ -105,6 +105,22 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 		return h.withPlan(ctx, id, fields, compiled)
 	}
 	return compiled.body
+}
+
+// resultsBeforeSteps gives the tool results that are older than the newest steps.
+// A step is one assistant message with tool calls and all its results.
+func resultsBeforeSteps(messages []openai.Message, results []int, steps int) []int {
+	older := results
+	for ; steps > 0 && len(older) > 0; steps-- {
+		call := older[len(older)-1]
+		for call >= 0 && len(messages[call].ToolCalls) == 0 {
+			call--
+		}
+		for len(older) > 0 && older[len(older)-1] > call {
+			older = older[:len(older)-1]
+		}
+	}
+	return older
 }
 
 // keptFrom gives the index of the first message of the newest steps, or 0 when no step is older than them.
