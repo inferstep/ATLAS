@@ -192,3 +192,111 @@ The forecast is 2.49 GPU hours. It uses the calibration blocks that hold only se
 - The new session scripts differ from the candidates in many properties at the same time, and also in subject and author. So the result names no cause.
 - 8 runs separate a very low rate from a useful rate. They do not measure the rate.
 - The trial has no ATLAS arm, so no part of the [pipeline inventory](pipeline-inventory.md) is on. It does not say what ATLAS adds on these tasks.
+
+## Result of the trial
+
+Added on 2026-12-31, after the last run. The registration is commit `e3468732` (2026-12-31, 05:33:04 UTC). The first scored run started at 11:06:59 UTC. No registered rule changed after it.
+
+**The bare arm delivered 0 of the 8 runs.** All 8 runs are done, so the registered rule applies.
+
+| Measure | 8 new session scripts |
+| --- | ---: |
+| Runs | 8 |
+| Delivered | 0 |
+| Unverified | 1 |
+| Stopped at the token limit | 5 |
+| Stopped at the call limit | 0 |
+| Ended by the client | 3 |
+| Runs in which the client ended with an error | 1 |
+| Finished message 1 | 5 |
+| Generated tokens in message 1, minimum / median / maximum | 4,575 / 15,807 / 25,000 |
+| Shortened conversation before the first change of a file | 2 |
+| Obligations met | 15 of 47 |
+| Prompt tokens | 2,838,622 |
+| Generated tokens | 174,685 |
+| Model calls | 269 |
+| GPU seconds | 4,152 |
+| GPU hours | 1.15 |
+| Wall-clock hours of the runs | 1.32 |
+| Delivered runs for each GPU hour | 0 |
+| GPU seconds for each 1,000 generated tokens | 23.8 |
+
+| Messages of the session script | Runs | Delivered | Messages sent in each run |
+| ---: | ---: | ---: | --- |
+| 3 | 3 | 0 | 1, 1, 3 |
+| 4 | 3 | 0 | 1, 3, 4 |
+| 5 | 2 | 0 | 2, 5 |
+
+- **Three runs got all of their messages.** Two of them ended before a limit, and each missed one obligation. The third stopped at the token limit in its last message.
+- **The unverified run.** The client ended with an error in message 1. By the registered rule, this run is done, not delivered and not repeated.
+- **Second grades.** The last run of each of the two blocks with runs needed one, because the record of the disk writes ended before the end of the run.
+  Both second grades are valid, and they changed no result.
+- **Disk writes.** The largest value in the records of the blocks is 21,908 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 8 rows gives the same delivered runs.
+- **GPU time.** The trial used 1.64 hours of the cap of 3.5, with the smoke run. No booking cut a run, and no run was repeated.
+- **A block with no run.** The first block stopped after 35 seconds, because the folder for the rows was open to other users and the harness refused it.
+  No run started. The access was corrected, and the 35 seconds count for the cap. After this, the block script got a change that permits a new block when the cause of a fault is written down.
+
+**The control of the harness.** The start of the trial waited for a [separate control](confirmation-split-harness-control.md) of the harness commit and the machine.
+Its bare arm delivered 10 of 12 medium development tasks. So the harness commit and the machine are not the main cause of a low delivery there. That control has no session script.
+
+**Parts of ATLAS.** The bare arm has no part of ATLAS. So no part was on, each built part was off, and the other parts are not built.
+[The pipeline inventory](pipeline-inventory.md) describes each part. This result makes no statement about ATLAS as a whole.
+
+## Decision
+
+The second line of the registered rule applies: **the change is not enough. The work stops, and the 25 session candidates stay as they are.**
+The other 17 session scripts are not written, and the goal of this part is not reached. The 8 new session scripts stay on their private branch. They are not in a frozen selection.
+
+The next table puts the new session scripts beside the stored runs. The three columns have different tasks and seeds, so it is a description and no test.
+
+| Measure | Session candidates | New session scripts | Development session scripts |
+| --- | ---: | ---: | ---: |
+| Runs | 50 | 8 | 84 |
+| Delivered | 0 | 0 | 38 (45 %) |
+| Finished message 1 | 4 (8 %) | 5 (62 %) | 79 (94 %) |
+| Generated tokens in message 1, median | 25,000 | 15,807 | 6,516.5 |
+| Shortened conversation before the first change | 42 (84 %) | 2 (25 %) | 8 (10 %) |
+| Obligations met | 19 of 392 (5 %) | 15 of 47 (32 %) | 376 of 462 (81 %) |
+
+What the result shows, and what it does not show:
+
+- **Shown.** For these 8 tasks, properties inside the ranges did not give enough delivered runs. So the ranges alone do not describe a session script that the bare arm can deliver.
+- **Uncertain.** With 0 of 8, the 95 % interval of the delivery rate goes up to 37 % (exact binomial). A true rate of 25 % gives 0 or 1 delivered run with a chance of 37 %.
+  So the trial does not prove that the rate of the new session scripts is below the target of 20 % to 60 %.
+- **Observed.** More of the new runs went past message 1, and they met a larger part of the obligations than the candidate runs. The trial does not show which difference between the tasks causes this.
+- **Not controlled.** The new session scripts are in three languages, and all development session scripts are Python. The subjects and the authors differ too.
+- **No established cause.** The trial does not show why the runs fail. It does not show that the model cannot do these tasks.
+
+**What comes next.** The registration permits no second trial and no more tasks. This page proposes no other form of the session scripts.
+The target of 20 % to 60 % is a target of the whole main set and not of each group. The plan gives the session scripts as a described subgroup that supports no claim of its own (Part 7, section 7.5).
+The work on the confirmation split stays open in [#1103](https://github.com/inferstep/ATLAS/issues/1103).
+
+### Shared lists
+
+**After this stop, the shared lists need no change for the session scripts.** The work item that joins the changed groups uses the 25 session candidates of the tag `confirmation-candidates-v1`.
+
+The 8 new session scripts are in no shared list. If a later decision uses them, that work item must do these steps:
+
+1. Decide which session candidates they replace, so that the number of tasks and the mix of languages and messages stay correct.
+2. Add the hashes of their files to `suite.json` with the shared build program, and remove the entries of the replaced candidates.
+3. Add the ranges of this page to the author guide, and count again the limit for early facts that give a start date.
+4. Name the new tasks and their controls in the [report of the split](../confirmation-split.md).
+5. Set a new tag, and calibrate the new tasks. The runs of this trial are no calibration runs.
+
+## Private records
+
+The private branch is `confirmation-session-v2`, at commit `dcd7c596572e4e2dceda7b6b16fec2e2bf9ff6fe`. It starts at commit `6acc056603526a703cfa5bf27f377375c0427d60`, the commit of the tag `confirmation-candidates-v1`.
+It adds the 8 session scripts, their extra controls and one record with counts. It changes no other file.
+A second, separately written program counted the properties of the 8 session scripts. Its output is equal to that of the first program.
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (2,366 files) | `67e79d1def7d7fc383ba6f63465e8da37ba06883edcab31b5fe1d3ff78414d10` |
+| The 8 rows of the trial | `8eb4b58b7cef1a6f658fa123156ce51fb859e4b3317043aa180d0e9e66c168e2` |
+| Second grades (2) | `bc21adc1c03face40a89a4187c835c5881bef433175e6bc78433ad4dbdb98c6a` |
+| Counts of the trial | `3aa9021fef82df4476a24478c899d264c5a15ad1d97b1b69baeb7febcd97cf4e` |
+
+No candidate, control, tag or stored row of an earlier round changed.
