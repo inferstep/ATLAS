@@ -223,3 +223,124 @@ The forecast is 2.27 GPU hours. It uses the calibration blocks that hold only me
 - 12 runs separate a very low rate from a useful rate. They do not measure the rate.
 - The new tasks have new authors and subjects. A difference from the candidates can also come from them.
 - Long tasks, session scripts, other limits and the ATLAS arms are not in the trial.
+
+## Result of the trial
+
+Added on 2026-12-31, after the last run. The registration is commit `b368b41d` (2026-12-31, 05:26:02 UTC). The first scored run started at 05:27:25 UTC. No registered rule changed after it.
+
+**The bare arm delivered 1 of the 12 runs.** All 12 runs are done, and none is unverified.
+
+| Measure | 12 new tasks |
+| --- | ---: |
+| Runs | 12 |
+| Delivered | 1 |
+| Unverified | 0 |
+| Stopped at the token limit | 8 |
+| Stopped at the call limit | 0 |
+| Ended by the client | 4 |
+| Runs in which the client ended with an error | 0 |
+| Obligations met | 7 of 24 |
+| Runs in which the client shortened the conversation before the first change | 5 |
+| Runs with no change of a file | 2 |
+| Generated tokens at the first change, median | 7,567.5 |
+| File reads, median | 8 |
+| Repeated reads, median | 3 |
+| Prompt tokens | 2,109,023 |
+| Generated tokens | 173,840 |
+| Model calls | 223 |
+| GPU seconds | 4,151 |
+| GPU hours | 1.15 |
+| Wall-clock hours of the runs | 1.35 |
+| Delivered runs for each GPU hour | 0.87 |
+| GPU seconds for each 1,000 generated tokens | 23.9 |
+
+The median of the first change uses only the 10 runs with a change.
+
+| Language | Delivered |
+| --- | ---: |
+| Python | 1 of 4 |
+| Go | 0 of 4 |
+| Node | 0 of 4 |
+
+The table of the languages is a description only. Four runs for each language are too few for a comparison.
+
+- **All 7 obligations were met in the 4 runs that ended before a limit.** One of these runs is delivered. Each of the other 3 missed one obligation.
+  The 8 runs that stopped at the token limit met no obligation.
+- **Second grade.** One run needed a second grade, because the record of the disk writes ended 9 seconds before the end of the run. The second grade is valid, and it did not change the result.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 12 rows gives the same delivered runs.
+- **Controls after the trial.** The private audit, with its hang check, ran again on the committed tasks after the last run. It passed for 12 of 12 tasks.
+- **GPU time.** The trial used one block of 4,969 seconds. With the smoke run, this is 1.45 hours of the cap of 3.5. No booking cut a run, and no run was repeated.
+- **Disk writes.** The largest value in the record of the block is 14,820 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+
+**Parts of ATLAS.** The bare arm has no part of ATLAS. So no part was on, each built part was off, and the other parts are not built.
+[The pipeline inventory](pipeline-inventory.md) describes each part. This result makes no statement about ATLAS as a whole.
+
+## Decision
+
+The first line of the registered rule applies: **the new form is not enough.** No more tasks are written with these ranges, and the goal of this part is not reached.
+The 12 tasks stay on their private branch. They are not in a frozen selection.
+
+The next table puts the new tasks beside the stored runs of the [comparison](#comparison-of-the-stored-medium-runs). The three columns have different tasks and seeds, so it is a description and no test.
+
+| Measure | Candidates | New tasks | Development tasks |
+| --- | ---: | ---: | ---: |
+| Runs | 120 | 12 | 99 |
+| Delivered | 1 (0.8 %) | 1 (8 %) | 72 (73 %) |
+| Obligations met | 12 of 234 (5 %) | 7 of 24 (29 %) | 219 of 268 (82 %) |
+| Conversation shortened before the first change | 82 (68 %) | 5 (42 %) | 2 (2 %) |
+| Runs with no change of a file | 18 (15 %) | 2 (17 %) | 0 |
+| Generated tokens at the first change, median | 5,892 | 7,567.5 | 2,650 |
+
+What the result shows, and what it does not show:
+
+- **Shown.** For these 12 tasks, counts inside the ranges of the development tasks did not give enough delivered runs. So the ranges alone do not describe an easy task.
+- **Uncertain.** With 1 of 12, the 95 % interval of the delivery rate is 0.2 % to 38 % (exact binomial). A rate of 25 % gives 2 or fewer delivered runs with a chance of 39 %.
+  So the trial does not prove that the rate of this form is below the target of 20 % to 60 %.
+- **Observed.** The first change of a file came late, and 8 of the 12 runs used all their tokens. In 5 of these 8 runs the first change came after 8,000 generated tokens, and 2 of them made no change.
+  The largest prompt of each run was between 10,490 and 30,411 tokens.
+- **Observed.** The new tasks are in the upper part of the range for code and documents. Their median is 5,702.5 characters, and the median of the development tasks is 3,856.
+- **Not controlled: the harness and the machine.** The 99 development runs used a newer harness commit, `c4504a69`, on a rented machine. All candidate runs and this trial used `d3a20484` on the card of the development server.
+  So the tasks and the set-up changed together. At `d3a20484`, one medium development task has stored runs: 5 runs with one seed, of which 3 passed and 2 ended with an error of the client.
+  The difference between the two commits shows no change of the request body, the limits or the grading for the bare arm. That is a reading of the code and not a measurement.
+- **Hypotheses.** The set-up, the language, the kind of the rules in the documents and the hidden checks can each have a part. No controlled comparison separates them.
+- **No established cause.** The trial does not show why the runs fail. It does not show that the model cannot do these tasks.
+
+### The new Python tasks beside the development tasks
+
+All 21 medium development tasks are in Python. This description compares them with the 4 new Python tasks only. It was made after the result.
+
+| Measure | New Python tasks | Development tasks |
+| --- | ---: | ---: |
+| Runs | 4 | 99 |
+| Delivered | 1 | 72 |
+| Obligations met | 3 of 8 | 219 of 268 |
+| Stopped at the token limit | 2 | 18 |
+| Conversation shortened before the first change | 2 | 2 |
+| Generated tokens at the first change, median | 9,249.5 | 2,650 |
+
+So the language alone does not explain the difference in this small sample.
+
+**What a development task gives the model, and a new task does not.** The author agents got no development task, so these differences were not planned.
+
+- 13 of the 21 development tasks have starting tests that the model can run. None of the 12 new tasks has one.
+- The other 8 development tasks have only data files, with no starting program and no document. The request holds the complete rule. In each new task, the rules are in a document, and the model must correct or extend a program.
+- The two kinds of development tasks have almost the same delivery: 42 of 59 runs with starting tests, and 30 of 40 runs with only data. So the starting tests alone do not explain the difference either.
+
+### What comes next
+
+The other 48 medium tasks do not start with these ranges. The medium group of the confirmation split stays open in [#1103](https://github.com/inferstep/ATLAS/issues/1103).
+A control must come first: medium development tasks on the harness commit and the card of this trial. The registration of this trial permits no more seeds, so the control is separate work.
+This page proposes no other form of tasks before that control has its result.
+
+## Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (631 files) | `acec2ea854b5a501affe1f328699b8c486adeb7625e5c889d8abb72ca5168f60` |
+| The 12 rows of the trial | `d7d65bfa54fd73cfcc6a9717830fd24fcf865d4023e89bdbfd702c1b16e16c91` |
+| Second grades (1) | `d4401e5d1bd30aa248320f9fa300671f67e2ba2093694989dd1117d0bf69e0c7` |
+| Counts of the trial | `4862ab1dab84dbb6d288f8f5d53263ab235b4c0668383cc99d5f15836365da52` |
+
+No candidate, control, tag or stored row of an earlier round changed.
