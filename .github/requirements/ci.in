@@ -25,7 +25,7 @@ setuptools
 # Dependabot moves both in one pull request and makes ci.txt again.
 # From services/sandbox/requirements-runtime.txt: the sandbox service, which the
 # tests under tests/infrastructure start.
-fastapi==0.168.4
+fastapi==0.170.1
 defusedxml==0.7.1
 pydantic==2.14.4
 uvicorn==0.58.0
