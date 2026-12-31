@@ -132,6 +132,7 @@ python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT --tasks NAME,NAME --ke
 - `controls/pass` holds the files that the official solution added or changed. The benchmark supplies no wrong
   solution, so `controls/fail` is only one extra file with a placeholder text.
 - A second start with the same `OUT` continues after the last finished task. It repeats a check only if the check stopped with an error.
+  For a task whose check cannot get a result, write the status `no result` and a `cause` into `OUT/record/TASK/result.json`. The command then goes on without the task.
 - The command removes the images of a task after its check, so `driver.py check` and `phase0.py` cannot start that suite.
   For a run, name the tasks with `--tasks` and use `--keep-images`. An image that Docker had before the start always stays.
 - `OUT/record` holds the logs. They have text of the benchmark, so keep `OUT` out of the repository.

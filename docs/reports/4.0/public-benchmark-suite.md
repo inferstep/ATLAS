@@ -195,6 +195,36 @@ Note of 2026-12-30: step 3 also applies to Aider Polyglot, before any model run.
 
 The next exercise of the same language in the hash order takes the place of a removed exercise. Thus each language keeps the number in the table.
 
+## The Terminal-Bench 2.1 set
+
+`scripts/eval/terminal_bench_suite.py` applies the rule. It takes the tasks from commit `12b7565679ce5006230b820666353673a133db93`.
+[The README of the harness](../../../scripts/eval/README.md#the-tasks-of-terminal-bench-21) gives the commands.
+[The data file](data/terminal-bench-2.1-selection.json) gives the result for each of the 89 tasks, and the digest of the official image for each checked task.
+The set has these 40 tasks, in the hash order:
+
+log-summary-date-ranges, query-optimize, cancel-async-tasks, sanitize-git-repo, large-scale-text-editing, regex-chess, model-extraction-relu-logits, distribution-search, llm-inference-batching-scheduler, make-mips-interpreter, vulnerable-secret, db-wal-recovery, portfolio-optimization, feal-linear-cryptanalysis, custom-memory-heap-crash, write-compressor, video-processing, pytorch-model-recovery, polyglot-rust-c, winning-avg-corewars, cobol-modernization, dna-assembly, circuit-fibsqrt, tune-mjcf, multi-source-data-merger, fix-code-vulnerability, polyglot-c-py, schemelike-metacircular-eval, sqlite-db-truncate, git-leak-recovery, feal-differential-cryptanalysis, extract-moves-from-video, sparql-university, regex-log, openssl-selfsigned-cert, constraints-scheduling, break-filter-js-from-html, prove-plus-comm, modernize-scientific-stack, dna-insert.
+
+| Result | Tasks |
+| --- | ---: |
+| Selected | 40 |
+| Removed by the machine limits | 11 |
+| Removed by the reference check, cause `network` | 23 |
+| Removed by the reference check, cause `user` | 1 |
+| Removed by the reference check, cause `other` | 5 |
+| No result, because the check could not end | 2 |
+| Not reached, because 40 tasks passed before | 7 |
+| **All** | **89** |
+
+- **Reference check.** The grader passes the work folder of the official solution and fails the untouched one. The solution and the grader run with no network. The check uses no model.
+- **User ID.** The check runs with the user ID of the caller, as a session does. No session has a root user. Thus the check can remove a task that the official conditions keep.
+- **Cause `network`.** The official solution or the official tests download data or packages, and they do not work without them.
+- **Cause `user`.** The official solution passes only as the root user: fix-git.
+- **Cause `other`.** The tests of path-tracing, path-tracing-reverse and headless-terminal need the root user. The solutions of mailman and git-multibranch change folders of the system, and only the work folder stays after a session.
+- **No result: qemu-startup.** Its official test script installs a package from the security archive of Debian 11. On 2026-12-31, the package index named a file that the server did not have. The fault is outside the task and the adapter, so a later check can give a different result.
+- **No result: mteb-retrieve.** Our server had not enough disk space for the packages of its tests, and its disk guard stopped the check. From this one stopped try, we estimate that the check needs about 19 GiB for a short time. This does not show that the task is unusable.
+- **Effect of our server on the set.** Both tasks come before the 40th passed task in the hash order. If mteb-retrieve passes a check on a larger disk, the rule selects it, and dna-insert is not in the set. Thus not only the rule decided the set, but also our disk. If qemu-startup passes a later check, it also takes a place. We recorded the two reasons by hand, so that the command does not repeat these checks.
+- **Not reached.** The 40th passed task comes before these tasks in the hash order. We checked some of them, because the checks did not run in this order. Their results have no part in the set.
+
 ## The Aider Polyglot set
 
 `scripts/eval/aider_polyglot_suite.py` applies the rule. It takes the exercises from commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`.
@@ -349,6 +379,8 @@ A median is not a mean, so the real total can be higher.
 ## Work that follows
 
 Note of 2026-12-30: the three changes of the test harness are done. [The Aider Polyglot set](#the-aider-polyglot-set) has its adapter and its smoke test.
+
+Note of 2026-12-31: [the Terminal-Bench 2.1 set](#the-terminal-bench-21-set) has its adapter. Its smoke test with the model follows.
 
 When this page was written, the benchmarks did not run with our client. Three changes of the test harness came first:
 
