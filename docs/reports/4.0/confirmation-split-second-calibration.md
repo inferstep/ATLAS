@@ -182,6 +182,20 @@ The scripts are private, because they stay beside the sealed tasks.
 **Smoke check.** Before this registration, one booking ran three development tasks with seed 99: one short task, one medium task and one long task of the private tag `phase0-development-split-v4`.
 It used the registered scripts and settings. The three runs ended without an error of the engine or the harness. The booking used 924 seconds. These runs have no score here, because the check only shows that the settings work.
 
+## Addition of 2026-12-31: the tag of the pool and the medium tasks
+
+This addition is older than the first medium run. The first long block was running when it was written. No rule and no limit changed.
+The [work on the medium tasks](confirmation-split-medium-form.md) is finished, and its result is on the branch `dev`. The medium tasks are the same as at the registration, so the controls and the comparison of the subjects above stay valid.
+
+| Item | Value |
+| --- | --- |
+| Private tag | `confirmation-candidates-v2`, annotated |
+| Commit of the tag | `1ccc6540a4a82c9df072fd6e466614b7a72fc4fe` |
+| SHA-256 of the `suite.json` of the tag, with 200 candidates | `283cd7e90263c31b037360872cf7aa68feb3681cf6017951762f13e0d581dd4d` |
+| SHA-256 of the private `suite.json` of the 60 medium tasks | `16ed943fb3f0f3c68a2cead3a2516522a7240cae7bd81ee55d1cafdb0e3399d7` |
+
+A script compared an export of the pushed tag with the task files on the server. All 60 long tasks (2,619 files) and all 60 medium tasks (1,345 files) are equal.
+
 ## Forecast
 
 | Quantity of the 320 runs of the main set | Value |
