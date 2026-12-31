@@ -174,3 +174,90 @@ The forecast for step 1 is 1.57 hours. It uses the block of the first trial, 414
 - Each language has only 2 tasks in each step.
 - The author of the examples knew the hidden checks. An example of another author can help more or less.
 - Long tasks, session scripts, other limits and the ATLAS arms are not in the experiment.
+
+## Result of step 1
+
+Added on 2026-12-31, after the last run. The registration is commit `e2d0d6cf` (2026-12-31, 11:00:21 UTC). The first scored run started at 12:20:12 UTC. No registered rule changed after it.
+
+**The bare arm delivered 0 of 6 runs with change F and 0 of 6 runs with change T.** All 12 runs are done.
+
+The last column shows the stored runs of the same 6 original tasks. It is a description only, because the seed is different: 1609001 there and 1609002 here.
+
+| Measure | Change F | Change T | No change, stored runs |
+| --- | ---: | ---: | ---: |
+| Runs | 6 | 6 | 6 |
+| Delivered | 0 | 0 | 0 |
+| Unverified | 3 | 0 | 0 |
+| Obligations met | 5 of 13 | 2 of 13 | 3 of 13 |
+| Stopped at the token limit | 3 | 4 | 4 |
+| Stopped at the call limit | 0 | 1 | 0 |
+| Ended by the client with no error | 0 | 1 | 2 |
+| Ended by the client with an error | 3 | 0 | 0 |
+| Generated tokens at the first change, median | 5,803.5 | 9,072 | 6,912 |
+| Runs with no change of a file | 0 | 2 | 1 |
+| Runs with a command after a change of a file | 4 | 4 | 2 |
+| Runs that did the added sentence | 4 | 2 | Not applicable |
+| Prompt tokens | 875,822 | 2,459,787 | 1,227,329 |
+| Generated tokens | 68,607 | 89,415 | 86,345 |
+| Model calls | 98 | 214 | 125 |
+| GPU seconds | 1,638 | 2,452 | 2,115 |
+| Wall-clock hours of the runs | 0.54 | 0.83 | 0.69 |
+| Delivered runs for each GPU hour | 0 | 0 | 0 |
+| GPU seconds for each 1,000 generated tokens | 23.9 | 27.4 | 24.5 |
+
+The median of the first change uses only the runs with a change.
+
+### The three client errors
+
+The harness records a stop reason for each run. For one of the three runs it is the end of the client, and for two it is an unknown token usage.
+
+- **Cause of the errors.** In each of the three runs, the model read its complete saved result file back into the conversation. These tool results had 28,912 to 36,938 characters.
+  In two runs, the next request had 36,019 and 36,228 tokens. The engine refused it, because the context has 32,768 tokens. In the third run, the prompt had 32,089 tokens, and the reply was cut.
+- **No repeat.** The engine worked in all three runs. The registered rule counts such an end of the client as a result, so no run was repeated.
+- **Effect on the decision.** The final files of one of the three runs pass the hidden check, and the files of the other two fail it. With this run as delivered, change F has 1 of 6, and the decision is the same.
+- **Not known.** The page cannot tell whether the other two runs would have passed with more context.
+
+### Checks of the result
+
+- **Second grade.** One run with change F needed a second grade, because the record of the disk writes ended before the run. The second grade is valid, and it did not change the check.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 12 rows shows the same result: one row passes its check, and the client ended this run with an error.
+- **GPU time.** Step 1 used one block of 5,074 seconds. With the smoke run, this is 1.46 hours of the cap of 2 hours. No booking cut a run.
+- **Disk writes.** The largest value in the record of the block is 17,643 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+
+**Parts of ATLAS.** The bare arm has no part of ATLAS. So no part was on, each built part was off, and the other parts are not built.
+[The pipeline inventory](pipeline-inventory.md) describes each part. This result makes no statement about ATLAS as a whole.
+
+## Decision
+
+The first line of the rule for step 1 applies: **no change is confirmed.** The experiment stops, and step 2 does not run. The goal of this part is not reached.
+The medium tasks of the confirmation split are not written with change F or with change T. The copies stay private, and they are in no frozen selection.
+
+What the result shows, and what it does not show:
+
+- **Shown.** In these 6 tasks, neither single change gave the 2 delivered runs that the rule needs.
+- **Uncertain.** With 0 of 6, the 95 % interval of the delivery rate is 0 % to 46 % (exact binomial). So the result does not prove that a change has no effect.
+- **Observed.** With each change, 4 of 6 runs ran a command after a change of a file. In the stored runs without a change, 2 of 6 did this. These runs did not deliver more. The numbers are too small for a conclusion about the hypothesis.
+- **Observed.** Only 2 of the 6 runs with change T started the tests, although the request gave the command. So the result says little about runs that use the tests.
+- **Observed.** Of the 12 runs, 7 stopped at the token limit, and 1 stopped at the call limit.
+- **Side effect of change F.** A saved result file can be too large for the context when the model reads it back. A later task that asks for a result file needs a small file.
+- **No established cause.** The experiment does not show why the new tasks have a low delivery. It does not show that the model cannot do them.
+
+### What comes next
+
+One hypothesis is next, and no run for it started: **the demand that the program also works for other folders lowers the delivery.** Each new task has this demand, and the hidden check tests it with other data.
+A test of this hypothesis needs its own registration. The medium group of the confirmation split stays open in [#1103](https://github.com/inferstep/ATLAS/issues/1103).
+
+## Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (1,048 files) | `f1687d4d1ea0be437233b70844295363fb33451b70b4fbb7449787ab87f33cda` |
+| The 12 rows of step 1 | `7a4c9518695ca1a9901854d4f35482002231d34a3605a7e1de227bd95244f29a` |
+| Second grades (1) | `0a3b267e3b1ba9f1e77dcd95e3b77f2c0d3a0120e9887e85b6881378e886610b` |
+| Counts of step 1 | `37250a09fa7c9c2d5783fc2279c2c429a662648410754a0ed0fb2ee86f31e5eb` |
+| Counts before each client error | `5034d5fabaf6d3802216f83736b4addb09ebbfc69ed3222943d47d1394f01c6c` |
+| Origin of the large tool results | `2162e9045a67c08d398ae5147c24e464dfc13f35204e1e564eedd2affd6060fd` |
+
+No original task, private branch, tag or stored row of an earlier round changed.
