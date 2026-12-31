@@ -44,10 +44,17 @@ others. A reply that reports more generated tokens than the relay permitted
 stops the run too. The sender gets the refusal in place of each of these
 replies, so the client does no action of a reply that the relay could not count.
 
-The relay sends the reply headers of a request at once, and then a comment
-line every HEARTBEAT_S to a stream request, while the check runs, while the
-request waits for its turn and while the model works. A client stops waiting
-for a reply that sends nothing.
+One error reply does not stop the run: a context refusal. The engine sends it
+for a request that is too long for its context (is_context_refusal). It counts
+as one model call with no tokens, and the sender gets the error of the engine.
+
+The relay sends the reply headers of a stream request of the client at once, and
+then a comment line every HEARTBEAT_S, while the check runs, while the request
+waits for its turn and while the model works. A client stops waiting for a reply
+that sends nothing. The status is then 200 already, so a context refusal is an
+error event in the stream. Each other request gets its headers with the
+complete reply, so a context refusal keeps its status 400. The endpoint needs
+that: it recognizes an error of the engine by the status.
 
 A task can name its obligations and the message that brings each one. Then the
 grade of a request tests only the obligations of the messages sent so far. The
@@ -78,6 +85,7 @@ CALL_LIMIT, TOKEN_LIMIT = "call_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
 UNCOUNTED_REPLY = "uncounted_reply"  # arm B or C: the endpoint answered with no call at the engine door
 NOT_COUNTED = (USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE, UNCOUNTED_REPLY)
+CONTEXT_REFUSAL = "exceed_context_size_error"  # the error type of the engine for a request that is too long
 ENGINE_CALL = "engine_call"  # the kind of a request that came from the endpoint
 HEARTBEAT_S = 5    # between the comment lines that keep a stream reply open
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
@@ -216,19 +224,22 @@ class Relay:
         """Keep the reply of an admitted request, and count the tokens of a model
         call. Give False if the sender must not get the reply: the run stopped
         (a call passed the token limit, or the relay could not count), the run
-        ended before the reply, or it is an error reply."""
+        ended before the reply, or it is an error reply that is no context refusal."""
         usage, finish, tool_calls = read_reply(reply)
+        context_refused = is_context_refusal(status, reply)
+        answered = status == 200 or context_refused
         with self.state:
             if self.closed:  # close() marked the request "unfinished": no sender acts on a late reply
                 return False
+            record["context_refused"] = context_refused
             if "call" in record:
                 self.count(record, usage)
-            elif status == 200 and self.calls == record.get("calls_before"):
+            elif answered and self.calls == record.get("calls_before"):
                 record["uncounted"] = True  # the endpoint made its model calls at another address
                 self.stop = self.stop or UNCOUNTED_REPLY
             # The sender gets only a reply that the relay counted, of a run inside its token limit.
             # A refused call stops the run too, but what the endpoint made before it is inside the limits.
-            withheld = (status != 200 or self.budget_tokens > self.limit_tokens or self.stop in NOT_COUNTED
+            withheld = (not answered or self.budget_tokens > self.limit_tokens or self.stop in NOT_COUNTED
                         or bool(record.get("uncounted")))
             record.update(status=status, reply=reply, finish_reason=finish,
                           elapsed_s=round(elapsed_s, 3), withheld=withheld)
@@ -251,7 +262,10 @@ class Relay:
         """Add the tokens of a model call to the run. The task specification
         counts the total that the call reports. With `generated_only`, only the
         generated tokens count for the limit. The relay trusts a total only
-        if it is the sum of the two other counts of the same reply."""
+        if it is the sum of the two other counts of the same reply. A context refusal
+        reports no count: the engine generated nothing, so its counts are 0."""
+        if record["context_refused"]:
+            usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         prompt, generated, total = (whole_count(usage.get(name))
                                     for name in ("prompt_tokens", "completion_tokens", "total_tokens"))
         valid = None not in (prompt, generated, total) and total == prompt + generated
@@ -362,7 +376,7 @@ class Relay:
                 raise OSError("the run ended before the request")
             connection.request("POST", address.path, body, headers)
             answer = connection.getresponse()
-            # An error reply has no token count, so complete() stops the run.
+            # An error reply has no token count, so complete() stops the run if it is no context refusal.
             return answer.status, answer.read(), answer.getheader("X-Request-ID", "")
         finally:
             with self.state:
@@ -392,6 +406,18 @@ OPEN = urllib.request.build_opener(NoRedirect).open
 def whole_count(value):
     """A token count as it was sent, or None if it is no whole number from 0."""
     return value if type(value) is int and value >= 0 else None
+
+
+def is_context_refusal(status: int, reply: str) -> bool:
+    """True if the engine refused the request because it is too long for the context."""
+    if status != 400:
+        return False
+    try:
+        body = json.loads(reply)
+    except ValueError:
+        return False
+    error = body.get("error") if isinstance(body, dict) else None
+    return isinstance(error, dict) and error.get("type") == CONTEXT_REFUSAL
 
 
 def read_reply(reply: str) -> tuple:
@@ -477,43 +503,60 @@ class Handler(BaseHTTPRequestHandler):
         headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
         stream = bool(body.get("stream"))
         content_type, data = refusal_reply(stream)
-        self.start_reply(content_type)  # at once: the client waits a limited time for the headers
+        # At once, because the client waits a limited time for the headers. The endpoint has no such
+        # limit, and it needs the status of the complete reply.
+        early = stream and not self.server.from_endpoint
+        if early:
+            self.start_reply(content_type)
         record = relay.arrive(self.path, headers, body, self.server.from_endpoint)
         if "refused" in record:  # the run ended
-            self.to_client(data)
+            self.end_reply(content_type, data, early)
             return
         try:
-            self.kept_open(lambda: relay.observe(record), stream)
+            self.kept_open(lambda: relay.observe(record), early)
             while not relay.has_turn(record, HEARTBEAT_S):
-                self.keep_open(stream)
-            if relay.admit(record):
-                data = self.counted_reply(record, stream) or data
-            self.to_client(data)
+                self.keep_open(early)
+            reply = self.counted_reply(record, early) if relay.admit(record) else b""
+            if not reply:
+                self.end_reply(content_type, data, early)
+            elif not record.get("context_refused"):
+                self.end_reply(content_type, reply, early)
+            elif early:  # the status 200 is sent, so the client gets the error as an event
+                self.to_client(f"data: {json.dumps(json.loads(record['reply']))}\n\n".encode())
+            else:
+                self.start_reply(JSON_TYPE, 400)
+                self.to_client(reply)
         finally:
             relay.end_turn(record)
 
-    def counted_reply(self, record: dict, stream: bool) -> bytes:
+    def end_reply(self, content_type: str, data: bytes, early: bool) -> None:
+        """Send the body with the status 200. The headers go out now if they did not go out early."""
+        if not early:
+            self.start_reply(content_type)
+        self.to_client(data)
+
+    def counted_reply(self, record: dict, early: bool) -> bytes:
         """The reply of the upstream to an admitted request, or b"" if the sender must not get it."""
         relay = self.server.relay
         started = time.monotonic()
         try:
-            status, reply, request_id = self.kept_open(lambda: relay.send_upstream(record), stream)
+            status, reply, request_id = self.kept_open(lambda: relay.send_upstream(record), early)
         except (OSError, http.client.HTTPException) as e:  # a time limit of the upstream is an OSError
             # The count of this reply is lost, so complete() stops the run.
             status, reply, request_id = 502, f"the upstream gave no full reply: {e}".encode(), ""
         elapsed_s = time.monotonic() - started
         passed_on = self.kept_open(
-            lambda: relay.complete(record, status, reply.decode(errors="replace"), elapsed_s, request_id), stream)
+            lambda: relay.complete(record, status, reply.decode(errors="replace"), elapsed_s, request_id), early)
         return reply if passed_on else b""
 
-    def kept_open(self, work, stream: bool):
+    def kept_open(self, work, early: bool):
         """The result of work(), which can be slow: a check, or the reply of the
-        model. Until it ends, a stream request gets a comment line every HEARTBEAT_S.
+        model. Until it ends, a reply with early headers gets a comment line every HEARTBEAT_S.
         shortcut: a client that asks for no stream gets no byte meanwhile, upgrade if a client needs it."""
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
             result = pool.submit(work)
             while not concurrent.futures.wait([result], timeout=HEARTBEAT_S).done:
-                self.keep_open(stream)
+                self.keep_open(early)
             return result.result()  # after the wait: an error of the work is not read as "not ready"
 
     def start_reply(self, content_type: str, status: int = 200) -> None:
@@ -525,8 +568,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass  # see to_client()
 
-    def keep_open(self, stream: bool) -> None:
-        if stream:
+    def keep_open(self, early: bool) -> None:
+        if early:  # a comment line cannot go out before the headers
             self.to_client(b": the model works\n\n")
 
     def to_client(self, data: bytes) -> None:

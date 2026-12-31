@@ -323,6 +323,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "engine_calls": sum(r["kind"] == ENGINE_CALL for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),
             "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
+            "context_refusals": sum("call" in r and r.get("context_refused", False) for r in admitted),
             "messages": task.message_count, "messages_sent": len(exits), "client_exits": exits,
             "grader_state": final["grader_state"], "check": final["check"], "check_reason": final["reason"],
             "grade": grade, "grade_reason": grade_reason, "grade_output": final["output"],
@@ -376,12 +377,12 @@ def obligations_met(task, check_output: str, messages_sent: int) -> int:
 
 def count_faults(admitted: list) -> tuple:
     """(the model calls with no valid token count, the requests with no reply or an
-    error reply, what makes the run not valid or ""). The records decide this:
+    error reply that is no context refusal, what makes the run not valid or ""). The records decide this:
     relay.stop can name a limit that stopped the run before."""
     model_calls = [r for r in admitted if "call" in r]
     without_usage = sum(not r.get("usage_valid") for r in model_calls)
     over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in model_calls)
-    upstream_errors = sum(r.get("status") != 200 for r in admitted)
+    upstream_errors = sum(r.get("status") != 200 and not r.get("context_refused") for r in admitted)
     fault = ""
     if any(r.get("uncounted") for r in admitted):
         fault = ("the endpoint answered a request with no call at the engine door, so the relay could not count: "

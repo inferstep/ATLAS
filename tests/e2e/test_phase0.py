@@ -34,6 +34,9 @@ from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer, reply_tex
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
 KEY = "sk-the-real-key"
+# The reply of llama.cpp to a request that is too long for the context, with HTTP status 400.
+TOO_LONG = ('{"error":{"code":400,"message":"request (3020 tokens) exceeds the available context size (1024 tokens), '
+            'try increasing it","type":"exceed_context_size_error","n_prompt_tokens":3020,"n_ctx":1024}}')
 
 
 # --- the fakes -------------------------------------------------------------------
@@ -94,8 +97,8 @@ class EngineCache(BaseHTTPRequestHandler):
 
 class ScriptedModel:
     """An OpenAI-compatible server. Each work request gets the next step of
-    `steps`: {"write": text} is a tool call that writes answer.txt, and
-    {"say": text} is a final text. Each reply reports 100 prompt tokens. It
+    `steps`: {"write": text} is a tool call that writes answer.txt,
+    {"say": text} is a final text, and {"error": status, "body": text} is an error reply. Each reply reports 100 prompt tokens. It
     generates `tokens` tokens, or fewer when the request permits fewer. A side
     call gets a title.
     With usage=False the replies have no token count. With obeys_limit=False
@@ -135,6 +138,13 @@ class ScriptedModel:
                     model.got_side_call.set()
                     model.release_side_call.wait(30)
                     reported_now.update(side_reported)
+                if "error" in step:
+                    time.sleep(model.delay_s)
+                    self.send_response(step["error"])
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(step["body"].encode())
+                    return
                 if "write" in step:
                     delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {
                         "name": "write", "arguments": json.dumps({"path": "answer.txt", "content": step["write"]})}}]}
@@ -258,7 +268,7 @@ class FakeDocker:
         _, reply = post(self.mounts["/relay"] / "sock", "/v1/chat/completions", body)
         self.seen_by_client += [json.dumps(body), reply]
         deltas = [json.loads(line[5:])["choices"][0]["delta"] for line in reply.splitlines()
-                  if line.startswith("data: {") and json.loads(line[5:])["choices"]]
+                  if line.startswith("data: {") and json.loads(line[5:]).get("choices")]  # an error event has none
         text = "".join(d.get("content") or "" for d in deltas)
         return text, [call for d in deltas for call in d.get("tool_calls", [])]
 
@@ -1477,7 +1487,7 @@ def test_a_reply_whose_total_is_not_the_sum_of_its_counts_stops_the_run(tmp_path
 
 class RetryingEndpoint:
     """An endpoint of arm B or C. For each request of the client it makes two
-    model calls (or `calls`) at the engine door of the relay, and gives the first reply."""
+    model calls (or `calls`) at the engine door of the relay, and gives the first reply with its status."""
 
     def __init__(self, door: str, calls: int = 2):
         self.seen = []  # (headers, body) of each request of the client
@@ -1494,12 +1504,14 @@ class RetryingEndpoint:
                 for _ in range(calls):
                     connection = http.client.HTTPConnection(door)
                     connection.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
-                    replies.append(connection.getresponse().read())
+                    reply = connection.getresponse()
+                    replies.append((reply.status, reply.headers["Content-Type"], reply.read()))
                     connection.close()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
+                status, content_type, data = replies[0]
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
                 self.end_headers()
-                self.wfile.write(replies[0])
+                self.wfile.write(data)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
@@ -1538,6 +1550,120 @@ def test_in_arm_b_the_compute_of_the_row_is_the_compute_of_the_engine_calls(tmp_
     assert client_requests[0]["elapsed_s"] > 0  # it contains two engine calls, and it must not count again
     assert row["gpu_s"] == round(sum(r["elapsed_s"] for r in engine_calls), 3) > 0
     assert all("elapsed_s" not in r for r in requests if "refused" in r)
+
+
+def test_a_run_goes_on_after_a_request_that_is_too_long_for_the_context(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"messages/2.md": "Go on.\n"}})
+    # The engine refuses the only request of the first message. The second message writes the correct file.
+    model = ScriptedModel([{"error": 400, "body": TOO_LONG}, {"write": "42"}, {"say": "Done."}])
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), model)
+
+    assert (row["status"], row["grade"], row["stop"]) == ("ok", "pass", "client_ended")
+    assert (row["context_refusals"], row["upstream_errors"], row["requests_without_usage"]) == (1, 0, 0)
+    assert (row["calls"], row["tokens"]) == (3, 220)  # the refused call is a call, and it has no tokens
+    refused = requests_of(out, row)[0]
+    assert (refused["status"], refused["reply"], refused["call"]) == (400, TOO_LONG, 1)
+    assert (refused["context_refused"], refused["withheld"], refused["usage_valid"]) == (True, False, True)
+    assert (refused["prompt_tokens"], refused["completion_tokens"], refused["total_tokens"]) == (0, 0, 0)
+
+
+def test_a_stream_client_gets_a_context_refusal_as_an_event_after_the_comment_lines(tmp_path, monkeypatch):
+    monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
+    model = ScriptedModel([{"error": 400, "body": TOO_LONG}], delay_s=0.3)
+    _, sock = serve_relay(tmp_path, model.url)
+
+    status, reply = post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
+
+    assert status == 200  # the headers went out before the engine replied
+    *comments, event = reply.removesuffix("\n\n").split("\n\n")
+    assert set(comments) == {": the model works"}
+    error = json.loads(event.removeprefix("data: "))["error"]
+    assert (error["type"], error["n_prompt_tokens"], error["n_ctx"]) == ("exceed_context_size_error", 3020, 1024)
+    assert REFUSAL_TEXT not in reply
+
+
+def test_a_client_that_asks_for_no_stream_gets_the_status_of_a_context_refusal(tmp_path):
+    model = ScriptedModel([{"error": 400, "body": TOO_LONG}])
+    _, sock = serve_relay(tmp_path, model.url)
+
+    status, reply = post(sock, "/v1/chat/completions", {"tools": [{"type": "function"}]})
+
+    assert (status, reply) == (400, TOO_LONG)
+
+
+def test_the_engine_door_gives_the_status_and_the_body_of_a_context_refusal(monkeypatch):
+    monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
+    engine = ScriptedModel([{"error": 400, "body": TOO_LONG}], delay_s=0.3)  # slower than the comment lines
+    relay = Relay("", KEY, 1, 10, 10000, 4096, copy_workspace=None, engine_url=engine.url)
+    door = EngineDoor("127.0.0.1:0", relay)
+    threading.Thread(target=door.serve_forever, daemon=True).start()
+
+    connection = http.client.HTTPConnection("127.0.0.1", door.server_port)
+    connection.request("POST", "/v1/chat/completions", json.dumps({"stream": True, "tools": [{"type": "function"}]}))
+    answer = connection.getresponse()
+
+    # A comment line before the status line would break this reply, and one after it would change the body.
+    assert (answer.status, answer.headers["Content-Type"]) == (400, "application/json")
+    assert answer.read().decode() == TOO_LONG
+
+
+def test_in_arm_b_a_context_refusal_goes_through_both_doors_and_is_one_model_call(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"messages/2.md": "Go on.\n"}})
+    engine = ScriptedModel([{"error": 400, "body": TOO_LONG}, {"write": "42"}, {"say": "Done."}])
+    door, docker = free_address(), FakeDocker()
+
+    _, [row], out = run_phase0(tmp_path, docker, engine, arm="B", endpoint=RetryingEndpoint(door, calls=1), door=door)
+
+    # The endpoint got the status 400 and passed it on. The client got the error as an event.
+    client_request, engine_call = requests_of(out, row)[:2]
+    assert [(r["status"], r["context_refused"], r["withheld"]) for r in (client_request, engine_call)] == [
+        (400, True, False)] * 2
+    assert docker.seen_by_client[1] == f"data: {json.dumps(json.loads(TOO_LONG))}\n\n"
+    assert (row["calls"], row["context_refusals"], row["upstream_errors"]) == (3, 1, 0)
+    assert (row["status"], row["grade"]) == ("ok", "pass")
+
+
+def test_in_arm_b_without_the_engine_door_a_context_refusal_is_one_model_call(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"messages/2.md": "Go on.\n"}})
+    endpoint = ScriptedModel([{"error": 400, "body": TOO_LONG}, {"write": "42"}, {"say": "Done."}])
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), arm="B",
+                             options=("--endpoint-url", endpoint.url, "--no-engine-door"))
+
+    assert (row["calls"], row["context_refusals"], row["upstream_errors"]) == (3, 1, 0)
+    assert (row["status"], row["grade"]) == ("ok", "pass")
+
+
+@pytest.mark.parametrize(("status", "body"), [
+    (400, '{"error":{"type":"invalid_request_error","message":"exceed_context_size_error"}}'),
+    (400, '["exceed_context_size_error"]'),
+    (400, "exceed_context_size_error"),  # no JSON
+    (500, TOO_LONG),
+])
+def test_an_error_that_is_no_context_refusal_is_withheld_and_stops_the_run(tmp_path, status, body):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    docker = FakeDocker()
+
+    _, [row], out = run_phase0(tmp_path, docker, ScriptedModel([{"error": status, "body": body}]))
+
+    [record] = requests_of(out, row)
+    assert (record["status"], record["withheld"], record["context_refused"]) == (status, True, False)
+    assert REFUSAL_TEXT in docker.seen_by_client[-1]
+    assert (row["status"], row["stop"]) == ("infra_error", "usage_unknown")
+    assert (row["context_refusals"], row["upstream_errors"], row["requests_without_usage"]) == (0, 1, 1)
+
+
+def test_a_client_that_repeats_a_refused_request_stops_at_the_call_limit(tmp_path):
+    model = ScriptedModel([{"error": 400, "body": TOO_LONG}] * 11)
+    relay, sock = serve_relay(tmp_path, model.url)  # its limit is 10 calls
+
+    replies = [post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})[1]
+               for _ in range(11)]
+
+    assert ["exceed_context_size_error" in reply for reply in replies] == [True] * 10 + [False]
+    assert REFUSAL_TEXT in replies[10]
+    assert (relay.calls, relay.stop, len(model.seen)) == (10, "call_limit", 10)
 
 
 def test_a_task_whose_controls_do_not_separate_gets_no_run(tmp_path, capsys):
