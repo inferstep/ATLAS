@@ -225,6 +225,39 @@ log-summary-date-ranges, query-optimize, cancel-async-tasks, sanitize-git-repo, 
 - **Effect of our server on the set.** Both tasks come before the 40th passed task in the hash order. If mteb-retrieve passes a check on a larger disk, the rule selects it, and dna-insert is not in the set. Thus not only the rule decided the set, but also our disk. If qemu-startup passes a later check, it also takes a place. We recorded the two reasons by hand, so that the command does not repeat these checks.
 - **Not reached.** The 40th passed task comes before these tasks in the hash order. We checked some of them, because the checks did not run in this order. Their results have no part in the set.
 
+The smoke test ran on 2026-12-31 with three tasks of the set, in both arms, with the seed 1640. The probe and the full round must not use this seed.
+The tasks are log-summary-date-ranges, sanitize-git-repo and prove-plus-comm. The 40 tasks have three different work folders, and these are the first tasks in the hash order for each folder.
+The endpoint was built from commit `3ca7f60c`. These 6 runs show only that the parts work. They measure no quality, and nobody changes ATLAS or a limit because of them.
+
+- **Client.** It started in all 6 runs, in the image of the task. Each run made at least 3 model calls.
+- **Limits.** Each row names the image ID of the task, the work folder, 120 model calls and 25,000 generated tokens.
+- **Grader.** Before the runs, the official solution passed and the untouched files failed, with no network. The official tests then ran on the final files of all 6 runs, and each run got a pass or a failure. There was no grader error.
+- **Two runs without a final grade.** In 4 rows, the final grade is a pass or a failure. In two rows of the bare arm, it is `unverified` with the status `infra_error`. The tests failed on the files of both runs. The fault rules of our rounds do not repeat such runs, so these runs were not repeated.
+  - prove-plus-comm: three replies in a row reached the limit of 4,096 output tokens, and the client then stops with an error. This is a known stop of the client.
+  - sanitize-git-repo: a [request was too long for the context](#a-request-that-is-too-long-for-the-context).
+
+## The smoke test of Terminal-Bench 4.1
+
+The smoke test ran on 2026-12-31 with the task production-planning, in both arms, with the seed 1640 and the same endpoint. No scored round uses Terminal-Bench 4.1.
+The task comes from commit `4070d6cef56a7d20cb5dc98d5e10ada88a6b9440` of the [official repository](https://github.com/harbor-framework/terminal-bench), version 4.1.0. The task image and the grading image come from the Dockerfiles of the task.
+These 2 runs also show only that the parts work. They measure no quality, and nobody changes ATLAS or a limit because of them.
+
+- **Client.** It started in both runs, in the image of the task. Each run made at least 7 model calls.
+- **Limits.** Each row names the image ID of the task, the work folder, 120 model calls and 25,000 generated tokens.
+- **Grader.** Before the runs, the official solution passed and the untouched files failed, in the separate grading container with no network. The official tests then ran there on the final files of both runs, and each run got a pass or a failure. There was no grader error.
+- **One run without a final grade.** The row of the bare arm is `unverified` with the status `infra_error`, because a [request was too long for the context](#a-request-that-is-too-long-for-the-context). The tests failed on the files of this run. The run was not repeated.
+- **Choice of the task.** The task is not photonic-waveguide-routing. One grade of a correct solution of that task took 237 seconds on one processor core, and the official limit is 300 seconds. Our harness grades at each request, so its runs would be slow and near that limit.
+- **Difference from the official method.** Our grading container gets a copy of the full work folder. The official one gets only the listed result files.
+
+### A request that is too long for the context
+
+Two runs of the smoke tests stopped for this reason: sanitize-git-repo and production-planning, both in the bare arm.
+
+- **Observation.** A large tool output made the client ask the model for a summary of the session. This request had 37,705 tokens in one run and 33,365 tokens in the other. A slot has 32,768 tokens, so the model server refused the request with HTTP status 400.
+- **Cause of the stop.** The harness does not give this error to the client. It ends the run and [sends a fixed text instead](../../../scripts/eval/README.md#the-two-counting-rules). The client cannot use this text as a summary, so it stops with an error.
+- **Check without a model.** We sent the recorded replies of both runs to the client again. With the fixed text, the client stopped with the same error in both cases. With the error of the model server, it did not stop in either case. It sent a shorter summary request, got a prepared summary and continued.
+- **Limit of this check.** The model did not write the summary, and the shorter request can still be too long. Thus the check does not show how these runs would end.
+
 ## The Aider Polyglot set
 
 `scripts/eval/aider_polyglot_suite.py` applies the rule. It takes the exercises from commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`.
@@ -381,6 +414,9 @@ A median is not a mean, so the real total can be higher.
 Note of 2026-12-30: the three changes of the test harness are done. [The Aider Polyglot set](#the-aider-polyglot-set) has its adapter and its smoke test.
 
 Note of 2026-12-31: [the Terminal-Bench 2.1 set](#the-terminal-bench-21-set) has its adapter. Its smoke test with the model follows.
+
+Note of 2026-12-31, later: the smoke tests of [Terminal-Bench 2.1](#the-terminal-bench-21-set) and [Terminal-Bench 4.1](#the-smoke-test-of-terminal-bench-41) are done. The probe follows.
+Before the probe, we must decide if the harness gives the client the error for [a request that is too long](#a-request-that-is-too-long-for-the-context). The probe measures the bare arm, and this stop ends its runs early.
 
 When this page was written, the benchmarks did not run with our client. Three changes of the test harness came first:
 
