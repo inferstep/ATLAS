@@ -42,7 +42,7 @@ runs:
     # Codecov allows for forks.
     - name: upload go-proxy results
       if: steps.results.outputs.go_proxy != ''
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
       with:
         version: v11.3.1
         report_type: test_results
@@ -55,7 +55,7 @@ runs:
 
     - name: upload go-tui results
       if: steps.results.outputs.go_tui != ''
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
       with:
         version: v11.3.1
         report_type: test_results
@@ -68,7 +68,7 @@ runs:
 
     - name: upload go-harness results
       if: steps.results.outputs.go_harness != ''
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
       with:
         version: v11.3.1
         report_type: test_results
@@ -81,7 +81,7 @@ runs:
 
     - name: upload python results
       if: steps.results.outputs.python != ''
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
       with:
         version: v11.3.1
         report_type: test_results
