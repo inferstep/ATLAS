@@ -104,7 +104,7 @@ def main(argv=None) -> int:
     if not args.tasks:
         write_json(out / "selection.json", selection(checkout / "tasks", results))
     errors = [name for name, result in results.items() if result["status"] == "error"]
-    print(f"{len(selected)} of {len(results)} checked tasks passed. No result: {', '.join(errors) or 'none'}.")
+    print(f"{len(selected)} of {len(results)} checked tasks passed. Stopped with an error: {', '.join(errors) or 'none'}.")
     return 1 if errors else 0
 
 

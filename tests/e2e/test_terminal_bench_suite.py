@@ -268,7 +268,7 @@ def test_a_grader_error_is_no_result_and_the_next_start_checks_again(tmp_path, m
     checkout = make_checkout(tmp_path / "bench", monkeypatch, {"red": STOPS_THE_GRADER})
 
     assert adapter.main([str(checkout), str(tmp_path / "out")]) == 1
-    assert "No result: red." in capsys.readouterr().out
+    assert "Stopped with an error: red." in capsys.readouterr().out
     pulls = sum(call[0] == "pull" for call in calls())
     assert adapter.main([str(checkout), str(tmp_path / "out")]) == 1
 
