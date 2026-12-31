@@ -63,7 +63,6 @@ curl -s http://localhost:8090/health
 | 起動時の `failed to load model` | [モデルファイルが見つからない](#モデルファイルが見つからない) |
 | llama-server がクラッシュ / OOMKilled、VRAM がほぼ 100% | [VRAM 不足](#vram-不足) |
 | ツールコールでの `unexpected end of JSON` | [コンテキストウィンドウが小さすぎる](#コンテキストウィンドウが小さすぎる) |
-| `_curses.error: addwstr() returned ERR` | [Curses の最下行 `addwstr() returned ERR`](#curses-の最下行-addwstr-returned-err) |
 | システムが重い、サービスが OOMKilled される | [RAM 使用量が高い](#ram-使用量が高い) |
 
 ---
@@ -512,39 +511,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## V3 パイプラインの問題
-
-この節は `ATLAS_EVIDENCE_CHAIN=true` のときだけ当てはまります。このとき、エンドポイントは V3 サービスを呼びます。
-
-### Curses の最下行 `addwstr() returned ERR`
-
-**症状:** curses プログラムが実行時に `_curses.error: addwstr() returned ERR` でクラッシュするが、ATLAS は編集が V3 検証に合格したと報告している。
-
-**何が起きているか:** curses ウィンドウの最後のセル（row=LINES-1 または column=COLS-1）への書き込みは、curses の文書化された挙動として ERR を返します。`interactive_lint` は `try/except curses.error` のラップなしにそこへ書き込む候補を拒否するため、V3 は認証の前にラップされたバリアントを見つける必要があります。慣用的な修正:
-```python
-try:
-    stdscr.addstr(curses.LINES - 1, 0, border)
-except curses.error:
-    pass  # writing the bottom-right cell errors; benign
-```
-
-**どうするか:** V3 が自力でラップを合成できない場合は、モデルに明示的に伝えてください: *「N 行目の addstr 呼び出しを `try: ... except curses.error: pass` で包め」*。`docker compose logs v3-service | grep interactive_lint` でリントゲートが発火したことを確認できます。
-
----
-
 ## パフォーマンス
-
-### V3 パイプラインに数分かかる
-
-これは T2 ファイルでは正常な動作です。V3 パイプラインは複数の LLM コールを行います:
-- **プローブのみ（最良ケース）:** 約 10-15 秒（1 回の生成 + 1 回のスコアリング + 1 回のテスト）
-- **Phase 1 生成:** 約 1-2 分（PlanSearch + DivSampling + スコアリング）
-- **Phase 3 修復:** 約 2-5 分（PR-CoT + Refinement、必要な場合）
-
-より高速な（ただし品質は低い）結果を得るには:
-- ファイルを 10 行未満に保つ（T1 のまま、V3 なし）— 認識されるコード拡張子は 10 行以上で複雑さに関わらず T2 になります
-- ロジックの複雑さを減らす（関数や制御フローを少なく）
-- V3 は本当に必要な場合にのみ起動します — シンプルなファイルは即座に書き込まれます
 
 ### RAM 使用量が高い
 

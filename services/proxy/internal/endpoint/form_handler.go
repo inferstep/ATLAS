@@ -17,7 +17,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	cleaned := editHistory(fields.Messages, body, openai.CleanHistory)
 	form, err := parseFormRequest(cleaned)
 	if err != nil {
-		h.levelDown(id, "form", 1)
+		h.levelDown(id, "form")
 		fields.passThrough = true
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
@@ -43,7 +43,6 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			run.turn.RecordUserFacts()
-			fields.carried, fields.turn = carriedMessages(run.turn), run.turn
 			h.recordStage(id, "session_wait", started, "acquired", nil)
 		}
 		return err
@@ -148,7 +147,7 @@ func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream
 	}
 	if err == nil {
 		w.Header().Set("Content-Type", "application/json")
-		_, err = w.Write(run.withNote(selected).complete)
+		_, err = w.Write(selected.complete)
 		if err == nil {
 			selected.record(run.turn)
 		}
@@ -186,7 +185,7 @@ func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stre
 		chosen, err = run.selectReply(ctx, body, first)
 		selectedAt = time.Now()
 		first = nil
-		return run.withNote(chosen).selected, err
+		return chosen.selected, err
 	})
 	if err == nil {
 		chosen.record(run.turn)

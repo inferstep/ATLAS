@@ -413,6 +413,7 @@ def test_race_between_creation_and_registration(upstream):
     Upstream.chunks = 3
     Upstream.chunk_gap = 0.01
     leaked = 0
+    before = threading.active_count()
     for i in range(60):
         scope = adapters.CancelScope(f"race{i}")
         t, err = run_call(scope)
@@ -425,7 +426,7 @@ def test_race_between_creation_and_registration(upstream):
         if err.get("exc") is None:
             leaked += 1          # completed before cancellation: legitimate
     # Whatever the interleaving, nothing may be left registered or running.
-    assert threading.active_count() < 60
+    assert threading.active_count() < before + 60
     print(f"registration race: 60 trials, {leaked} completed before cancellation")
 
 
@@ -456,7 +457,7 @@ def test_cancel_after_the_final_chunk_before_cleanup(upstream):
 
 
 def test_a_second_scope_survives_the_first_being_cancelled(upstream):
-    """Stands in for repair/refinement running beside a cancelled generation."""
+    """Two model calls run side by side, and a client cancels only the first one."""
     Upstream.chunks = 30
     Upstream.chunk_gap = 0.05
     doomed, repair = adapters.CancelScope("gen"), adapters.CancelScope("repair")

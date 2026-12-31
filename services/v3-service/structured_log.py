@@ -38,10 +38,9 @@ _REQUEST_ID: "contextvars.ContextVar[str]" = contextvars.ContextVar(
     "atlas_request_id", default="")
 
 
-# The invocation id identifies ONE /v3/generate or /v3/plan call. A request
-# id can cover several (the planner and the generation pipeline share it, and
-# a plan revision adds another), so joining relay traffic to a specific
-# pipeline run needs both. Carried beside the request id for the same reason:
+# The invocation id identifies ONE /v3/plan call. A request id can cover
+# several (a plan revision adds another), so joining relay traffic to a
+# specific call needs both. Carried beside the request id for the same reason:
 # a reader correlating a log line with a relay call must not have to infer
 # which invocation it belonged to from timing.
 _INVOCATION_ID: "contextvars.ContextVar[str]" = contextvars.ContextVar(

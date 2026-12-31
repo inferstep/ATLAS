@@ -19,6 +19,7 @@ CONFIG_SCHEMA_VERSION = 1
 _BOOLS = {"0", "1", "true", "false", "yes", "no"}
 # Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint).
 _GO_BOOLS = ("true", "false", "1", "0", "t", "f", "T", "F", "TRUE", "FALSE", "True", "False")
+_LEFT_WITH_EVIDENCE_CHAIN = "removed with the evidence chain"
 
 
 @dataclass
@@ -47,16 +48,8 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_LLAMA_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
     "ATLAS_V3_PORT": Field("port"),
-    "ATLAS_V3_URL": Field("str"),
-    # Repair after a failed test (services/proxy/cmd/atlas-endpoint/main.go).
-    # ATLAS_EVIDENCE_CHAIN accepts only Go strconv.ParseBool forms, not yes/no.
-    "ATLAS_EVIDENCE_CHAIN": Field("enum", enum=_GO_BOOLS),
+    # services/proxy/cmd/atlas-endpoint/main.go accepts only Go strconv.ParseBool forms, not yes/no.
     "ATLAS_SAVED_START": Field("enum", enum=_GO_BOOLS),
-    "ATLAS_V3_MODEL_CALLS": Field("int", min=0),
-    "ATLAS_V3_REPAIRS": Field("int", min=0),
-    # Container-side stage-telemetry dir for the live V3 pipeline
-    # (telemetry/*.jsonl + per-task pipeline summary); 0/off disables.
-    "ATLAS_V3_TELEMETRY_DIR": Field("str"),
     "ATLAS_PLAN_THINKING": Field("str"),
     "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": Field("bool"),
     "ATLAS_CONTROL_VECTOR_LAYER_RANGE": Field("str"),
@@ -97,6 +90,18 @@ SCHEMA: Dict[str, Field] = {
         deprecated="removed; the candidate step left release 4.0"),
     "ATLAS_V3_CANDIDATES": Field("str",
         deprecated="removed; the candidate step left release 4.0"),
+    "ATLAS_EVIDENCE_CHAIN": Field("str",
+        deprecated="removed; the evidence chain left release 4.0"),
+    "ATLAS_V3_URL": Field("str",
+        deprecated="removed with the evidence chain; the endpoint does not call the V3 service"),
+    "ATLAS_V3_MODEL_CALLS": Field("str",
+        deprecated=_LEFT_WITH_EVIDENCE_CHAIN),
+    "ATLAS_V3_REPAIRS": Field("str",
+        deprecated=_LEFT_WITH_EVIDENCE_CHAIN),
+    "ATLAS_V3_STAGES_OFF": Field("str",
+        deprecated=_LEFT_WITH_EVIDENCE_CHAIN),
+    "ATLAS_V3_TELEMETRY_DIR": Field("str",
+        deprecated="removed; the V3 repair stages left release 4.0"),
     "ATLAS_ENABLE_TRAINING": Field("bool",
         deprecated="removed; training is always available"),
     "ATLAS_REGISTRY": Field("str",

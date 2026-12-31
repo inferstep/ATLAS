@@ -78,14 +78,14 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	}
 }
 
-// The endpoint, the V3 repair, the compiler, the ledger, the relevance package and the verifier ask the tool map for the class of a tool.
+// The endpoint and the verifier ask the tool map for the class of a tool.
 // The names of the client tools are only in profiles/clients (ADR 0021).
 func TestNoCodeNamesAClientTool(t *testing.T) {
 	profiles, err := toolmap.Load(clients.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guarded := regexp.MustCompile(`^internal/(endpoint|candidates|compiler|ledger|relevance|verifier)/`)
+	guarded := regexp.MustCompile(`^internal/(endpoint|verifier)/`)
 	for _, path := range productionFiles(t) {
 		if !guarded.MatchString(path) {
 			continue
@@ -98,8 +98,7 @@ func TestNoCodeNamesAClientTool(t *testing.T) {
 	}
 }
 
-// stringLiterals gives the text of each string literal of a file. Its only exception is readPrograms in
-// internal/candidates/known.go: it holds shell programs, and the program grep has the name of a client tool.
+// stringLiterals gives the text of each string literal of a file.
 func stringLiterals(t *testing.T, path string) []string {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, 0)
@@ -108,17 +107,12 @@ func stringLiterals(t *testing.T, path string) []string {
 	}
 	var texts []string
 	ast.Inspect(file, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.ValueSpec:
-			return path != "internal/candidates/known.go" || node.Names[0].Name != "readPrograms"
-		case *ast.BasicLit:
-			if node.Kind == token.STRING {
-				text, err := strconv.Unquote(node.Value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				texts = append(texts, text)
+		if literal, ok := node.(*ast.BasicLit); ok && literal.Kind == token.STRING {
+			text, err := strconv.Unquote(literal.Value)
+			if err != nil {
+				t.Fatal(err)
 			}
+			texts = append(texts, text)
 		}
 		return true
 	})

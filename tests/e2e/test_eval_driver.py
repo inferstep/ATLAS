@@ -4,9 +4,14 @@ Nothing here comes from the held-out suite: the tasks are made up in each
 test, and docker is never called.
 """
 import json
+import os
 import subprocess
 import sys
+import threading
+import tracemalloc
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -237,6 +242,189 @@ def test_what_the_session_puts_above_a_protected_file_does_not_stop_the_restore(
     assert G.grade(task, work, "img", run=docker).outcome == G.FAIL  # no answer.txt
     assert graded == {"is_link": False, "text": "original"}
     assert files_below(outside) == {"unit/test_a.py": "outside"}
+
+
+def make_work_folder(folder: Path) -> Path:
+    folder.mkdir()
+    (folder / "answer.txt").write_text("42\n")
+    (folder / "notes.txt").write_text("a note\n")
+    (folder / "link").symlink_to("answer.txt")
+    return folder
+
+
+def test_an_unchanged_work_folder_starts_the_grader_one_time(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    grader_calls = []
+
+    def docker(argv, **kw):
+        grader_calls.append(argv)
+        return fake_docker(argv, **kw)
+
+    checks = G.RunChecks()
+    first = G.copy_to_grade(task, folder, "img", docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks)()
+
+    assert len(grader_calls) == checks.totals()["grader_runs"] == 1
+    assert (first.outcome, first.reused) == (G.PASS, False)
+    assert (second.outcome, second.reason, second.reused) == (first.outcome, first.reason, True)
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param(lambda folder: (folder / "answer.txt").write_text("41\n"), id="file-content"),
+    pytest.param(lambda folder: (folder / "new.txt").write_text(""), id="new-file"),
+    pytest.param(lambda folder: (folder / "notes.txt").unlink(), id="deleted-file"),
+    pytest.param(lambda folder: (folder / "notes.txt").chmod(0o755), id="file-mode"),
+    pytest.param(lambda folder: os.utime(folder / "notes.txt", (1, 1)), id="modification-time"),
+    pytest.param(lambda folder: ((folder / "link").unlink(), (folder / "link").symlink_to("notes.txt")), id="link-target"),
+])
+def test_a_changed_work_folder_starts_the_grader_again(tmp_path, change):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    times_before = {path: path.lstat().st_mtime_ns for path in [folder, *folder.iterdir()]}
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    change(folder)
+    # Only the change itself can start the grader again, and not a new modification time beside it.
+    for path, time_ns in times_before.items():
+        if path.name != "notes.txt" and path.exists():
+            os.utime(path, ns=(time_ns, time_ns), follow_symlinks=False)
+    again = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert checks.totals()["grader_runs"] == 2
+    assert again.reused is False
+
+
+def test_an_unchanged_work_folder_with_a_protected_file_starts_the_grader_one_time(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original"}))[0]
+    folder = tmp_path / "ws"
+    G.build_workspace(task, folder)
+
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert checks.totals()["grader_runs"] == 1
+    assert second.reused is True
+
+
+@pytest.mark.parametrize("changed_folder", ["tests", "package"])
+def test_a_new_folder_time_starts_the_grader_again_also_for_the_folder_of_a_protected_file(tmp_path, changed_folder):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original", "seed/package/a.py": "a = 1\n"}))[0]
+    folder = tmp_path / "ws"
+    G.build_workspace(task, folder)
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    os.utime(folder / changed_folder, (1, 1))
+    again = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert checks.totals()["grader_runs"] == 2
+    assert again.reused is False
+
+
+def test_two_equal_copies_whose_checks_overlap_start_two_graders(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    both_graders_run = threading.Barrier(2, timeout=30)
+
+    def docker(argv, **kw):
+        both_graders_run.wait()  # no grader ends before the other one started
+        return fake_docker(argv, **kw)
+
+    checks = G.RunChecks()
+    overlapping = [G.copy_to_grade(task, folder, "img", docker, checks) for _ in range(2)]
+    with ThreadPoolExecutor() as threads:
+        grades = list(threads.map(lambda grade_the_copy: grade_the_copy(), overlapping))
+    later = G.copy_to_grade(task, folder, "img", docker, checks)()
+
+    assert [grade.reused for grade in grades] == [False, False]
+    assert later.reused is True  # now there is a completed grade
+    assert checks.totals()["grader_runs"] == 2
+
+
+@pytest.mark.parametrize("error", [PermissionError("no access"), MemoryError()])
+def test_a_folder_that_cannot_be_compared_is_graded_each_time(tmp_path, monkeypatch, error):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+
+    def fails(path):
+        raise error
+    monkeypatch.setattr(G.Path, "iterdir", fails)  # only the comparison lists folders with it
+    checks = G.RunChecks()
+    grades = [G.copy_to_grade(task, folder, "img", fake_docker, checks)() for _ in range(2)]
+
+    assert [(grade.outcome, grade.reused) for grade in grades] == [(G.PASS, False)] * 2
+    assert checks.totals()["grader_runs"] == 2
+
+
+def test_the_comparison_does_not_read_a_large_file_into_memory(tmp_path):
+    (tmp_path / "large.bin").write_bytes(bytes(16 * G.DIGEST_BLOCK))
+
+    tracemalloc.start()
+    G.folder_digest(tmp_path)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert peak < 4 * G.DIGEST_BLOCK
+
+
+def test_a_grader_error_is_not_reused(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    exit_codes = [3, 0]  # the grader breaks one time, and then it passes the same folder
+
+    def docker(argv, **kw):
+        return subprocess.CompletedProcess(argv, exit_codes.pop(0), "", "")
+
+    checks = G.RunChecks()
+    first = G.copy_to_grade(task, folder, "img", docker, checks)()
+    second = G.copy_to_grade(task, folder, "img", docker, checks)()
+
+    assert [first.outcome, second.outcome] == [G.GRADER_ERROR, G.PASS]
+    assert second.reused is False
+
+
+def test_a_failed_restore_of_a_protected_file_is_an_error_and_counts_no_grader(tmp_path, monkeypatch):
+    task = S.load_suite(make_suite(tmp_path / "s", extra={
+        "task.json": json.dumps({"id": "t01", "runtime": "go", "protected": ["tests/test_a.py"]}),
+        "seed/tests/test_a.py": "original"}))[0]
+    folder = make_work_folder(tmp_path / "ws")
+
+    def failed_restore(*_):
+        raise PermissionError("no access to tests/test_a.py")
+
+    monkeypatch.setattr(G, "restore_protected", failed_restore)
+    checks = G.RunChecks()
+    grade = G.copy_to_grade(task, folder, "img", fake_docker, checks)()
+
+    assert (grade.outcome, grade.reason) == (G.GRADER_ERROR, "the workspace could not be copied: no access to tests/test_a.py")
+    assert checks.totals() == {"grader_runs": 0, "grader_s": 0}
+
+
+def test_the_grader_seconds_do_not_include_the_restore_of_the_protected_files(tmp_path, monkeypatch):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    folder = make_work_folder(tmp_path / "ws")
+    clock = SimpleNamespace(now=100.0)
+
+    def restore_of_five_seconds(*_):
+        clock.now += 5
+
+    def grader_of_two_seconds(argv, **kw):
+        clock.now += 2
+        return fake_docker(argv, **kw)
+
+    monkeypatch.setattr(G, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(G, "restore_protected", restore_of_five_seconds)
+    checks = G.RunChecks()
+    G.copy_to_grade(task, folder, "img", grader_of_two_seconds, checks)()
+
+    assert checks.totals() == {"grader_runs": 1, "grader_s": 2.0}
 
 
 def test_a_dangling_link_is_graded_as_a_link(tmp_path):

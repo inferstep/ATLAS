@@ -151,19 +151,20 @@ cat "$RUNNING"
 echo "=== post-deploy checks ==="
 python3 - <<'PY' || fail "a post-deploy check failed"
 import json, sys, urllib.request
-from atlas.compose import service_port
+from atlas.compose import read_env_file, service_port
+from atlas.config_schema import resolve
 
-def get(service, path):
-    with urllib.request.urlopen(f"http://127.0.0.1:{service_port(service, '.')}{path}", timeout=20) as r:
+def get(port, path):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as r:
         return r.status, json.loads(r.read() or b"null")
 
 def endpoint_health():
     # The port key "proxy" is the port of atlas-endpoint.
-    _, d = get("proxy", "/health")
+    _, d = get(service_port("proxy", "."), "/health")
     return d.get("status") == "ok", d
 
 def v3_health():
-    code, d = get("v3", "/health")
+    code, d = get(resolve("ATLAS_V3_PORT", read_env_file("."), "8070"), "/health")
     return code == 200, d
 
 failed = False

@@ -3,6 +3,8 @@
 Date 2026-12-22. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the switch `SessionRank` left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/session-rank`.
+
 The [compiled prompt](compiled-prompt.md) replaces the old part of a long session with one message, **the packet**.
 The packet leaves out the results of old commands, searches and partial reads.
 The session index splits these old calls into regions. A text match with the current request ranks the regions, and the packet shows the best ones word for word
@@ -37,7 +39,7 @@ These regions cannot enter a packet:
 - The query has three parts: the current request, the last 2,000 characters of the newest call with its result, and the first 1,000 characters of what the model wrote in each of the last three calls.
 - For equal scores, the newer region comes first.
 
-The Go package is [`services/proxy/internal/relevance`](../../../services/proxy/internal/relevance/relevance.go).
+The Go package is [`services/proxy/internal/relevance`](https://github.com/inferstep/ATLAS/blob/research/4.0/session-rank/services/proxy/internal/relevance/relevance.go).
 It calls no model, opens no file, starts no goroutine and writes no log line. It has no new dependency.
 The same request gives the same bytes.
 

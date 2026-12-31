@@ -1,17 +1,13 @@
 """Native O(V+E) graph analyses.
 
-Faithful port of chiasmus `src/graph/native-analyses.ts` and
-`src/graph/entry-points.ts`. These run directly on the CodeGraph with plain
-traversal (BFS / Tarjan SCC), no solver — the same design choice chiasmus made:
-everyday structural queries are native.
-
-`path` returns the call chain as a list of names (Python-friendly) rather than
-chiasmus's Prolog-list string; the node sequence is identical.
+Faithful port of chiasmus `src/graph/native-analyses.ts`. These run directly on
+the CodeGraph with plain traversal (BFS), no solver — the same design choice
+chiasmus made: everyday structural queries are native.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Set
 
 from .types import CodeGraph
 
@@ -30,7 +26,7 @@ class _Index:
 def _build_index(graph: CodeGraph) -> _Index:
     # dict-as-ordered-set: preserves first-seen order AND dedups, matching the
     # JS Set the chiasmus reference uses. A plain set() would reorder (Python set
-    # iteration is hash-seeded, not insertion-ordered), making path/impact/cycles
+    # iteration is hash-seeded, not insertion-ordered), making impact
     # nondeterministic.
     adj: Dict[str, dict] = {}
     rev: Dict[str, dict] = {}
@@ -117,56 +113,6 @@ def callees(graph: CodeGraph, source: str) -> List[str]:
     return out
 
 
-def path(graph: CodeGraph, frm: str, to: str) -> List[str]:
-    """Shortest call chain from `frm` to `to` as a list of names, or []."""
-    idx = _build_index(graph)
-    from_targets = _resolve_targets(graph, frm)
-    to_targets = set(_resolve_targets(graph, to))
-    if not from_targets or not to_targets:
-        return []
-    for f in from_targets:
-        if f not in idx.nodes:
-            continue
-        if f in to_targets and f in idx.adj.get(f, ()):
-            return [f, f]
-        chain = _shortest_chain(idx.adj, f, to_targets)
-        if chain:
-            return chain
-    return []
-
-
-def _shortest_chain(adj: Dict[str, List[str]], f: str, to_targets: Set[str]) -> List[str]:
-    """The shortest call chain from `f` to the first of `to_targets` the BFS
-    reaches, following first-seen edge order, or []."""
-    parent: Dict[str, str] = {}
-    seen = {f}
-    queue = [f]
-    head = 0
-    while head < len(queue):
-        u = queue[head]
-        head += 1
-        for v in adj.get(u, ()):
-            if v in seen:
-                continue
-            seen.add(v)
-            parent[v] = u
-            if v in to_targets:
-                return _chain_to(parent, v)
-            queue.append(v)
-    return []
-
-
-def _chain_to(parent: Dict[str, str], target: str) -> List[str]:
-    """The chain of names that `parent` links from the BFS source to `target`."""
-    chain: List[str] = []
-    cur: Optional[str] = target
-    while cur is not None:
-        chain.append(cur)
-        cur = parent.get(cur)
-    chain.reverse()
-    return chain
-
-
 def impact(graph: CodeGraph, target: str) -> List[str]:
     """Transitive callers of `target` — everything that could break if it
     changes. Unions impact sets across namespace-qualified matches."""
@@ -199,21 +145,3 @@ def _callers_reaching(idx: _Index, t: str, target_set: Set[str]) -> List[str]:
         elif n not in target_set:
             out.append(n)
     return out
-
-
-def detect_entry_points(graph: CodeGraph) -> List[str]:
-    """Heuristic entry points: exported functions with zero
-    in-degree, then all exports, then zero-in-degree functions. Methods
-    excluded. Faithful to chiasmus entry-points.ts."""
-    called = {c.callee for c in graph.calls}
-    method_names = {d.name for d in graph.defines if d.kind == "method"}
-    function_names = {d.name for d in graph.defines if d.kind == "function"}
-
-    exported_fns = [e.name for e in graph.exports if e.name not in method_names]
-    if exported_fns:
-        zero_in = [n for n in exported_fns if n not in called]
-        if zero_in:
-            return sorted(set(zero_in))
-        return sorted(set(exported_fns))
-    roots = [n for n in function_names if n not in called]
-    return sorted(set(roots))

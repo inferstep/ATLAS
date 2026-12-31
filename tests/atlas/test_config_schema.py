@@ -75,6 +75,17 @@ def test_a_dotenv_with_the_removed_pooling_key_validates_and_reports_it_deprecat
         "ATLAS_EMBED_POOLING: deprecated — removed; the engine serves no embeddings"]
 
 
+def test_a_dotenv_with_the_removed_v3_telemetry_key_validates_and_reports_it_deprecated(tmp_path):
+    from atlas import compose
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ATLAS_V3_TELEMETRY_DIR=/data/telemetry\n")
+    result = cs.validate(compose.read_env_path(str(env_file)))
+    assert result["errors"] == []
+    assert result["warnings"] == [
+        "ATLAS_V3_TELEMETRY_DIR: deprecated — removed; the V3 repair stages left release 4.0"]
+
+
 def test_empty_value_is_default_not_error():
     r = cs.validate({"ATLAS_CTX_SIZE": ""})
     assert not r["errors"]
@@ -186,31 +197,32 @@ def test_each_kind_takes_its_values_and_refuses_the_rest(key, value, errors):
 
 
 @pytest.mark.parametrize("value", ["1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", ""])
-def test_atlas_evidence_chain_accepts_go_parse_bool_forms(value):
-    result = cs.validate({"ATLAS_EVIDENCE_CHAIN": value})
+def test_atlas_saved_start_accepts_go_parse_bool_forms(value):
+    result = cs.validate({"ATLAS_SAVED_START": value})
     assert result["errors"] == []
     assert result["warnings"] == []
 
 
 @pytest.mark.parametrize("value", ["yes", "no", "YES", "NO", "on", "off", "maybe"])
-def test_atlas_evidence_chain_rejects_non_go_boolean_forms(value):
-    result = cs.validate({"ATLAS_EVIDENCE_CHAIN": value})
+def test_atlas_saved_start_rejects_non_go_boolean_forms(value):
+    result = cs.validate({"ATLAS_SAVED_START": value})
     assert len(result["errors"]) == 1
-    assert "ATLAS_EVIDENCE_CHAIN" in result["errors"][0]
+    assert "ATLAS_SAVED_START" in result["errors"][0]
 
 
-def test_v3_limit_fields_validate_minimums():
-    ok = cs.validate({
-        "ATLAS_V3_MODEL_CALLS": "0",
-        "ATLAS_V3_REPAIRS": "0",
-    })
-    assert ok["errors"] == []
+@pytest.mark.parametrize("key", [
+    "ATLAS_EVIDENCE_CHAIN", "ATLAS_V3_URL", "ATLAS_V3_MODEL_CALLS", "ATLAS_V3_REPAIRS", "ATLAS_V3_STAGES_OFF"])
+def test_a_setting_of_the_removed_evidence_chain_gives_a_warning_and_leaves_the_file(key):
+    result = cs.validate({key: "any old value"})
+    migrated, notes = cs.migrate({key: "any old value", "ATLAS_V3_PORT": "18070"})
 
-    bad = cs.validate({
-        "ATLAS_V3_MODEL_CALLS": "-1",
-        "ATLAS_V3_REPAIRS": "-1",
-    })
-    assert len(bad["errors"]) == 2
+    assert result["errors"] == []
+    (warning,) = result["warnings"]
+    assert key in warning
+    assert "removed" in warning
+    assert key not in migrated
+    assert migrated["ATLAS_V3_PORT"] == "18070"
+    assert key in notes[0]
 
 
 def test_the_settings_of_the_removed_candidate_step_give_a_warning_and_no_error():

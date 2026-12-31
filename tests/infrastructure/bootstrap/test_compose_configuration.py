@@ -10,6 +10,8 @@ import pytest
 
 from pathlib import Path
 
+from atlas.config_schema import SCHEMA
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -138,19 +140,14 @@ def test_compose_renders_the_three_services_with_old_endpoint_lens_profiles():
     assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
 
 
-def test_atlas_endpoint_forwards_v3_settings_without_depending_on_v3():
+def test_atlas_endpoint_gets_no_removed_setting_and_does_not_depend_on_v3():
+    # The endpoint warns about each removed setting that it gets, so a normal start must give it none.
     yaml = pytest.importorskip("yaml")
     endpoint = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
-    env = endpoint["environment"]
+    names = {entry.split("=", 1)[0] for entry in endpoint["environment"]}
 
-    for entry in (
-        "ATLAS_EVIDENCE_CHAIN=${ATLAS_EVIDENCE_CHAIN:-}",
-        "ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}",
-        "ATLAS_V3_MODEL_CALLS=${ATLAS_V3_MODEL_CALLS:-}",
-        "ATLAS_V3_REPAIRS=${ATLAS_V3_REPAIRS:-}",
-    ):
-        assert entry in env
-    assert "v3-service" not in endpoint.get("depends_on", {})
+    assert not [name for name in names if name in SCHEMA and SCHEMA[name].deprecated]
+    assert "v3-service" not in endpoint["depends_on"]
 
 
 def test_engine_and_endpoint_share_the_saved_starts_in_memory():
@@ -169,7 +166,7 @@ def test_engine_and_endpoint_share_the_saved_starts_in_memory():
     assert "ATLAS_SAVED_START=${ATLAS_SAVED_START:-}" in endpoint["environment"]
 
 
-def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empty(tmp_path):
+def test_serve_compose_env_renders_env_file_settings_when_shell_vars_are_empty(tmp_path):
     if not _docker_compose_available():
         if "CI" in os.environ:
             pytest.fail("docker compose is required to check the rendered settings in CI")
@@ -180,19 +177,13 @@ def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empt
     env_file.write_text(
         "ATLAS_MODEL_FILE=placeholder.gguf\n"
         "ATLAS_MODEL_NAME=placeholder\n"
-        "ATLAS_EVIDENCE_CHAIN=true\n"
+        "ATLAS_SAVED_START=false\n"
         "ATLAS_V3_PORT=18070\n"
-        "ATLAS_V3_URL=http://v3-custom:8070\n"
-        "ATLAS_V3_MODEL_CALLS=12\n"
-        "ATLAS_V3_REPAIRS=1\n"
     )
     caller_env = dict(
         os.environ,
-        ATLAS_EVIDENCE_CHAIN="",
+        ATLAS_SAVED_START="",
         ATLAS_V3_PORT="",
-        ATLAS_V3_URL="",
-        ATLAS_V3_MODEL_CALLS="",
-        ATLAS_V3_REPAIRS="",
     )
     completed = subprocess.run(
         [
@@ -208,11 +199,7 @@ def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empt
     )
     assert completed.returncode == 0, completed.stderr
     services = json.loads(completed.stdout)["services"]
-    endpoint_env = services["atlas-endpoint"]["environment"]
-    assert endpoint_env["ATLAS_EVIDENCE_CHAIN"] == "true"
-    assert endpoint_env["ATLAS_V3_URL"] == "http://v3-custom:8070"
-    assert endpoint_env["ATLAS_V3_MODEL_CALLS"] == "12"
-    assert endpoint_env["ATLAS_V3_REPAIRS"] == "1"
+    assert services["atlas-endpoint"]["environment"]["ATLAS_SAVED_START"] == "false"
     assert str(services["v3-service"]["ports"][0]["published"]) == "18070"
 
 
@@ -245,24 +232,18 @@ def test_v3_has_a_home_that_its_user_can_write():
     assert "HOME=/tmp" in services["v3-service"]["environment"]
 
 
-@pytest.mark.parametrize("service, dockerfile, folder, group_command, owner", [
-    ("v3-service", "services/v3-service/Dockerfile", "/data/telemetry", "groupadd --gid 1001 appuser", "appuser:appuser"),
-    ("atlas-endpoint", "services/proxy/Dockerfile", "/data/endpoint", "addgroup -g 1001 -S atlas", "atlas:atlas"),
-])
-def test_a_folder_that_a_service_writes_on_a_named_volume_is_writable_through_its_group(
-    service, dockerfile, folder, group_command, owner
-):
+def test_the_folder_that_the_endpoint_writes_on_a_named_volume_is_writable_through_its_group():
     # A new named volume takes the owner and mode of the image's folder, and
     # the service runs as the installing user, not as the image's own user.
     # The folder belongs to group 1001, which compose adds to the service, and
     # no other user may write it.
     yaml = pytest.importorskip("yaml")
-    config = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"][service]
-    assert [v for v in config["volumes"] if v.endswith(f":{folder}") and not v.startswith((".", "/", "$"))]
+    config = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
+    assert "endpoint-data:/data/endpoint" in config["volumes"]
     assert config["group_add"] == ["1001"]
-    image = (ROOT / dockerfile).read_text()
-    assert group_command in image
-    assert f"chown {owner} {folder} && chmod 770 {folder}" in image
+    image = (ROOT / "services" / "proxy" / "Dockerfile").read_text()
+    assert "addgroup -g 1001 -S atlas" in image
+    assert "chown atlas:atlas /data/endpoint && chmod 770 /data/endpoint" in image
 
 
 def test_legacy_runtime_keys_are_upgrade_fallbacks_only():

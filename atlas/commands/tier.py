@@ -518,8 +518,7 @@ class TierProfile:
 
     The min_* fields are constraint floors used by `evaluate_constraints`.
     They reflect "what you actually need to run ATLAS at this tier without
-    host-side OOMs," not just the GPU dimension. ATLAS is heavy on CPU
-    (V3 pipeline PR-CoT repair) and RAM
+    host-side OOMs," not just the GPU dimension. ATLAS is heavy on RAM
     (each container has its own RSS), so a
     16 GB GPU paired with 8 GB host RAM is a real OOM risk.
     """
@@ -592,8 +591,8 @@ TIERS: List[TierProfile] = [
         # The containers (~7 GB combined RSS) + host OS
         # + V3 pipeline burst memory ~= 12 GB minimum.
         min_system_ram_gb=12.0,
-        # 4 cores: 1 for the endpoint, 2 for the V3 service
-        # and its PR-CoT repair, 1 for llama prompt processing.
+        # 4 cores: 1 for the endpoint, 2 for the V3 service,
+        # 1 for llama prompt processing.
         min_cpu_cores=4,
         # Model (4.4 GB) + container images (8 GB) + ~7 GB working space.
         min_disk_gb=20.0,
@@ -615,7 +614,7 @@ TIERS: List[TierProfile] = [
         parallel_slots=2,
         kv_cache_k="q8_0", kv_cache_v="q4_0",
         # Larger model + 4× context vs small means more KV cache + more
-        # prompt processing memory in v3 PR-CoT.
+        # prompt processing memory.
         min_system_ram_gb=16.0,
         min_cpu_cores=4,
         # Model (6.9 GB) + images (8 GB) + ~10 GB working.
@@ -734,7 +733,7 @@ def evaluate_constraints(p: Probe, t: TierProfile) -> List[ConstraintCheck]:
             f"{p.system_ram_gb:.1f} GB / {t.min_system_ram_gb:.0f} GB minimum "
             f"({shortfall:.1f} GB short — host will OOM during V3 calls)"))
 
-    # CPU cores — affects throughput (prompt processing, V3 PR-CoT)
+    # CPU cores — affects throughput (prompt processing, V3 service)
     if p.cpu_cores >= t.min_cpu_cores:
         checks.append(ConstraintCheck(
             "cpu_cores", float(p.cpu_cores), float(t.min_cpu_cores), "cores", "pass",

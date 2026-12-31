@@ -3,6 +3,8 @@
 Date 2026-12-23. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the switch `SessionRecall` left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/session-recall`.
+
 The [compiled prompt](compiled-prompt.md) replaces the old part of a long session with one message, **the packet**.
 The [session index](session-index.md) splits the old calls into regions and puts the best ones in the packet.
 A region can stay out, and then the model can write a name that its request does not show, such as an old function or an old file.

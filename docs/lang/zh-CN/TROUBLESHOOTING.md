@@ -66,7 +66,6 @@ curl -s http://localhost:8090/health
 | 启动时 `failed to load model` | [模型文件未找到](#模型文件未找到) |
 | llama-server 崩溃 / 被 OOMKill，显存接近 100% | [显存不足](#显存不足) |
 | 工具调用上出现 `unexpected end of JSON` | [上下文窗口过小](#上下文窗口过小) |
-| `_curses.error: addwstr() returned ERR` | [Curses 底行 `addwstr() returned ERR`](#curses-底行-addwstr-returned-err) |
 | 系统卡顿、服务被 OOMKill | [内存使用过高](#内存使用过高) |
 
 ---
@@ -515,39 +514,7 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## V3 Pipeline 问题
-
-本节只适用于 `ATLAS_EVIDENCE_CHAIN=true` 的情况。此时端点会调用 V3 服务。
-
-### Curses 底行 `addwstr() returned ERR`
-
-**现象：** 你的 curses 程序在运行时崩溃，报 `_curses.error: addwstr() returned ERR`，但 ATLAS 报告该编辑通过了 V3 验证。
-
-**发生了什么：** 向 curses 窗口的最后一个单元格（row=LINES-1 或 column=COLS-1）写入，按 curses 的文档化行为会返回 ERR。`interactive_lint` 会拒绝在那里写入却没有 `try/except curses.error` 包裹的候选，因此 V3 必须找到带包裹的变体才能通过。惯用的修法：
-```python
-try:
-    stdscr.addstr(curses.LINES - 1, 0, border)
-except curses.error:
-    pass  # writing the bottom-right cell errors; benign
-```
-
-**怎么做：** 如果 V3 自己合成不出这个包裹，明确告诉模型：*"wrap the addstr call at line N in `try: ... except curses.error: pass`."* 检查 `docker compose logs v3-service | grep interactive_lint` 确认 lint 门控触发了。
-
----
-
 ## 性能问题
-
-### V3 Pipeline 需要几分钟
-
-对于 T2 文件来说这是正常的。V3 pipeline 会进行多次 LLM 调用：
-- **仅探测（最佳情况）：** 约 10-15 秒（1 次生成 + 1 次评分 + 1 次测试）
-- **Phase 1 生成：** 约 1-2 分钟（PlanSearch + DivSampling + 评分）
-- **Phase 3 修复：** 约 2-5 分钟（PR-CoT + Refinement，如果需要）
-
-如需更快（但质量较低）的结果：
-- 保持文件不足 10 行（维持 T1，不触发 V3）—— 可识别的代码扩展名达到 10 行以上时，无论复杂度如何都会归入 T2
-- 降低逻辑复杂度（减少函数、控制流）
-- V3 仅在确实需要时才触发 —— 简单文件会立即写入
 
 ### 内存使用过高
 

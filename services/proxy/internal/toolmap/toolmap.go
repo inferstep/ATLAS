@@ -1,4 +1,4 @@
-// Package toolmap recognizes a client and gives the class of each client tool.
+// Package toolmap reads the client profiles and gives the class of each client tool.
 // It also gives the session header and the texts that the client writes itself.
 // No code needs the name of a client or a tool: the names are in the client profiles (ADR 0021).
 package toolmap
@@ -6,10 +6,8 @@ package toolmap
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"regexp"
 	"slices"
 
@@ -63,22 +61,13 @@ type CallArguments struct {
 	Command    string  `json:"command"`
 }
 
-// CompleteRead is the form of a result that shows a complete file. With no line limit, no result has this form.
-type CompleteRead struct {
-	FirstRow  string `json:"first_row"`  // <path> is the path of the call, <lines> is the number of rows below
-	Row       string `json:"row"`        // the start of each row below: <number> is the line number
-	CutLine   string `json:"cut_line"`   // the end of a line that the client cut
-	LineLimit int    `json:"line_limit"` // the most lines that the client shows in one read
-}
-
 // Tool is the profile data of one tool.
 type Tool struct {
 	Class Class `json:"class"`
 	// Arguments gives the client name of each argument that ATLAS reads. The client must declare each of them.
 	Arguments map[Role]string `json:"arguments"`
 	// Results holds the known forms of a successful result. Each tool that reads or changes a file has one or more.
-	Results      []*regexp.Regexp `json:"results"`
-	CompleteRead CompleteRead     `json:"complete_read"`
+	Results []*regexp.Regexp `json:"results"`
 	// KeepsFiles marks a tool of the class other that changes no file.
 	KeepsFiles bool `json:"keeps_files"`
 }
@@ -121,25 +110,12 @@ func (m Map) CallArguments(name, text string) (CallArguments, error) {
 	return args, err
 }
 
-// KnownResult tells if the text of a successful result has one of the forms that the profile gives for the tool.
-func (m Map) KnownResult(name, text string) bool {
-	return slices.ContainsFunc(m[name].Results, func(form *regexp.Regexp) bool { return form.MatchString(text) })
-}
-
 // Client is the profile data of one client version.
 type Client struct {
 	Tools         Map
 	SessionHeader string                  // the header that has one value for each session, also after a compaction
 	TitlePrompt   string                  // the complete system message of a title request
 	Compaction    session.CompactionRules // the texts that the client writes when it compacts a session
-	MaskKeptSteps int                     // the newest steps that the compiled prompt keeps in full, or 0 for no compiled prompt
-	userAgent     string                  // the path.Match pattern of its User-Agent header
-}
-
-// Sent tells if a request with this User-Agent header comes from the client version of the profile.
-func (c Client) Sent(userAgent string) bool {
-	matched, _ := path.Match(c.userAgent, userAgent) // Load refuses a pattern with an error.
-	return matched
 }
 
 // Load reads each client profile in files. It skips a profile that has no tools.
@@ -165,16 +141,14 @@ func Load(files fs.FS) ([]Client, error) {
 	return loaded, nil
 }
 
-// decodeClient refuses a profile that has tools and no correct user_agent, because it recognizes no client.
-// The session header, the title prompt, the compaction texts and the kept steps are optional.
+// decodeClient gives an empty client for a profile that has no tools.
+// The session header, the title prompt and the compaction texts are optional.
 func decodeClient(files fs.FS, data []byte) (Client, error) {
 	// The other members of a profile are for `atlas connect`.
 	var profile struct {
-		UserAgent       string                     `json:"user_agent"`
 		SessionHeader   string                     `json:"session_header"`
 		TitlePromptFile string                     `json:"title_prompt_file"`
 		Compaction      json.RawMessage            `json:"compaction"`
-		MaskKeptSteps   int                        `json:"mask_kept_steps"`
 		Tools           map[string]json.RawMessage `json:"tools"`
 	}
 	if err := json.Unmarshal(data, &profile); err != nil {
@@ -183,13 +157,7 @@ func decodeClient(files fs.FS, data []byte) (Client, error) {
 	if len(profile.Tools) == 0 {
 		return Client{}, nil
 	}
-	if profile.UserAgent == "" {
-		return Client{}, errors.New("tools and no user_agent")
-	}
-	if _, err := path.Match(profile.UserAgent, ""); err != nil {
-		return Client{}, fmt.Errorf("user_agent %q: %w", profile.UserAgent, err)
-	}
-	client := Client{Tools: Map{}, SessionHeader: profile.SessionHeader, MaskKeptSteps: profile.MaskKeptSteps, userAgent: profile.UserAgent}
+	client := Client{Tools: Map{}, SessionHeader: profile.SessionHeader}
 	if profile.TitlePromptFile != "" {
 		prompt, err := fs.ReadFile(files, profile.TitlePromptFile)
 		if err != nil {

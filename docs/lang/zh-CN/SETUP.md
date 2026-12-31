@@ -413,19 +413,16 @@ atlas doctor -v           # verbose: show detail for each check
 | Host | gpu | 厂商感知的 GPU 运行时：NVIDIA（nvidia-container-toolkit 在 Docker 内运行 nvidia-smi）或 AMD（`/dev/kfd` 直通）；未检测到 GPU 时给出警告 |
 | Host | vulkan | Docker 内可见 Vulkan ICD —— 仅当 `ATLAS_BACKEND=vulkan` |
 | Host | metal-native | 原生 llama-server 二进制存在且可执行 —— 仅当 `ATLAS_BACKEND=metal`（macOS 混合方案） |
-| Stack | evidence_chain_config | `ATLAS_EVIDENCE_CHAIN` 的值不是布尔值。仅在这种情况下显示，并且失败 |
 | Stack | containers | `docker compose ps` 找不到容器。仅在这种情况下显示，并且失败 |
 | Stack | container/llama-server, container/atlas-endpoint | 容器在运行且健康 |
-| Stack | container/v3-service | 容器在运行且健康。仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行 |
 | Stack | health/llama | llama-server 的 `/health` 返回 ok |
-| Stack | health/v3 | v3-service 的 `/health` 返回 ok。仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行 |
 | Stack | endpoint_ready | 端点的 `GET /ready` 返回 HTTP 200 |
 | Stack | endpoint_key | 密钥文件（`secrets/endpoint-key`）有效，并且端点接受该密钥 |
 | Stack | session_store | 端点的 `GET /health` 报告它能保存对话。`store_off` 是警告 |
 | Host | model_file | `.env` 中选定的 `ATLAS_MODEL_FILE` 存在且大于 100 MB |
 | Stack | image_skew | 所有 `atlas-*` 镜像在同一标签上 |
 
-`vulkan` 和 `metal-native` 两行仅在配置了该后端时运行。`container/v3-service` 和 `health/v3` 两行仅当 `ATLAS_EVIDENCE_CHAIN=true` 时运行。`evidence_chain_config` 和 `containers` 两行仅在有问题时显示。其余检查始终运行。`--live` 不运行本表中的检查，它只发送一次测试对话。
+`vulkan` 和 `metal-native` 两行仅在配置了该后端时运行。`containers` 一行仅在有问题时显示。其余检查始终运行。`--live` 不运行本表中的检查，它只发送一次测试对话。
 
 如果你更想手动检查：
 
@@ -526,8 +523,7 @@ llama-server \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
   --flash-attn on --fit off
 
-# Terminal 2: V3 Pipeline (optional: the endpoint calls it only when
-# ATLAS_EVIDENCE_CHAIN=true)
+# Terminal 2: V3 service (optional: the endpoint does not call it)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \
 python main.py
@@ -642,7 +638,7 @@ K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、V3 和端点�
 | 配置文件 | `.env` | `atlas.conf` |
 | 服务暴露方式 | 主机端口（`8090`、`8080`、`8070`） | NodePort（`32735`、`30070`，端点为 `30080`） |
 | 模型文件 | 绑定挂载（`ATLAS_MODELS_DIR` → `/models:ro`） | GPU 节点上的 `hostPath`（`ATLAS_MODELS_DIR`，`Directory`，只读） |
-| 有状态存储 | 命名卷（`v3-telemetry`、`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
+| 有状态存储 | 命名卷（`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
 | 密钥 | `secrets/` 中的文件 | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 分配 | `deploy.resources.reservations.devices`（nvidia） | `resources.limits.nvidia.com/gpu: 1`（需要 GPU Operator 或设备插件） |
 
@@ -696,7 +692,7 @@ medium tier 是 ATLAS 的开发目标 —— `atlas-bootstrap.sh` 默认使用�
 | GPU 显存 | 8 GB | 16 GB | 见上方 tier 表 |
 | 系统内存 | 14 GB | 16 GB+ | PyTorch 运行时 + 容器开销 |
 | 磁盘 | 15 GB | 25 GB | 模型（4.4–23 GB，取决于 tier）+ 容器镜像（5–8 GB）+ 工作空间 |
-| CPU | 4 核 | 8+ 核 | V3 pipeline 在修复阶段对 CPU 要求较高 |
+| CPU | 4 核 | 8+ 核 | 端点、llama-server 和 V3 服务共用这些核心 |
 
 ### 支持的 GPU
 

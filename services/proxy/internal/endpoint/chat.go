@@ -46,27 +46,6 @@ type ChatCompletions struct {
 	Masking bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
-	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
-	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
-	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
-	// an applied change, and it removes a returned note from the request. A research switch, off by default.
-	EvidenceChain bool
-	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
-	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
-	CompiledPrompt bool
-	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
-	// which it needs (#1188). A research switch, off by default.
-	SessionScope bool
-	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
-	// It needs CompiledPrompt and the session store. A research switch, off by default.
-	PlanElement bool
-	// SessionRank adds old regions of the session to a compiled prompt, the best text match with the current request
-	// first (#1195). It acts only while the current request follows the packet. With no compiled prompt it does nothing.
-	// A research switch, off by default.
-	SessionRank bool
-	// SessionRecall brings back the best old region with a name that the newest model output has and the request does not
-	// show (#1188). It needs SessionRank and acts only where that switch acts. A research switch, off by default.
-	SessionRecall bool
 	// SavedStart restores Part 1 of a new session, the system text and the tool definitions, from a file of the engine
 	// (docs/reports/4.0/saved-start-repair.md). It needs SessionSlots, and SavedStartFolder that the engine also uses.
 	SavedStart        bool
@@ -77,10 +56,6 @@ type ChatCompletions struct {
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool
-	V3URL              string          // Base URL of the V3 service.
-	V3Key              string          // Internal service token sent to the V3 service. Empty sends no Authorization header.
-	V3Limits           wire.V3Limits   // The counts that bound the V3 work of one chat request.
-	V3StagesOff        map[string]bool // V3 stages to switch off for each request, each as false. Empty keeps each stage on.
 
 	slots  *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
 	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
@@ -131,14 +106,9 @@ type chatFields struct {
 	Stream        bool                  `json:"stream"`
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
-	slot          int             // The engine slot of an agent turn or summary request, also for its repair calls.
-	newSession    bool            // The session has no slot yet and the request has no reply of the model.
-	passThrough   bool            // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
-	recognized    bool            // A client profile has the version of the client. The repair of the evidence chain needs it.
-	unmasked      unmaskedRequest // engineBody sets it when a packet can replace the old messages.
-	carried       []string        // The typed user messages from before a compaction, when the request has its session.
-	turn          *session.Turn   // The turn of the session that holds the plan, when the request has its session.
-	planned       bool            // The request made its one plan call.
+	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
+	newSession    bool // The session has no slot yet and the request has no reply of the model.
+	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -153,11 +123,6 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(body, &fields); err != nil && !errors.As(err, &typeErr) {
 		// Let the engine return its own response to an unrecognized request.
 		fields = chatFields{}
-	}
-	fields.recognized = profiles.Client.Sent(r.UserAgent())
-	if h.EvidenceChain {
-		// Before the paths divide, so that no path gives a returned note to the engine or the session store.
-		body = editHistory(fields.Messages, body, removeNote)
 	}
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
@@ -224,7 +189,6 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	turn.RecordUserFacts()
-	fields.carried, fields.turn = carriedMessages(turn), turn
 	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
@@ -247,7 +211,6 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 			started = time.Now()
 			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
 			turn.RecordUserFacts()
-			fields.carried, fields.turn = carriedMessages(turn), turn
 			summary = h.summaryReply(turn, request)
 		}
 		return err
@@ -356,11 +319,10 @@ func (h ChatCompletions) emitStage(id, stage string, started time.Time, outcome 
 	h.record.add(event)
 }
 
-// levelDown reports that an internal error of a mechanism moved the request one level down: from is the
-// level that the request leaves. The cause names the mechanism. The error itself can hold request text,
-// so it stays out of the log.
-func (h ChatCompletions) levelDown(id, cause string, from int) {
-	h.Logger.Warn("level_down", "request_id", id, "from", from, "to", from-1, "cause", cause)
+// levelDown reports that an internal error of a mechanism moved the request from Level 1 to Level 0.
+// The cause names the mechanism. The error itself can hold request text, so it stays out of the log.
+func (h ChatCompletions) levelDown(id, cause string) {
+	h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0, "cause", cause)
 	h.emitStage(id, "level", time.Now(), "level_down")
 }
 

@@ -55,7 +55,7 @@ class FakeEngine(BaseHTTPRequestHandler):
         elif self.path == "/tokenize":
             self.answer({"tokens": [1] * (20000 if "long task" in body["content"] else 100)})
         elif self.path == "/v1/chat/completions":
-            self.answer(json.loads(self.server.chat_reply), self.server.chat_status)
+            self.answer(json.loads(reply("Done.")))
         else:
             self.answer({})  # /slots/0?action=erase
 
@@ -64,7 +64,6 @@ class FakeEngine(BaseHTTPRequestHandler):
 def fake_engine():
     server = HTTPServer(("127.0.0.1", 0), FakeEngine)
     server.calls = []
-    server.chat_reply, server.chat_status = reply("Done."), 200
     server.slots = [{"id": 0, "id_task": 7}, {"id": 1}]  # Slot 0 did the newest task.
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -74,10 +73,10 @@ def fake_engine():
         server.server_close()
 
 
-def client_body(task, results=4):
+def client_body(task):
     """A streamed work request with tool results of three lines, each from its own step."""
     messages = [{"role": "user", "content": task}]
-    for n in range(1, results + 1):
+    for n in range(1, 5):
         call = {"id": f"call{n}", "type": "function", "function": {"name": "read", "arguments": f'{{"path": "file{n}.py"}}'}}
         messages += [{"role": "assistant", "content": "", "tool_calls": [call]},
                      {"role": "tool", "tool_call_id": f"call{n}", "content": "line\n" * 3}]
@@ -132,217 +131,6 @@ def test_select_refuses_rounds_without_the_client_image(tmp_path):
 
     assert result.returncode == 2
     assert result.stderr == "refused: no run of the given rounds has the client image sha256:new\n"
-    assert not manifest.exists()
-
-
-def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher):
-    # The user types a rule. The client then summarizes the session, and its later requests do not hold the rule.
-    headers = {**HEADERS, "x-opencode-session-id": "ses_1", "Host": "recorded.invalid", "Accept-Encoding": "gzip"}
-    first = client_body("Keep the old flag.", results=1)
-    summary = {**first, "messages": first["messages"] + [{"role": "user", "content": "You MUST summarize the conversation now."}]}
-    summary_reply = ('data: {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "A flag."}, "finish_reason": null}]}\n\n'
-                     'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
-    later = client_body("<conversation-checkpoint>\n<summary>\nA flag.\n</summary>\n</conversation-checkpoint>", results=6)
-    later["messages"][2]["content"] = "long task\n"  # Only this result is older than the five newest steps.
-    later["messages"][-2]["reasoning_content"] = (
-        "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
-    title = {"model": "default", "stream": True, "messages": [{"role": "user", "content": "Name this session."}]}
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [
-        {"kind": "side", "headers": headers, "body": title, "reply": summary_reply},
-        {"kind": "work", "headers": headers, "body": first, "reply": summary_reply},
-        {"kind": "engine_call", "headers": {}, "body": first, "reply": summary_reply},
-        {"kind": "work", "headers": headers, "body": None},
-        {"kind": "work", "headers": headers, "body": summary, "reply": summary_reply},
-        {"kind": "work", "headers": headers, "body": later}])
-    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "compiled-prompt", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
-                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 3\nno engine call: 0\neligible: 1\n" in result.stdout
-    assert "client requests sent: 4\nwith no recorded reply: 1\n" in result.stdout
-    assert "eligible after a compaction: 1\ncompiled_prompt outcomes: sent 1\n" in result.stdout
-    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
-    off, on = json.loads(entry["off"]), json.loads(entry["on"])
-    assert off["messages"][0] == later["messages"][0]  # Masking is on, and the switch is off.
-    assert off["messages"][2]["content"] == "[result removed: read of file1.py, 1 lines]"
-    assert "Keep the old flag." in on["messages"][0]["content"]
-    later["messages"][-2]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
-    assert off["messages"][-2] == later["messages"][-2]
-    assert on["messages"][1:] == later["messages"][3:]
-    ordered, = [json.loads(line) for line in bodies.read_text().splitlines()]
-    assert ordered["run"] == "run1"
-    assert [json.loads(request["off"])["messages"][0] for request in ordered["requests"]] == [
-        first["messages"][0], first["messages"][0], later["messages"][0]]
-
-
-def test_select_adds_the_task_cards_and_the_session_rules_to_the_compiled_prompt(tmp_path, launcher):
-    # The first task ended with a reply. Its user message has the marker word "never". The second task is the current one.
-    earlier_task = [{"role": "user", "content": "Never rename a public function. Repair the parser."},
-                    {"role": "assistant", "content": "The parser accepts an empty line now."}]
-    body = client_body("Write the guide.", results=6)
-    body["messages"][2]["content"] = "long task\n"  # Only this result is older than the five newest steps.
-    body["messages"] = earlier_task + body["messages"]
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
-    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "session-scope", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
-                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
-    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
-    off, on = json.loads(entry["off"]), json.loads(entry["on"])
-    assert off["messages"][1:] == on["messages"][1:] == body["messages"][5:]  # Both have the packet and the five newest steps.
-    off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
-    assert "Never rename a public function. Repair the parser." in off_packet
-    assert "Never rename a public function. Repair the parser." in on_packet
-    card, rules = "The work for that message, as the messages of the session show it:", "# Sentences of earlier user messages"
-    assert card not in off_packet
-    assert rules not in off_packet
-    assert card in on_packet
-    assert "The parser accepts an empty line now." in on_packet
-    assert rules in on_packet
-    assert "\nNever rename a public function\n" in on_packet
-
-
-def test_select_sends_a_repeated_request_again_and_counts_it_one_time(tmp_path, launcher):
-    body = client_body("Repair the parser.", results=6)
-    body["messages"][2]["content"] = "long task\n"
-    record = {"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [record, record])
-    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "compiled-prompt", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
-                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
-    assert "work requests with different engine bodies, repeats included: 2\n" in result.stdout
-    assert "repeated requests with other engine bodies: 0\n" in result.stdout
-    assert len(manifest.read_text().splitlines()) == 1
-    ordered, = [json.loads(line) for line in bodies.read_text().splitlines()]
-    assert len(ordered["requests"]) == 2
-
-
-def test_select_compares_the_old_regions_with_the_compiled_prompt(tmp_path, launcher):
-    # Two results are older than the five newest steps. Only the second one matches the newest request.
-    body = client_body("Repair the shop.", results=7)
-    body["messages"][2]["content"] = "long task\n"  # From this size, the endpoint makes a packet.
-    old_result = "def cart_total(cart):\n    return cart.sum - 1\n"
-    body["messages"][4]["content"] = old_result
-    body["messages"][-2]["reasoning_content"] = (
-        "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
-    # The endpoint adds old regions only while the newest request follows the packet.
-    body["messages"].append({"role": "user", "content": "Repair cart_total."})
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
-    manifest, bodies = tmp_path / "manifest.jsonl", tmp_path / "bodies.jsonl"
-
-    with fake_engine() as engine:
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "session-rank", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest,
-                                 "--bodies", bodies, tmp_path], capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
-    assert "compiled_prompt outcomes: sent 1\n" in result.stdout
-    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
-    off, on = json.loads(entry["off"]), json.loads(entry["on"])
-    off_packet, on_packet = off["messages"][0]["content"], on["messages"][0]["content"]
-    assert "# Earlier messages, the oldest first" in off_packet  # The compiled prompt is on in both positions.
-    assert "# Earlier messages, the oldest first" in on_packet
-    assert old_result not in off_packet
-    assert old_result in on_packet
-    kept = body["messages"][5:]
-    kept[-3]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
-    assert off["messages"][1:] == on["messages"][1:] == kept
-
-
-def test_select_sends_the_plan_call_to_the_engine_and_the_plan_reaches_only_the_on_body(tmp_path, launcher):
-    body = client_body("Repair the parser.", results=6)
-    body["messages"][2]["content"] = "long task\n"  # The fake engine counts enough tokens for a packet.
-    recorded_reply = ('data: {"choices": [{"index": 0, "delta": {"role": "assistant", "content": "Fine."}, "finish_reason": null}]}\n\n'
-                      'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body,
-                                           "reply": recorded_reply}])
-    manifest = tmp_path / "manifest.jsonl"
-    plan = json.loads(reply("- Read the parser\n> Correct the empty case\n- Run the tests"))
-    plan["usage"]["completion_tokens"] = 21
-
-    with fake_engine() as engine:
-        engine.chat_reply = json.dumps(plan)
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
-                                capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 1\nno engine call: 0\neligible: 1\n" in result.stdout
-    assert "plan_element outcomes: made 1\nplan calls: 1\ngenerated tokens of a plan call: median 21, maximum 21\n" in result.stdout
-    assert "runs with 1 plan calls: 1\n" in result.stdout
-    assert "Correct the empty case" not in result.stdout + result.stderr
-    entry, = [json.loads(line) for line in manifest.read_text().splitlines()]
-    off_packet, on_packet = (json.loads(entry[position])["messages"][0]["content"] for position in ("off", "on"))
-    assert "Repair the parser." in off_packet
-    assert off_packet != "Repair the parser."
-    assert on_packet.startswith(off_packet.rstrip())
-    assert "Correct the empty case" in on_packet
-    assert "Correct the empty case" not in off_packet
-    # Only the plan call reached the engine. Each other model call got the recorded reply.
-    plan_call, = [sent for path, sent in engine.calls if path == "/v1/chat/completions"]
-    assert (plan_call["tool_choice"], plan_call["max_tokens"], plan_call["seed"]) == ("none", 400, 12)
-    paths = [path for path, _ in engine.calls]
-    assert paths[paths.index("/v1/chat/completions") - 1] == "/slots/0?action=erase"
-
-
-def test_select_gives_equal_bodies_after_an_invalid_plan(tmp_path, launcher):
-    body = client_body("Repair the parser.", results=6)
-    body["messages"][2]["content"] = "long task\n"
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
-    manifest = tmp_path / "manifest.jsonl"
-    no_plan = json.loads(reply("I will correct the parser."))
-    no_plan["usage"]["completion_tokens"] = 7
-
-    with fake_engine() as engine:
-        engine.chat_reply = json.dumps(no_plan)
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
-                                capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 0, result.stderr
-    assert "client work requests: 1\nno engine call: 0\neligible: 0\n" in result.stdout
-    assert "compiled_prompt outcomes: sent 1\n" in result.stdout
-    assert "plan_element outcomes: invalid 1\nplan calls: 1\n" in result.stdout
-    assert manifest.read_text() == ""
-
-
-def test_select_stops_when_the_engine_refuses_a_plan_call(tmp_path, launcher):
-    body = client_body("Repair the parser.", results=6)
-    body["messages"][2]["content"] = "long task\n"
-    write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
-    write_jsonl(tmp_path / "run1.jsonl", [{"kind": "work", "headers": {**HEADERS, "x-opencode-session-id": "ses_1"}, "body": body}])
-    manifest = tmp_path / "manifest.jsonl"
-
-    with fake_engine() as engine:
-        engine.chat_status = 500
-        result = subprocess.run([sys.executable, SCRIPT, "select", "--switch", "plan-element", "--launcher", launcher,
-                                 "--engine", f"http://127.0.0.1:{engine.server_port}", "--manifest", manifest, tmp_path],
-                                capture_output=True, text=True, timeout=120)
-
-    assert result.returncode == 2
-    assert result.stderr == "refused: the engine failed in 1 requests that need a plan\n"
     assert not manifest.exists()
 
 

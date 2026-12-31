@@ -75,9 +75,7 @@
    - 形式チェック - モデルのツールコールの形式を確認し、不正なコールの修復を試みます
    - マスキング - 古いツール結果の本文を1行に置き換えてから、リクエストをエンジンに送ります。クライアントとセッションストアは全履歴を保持します
 
-3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - クライアントのテストが失敗した後に、コードの変更を修復します。エンドポイントは、研究用の設定が `ATLAS_EVIDENCE_CHAIN=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで修復の結果を確認します。
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 失敗したチェックのエラー出力をもとにコードの変更を修復
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
+3. **[V3 サービス](../../reference/ARCHITECTURE.md#4-v3-service)** - 段階的な計画を作り、パーサーでコードを確認するサービスです。リリース 4.0 のチャットリクエストは使いません（[ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)）。修復ステージはリリース 4.0 から削除されました（[ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)）。
 
 4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
    - GPU 加速の量子化推論 (Q6_K / Q4_K_M) — NVIDIA CUDA、AMD ROCm、Apple Metal (macOS ハイブリッド)、Vulkan に対応。Intel SYCL はロードマップ

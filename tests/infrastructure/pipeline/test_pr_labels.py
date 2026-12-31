@@ -231,7 +231,7 @@ def files_with_text_for_the_model():
 
 def test_the_list_of_files_with_text_for_the_model_is_each_such_file_of_v3_service_and_no_other():
     listed, found = sorted(SETTINGS["model_text_paths"]), files_with_text_for_the_model()
-    assert len(found) >= 7, f"only {found} were found; the reading of this test no longer finds the prompts of v3-service"
+    assert len(found) >= 3, f"only {found} were found; the reading of this test no longer finds the prompts of v3-service"
     assert listed == found, (
         f"`model_text_paths` of .github/atlas-bot.yml and the files of v3-service that hold a prompt are not the same. "
         f"Only on the list: {sorted(set(listed) - set(found))}. Only in v3-service: {sorted(set(found) - set(listed))}. A "
@@ -242,12 +242,12 @@ def test_the_list_of_files_with_text_for_the_model_is_each_such_file_of_v3_servi
 
 
 def test_a_change_to_a_prompt_of_v3_service_in_this_repository_is_high_risk_and_another_file_of_it_is_not():
-    prompt = rules.labels_for([changed("services/v3-service/stages/pr_cot.py", 2, 1)], False, SETTINGS)
-    assert prompt == rules.Labels("size/S", 3, ("it changes a prompt of v3-service (services/v3-service/stages/pr_cot.py)",))
+    prompt = rules.labels_for([changed("services/v3-service/stages/llm_client.py", 2, 1)], False, SETTINGS)
+    assert prompt == rules.Labels("size/S", 3, ("it changes a prompt of v3-service (services/v3-service/stages/llm_client.py)",))
     request = rules.labels_for([changed("services/v3-service/adapters.py", 2, 1), changed("services/v3-service/planning.py", 1)], False, SETTINGS)
     assert request.reasons == ("it changes a prompt of v3-service (services/v3-service/planning.py)",
                                "it changes the request that v3-service sends to the model (services/v3-service/adapters.py)")
-    for path in ("services/v3-service/pipeline.py", "services/v3-service/candidate_records.py", "tests/v3-service/test_planning.py",
+    for path in ("services/v3-service/main.py", "services/v3-service/symbols.py", "tests/v3-service/test_planning.py",
                  "services/v3-service/stages/__init__.py", "services/v3-service/planning.md"):
         assert rules.labels_for([changed(path, 2, 1)], False, SETTINGS).reasons == (), path
 

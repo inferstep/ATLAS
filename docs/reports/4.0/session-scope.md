@@ -3,6 +3,8 @@
 Date 2026-12-22. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+**Note of 2026-12-30:** the switch `SessionScope` left release 4.0 ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 1). Its code and its tests are under the tag `research/4.0/session-scope`.
+
 The [compiled prompt](compiled-prompt.md) replaces the old part of a long session with one message, **the packet**.
 It has each earlier message of the user, word for word. It does not tell what was done for that message.
 This page describes two new parts of the packet (Part 3b, section 3b.5): the task cards and the session rules.

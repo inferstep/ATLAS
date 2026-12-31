@@ -3,7 +3,7 @@
 # ATLAS Architecture
 
 System architecture for ATLAS V3.1.8. The services are those of release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model.
-The client owns the tools and the workspace. After a failed test at the client, the endpoint can send a code change to the V3 pipeline for a repair.
+The client owns the tools and the workspace.
 
 ---
 
@@ -14,8 +14,7 @@ graph LR
     User["User"] --> Client["coding client\n(OpenCode, editor extension)"]
     Client -->|"/v1/chat/completions"| Endpoint["atlas-endpoint\n:8090"]
     Endpoint --> LLM["llama-server\n:8080"]
-    Endpoint -.->|"ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
-    V3Service --> LLM
+    V3Service["v3-service\n:8070"] --> LLM
 
     style User fill:#333,color:#fff
     style Client fill:#1a3a5c,color:#fff
@@ -44,7 +43,7 @@ An install has three services. llama-server is the only GPU-using service; the o
 
 **Backend selection happens at install time, not runtime.** `atlas init` runs `tier.detect_gpu()` (see `atlas/commands/tier.py`), picks the largest-VRAM GPU across all detected vendors (override with `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`), and writes `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` into `.env`. Detection resolves to the packaged native backend when one exists: CUDA for NVIDIA, ROCm for AMD on x86_64, the hybrid Metal path on macOS. When no native backend is packaged for the host (Intel Arc, AMD on arm64, unrecognized vendors), the wizard offers the Vulkan universal fallback (default-yes): one image covers AMD, Intel, Adreno, and the lavapipe CPU rasterizer, at roughly 20–40% below a tuned native backend. It refuses — rather than writing a `.env` that won't boot — only when nothing usable exists. Each backend has its own image — CUDA and Vulkan prebuilt on GHCR, ROCm compiled on the AMD host at first `up` — so users don't run a fat image that ships every backend's libraries.
 
-**What's vendor-agnostic** (works on every backend): the tool-call grammar of llama-server (section 9), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint and the V3 pipeline.
+**What's vendor-agnostic** (works on every backend): the tool-call grammar of llama-server (section 9), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint and the V3 service.
 
 **What differs per backend:**
 - **Flash attention.** CUDA + ROCm: full support. Metal: limited (llama.cpp Metal backend supports flash-attn for some head sizes; defaults to off if unsupported). Vulkan: driver-dependent.
@@ -65,7 +64,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
-| **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PR-CoT, Refinement, etc.). The endpoint calls it only when the research setting `ATLAS_EVIDENCE_CHAIN` is `true`. |
+| **v3-service** | 8070 | Python | A step-by-step plan for a task, and code checks with a parser. The endpoint does not call it (section 4). |
 
 Release 3.x also ran `atlas-proxy` (the agent loop on `/v1/agent`), `sandbox` (the code runner on host port 30820), and `geometric-lens`.
 [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them from the stack. To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](../guides/OPERATIONS.md#an-upgrade-from-31x).
@@ -86,9 +85,6 @@ The client owns the tools and the workspace. The endpoint runs no tool, and it h
 
 The client runs each tool call and sends the result in its next request.
 
-When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint also sends a code write or edit after a failed test to v3-service (`POST /v3/generate`). The reply must pass its checks first.
-The service can return a new file. The endpoint puts that file in the tool call when the new message passes the form check. Section 4 describes the pipeline.
-
 | Route | API key | Purpose |
 |---|---|---|
 | `POST /v1/chat/completions` | Yes | A chat completion with tool calls |
@@ -105,71 +101,26 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 ---
 
-## 4. V3 Pipeline (Inner Layer)
+## 4. V3 service
 
-The endpoint calls the pipeline only when `ATLAS_EVIDENCE_CHAIN=true`, for a write or edit of a code file of Tier 2 or above after a failed test at the client (section 3). Its requests start at PR-CoT or at Refinement.
+The V3 service makes plans and checks code. No chat request of release 4.0 uses it, and `atlas serve` does not start it. The service stays in the repository until a later change.
 
-> **No candidate step in release 4.0.** V3 has two stages: PR-CoT and the Refinement Loop. [ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md) removed the stages that made and selected candidates. The tag `research/4.0/candidate-step` holds their code.
+It has two kinds of routes ([API.md](API.md#v3-service-port-8070)):
 
-> **No sandbox in release 4.0.** V3 calls no sandbox and runs no code. Its check of a candidate is the parse check: it parses Python in its own process and checks no other language. No install runs a sandbox since #1146.
+- `/v3/plan` asks the model for one to three plans, gives each plan a score with fixed rules, and returns the best plan.
+- Seven `/internal/` routes parse the code that the caller sends. They give, for example, the outline of a file, or a call to a function that does not exist. They do not call the model.
 
-### Pipeline Flow
-
-```mermaid
-flowchart LR
-    Entry["Failed test at the client"] --> Start{"Start stage?"}
-    Start -->|"pr_cot"| PRCOT["PR-CoT"] --> Check["Role check\nand parse check"]
-    Start -->|"refinement"| Refine["Refinement Loop"] --> Check
-    Check -->|"passed"| Done["The repair replaces\nthe file of the reply"]
-    Check -->|"failed"| Keep["no_replacement:\nthe caller keeps its file"]
-
-    style Entry fill:#1a3a5c,color:#fff
-    style PRCOT fill:#5c3a1a,color:#fff
-    style Refine fill:#5c3a1a,color:#fff
-    style Check fill:#2d5016,color:#fff
-    style Done fill:#333,color:#fff
-    style Keep fill:#333,color:#fff
-```
-
-Legend: brown = repair, green = check.
-
-### Phase Details
-
-**The request.** The caller sends the failed attempts of the client turn with their errors, and it names the start stage. One request runs one stage. Two counts bound it: 40 model calls and 2 repairs by default ([API.md](API.md)). No clock bounds it.
-
-**The caller's file.** The caller sends its own file as `baseline_code`. It is not a candidate. Each repair must keep the role of the file: every top-level def, class and assignment name, and every name imported from another project file. A run that ends with no code, or with the exact bytes of the caller's file, returns `phase_solved` `no_replacement`, and the caller keeps its own file.
-
-**Repair**
-
-- **PR-CoT** repairs the last failed attempt. It has 4 perspectives: logical_consistency, information_completeness, biases and alternative_solutions. Each perspective is one repair of two model calls: an analysis and a repair.
-- **Refinement Loop** reads all failed attempts. Each iteration is one repair of three model calls: Failure Analysis, Constraint Refinement and code generation. The parse check then checks the code, and a failure goes into the next iteration.
-- **Failure Analysis** puts each failure in a category: wrong_algorithm, implementation_bug, edge_case_miss, time_limit, format_error or partial_correct.
-- **Call-chain context**: for a Python file with project files, both stages also get the callers and the called functions of the function that failed.
-
-**Parse check**: the pipeline parses each Python repair in its own process with the built-in `compile`, which runs nothing. It checks no other language.
+The service runs no code, calls no sandbox and writes no file of the caller.
 
 **Request identity.** Each model call carries the request ID and the invocation ID of its request. The run gives them to its `LLMAdapter` (`LLMAdapter.request_identity`), so two requests at the same time do not mix them.
 
-### Module Map
+**The parts that left.** Each tag holds the code of the part that left:
 
-The stages are Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` starts them:
-
-```mermaid
-graph LR
-    Main["pipeline.py"] --> PRCOT["PR-CoT"]
-    Main --> RL["RefinementLoop"]
-
-    RL --> FA["FailureAnalysis"]
-    RL --> CR["ConstraintRefiner"]
-
-    style Main fill:#333,color:#fff
-    style FA fill:#5c3a1a,color:#fff
-    style CR fill:#5c3a1a,color:#fff
-    style PRCOT fill:#5c3a1a,color:#fff
-    style RL fill:#5c3a1a,color:#fff
-```
-
-The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.
+| Part | Decision | Tag |
+|---|---|---|
+| The candidate step: the stages that made and selected candidates | [ADR 0030](../adr/0030-the-candidate-step-leaves-release-4-0.md) | `research/4.0/candidate-step` |
+| The evidence chain: the part of the endpoint that called the service | [ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md) | `research/4.0/evidence-chain` |
+| The repair stages PR-CoT and Refinement Loop, and the parse check of a repair | [ADR 0032](../adr/0032-the-repair-stages-leave-release-4-0.md) | `research/4.0/pr-cot` and `research/4.0/refinement` |
 
 ---
 
@@ -267,7 +218,6 @@ sequenceDiagram
 ```
 
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
-When `ATLAS_EVIDENCE_CHAIN=true`, the endpoint can send a write or edit of a code file after a failed test to v3-service before it streams the reply (sections 3 and 4).
 
 The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
 When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.

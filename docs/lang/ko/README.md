@@ -75,9 +75,7 @@
    - 형식 검사 - 모델의 도구 호출 형식을 확인하고, 잘못된 호출의 수리를 시도합니다
    - 마스킹 - 오래된 도구 결과의 본문을 한 줄로 바꾼 뒤 요청을 엔진에 보냅니다. 클라이언트와 세션 저장소는 전체 기록을 유지합니다
 
-3. **[V3 파이프라인](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 클라이언트의 테스트가 실패한 뒤 코드 변경을 수리합니다. 엔드포인트는 연구용 설정이 `ATLAS_EVIDENCE_CHAIN=true`일 때만 V3를 호출합니다. 이때 V3는 코드를 실행하지 않고, 구문 분석 검사만으로 수리 결과를 확인합니다.
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 실패한 검사의 오류 출력을 바탕으로 코드 변경을 수리
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사와 수정의 반복
+3. **[V3 서비스](../../reference/ARCHITECTURE.md#4-v3-service)** - 단계별 계획을 만들고 파서로 코드를 검사하는 서비스입니다. 릴리스 4.0의 채팅 요청은 쓰지 않습니다([ADR 0031](../../adr/0031-the-evidence-chain-leaves-release-4-0.md)). 수리 단계는 릴리스 4.0에서 제거되었습니다([ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)).
 
 4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
    - GPU 가속 양자화 추론(Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal(macOS 하이브리드), Vulkan; Intel SYCL은 로드맵에 있음

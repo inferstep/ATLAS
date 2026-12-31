@@ -3,21 +3,20 @@
 A faithful Python port of the chiasmus call-graph engine
 (https://github.com/yogthos/chiasmus, `src/graph/`), scoped to what the shipped
 #39 integration points need. Builds a precomputed CodeGraph from tree-sitter
-extraction and answers callers / callees / path / impact / entry-points
+extraction and answers callers / callees / impact
 natively (O(V+E), no solver), with a per-file-hash cache for incremental
 recompute.
 
 Provenance (ported behavior-for-behavior):
   types.py    <- src/graph/types.ts
   extract.py  <- src/graph/extractor.ts (walkPython)
-  analyses.py <- src/graph/native-analyses.ts + entry-points.ts
+  analyses.py <- src/graph/native-analyses.ts
   resolve.py  <- src/graph/suffix-index.ts (adapted to Python modules)
   cache.py    <- src/graph/cache.ts (in-process)
 
 The design is issue #39 (https://github.com/inferstep/ATLAS/issues/39).
 
-The package facade exports only what production imports (run_steps.py and
-main.py); tests import the submodules directly.
+The package facade exports only what production imports (main.py); tests import the submodules directly.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from .types import CodeGraph
 from .extract import is_python, is_supported
 from .resolve import resolve_imports
 from .cache import FileGraphCache, default_cache
-from .context import repair_context, symbol_neighborhood
+from .context import symbol_neighborhood
 
 
 def build_graph(file_map: Dict[str, str], cache: Optional[FileGraphCache] = None) -> CodeGraph:
@@ -55,6 +54,5 @@ def build_graph(file_map: Dict[str, str], cache: Optional[FileGraphCache] = None
 
 __all__ = [
     "build_graph",
-    "repair_context",
     "symbol_neighborhood",
 ]

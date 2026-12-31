@@ -413,7 +413,7 @@ For Jetson, swap to `nvcr.io/nvidia/l4t-jetpack:r36.3.0` in both build args (l4t
    below.
 2. llama-server loads the 7GB model into GPU VRAM
 3. All services start health checks
-4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. With the research setting `ATLAS_EVIDENCE_CHAIN=true`, it also starts `v3-service`.
+4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. `atlas serve` does not start `v3-service`, because the endpoint does not call it.
 
 Subsequent `docker compose up -d` starts are fast (seconds) since images are cached.
 
@@ -475,7 +475,7 @@ If you'd rather check by hand:
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
-# Only when ATLAS_EVIDENCE_CHAIN=true:
+# Only when you started v3-service by hand:
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 ```
 
@@ -527,7 +527,7 @@ that it will remove, with its path.
 
 Run the engine and the endpoint as local processes without containers. Useful for development or systems where Docker isn't available.
 
-This walk-through starts only llama-server and atlas-endpoint. The repair of the V3 service is off by default, so the walk-through does not start the V3 service. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
+This walk-through starts only llama-server and atlas-endpoint. The endpoint does not call the V3 service, so the walk-through does not start it. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
 
 ### Additional Prerequisites
 
@@ -690,7 +690,7 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Config file | `.env` | `atlas.conf` |
 | Service exposure | Host ports (`8080`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `30070`, and `30080` for the endpoint) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
-| Stateful storage | Named volumes (`v3-telemetry`, `endpoint-data`), and `saved-starts` in memory | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
+| Stateful storage | Named volume (`endpoint-data`), and `saved-starts` in memory | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
 | Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
 
@@ -771,7 +771,7 @@ again from the defaults. The old file stays in `.env.bak`.
 | GPU VRAM | 10 GB by estimate for the models with a download source (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
 | System RAM | 12 GB | 16 GB+ | PyTorch runtime + container overhead |
 | Disk | 20 GB | 25 GB | Model (4.4–23 GB depending on tier) + container images (5–8 GB) + working space |
-| CPU | 4 cores | 8+ cores | V3 pipeline is CPU-intensive during repair phases |
+| CPU | 4 cores | 8+ cores | The endpoint, llama-server and the V3 service share the cores |
 
 ### Supported GPUs
 

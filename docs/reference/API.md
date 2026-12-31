@@ -89,7 +89,7 @@ The protocol uses three SSE comment / control patterns. None are envelope events
 |---|---|---|
 | `: connected\n\n` | First body byte after a successful `/events` connection (atlas-endpoint only) | Forces the response headers + first body chunk to leave the server immediately. Without it, Go buffers the response until the first envelope or 15s heartbeat fires, and clients with short connect timeouts see "no response received". |
 | `: heartbeat\n\n` | Every 15s during quiet stretches (atlas-endpoint only) | Keeps proxies / load balancers from idling out the connection. |
-| `event: result\ndata: {...}\n\n` | Right before stream end on v3-service's `/v3/generate` and `/v3/plan` | Carries the final `result` dict (pipeline result or plan). The endpoint reads it; envelope subscribers on `/events` never see it. |
+| `event: result\ndata: {...}\n\n` | Right before stream end on v3-service's `/v3/plan` | Carries the final `result` dict (the plan). Envelope subscribers on `/events` never see it. |
 
 The Python `iter_sse_lines` helper already filters comment lines (any line starting with `:`) automatically. Named-event lines (`event: result`) come through prefixed (`result: <data>`) so the caller can distinguish them.
 
@@ -145,7 +145,7 @@ A saved request event (`record_type` `request`) can carry two optional measures.
   The field is absent when the reply is not streamed or has no such chunk.
 - `reused_prompt_tokens` is a count of prompt tokens that the engine read from its cache.
   Its source is the engine's `timings.cache_n`, summed over the engine generations of the request, candidates and repairs included.
-  The field is absent when a generation gives no `timings.cache_n`. The calls of the V3 service are not in the sum.
+  The field is absent when a generation gives no `timings.cache_n`.
 
 The reply to the client does not change: its usage object gets no new field.
 
@@ -163,7 +163,7 @@ The endpoint sends two event types: `stage_end` and `metric`. Release 3.x also s
 
 A logical stage finished. The endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
 
-Four stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. It also has this outcome when a failure of the V3 service moves the request from Level 2 to Level 1; the stage `candidates` then has the outcome `service_failed`. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage. The stage `profile` has the outcome `profile_drift` when the evidence chain switch is on and a request with tools has one of four causes. (1) No client profile recognizes the `User-Agent` header of the request: the header is absent, or it names another client or another version. (2) A declared tool does not have an argument that the profile names. (3) A tool with arguments in the profile is missing, and the request declares a tool name that the profile does not have. (4) A successful result of a `read`, `write` or `edit` tool has none of the forms that the profile gives for the tool. A client that only hides a tool gives no `profile_drift`. With one of the causes 1 to 3, the request runs at Level 1. With cause 4, the request continues with the repair: the text of a file whose change has such a result counts as not known. The endpoint sends one `profile_drift` event for such a request, whatever the number of these results is. `profile_drift` never sends a `level_down` event.
+Three stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage.
 
 ```json
 {
@@ -188,11 +188,11 @@ A measured value. The endpoint sends records of the debug format, version 1, as 
 | Service | Endpoint | Notes |
 |---|---|---|
 | atlas-endpoint | `GET /events` | Broadcasts all envelope events from any active session to every connected subscriber. Heartbeat every 15s to defeat proxy idle timeouts. |
-| v3-service | `POST /v3/generate`, `POST /v3/plan` | Emit legacy `{stage, detail}` frames plus a terminal `event: result` control frame — no envelopes (see below). |
+| v3-service | `POST /v3/plan` | Emits legacy `{stage, detail}` frames plus a terminal `event: result` control frame — no envelopes (see below). |
 
 #### v3-service streams and typed events
 
-v3-service's endpoints emit the legacy `{stage, detail}` shape (with an optional `data` key when structured data rides along). The endpoint reads these frames itself and sends no envelope for them to `GET /events`.
+v3-service's endpoints emit the legacy `{stage, detail}` shape (with an optional `data` key when structured data rides along). The endpoint does not call this service, so `GET /events` sends no envelope for them.
 
 Consumers reading a mixed stream must filter the non-envelope frames — the Python test helper `iter_events()` (`tests/atlas/event_harness.py`) does this automatically: `{stage, detail}` frames (with or without `data`) raise `LegacyEventError` and are skipped, and `result:`/`done:` control frames are skipped as stream control rather than parsed as envelopes.
 
@@ -268,103 +268,9 @@ curl http://localhost:8090/version
 
 ---
 
-## V3 Pipeline Service (Port 8070)
+## V3 Service (Port 8070)
 
-Repairs a file after a failed test, with PR-CoT or with the Refinement Loop, and checks each repair with the parse check. The endpoint calls it, but the HTTP surface is stable for direct use.
-
-### POST /v3/generate
-
-Repair one file from its failed attempts. Streams progress events as SSE.
-
-**Request:**
-```json
-{
-  "file_path": "app/page.tsx",
-  "baseline_code": "export default function Page() { ... }",
-  "project_context": {"package.json": "{...}", "tsconfig.json": "{...}"},
-  "framework": "nextjs",
-  "build_command": "npx next build",
-  "constraints": ["Must use Tailwind CSS", "Must be a client component"],
-  "tier": 2,
-  "working_dir": "/path/to/project",
-  "budget_ms": 150000,
-  "turn": {
-    "start_stage": "pr_cot",
-    "failures": [{"code": "export default function Page() { ... }", "error": "Type error: ..."}]
-  }
-}
-```
-
-A request without `file_path` and `baseline_code` gets HTTP 400. A request without `turn` gets HTTP 400 with the error `turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` has no effect on a run: see `limits`.
-
-`stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"refinement": false}`. The stage names are `pr_cot` and `refinement`. A stage that the object does not name stays on. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `not the stage of the turn`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
-
-`turn` gives the failed check runs of the client turn. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot` or `refinement`; `failures` is missing, empty or not a list; a failure is not an object; or `code` or `error` is missing, empty or not a string.
-
-`start_stage` selects the one stage that runs:
-
-- `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`.
-- `refinement`: the Refinement Loop gets each failure, oldest first.
-
-The record of the other stage says `not the stage of the turn`, unless the request switched that stage off.
-
-A request never gets the old file back. `baseline_code` is the file before the requested change, so V3 does not check it as a repair. When the run ends with no code, or with code that is byte for byte equal to `baseline_code`, the response has `phase_solved` `no_replacement`, `passed` false and an empty `code`. `evidence` is then null, and `evidence_unavailable_reason` names the `no_replacement` result. A change of white space only is a real change, so it is not this result.
-
-V3 runs no code, and it sends no request to a sandbox. Its check of a candidate is a parse check in the V3 process:
-
-- A Python file (`.py`, `.pyw`, `.pyi`), or a request with no `file_path`: V3 parses the candidate with the built-in `compile`, which runs nothing. A candidate that does not parse is not delivered, and the Refinement Loop gets the error text. The entry in `verification_evidence` is `{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}`, or `"status": "failed"` with the error text in `stderr`. The contract record in `evidence` has the strength `syntax`. For a `.py` file, its adapter is `python_compile`. When the check accepts the candidate, `supported` is true and the execution status is `ok`. For a `.py` file whose text contains `import pygame`, `from pygame`, `import tkinter`, `from tkinter`, `import curses`, `from curses`, `import PySide`, `import PyQt`, `Flask(`, `FastAPI(` or `QApplication`, its adapter is `interactive_python_unsupported`. The match ignores case. It allows any whitespace, also a line break, between `import` or `from` and the name, and before a `(`. Each listed text must begin a word, so `MyFlask(` does not match. The match also finds text in comments and strings. For a `.pyw` file, a `.pyi` file and a request with no `file_path`, its adapter is `unsupported`, although the parse check still runs. With these two adapters, `supported` is false, and the execution status is `skipped` when the check accepts the candidate. When the check rejects the candidate, `supported` is false and the execution status is `error` in every case. The check rejects a candidate when the role check, the parse or the check of interactive Python fails. The role check runs only for a `.py`, `.pyw` or `.pyi` file when the request has `baseline_code`. It fails when the candidate drops a top-level name that `baseline_code` binds. An import counts only when its module is a `.py` file in `project_context`. The candidate must then import the name from the same module. The check of interactive Python runs only after the parse passes, and only when the problem text calls the task interactive.
-- A file in another language: V3 has no check, so it can deliver the candidate with no check. The entry in `verification_evidence` has `"status": "not_checked"`. The contract record in `evidence` has the adapter `unsupported`, `supported` false and the execution status `skipped`.
-
-V3 does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The Refinement Loop uses the parse check as its check of each iteration.
-
-V3 scores no candidate ([ADR 0014](../adr/0014-the-lens-is-removed.md)), so `winning_score` of the result is 0.0. The first repair that passes its check is the result.
-
-Two counts bound a request, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
-
-- `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry also counts.
-- `repairs`, 0 or more: the repairs of the run. One PR-CoT perspective or one iteration of the Refinement Loop is one repair, and it counts when it starts.
-
-The request gets HTTP 400 with a message that starts with `invalid limits: ` in these cases: `limits` is not an object; `limits` has an unknown key; or a value is not a whole number, is a boolean or is below 0.
-
-When no model call is left, the run ends with the best result that it has, and not with an error. The record of a stage that did not start can then give one of two more reasons: `no model call left` or `no repair left`.
-
-**Response (SSE stream):**
-```
-data: {"stage": "task_type", "detail": "algorithmic"}
-data: {"stage": "pr_cot", "detail": "Attempting PR-CoT repair...", "data": {"strategy": "pr_cot", "failing": 1}}
-data: {"stage": "llm_start", "detail": "call #1", "data": {"call": 1, "max_tokens": 2048, "temperature": 0.3}}
-data: {"stage": "reasoning_token", "detail": "The loop", "data": {"call": 1}}
-data: {"stage": "token", "detail": "HYPOTHESIS", "data": {"call": 1}}
-data: {"stage": "llm_end", "detail": "245 tok · 1820ms", "data": {"call": 1, "tokens": 245, "elapsed_ms": 1820}}
-data: {"stage": "smoke_check", "detail": "parse check: passed"}
-data: {"stage": "pr_cot_pass", "detail": "PR-CoT repair succeeded!", "data": {"strategy": "pr_cot", "tokens": 1240}}
-
-event: result
-data: {"code": "...", "passed": true, "phase_solved": "pr_cot", "candidates_tested": 0, "winning_score": 0.0, "total_tokens": 1240, "total_time_ms": 4200.0, "verification_evidence": [{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}]}
-
-data: [DONE]
-```
-
-`phase_solved` names the stage that made `code`: `pr_cot` or `refinement`. It is `no_replacement` when the run made no file other than the old file, and `code` is then empty. `candidates_tested` is 0, because a repair does not count as a candidate.
-
-Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels).
-
-The endpoint reads this stream in `services/proxy/internal/v3client/client.go`. On a streamed chat request, it shows the reasoning of V3 and one `ATLAS:` line for each new stage ([services/proxy/README.md](../../services/proxy/README.md)). Direct callers see the raw V3 stages.
-
-<details>
-<summary><b>All SSE stage values</b></summary>
-
-The pipeline emits stages as it progresses. Not all stages appear in every run.
-
-| Part | Stages |
-|-------|--------|
-| **Setup** | `task_type` (the class of the task, for example `interactive`), `stage_ran` and `stage_skipped` (only when the request has `stages`), `call_chain_context` (the callers and the called functions of the failing function) |
-| **PR-CoT** | `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `budget_exhausted` and `budget_no_verified_candidate` (no model call is left, and the caller keeps its file) |
-| **Refinement Loop** | `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed` |
-| **Checks of a repair** | `smoke_check` (the parse check), `interactive_lint`, `role_check` (the repair dropped a top-level name of the caller's file; it fails) |
-| **LLM streaming** | `llm_start`, `token`, `reasoning_token`, `llm_end` (one group for each model call). `reasoning_token` carries one reasoning delta of the model as `detail`. |
-
-</details>
+Makes a step-by-step plan and checks code with a parser. The endpoint does not call it ([ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md)). The HTTP surface is stable for direct use. Release 4.0 has no `/v3/generate` and no `/internal/parse_check` ([ADR 0032](../adr/0032-the-repair-stages-leave-release-4-0.md)): a request to them gets status 404, as for each unknown route.
 
 ### POST /v3/plan
 
@@ -487,7 +393,7 @@ Stateless: each call rebuilds the index from the file_map. No caching.
 
 ### POST /internal/cyclomatic_complexity
 
-McCabe cyclomatic complexity from tree-sitter syntax-tree traversal. Used by the proxy's `ClassifyFileTier` to *escalate* (never downgrade) the regex-based tier verdict when real branching complexity warrants the V3 pipeline.
+McCabe cyclomatic complexity from tree-sitter syntax-tree traversal. No caller in release 4.0 uses this route.
 
 **Request:**
 ```json
@@ -558,24 +464,6 @@ Resolve every direct-identifier call in a Python source against its local defs, 
 ```
 
 `ok: false` means the check could not run (tree-sitter unavailable, non-UTF-8 source) and the caller fails open. Malformed Python does not produce `ok: false` — tree-sitter parses tolerantly. `unresolved` is the complete list (no cap): the caller diffs original-vs-edited lists, and a truncated list would make that comparison unsound. `wildcard_imports: true` reports that the source contains `from x import *`; unresolved reporting is suppressed in that case (the wildcard may supply any name), so it always accompanies an empty `unresolved`.
-
-### POST /internal/parse_check
-
-Parse one complete file. The service runs no code of it and sends nothing to the sandbox. The endpoint does not call this route.
-
-**Request:**
-```json
-{"path": "app.py", "source": "<complete text of the file>"}
-```
-
-**Response:**
-```json
-{"status": "failed", "error": "File \"app.py\", line 2\nSyntaxError: expected ':'"}
-```
-
-`status` is `passed`, `failed` or `not_checked`. The ending of `path` decides the language, and only Python (`.py`, `.pyw`, `.pyi`) has a parser. Each other file gives `not_checked`, which is not a pass. `error` is empty unless `status` is `failed`. The grammar is the one of the Python version of the service (3.13).
-
-A body that is not a JSON object, an empty `path`, or a `path` or `source` that is not a string gives status 400.
 
 ### POST /internal/embedded_script_check
 

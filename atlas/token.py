@@ -80,13 +80,13 @@ def _origin(url: str) -> tuple:
 
 
 # The other names under which the CLI reads an address of the stack, beside
-# the three of compose.service_url.
+# the two of compose.service_url.
 OTHER_ADDRESS_NAMES = ("ATLAS_LLAMA_URL", "LLAMA_EMBED_URL", "LLAMA_URL")
 
 
 def _stack_origins(atlas_root: Optional[str]) -> set:
     """The addresses of the stack's own services, read again for each request."""
-    addresses = [compose.service_url(name, atlas_root) for name in ("proxy", "llama", "v3")]
+    addresses = [compose.service_url(name, atlas_root) for name in ("proxy", "llama")]
     addresses += [os.environ.get(name, "") for name in OTHER_ADDRESS_NAMES]
     return {_origin(address) for address in addresses if address}
 

@@ -753,12 +753,12 @@ jobs:
             echo "ATLAS_MODEL_NAME=toy"
             echo "ATLAS_PROXY_UID=$(id -u)"
             echo "ATLAS_PROXY_GID=$(id -g)"
-            echo "ATLAS_EVIDENCE_CHAIN=true"
           } > .env
           python -m atlas key --new > /dev/null
           (umask 077; openssl rand -hex 32 > secrets/service-token)
 
-      - name: build the images of the endpoint and the V3 service
+      - name: build the images of the endpoint and the fake engine
+        # The fake engine runs in the image of v3-service, because that image has Python and curl.
         # A download of the build can break off, so a failed build is tried once more.
         run: docker compose build atlas-endpoint v3-service || docker compose build atlas-endpoint v3-service
 

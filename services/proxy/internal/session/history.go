@@ -63,10 +63,10 @@ func (h *history) visit(row messageRecord) {
 	h.path[row.Hash] = true
 }
 
-// selects keeps the events of this path. Where the path follows a reply, it keeps only that attempt's events and each plan.
+// selects keeps the events of this path. Where the path follows a reply, it keeps only that attempt's events.
 func (h *history) selects(event Event) bool {
 	attempt, hasReply := h.replyAttempts[event.Head]
-	return h.path[event.Head] && (!hasReply || event.Attempt == attempt || event.Kind == Plan)
+	return h.path[event.Head] && (!hasReply || event.Attempt == attempt)
 }
 
 func (h *history) matchingChildren(row messageRecord) []messageRecord {

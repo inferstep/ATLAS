@@ -407,19 +407,16 @@ atlas doctor -v           # verbose: show detail for each check
 | ホスト | gpu | ベンダー対応の GPU ランタイム: NVIDIA（nvidia-container-toolkit が Docker 内で nvidia-smi を実行）または AMD（`/dev/kfd` パススルー）。GPU が検出されない場合は警告 |
 | ホスト | vulkan | Docker 内から Vulkan ICD が見える — `ATLAS_BACKEND=vulkan` のときのみ |
 | ホスト | metal-native | ネイティブ llama-server バイナリが存在し実行可能 — `ATLAS_BACKEND=metal`（macOS ハイブリッド）のときのみ |
-| スタック | evidence_chain_config | `ATLAS_EVIDENCE_CHAIN` の値が真偽値ではありません。このときだけ表示され、失敗します |
 | スタック | containers | `docker compose ps` がコンテナを見つけません。このときだけ表示され、失敗します |
 | スタック | container/llama-server, container/atlas-endpoint | コンテナが実行中で、healthy です |
-| スタック | container/v3-service | コンテナが実行中で、healthy です。`ATLAS_EVIDENCE_CHAIN=true` のときだけ実行します |
 | スタック | health/llama | llama-server の `/health` が ok を返します |
-| スタック | health/v3 | v3-service の `/health` が ok を返します。`ATLAS_EVIDENCE_CHAIN=true` のときだけ実行します |
 | スタック | endpoint_ready | エンドポイントの `GET /ready` が HTTP 200 を返します |
 | スタック | endpoint_key | キーファイル（`secrets/endpoint-key`）が有効で、エンドポイントがそのキーを受け入れます |
 | スタック | session_store | エンドポイントの `GET /health` が、会話を保存できると報告します。`store_off` は警告です |
 | ホスト | model_file | `.env` で選択された `ATLAS_MODEL_FILE` が存在し 100 MB 超 |
 | スタック | image_skew | すべての `atlas-*` イメージが同じタグです |
 
-`vulkan` と `metal-native` の行は、そのバックエンドを設定したときだけ実行します。`container/v3-service` と `health/v3` の行は、`ATLAS_EVIDENCE_CHAIN=true` のときだけ実行します。`evidence_chain_config` と `containers` の行は、問題があるときだけ表示されます。残りのチェックは常に実行します。`--live` はこの表のチェックを実行しません。テストチャットを 1 回だけ送ります。
+`vulkan` と `metal-native` の行は、そのバックエンドを設定したときだけ実行します。`containers` の行は、問題があるときだけ表示されます。残りのチェックは常に実行します。`--live` はこの表のチェックを実行しません。テストチャットを 1 回だけ送ります。
 
 手動で確認したい場合:
 
@@ -520,8 +517,7 @@ llama-server \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
   --flash-attn on --fit off
 
-# Terminal 2: V3 Pipeline (optional: the endpoint calls it only when
-# ATLAS_EVIDENCE_CHAIN=true)
+# Terminal 2: V3 service (optional: the endpoint does not call it)
 cd services/v3-service
 ATLAS_INFERENCE_URL=http://localhost:8080 \
 python main.py
@@ -636,7 +632,7 @@ K3s は設定に `.env` ではなく `atlas.conf` を使用します。エンジ
 | 設定ファイル | `.env` | `atlas.conf` |
 | サービス公開 | ホストポート (`8090`, `8080`, `8070`) | NodePorts (`32735`, `30070`、エンドポイントは `30080`) |
 | モデルファイル | バインドマウント (`ATLAS_MODELS_DIR` → `/models:ro`) | GPU ノード上の `hostPath`（`ATLAS_MODELS_DIR`、`Directory`、読み取り専用） |
-| ステートフルストレージ | 名前付きボリューム (`v3-telemetry`, `endpoint-data`) | エンドポイントのセッションフォルダー（`hostPath`、`ATLAS_DATA_DIR/endpoint`） |
+| ステートフルストレージ | 名前付きボリューム (`endpoint-data`) | エンドポイントのセッションフォルダー（`hostPath`、`ATLAS_DATA_DIR/endpoint`） |
 | キー | `secrets/` 内のファイル | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 割り当て | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1`（GPU Operator またはデバイスプラグインが必要） |
 
@@ -690,7 +686,7 @@ medium ティアが ATLAS の開発ターゲットです — `atlas-bootstrap.sh
 | GPU VRAM | 8 GB | 16 GB | 上のティア表を参照 |
 | システム RAM | 14 GB | 16 GB+ | PyTorch ランタイム + コンテナオーバーヘッド |
 | ディスク | 15 GB | 25 GB | モデル（ティアにより 4.4–23 GB）+ コンテナイメージ（5–8 GB）+ 作業スペース |
-| CPU | 4 コア | 8 コア以上 | V3 パイプラインは修復フェーズで CPU 負荷が高い |
+| CPU | 4 コア | 8 コア以上 | エンドポイント、llama-server、V3 サービスがコアを共有します |
 
 ### 対応 GPU
 

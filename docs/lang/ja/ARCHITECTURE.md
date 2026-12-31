@@ -3,7 +3,7 @@
 
 # ATLAS アーキテクチャ
 
-ATLAS のシステムアーキテクチャ。二層構成です。外側のエンドポイント（atlas-endpoint）は、コーディングクライアントとモデルの間で OpenAI Chat Completions インターフェースを提供します。内側の V3 パイプラインは、有効にしたときだけ、クライアントのテストが失敗した後にコードの変更を修復します。
+ATLAS のシステムアーキテクチャ。エンドポイント（atlas-endpoint）は、コーディングクライアントとモデルの間で OpenAI Chat Completions インターフェースを提供します。V3 サービスは計画の作成とコードの確認を行う別のサービスで、エンドポイントは呼び出しません。
 
 ---
 
@@ -16,7 +16,7 @@ graph LR
 
     subgraph outer["Outer Layer"]
         Endpoint --> LLM["llama-server\n:8080"]
-        Endpoint -->|"only ATLAS_EVIDENCE_CHAIN=true"| V3Service["v3-service\n:8070"]
+        V3Service["v3-service\n:8070"]
     end
 
     subgraph inner["Inner Layer"]
@@ -50,7 +50,7 @@ llama-server は GPU を使用する唯一のサービスです。それ以外�
 
 **バックエンドの選択は実行時ではなくインストール時に行われます。** `atlas init` は `tier.detect_gpu()`（`atlas/commands/tier.py` を参照）を実行し、検出されたすべてのベンダーの中から VRAM が最大の GPU を選び（`ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX` でオーバーライド可能）、`.env` に `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` を書き込みます。パッケージ済みのネイティブバックエンドが存在する場合、検出はそれに解決されます: NVIDIA には CUDA、x86_64 上の AMD には ROCm、macOS にはハイブリッド Metal パス。ホスト向けのネイティブバックエンドがパッケージされていない場合（Intel Arc、arm64 上の AMD、未認識のベンダー）、ウィザードは Vulkan ユニバーサルフォールバックを提案します（デフォルトは yes）: 1 つのイメージで AMD、Intel、Adreno、MoltenVK、lavapipe CPU ラスタライザをカバーし、性能はチューニング済みのネイティブバックエンドよりおおよそ 20〜40% 低くなります。起動しない `.env` を書き込む代わりに拒否するのは、使えるものが何も存在しない場合だけです。各バックエンドにはそれぞれ事前ビルド済みのイメージがあります。ユーザーがすべてのバックエンドのライブラリを同梱した肥大化したイメージを実行することはありません。
 
-**ベンダー非依存な要素**（すべてのバックエンドで動作）: 文法制約付き JSON、ASA 制御ベクトル（バックエンドを問わず llama.cpp の `control_vector_load` でロードされる）、KV キャッシュ量子化、エンドポイント、V3 パイプライン。
+**ベンダー非依存な要素**（すべてのバックエンドで動作）: 文法制約付き JSON、ASA 制御ベクトル（バックエンドを問わず llama.cpp の `control_vector_load` でロードされる）、KV キャッシュ量子化、エンドポイント、V3 サービス。
 
 **バックエンドごとに異なる要素:**
 - **Flash attention。** CUDA + ROCm: 完全サポート。Metal: 限定的（llama.cpp の Metal バックエンドは一部のヘッドサイズで flash-attn をサポート。未対応の場合はデフォルトでオフ）。Vulkan: ドライバ依存。
@@ -71,13 +71,13 @@ Kubernetes で ROCm をサポートするには、`/dev/kfd` と `/dev/dri` の 
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推論（CUDA / ROCm / Metal / Vulkan; SYCL はロードマップ — §1.1 を参照）、文法制約付き JSON |
 | **atlas-endpoint** | 8090 | Go | コーディングクライアントとエンジンの間の OpenAI Chat Completions インターフェース。`/v1/chat/completions`、`/v1/models`、`/events` はクライアントキーが必要です。`/health`、`/ready`、`/version` は不要です。§3 を参照。 |
 | **atlas-tui** | (クライアント) | Go | リリース 4.0 のエンドポイント用の任意の Bubbletea デバッグツール。エンドポイントの `/events`、`/v1/models`、`/v1/chat/completions` のみを呼び出します。 |
-| **v3-service** | 8070 | Python | V3 パイプラインの HTTP ラッパー（PR-CoT、Refinement など）。エンドポイントは `ATLAS_EVIDENCE_CHAIN=true` のときだけ呼び出します |
+| **v3-service** | 8070 | Python | タスクの段階的な計画と、パーサーによるコードの確認。エンドポイントは呼び出しません（§4 を参照） |
 
 リリース 3.x は atlas-proxy（エージェントループ）と sandbox（コード実行環境）も実行していました。リリース 4.0 はこれらを削除します。
 
 ---
 
-## 3. atlas-endpoint（外側のレイヤー）
+## 3. atlas-endpoint
 
 atlas-endpoint は、コーディングクライアントとエンジン（llama-server）の間のサーバーです。OpenAI Chat Completions インターフェースを提供します。クライアントがツールと作業フォルダーを持ちます。エンドポイントはツールを実行せず、コードも実行しません。モデルの応答はツールコールを含めてクライアントに戻り、クライアントがツールを実行します。
 
@@ -105,7 +105,6 @@ atlas-endpoint は、コーディングクライアントとエンジン（llama
 | エージェントスロット | オン | エンジンに 2 つ目のスロットがあるとき、エージェントのターンにエンジンスロットを指定します。 |
 | セッションスロット | オン | 各セッションに専用のエンジンスロットを与えます。セッションはプロンプトキャッシュを再利用できます。 |
 | ループチェック | オフ | 繰り返しの出力と繰り返しのツールコールを止めます。 |
-| V3 修復 | オフ（`ATLAS_EVIDENCE_CHAIN=true` でオン） | クライアントのテストが失敗した後、チェックに合格した応答のコード書き込みと編集を V3 サービスに送ります。§4 を参照してください。 |
 
 **設定**
 
@@ -116,89 +115,18 @@ atlas-endpoint は、コーディングクライアントとエンジン（llama
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | クライアントキーのファイル |
 | `ATLAS_PARALLEL_SLOTS` | `1`（Docker Compose は `2` を渡します） | エンジンのスロット数 |
 | `ATLAS_PROXY_HOST` / `ATLAS_PROXY_PORT` | `127.0.0.1` / `8090` | 待ち受けるアドレスとポート |
-| `ATLAS_EVIDENCE_CHAIN` | `false` | 研究用の設定で、日常の使用には向きません。V3 修復のスイッチ |
-| `ATLAS_V3_URL` | `http://localhost:8070` | V3 サービスの URL |
-| `ATLAS_V3_MODEL_CALLS` / `ATLAS_V3_REPAIRS` | `40` / `2` | 1 つのチャットリクエストで V3 が使える量の上限 |
 
 リリース 3.x では、ここで atlas-proxy がエージェントループを実行していました。リリース 4.0 はそれを削除します。
 
 ---
 
-## 4. V3 パイプライン（内側のレイヤー）
+## 4. V3 サービス
 
-エンドポイントは、`ATLAS_EVIDENCE_CHAIN=true` のときだけ V3 を呼び出します（既定はオフ）。このとき、エンドポイントは、クライアントのテストが失敗した後、チェックに合格した応答のコード書き込みと編集のうち、ティア 2 以上のファイルを V3 に送ります。エンドポイントからのリクエストでは、V3 はコードを実行せず、構文チェックだけを行います。エンドポイントのリクエストは PR-CoT または Refinement から始まります。リリース 4.0 に候補ステップはありません（[ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)）。エンドポイントは PR-CoT より前の段階を開始しません。サービスにはそのコードがまだあるため、以下ではその段階も説明します。
+V3 サービスは計画を作り、コードを確認します。リリース 4.0 のチャットリクエストはこのサービスを使いません。サービスは後の変更までリポジトリに残ります。コードを実行せず、サンドボックスも呼び出しません。
 
-### パイプラインのフロー
+修復ステージの PR-CoT と Refinement Loop は、リリース 4.0 から削除されました（[ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md)）。コードはタグ `research/4.0/pr-cot` と `research/4.0/refinement` にあります。
 
-パイプラインのフローは [ARCHITECTURE.md § Pipeline Flow](../../reference/ARCHITECTURE.md#pipeline-flow) を参照してください。
-
-### フェーズの詳細
-
-**フェーズ0: Probe** は段階的な予算リトライ（light → standard → nothink）で単一のベースライン候補を生成します。
-
-プローブの確認、呼び出し元のファイル、候補の割り当ては [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details) を参照してください。
-
-**フェーズ1: 制約駆動の生成**
-
-**V3 に送られたリクエストでは、V3 は常に実行されます。** プランニングと候補生成は、ルーティングルールがそれらへ送るすべてのリクエストで走ります: ティア2以上のファイル、設定された V3 サービス、そしてちょうど失敗を見たばかりのファイルを反復していないセッション。どのリクエストフィールドも両者をオフにできません。`bypass_v3`、`v3_mode`、`feasibility_mode` は削除されており、V3 オフ・プランナーのみ・`enforce` を要求するリクエストは 400 となり、別のシステムの下で静かに走ることは決してありません。V3 なしの計測にはリサーチビルドが必要です。
-
-- **PlanSearch** は、異なる制約セットを抽出することで構造的に異なる実装プランを生成します — プローブが既に埋めなかった割り当て済み候補スロットごとに1つ（k-1）。そのプラン構築とコード生成のステップはワーカースレッドにファンアウトします（`services/v3-service/stages/plan_search.py` の `_fan_out`）。これにより、リクエストスレッドから推論をディスパッチする唯一の V3 ステージとなっています。ワーカーは親から ContextVar もローカルも継承しないため、リクエストスコープの状態は、キャンセルスコープと同じ運び屋であるリクエストスコープの `LLMAdapter` 経由で届きます。各推論呼び出しの身元が存在するのはそこです（`LLMAdapter.request_identity`）。ヘッダーリゾルバは ContextVar フォールバックを取りません — ワーカー内ではフォールバックが「リクエストなし」と読まれ、帰属を黙って剥ぎ取るためです。モデルにまったく到達できない PlanSearch 呼び出しは、短い候補リストを返すのではなく `PlanSearchInfrastructureError` を送出します: DivSampling が下位のスロットを埋め直すためであり、そうでなければ空のバッチと拒否されたバッチは下流で区別がつかなくなるためです。
-- **DivSampling** は摂動の多様性を適用します: 4つのロール（competitive_programmer、systems_engineer、mathematician、pragmatist）+ 4つの指示（step_by_step、edge_case_first、complexity_aware、constraint_driven）+ 4つのスタイル（functional、pythonic、optimize_iteratively、structured）
-- **Budget Forcing** は思考トークンの割り当てを制御します:
-
-| ティア | 思考トークン |
-|------|----------------|
-| nothink | 0（テンプレートレベルの思考は無効） |
-| light | 1,024 |
-| standard | 2,048 |
-| hard | 4,096 |
-| extreme | 8,192 |
-
-各ティアは、システムプロンプト（direct 対 think-step-by-step）と最大トークン予算に対応付けられます。
-
-**フェーズ2: 検証と選択**
-
-フェーズ2 の確認、拒否権、選択は [ARCHITECTURE.md § Phase Details](../../reference/ARCHITECTURE.md#phase-details) を参照してください。
-
-**フェーズ3: 修復**（0/K 合格、または合格者が全て拒否された場合） — 2つの戦略を早期離脱付きで順次実行:
-
-- **失敗分析**: 失敗を分類する（wrong_algorithm、implementation_bug、edge_case_miss、time_limit、format_error、partial_correct）
-- **PR-CoT**: 4つの視点（logical_consistency、information_completeness、biases、alternative_solutions）×（分析 + 修復）= 約8回の LLM 呼び出し、最大3ラウンド
-- **Refinement Loop**: 失敗分析 → 制約のリファイン → コード生成 → テスト → 学習。2反復、120秒予算、各約5回以上の LLM 呼び出し。予算ゲート付き: オーケストレータは、残りの実時間（ライブでは `ATLAS_V3_TIMEOUT` の上限、ベンチではループ自身の 120s 予算）が1回の反復（観測された呼び出しごとのレイテンシで約3回の逐次 LLM 呼び出し）を賄える場合にのみループに入ります — さもなければ `refinement_skip` を発行してフォールバックへ直行します
-
-### モジュールマップ
-
-`services/v3-service/stages/` 内の10個の Python モジュールがパイプラインステージです。`services/v3-service/pipeline.py` はそのすべてをオーケストレーションします（9個は直接、`constraint_refinement` はリファインメントループ経由）:
-
-```mermaid
-graph LR
-    Main["pipeline.py"] --> CG["Allocation record"]
-    Main --> PS["PlanSearch 1A"]
-    Main --> DS["DivSampling 1B"]
-    Main --> BF["BudgetForcing 1C"]
-    Main --> CS["CandidateSelection"]
-    Main --> FA["FailureAnalysis 3A"]
-    Main --> PRCOT["PR-CoT 3C"]
-    Main --> RL["RefinementLoop 3E"]
-    Main --> LLM["LLMClient"]
-
-    RL --> FA
-    RL --> CR["ConstraintRefiner 3B"]
-
-    style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
-    style PS fill:#1a3a5c,color:#fff
-    style DS fill:#1a3a5c,color:#fff
-    style BF fill:#1a3a5c,color:#fff
-    style CS fill:#2d5016,color:#fff
-    style FA fill:#5c3a1a,color:#fff
-    style CR fill:#5c3a1a,color:#fff
-    style PRCOT fill:#5c3a1a,color:#fff
-    style RL fill:#5c3a1a,color:#fff
-    style LLM fill:#333,color:#fff
-```
-
-凡例: 青 = フェーズ1（生成）、緑 = フェーズ2（選択）、茶 = フェーズ3（修復）、グレー = ユーティリティ。サービス自体は `main.py`（HTTP ハンドラ）→ `pipeline.py`（オーケストレータ）→ `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` というフラットな兄弟モジュール構成です。
+ルートの説明と、以前に削除された部分は [ARCHITECTURE.md § V3 service](../../reference/ARCHITECTURE.md#4-v3-service) を参照してください。
 
 ---
 
@@ -288,7 +216,7 @@ sequenceDiagram
 2. ツールのないリクエスト（要約リクエストを除く）は、セッションなしでエンジンに送られます。
 3. ツール付きのリクエストはエージェントのターンです。エンドポイントはセッションを特定し、エンジンスロットを選びます。
 4. マスキングが古いツール結果を短くします。エンドポイントはリクエストをエンジンに送ります。
-5. フォームチェックが、応答のツールコールを確認します。`ATLAS_EVIDENCE_CHAIN=true` のとき、エンドポイントは、クライアントのテストが失敗した後、コードの書き込みと編集を V3 にも送ります。
+5. フォームチェックが、応答のツールコールを確認します。
 6. エンドポイントは応答をクライアントに返し、ターンをセッションストアに保存します。
 7. クライアントはツールを実行し、結果を次のリクエストで送ります。
 

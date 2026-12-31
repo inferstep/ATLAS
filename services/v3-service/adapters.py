@@ -169,7 +169,7 @@ class LLMAdapter:
     `thinking` controls template-level reasoning when supported.
     - False (default) — `enable_thinking=False`.
       Required for grammar-constrained JSON output (the agent's tool-call
-      shape) and for the tight V3 sampling loop where reasoning would 5-20×
+      shape) and for repeated sampling, where reasoning would 5-20× the
       output token cost.
     - True — `enable_thinking=True`. Use for
       high-reasoning-value calls (planner, verification, claim-check) where
@@ -193,7 +193,6 @@ class LLMAdapter:
 
     def __init__(self, progress_callback=None, thinking: bool = False):
         self.call_count = 0
-        self.total_tokens = 0
         self._progress = progress_callback
         # Request-scoped cancellation. None for callers with no request
         # (bench, CLI): they are never cancelled and must not be affected.
@@ -203,8 +202,6 @@ class LLMAdapter:
         # same meaning as a None cancel_scope: no request (bench, CLI).
         self.request_identity: Optional[RequestIdentity] = None
         self.thinking = thinking
-        # HTTP attempts this run may still start. None counts nothing.
-        self.calls_left: Optional[int] = None
 
     def _emit(self, stage: str, detail: str = "", **data):
         if self._progress:
@@ -216,22 +213,11 @@ class LLMAdapter:
         # Resolve the per-call override against the instance default.
         thinking_resolved = self.thinking if thinking is None else thinking
 
-        # No new inference once the caller is gone.
-        #
-        # V3 is a synchronous server: its only disconnect signal is a
-        # BrokenPipeError on the next SSE write, which sets `disconnected` on
-        # the progress callback, and a check only at PHASE boundaries does not
-        # reach the place where the GPU is spent.
-        #
-        # This is the one chokepoint every V3 generation passes through, so
-        # the check belongs here rather than at each of its callers. It stops
-        # a call from STARTING; a call already in flight is a separate
-        # concern and is not claimed to be handled by this.
-        if getattr(self._progress, "disconnected", False):
-            raise ClientDisconnected(
-                "client disconnected; refusing to start another generation")
-        # The scope is the signal that does not depend on discovering a broken
-        # output socket: the handler cancels it the moment the parent goes.
+        # No new inference once the caller is gone: the handler cancels the
+        # scope the moment the parent goes. This is the one chokepoint every
+        # V3 generation passes through, so the check belongs here rather than
+        # at each of its callers. It stops a call from STARTING; cancelling
+        # the scope closes a call already in flight.
         if self.cancel_scope is not None and self.cancel_scope.cancelled:
             raise Cancelled("request cancelled; refusing to start another generation")
         with LLMAdapter._counter_lock:
@@ -281,8 +267,6 @@ class LLMAdapter:
         if '</think>' in content and '<think>' not in content:
             content = content[content.index('</think>') + len('</think>'):].strip()
 
-        with LLMAdapter._counter_lock:
-            self.total_tokens += tokens
         return content, tokens, elapsed_ms
 
     def _inference_headers(self) -> Dict[str, str]:
@@ -327,8 +311,6 @@ class LLMAdapter:
             conn = http.client.HTTPSConnection(host, port, timeout=600)
         else:
             conn = http.client.HTTPConnection(host, port, timeout=600)
-        if self.calls_left is not None:
-            conn.timeout = None  # a counted run has no clock: only its cancel scope ends a slow call
         scope = self.cancel_scope
         if scope is not None and not scope.register(conn):
             conn.close()
@@ -358,16 +340,6 @@ class LLMAdapter:
             except Exception:  # noqa: S110
                 pass
 
-    def _take_call(self) -> None:
-        """Count one HTTP attempt of a counted run, or refuse it when no call
-        is left."""
-        with LLMAdapter._counter_lock:
-            if self.calls_left is None:
-                return
-            if self.calls_left == 0:
-                raise BudgetExhausted("no model call left")
-            self.calls_left -= 1
-
     def _send(self, body: dict, call_no: int = 0) -> dict:
         """Send to llama-server via /v1/chat/completions.
 
@@ -379,7 +351,6 @@ class LLMAdapter:
 
         payload = json.dumps(chat_body).encode()
         for attempt in range(CALL_ATTEMPTS):
-            self._take_call()
             try:
                 with LLMAdapter._slots:
                     # http.client, not urlopen: the connection object exists
@@ -429,11 +400,6 @@ class LLMAdapter:
                 continue
             yield chunk
 
-    def _emit_reasoning(self, reasoning_token: str, call_no: int):
-        # Only a run of /v3/generate has calls_left; /v3/plan sends no reasoning events.
-        if self.calls_left is not None:
-            self._emit("reasoning_token", reasoning_token, call=call_no)
-
     def _read_stream(self, resp, call_no: int) -> dict:
         content = []
         reasoning = []
@@ -457,7 +423,6 @@ class LLMAdapter:
             reasoning_token = delta.get("reasoning_content")
             if reasoning_token:
                 reasoning.append(reasoning_token)
-                self._emit_reasoning(reasoning_token, call_no)
 
         text = "".join(content)
         if not text and reasoning:
@@ -528,18 +493,6 @@ class LLMAdapter:
               f"content_chars={len(_c) if isinstance(_c, str) else 0} "
               f"reasoning_chars={len(_r) if isinstance(_r, str) else 0}",
               flush=True)
-
-
-class BudgetExhausted(Exception):
-    """Not enough of the call's budget is left to start another generation.
-
-    Raised from LLMAdapter.__call__ rather than checked at phase boundaries.
-    Boundary checks cannot hold: every phase runs its own internal loop —
-    PR-CoT alone issues two calls — so a check that reserves one call is
-    already wrong by the second.
-
-    The repair stage that runs catches this and ends with no replacement.
-    """
 
 
 # --- connection teardown ------------------------------------------------------
@@ -646,336 +599,3 @@ class CancelScope:
 class Cancelled(Exception):
     """Raised where a cancelled scope stops work, so callers can tell an
     intentional stop from a transport failure."""
-
-
-class ClientDisconnected(Exception):
-    """SSE client went away mid-pipeline. Raised at phase boundaries in
-    V3PipelineService.run so a dead client doesn't keep burning GPU minutes;
-    the HTTP handlers catch it and stop without writing a response."""
-
-
-# ---------------------------------------------------------------------------
-# Adapter records
-# ---------------------------------------------------------------------------
-#
-# ADAPTER KNOWLEDGE, which is why it lives here: which criteria each adapter
-# can observe, and what its verifier can therefore demonstrate. contract.py
-# must not learn either -- it stays generic and derives completeness, coverage
-# and closure from what an adapter reports.
-#
-# Records are built by calling contract.build directly, and strength is read
-# from the OBSERVATIONS, so this file is a producer of contract records
-# rather than a translator of someone else's grade.
-
-import contract
-
-# Adapter identities. These are the ids the pipeline records carry, declared
-# here because they name THIS layer's verifiers.
-ADAPTER_PYTHON_COMPILE = "python_compile"
-ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED = "interactive_python_unsupported"
-ADAPTER_UNSUPPORTED = "unsupported"
-
-# Identity of this producer's grading. It must change whenever the grading
-# changes, or two incomparable measurements would compare equal.
-LIVE_ADAPTER_VERSION = "0.1.0-prototype"
-
-
-# Criterion ids this layer declares. Opaque above it: nothing interprets them,
-# and no task vocabulary appears here.
-CRITERION_PARSES = "parses"
-
-# --- registry: what an adapter may declare, and what must back it -----------
-#
-# Three declarations are made, never derived, because each derivation would
-# let an adapter claim more than it can show:
-#
-#   supported     inferred from set membership, an adapter would become
-#                 supported for an artifact class by not appearing in a list;
-#   requirements  built FROM capabilities, an adapter would read its own reach
-#                 and call the result the TASK's obligation -- the one thing
-#                 contract.py's own docstring forbids it;
-#   evaluators    implicit in a branch of _observations, "can measure X" and
-#                 "something computes X" would be separate facts nothing
-#                 compares.
-#
-# A required criterion the adapter cannot measure leaves its whole route unable
-# to reach closure, whatever the candidate does.
-#
-# The registry below makes all three explicit, and check_registry checks them
-# against each other at import. Each adapter requires exactly the criteria it
-# observes, each backed by an evaluator: python_compile requires only that the
-# artifact parses, which is what it measures. What a TASK owes is not declared
-# here. The proxy derives that from the validated request
-# (services/proxy/internal/taskcontract/obligation_kinds.go), and none of it reaches this service.
-
-SUPPORT_ALWAYS = "always"
-SUPPORT_NEVER = "never"
-SUPPORT_KINDS = (SUPPORT_ALWAYS, SUPPORT_NEVER)
-
-
-class AdapterRegistryError(RuntimeError):
-    """An adapter declares something nothing can back. Raised at import: a
-    registry that cannot be checked is a registry that is not enforced."""
-
-
-def _eval_on_acceptance(cid):
-    """The verifier either accepted the artifact or it did not."""
-    def ev(accepted):
-        return contract.DEMONSTRATED if accepted else contract.UNOBSERVED
-    return ev
-
-
-def _unsupported_entry(support):
-    """Answers the question by declining it.
-
-    It observes nothing. Requirements are empty because an adapter does not
-    own the task's obligations: what this artifact class owes is the task's to
-    say, and what this verifier can show is nothing. Unsupported is
-    unverifiable -- never failed, and never vacuously complete.
-    """
-    return {
-        "support": support,
-        "capabilities": [],
-        "requirements": [],
-        "evaluators": {},
-        "unmeasurable": [],
-    }
-
-
-def _measurable_entry(support, criteria):
-    return {
-        "support": support,
-        "capabilities": list(criteria),
-        "requirements": [(c, True) for c in criteria],
-        "evaluators": {c: _eval_on_acceptance(c) for c in criteria},
-        "unmeasurable": [],
-    }
-
-
-REGISTRY = {
-    # Compiles the artifact in its own language and reports whether it parsed.
-    # It requires nothing of the task and claims nothing above syntax.
-    ADAPTER_PYTHON_COMPILE: _measurable_entry(SUPPORT_ALWAYS, [CRITERION_PARSES]),
-    ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED: _unsupported_entry(SUPPORT_NEVER),
-    ADAPTER_UNSUPPORTED: _unsupported_entry(SUPPORT_NEVER),
-}
-
-ALL_ADAPTERS = tuple(REGISTRY)
-SUPPORT_DECLARATION = {a: e["support"] for a, e in REGISTRY.items()}
-REQUIREMENT_DECLARATION = {a: list(e["requirements"]) for a, e in REGISTRY.items()}
-
-
-def check_registry(registry):
-    """Every declaration must be backed by something that can produce it.
-
-    Raised, never warned: a registry whose violations are reported after
-    startup is one that ships with them.
-    """
-    for adapter, entry in sorted(registry.items()):
-        _check_registry_entry(adapter, entry)
-    return True
-
-
-def _check_registry_entry(adapter, entry):
-    support = entry.get("support")
-    if support not in SUPPORT_KINDS:
-        raise AdapterRegistryError(
-            f"{adapter}: support {support!r} is not one of {SUPPORT_KINDS}")
-    caps = set(entry.get("capabilities") or [])
-    evals = set(entry.get("evaluators") or {})
-    unmeasurable = set(entry.get("unmeasurable") or [])
-    missing = sorted(caps - evals)
-    if missing:
-        raise AdapterRegistryError(
-            f"{adapter}: declares it can measure {missing} with no evaluator "
-            "to produce the observation")
-    orphan_eval = sorted(evals - caps)
-    if orphan_eval:
-        raise AdapterRegistryError(
-            f"{adapter}: evaluates {orphan_eval} without declaring it measurable")
-    both = sorted(caps & unmeasurable)
-    if both:
-        raise AdapterRegistryError(
-            f"{adapter}: {both} declared both measurable and unmeasurable")
-    required = {_requirement_id(adapter, item) for item in entry.get("requirements") or []}
-    unregistered = sorted(required - caps - unmeasurable)
-    if unregistered:
-        raise AdapterRegistryError(
-            f"{adapter}: requires {unregistered} with no evaluator and no "
-            "registered reason; an obligation an adapter cannot measure "
-            "must be declared unmeasurable, not implied")
-
-
-def _requirement_id(adapter, item):
-    if isinstance(item, str):
-        return item
-    try:
-        cid, _req = item
-    except (TypeError, ValueError) as exc:
-        raise AdapterRegistryError(
-            f"{adapter}: malformed requirement {item!r}") from exc
-    return cid
-
-
-check_registry(REGISTRY)
-
-def closure_floor(adapter):
-    """The strength a task must reach before it may close. No adapter here
-    observes behaviour, so no record closes on a parse check."""
-    return contract.BEHAVIORAL
-
-
-def _capabilities(adapter):
-    """What this adapter can observe. Everything else contract.build reports
-    not_applicable, so "we could not look" stays distinct from "absent".
-
-    Declared in REGISTRY, and every entry is backed by an evaluator: the
-    registry check refuses a capability nothing computes.
-    """
-    return list(REGISTRY.get(adapter, {}).get("capabilities", []))
-
-
-def _requirements(adapter):
-    """The obligations this record is measured against.
-
-    Declared, never derived from _capabilities: deriving them would let an
-    adapter read its own reach and call the answer the task's requirement.
-    An obligation an adapter cannot measure must appear in its `unmeasurable`
-    quarantine, which the registry check enforces.
-
-    Adapter-owned: the task's own obligations are derived in the proxy and
-    never reach this service.
-    """
-    return [contract.requirement(cid, required=req)
-            for cid, req in REGISTRY.get(adapter, {}).get("requirements", [])]
-
-
-def _observations(adapter, accepted):
-    """One observation per criterion this adapter can measure.
-
-    A criterion it can measure and did not see is UNOBSERVED, never REFUTED.
-    """
-    observations = {}
-    for cid, evaluate in REGISTRY.get(adapter, {}).get("evaluators", {}).items():
-        observations[cid] = contract.observation(evaluate(accepted))
-    return observations
-
-
-def _supported(adapter):
-    """Whether this adapter could measure this artifact at all. Unsupported is
-    unverified, never failed.
-
-    Read from the adapter's own declaration rather than inferred from set
-    membership, which would make an adapter supported for an artifact class by
-    not appearing in a list: support by omission.
-    """
-    support = SUPPORT_DECLARATION.get(adapter)
-    if support == SUPPORT_NEVER:
-        return False
-    if support == SUPPORT_ALWAYS:
-        return True
-    raise AdapterRegistryError(
-        f"{adapter!r} has no support declaration; refusing to assume one")
-
-
-def _strength_and_execution(accepted, supported):
-    """What this verifier demonstrated, and whether its run completed.
-
-    Derived from the observations themselves. Every verifier here checks
-    syntax: one that accepted the artifact demonstrated syntax and nothing
-    above it, and an artifact the adapter cannot support is unverified, never
-    failed.
-    """
-    if not accepted:
-        # The verifier demonstrated nothing at all.
-        return contract.SYNTAX, contract.EXEC_ERROR, False
-    if not supported:
-        return contract.SYNTAX, contract.EXEC_SKIPPED, False
-    return contract.SYNTAX, contract.EXEC_OK, True
-
-
-def contract_record(*, adapter, accepted, contract_id,
-                    contract_version, artifact_scope, evaluation_context_hash,
-                    candidate_content_hash):
-    """One finalized contract record, built here and derived by contract.py.
-
-    The caller hands over raw observation inputs -- which verifier ran and
-    whether it accepted the artifact. Everything
-    else is this layer's declaration or the contract's derivation; no grading
-    from elsewhere is translated.
-
-    The record is measured against the adapter's own measurable criteria and
-    closes at the adapter's own floor. It describes what a verifier saw and
-    carries no task authority: the task's obligations are derived in the
-    proxy and never reach this service.
-    """
-    supported = _supported(adapter)
-    strength, execution_status, supported = _strength_and_execution(
-        accepted, supported)
-
-    task = contract.task_contract(contract_id, contract_version,
-                                  _requirements(adapter),
-                                  minimum_closure_strength=closure_floor(adapter))
-    return contract.build(
-        task, adapter, LIVE_ADAPTER_VERSION,
-        _observations(adapter, accepted), _capabilities(adapter),
-        strength, execution_status=execution_status, supported=supported,
-        artifact_scope=artifact_scope,
-        evaluation_context_hash=evaluation_context_hash,
-        candidate_content_hash=candidate_content_hash)
-
-
-def evidence_envelope(result, *, delivered_code, selection=None):
-    """The one entry point main.py calls. None means: no evidence to send.
-
-    None is a positive statement -- nothing was measured -- and is distinct
-    from a malformed envelope, which this never produces: a record that cannot
-    be serialised raises instead.
-    """
-    record = result.get("evidence_record")
-    if not record:
-        return None
-    return contract.envelope(record, selection or result.get("contract_selection"),
-                             contract.content_hash(delivered_code))
-
-
-# ---------------------------------------------------------------------------
-# Adapter routing
-# ---------------------------------------------------------------------------
-#
-# Which verifier an artifact gets. contract.py stays generic, and the pipeline
-# asks this layer rather than knowing about artifact classes.
-
-# --------------------------------------------------------------- adapters ---
-#
-# Evidence strength must come from the VERIFIER THAT RAN, never from the file
-# extension. The first cut keyed off extension and mapped every .py to
-# behavioral_complete, which is wrong for Pygame, Tkinter, curses and Flask:
-# those receive a compile smoke and nothing more, and would have closed the
-# pipeline claiming behaviour nobody demonstrated. It also sent .css through a
-# JavaScript probe and treated every .js as a canvas game.
-#
-# Adapters carry the domain knowledge. Everything above them -- the strength
-# ordering, coverage, early-return policy, ranking, and the unsupported vs
-# failed distinction -- stays prompt-agnostic.
-
-
-_INTERACTIVE_PY_RE = re.compile(
-    r"\b(import\s+pygame|from\s+pygame|import\s+tkinter|from\s+tkinter|"
-    r"import\s+curses|from\s+curses|Flask\s*\(|FastAPI\s*\(|"
-    r"QApplication|import\s+PySide|import\s+PyQt)", re.I)
-
-
-
-
-def select_adapter(file_path: str, code: str) -> str:
-    """Which verifier can speak for this artifact. Capability, not keywords.
-
-    V3 parses Python in its own process and checks no other language."""
-    ext = (file_path or "").lower().rsplit(".", 1)
-    ext = ("." + ext[-1]) if len(ext) == 2 else ""
-    if ext != ".py":
-        return ADAPTER_UNSUPPORTED
-    if _INTERACTIVE_PY_RE.search(code or ""):
-        return ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED
-    return ADAPTER_PYTHON_COMPILE

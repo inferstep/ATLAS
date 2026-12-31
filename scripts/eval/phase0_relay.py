@@ -6,6 +6,7 @@ engine or the endpoint, and keeps the reply. When a request of the client
 arrives, the relay puts it in its line and copies the work folder at once.
 Then it runs the check on the copy, which is slow, with no lock held. So each
 record shows the state that the request saw, also when two requests arrive together.
+The check can reuse the grade of an equal copy (grading.RunChecks), and the record tells it.
 A work request gets its grade when the same client session sends its next
 work request: the client did the actions of the first one by then. A work
 request whose reply has no tool call asks for no action, so it gets its grade
@@ -320,7 +321,7 @@ class Relay:
             else:
                 outcome, reason = PASS, f"each obligation of messages 1 to {self.message} is met"
         return {"outcome": outcome, "reason": reason, "check": grade.outcome,
-                "grader_state": grade.grader_state, "output": grade.output}
+                "grader_state": grade.grader_state, "output": grade.output, "reused": grade.reused}
 
     def upstream_request(self, record: dict) -> tuple:
         """(URL, headers, body) of the request for the upstream. A model call gets the seed of the run

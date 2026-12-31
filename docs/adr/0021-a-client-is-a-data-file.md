@@ -12,7 +12,7 @@ In release 4.0, a client is a data file: the client profile.
 
 1. The endpoint is client-neutral. Each difference between clients is data in a client profile. A CI
    job ("Name guard") fails when endpoint code outside the profile files names a client. The gate
-   code and the ledger code name tool classes only, not the tools of a client.
+   code names tool classes only, not the tools of a client.
 2. A client profile holds: how to recognize the client, the session header, the map from each tool
    to a tool class (`read`, `search`, `write`, `edit`, `shell`, `other`), the parsers of
    the tool results, the blocks of the system prompt that ATLAS can replace, and the prompts of the
@@ -30,6 +30,9 @@ In release 4.0, a client is a data file: the client profile.
    - A recognizer or a parser of the profile does not match: ATLAS uses the original text of the
      client for that part, records the event `profile_drift` and continues.
    - The tool set of the request does not match the profile: the request runs at Level 1.
+   - 2026-12-30: release 4.0 does not recognize the version of a client, and it sends no
+     `profile_drift` event. Only the evidence chain used them, and it left release 4.0
+     ([ADR 0031](0031-the-evidence-chain-leaves-release-4-0.md)).
 6. The drift watch is a scheduled CI job. It runs the newest version of each tier-1 client against a
    mock engine and compares the request with the recorded request. A difference opens an issue.
 7. A new client needs a profile and a recorded test, not new gate code. The acceptance of Phase 2

@@ -2,7 +2,7 @@
 # All that it does not name stays as docker-compose.yml has it: the networks, the service token and the health check.
 services:
   llama-server:
-    # The job builds this image for v3-service. The image has Python, and curl for the health check.
+    # The job builds the V3 image only for this fake engine, because it has Python, and curl for the health check.
     # Compose sets the user, as for each service of docker-compose.yml.
     image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-v3:${ATLAS_IMAGE_TAG:-latest}
     build: !reset null
@@ -13,8 +13,5 @@ services:
     command: ["python", "/fake_engine.py"]
     volumes:
       - ./tests/infrastructure/connections/fake_engine.py:/fake_engine.py:ro
-    healthcheck:
-      interval: 1s
-  v3-service:
     healthcheck:
       interval: 1s

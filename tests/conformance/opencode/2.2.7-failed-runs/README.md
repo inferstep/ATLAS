@@ -60,4 +60,5 @@ Run `python -m pytest tests/infrastructure/supply/test_conformance_privacy.py` t
 `failed` gives the message index of each failed check result.
 `stage` and `stop` give the position of the turn in the removed candidate step (tag `research/4.0/candidate-step`).
 Message indices start at zero in the `messages` array of `17.json`.
-`services/proxy/internal/candidates/known_test.go` reads both files.
+The tests of the evidence chain read both files (tag `research/4.0/evidence-chain`).
+`services/proxy/cmd/atlas-endpoint/switch_matrix_test.go` reads `17.json`.
