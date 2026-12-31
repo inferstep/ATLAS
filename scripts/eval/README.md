@@ -459,9 +459,11 @@ The rules are those of the task specification of the 4.0 plan. In rule 2, `limit
    The same holds when the client exits because it cannot use the reply with the last token: the stop is `token_limit`.
    If tokens are left after such a reply, the row has the status `infra_error`.
 
-The relay sends the reply headers of a request at once. While a stream
+The relay sends the reply headers of a stream request of the client at once. While the
 request waits for its turn, and while the relay holds its reply, it gets one
-comment line every 5 seconds, so the client does not stop waiting.
+comment line every 5 seconds, so the client does not stop waiting. Each other
+request gets its headers with the complete reply: a request with no stream, and
+each request at the engine door.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
@@ -483,7 +485,23 @@ A reply that reports more generated tokens than the relay permitted stops the ru
 the same way. The row keeps the reported count and has the stop
 `usage_over_allowance`.
 
-A request that gets an error reply (not HTTP 200) also makes the status
+One error reply does not stop the run: a context refusal. The engine sends it when a
+request is too long for its context. It has the HTTP status 400, and its JSON body has the
+`error.type` `exceed_context_size_error`. These rules apply to it in each arm:
+
+- It counts as one model call with 0 tokens. The row counts it in `context_refusals` and not in `upstream_errors`.
+- The sender gets the error of the engine, and the relay admits the next request. The client can then
+  make its session shorter and continue.
+- A stream request of the client gets the error as one `data:` event, because the relay sent the status 200 before.
+- At the engine door, the endpoint gets the status 400 and the unchanged body. The endpoint recognizes an error
+  of the engine by its status, and it passes the error on to the client.
+- A client that repeats the refused request stops at the call limit.
+- If the client exits with an error after a context refusal, the row has the status `infra_error`.
+
+Rows with no `context_refusals` used an older rule: a context refusal stopped the run like each other error
+reply. Do not mix these rows with newer rows. To replay such a run with `phase0_replay.py`, use the driver commit of its row.
+
+A request that gets another error reply (not HTTP 200) also makes the status
 `infra_error`, and `upstream_errors` counts such requests. The client gets
 the refusal text in place of the error reply. The relay admits the next
 request if the error reply has a token count.
@@ -549,6 +567,8 @@ OUT/client/<run>.log         what the client printed
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
   (the suite hash, the two image identifiers, the driver commit);
+- `context_refusals`: the model calls that the engine refused because the request was too long for the context.
+  Older rows do not have this field;
 - `gpu_s`: the GPU seconds of the run. It is the sum of `elapsed_s` of the records that have a `call` number.
   A refused request adds nothing. A call with no reply at the end of the run has no time, so it also adds nothing.
 
@@ -592,6 +612,8 @@ Two copies are equal when each path, type, mode, file content, link target and m
 The harness compares the copies before it restores the protected files. When a part of a copy cannot be read, the grader runs and nothing is stored.
 A check that still runs has no grade, so an equal copy that arrives meanwhile starts its own grader.
 A broken check is never reused, and the final work folder always gets a new grader run. Older records do not have `reused`.
+`context_refused` is true when the engine refused the request because it was too long for the context.
+The reply of the record is then the error of the engine. Older records do not have this field.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.
 

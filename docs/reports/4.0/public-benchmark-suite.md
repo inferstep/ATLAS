@@ -257,6 +257,8 @@ Two runs of the smoke tests stopped for this reason: sanitize-git-repo and produ
 - **Cause of the stop.** The harness does not give this error to the client. It ends the run and [sends a fixed text instead](../../../scripts/eval/README.md#the-two-counting-rules). The client cannot use this text as a summary, so it stops with an error.
 - **Check without a model.** We sent the recorded replies of both runs to the client again. With the fixed text, the client stopped with the same error in both cases. With the error of the model server, it did not stop in either case. It sent a shorter summary request, got a prepared summary and continued.
 - **Limit of this check.** The model did not write the summary, and the shorter request can still be too long. Thus the check does not show how these runs would end.
+- **Change after the smoke tests.** The harness now gives this error to the client, in both arms, and the run continues. [The counting rules](../../../scripts/eval/README.md#the-two-counting-rules) describe it. The effect on a run with the model is not measured.
+- **Which rows use which rule.** The smoke tests used the old rule. The probe and the full round use the new rule. Do not mix the rows of the two rules.
 
 ## The Aider Polyglot set
 
@@ -417,6 +419,8 @@ Note of 2026-12-31: [the Terminal-Bench 2.1 set](#the-terminal-bench-21-set) has
 
 Note of 2026-12-31, later: the smoke tests of [Terminal-Bench 2.1](#the-terminal-bench-21-set) and [Terminal-Bench 4.1](#the-smoke-test-of-terminal-bench-41) are done. The probe follows.
 Before the probe, we must decide if the harness gives the client the error for [a request that is too long](#a-request-that-is-too-long-for-the-context). The probe measures the bare arm, and this stop ends its runs early.
+
+Note of 2026-12-31, decision: the harness gives the client this error. The probe uses [the new rule](#a-request-that-is-too-long-for-the-context).
 
 When this page was written, the benchmarks did not run with our client. Three changes of the test harness came first:
 
