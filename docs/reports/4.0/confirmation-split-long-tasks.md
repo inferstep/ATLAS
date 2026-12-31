@@ -159,3 +159,16 @@ Two smoke bookings on a development task with the seed 99 checked the booking sc
   The calibration has the same rule for this case: the run is done and not delivered.
 
 The forecast before the registration is 1.93 GPU hours for the 8 runs, from the block time of the earlier long runs with a margin of 10 %.
+
+### Amendment before the first scored run: an open control
+
+The bare arm passed 72 of 99 stored runs on the medium development tasks and 1 of 106 stored runs on the old medium candidates.
+These two groups of runs also had different harness commits and different machines. The images, the limits and the card model were the same.
+So the harness commit or the machine can be a cause of the difference. No stored result excludes this.
+
+Another work item runs a control: 12 medium development tasks with the harness commit and the machine of this trial. The control passes when 6 or more of its 12 runs pass.
+On 2026-12-31, before the first scored run of this trial, the control is open. This page depends on it as follows:
+
+- **The control passes:** the result of the trial counts as registered.
+- **The control fails:** the result of the trial does not show that the new tasks are too hard or good enough. Nobody writes the other 52 tasks before the cause is known.
+- The order of the control and the trial does not change this rule. The tasks, the seed, the settings and the decision rule of the trial do not change.
