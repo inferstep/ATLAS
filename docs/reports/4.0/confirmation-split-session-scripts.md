@@ -210,7 +210,7 @@ Added on 2026-12-31, after the last run. The registration is commit `e3468732` (
 | Runs in which the client ended with an error | 1 |
 | Finished message 1 | 5 |
 | Generated tokens in message 1, minimum / median / maximum | 4,575 / 15,807 / 25,000 |
-| Shortened conversation before the first change of a file | 2 |
+| [Shortened conversation](#corrections-after-the-review) before the first change of a file | 1 |
 | Obligations met | 15 of 47 |
 | Prompt tokens | 2,838,622 |
 | Generated tokens | 174,685 |
@@ -231,7 +231,8 @@ Added on 2026-12-31, after the last run. The registration is commit `e3468732` (
 - **The unverified run.** The client ended with an error in message 1. By the registered rule, this run is done, not delivered and not repeated.
 - **Second grades.** The last run of each of the two blocks with runs needed one, because the record of the disk writes ended before the end of the run.
   Both second grades are valid, and they changed no result.
-- **Disk writes.** The largest value in the records of the blocks is 21,908 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+- **Disk writes.** The largest value in the records of the scored blocks is 21,908 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+  The record of the smoke block has a larger value, 90,064 KiB/s. The smoke run has no score, so the rule does not apply to it.
 - **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 8 rows gives the same delivered runs.
 - **GPU time.** The trial used 1.64 hours of the cap of 3.5, with the smoke run. No booking cut a run, and no run was repeated.
 - **A block with no run.** The first block stopped after 35 seconds, because the folder for the rows was open to other users and the harness refused it.
@@ -256,7 +257,7 @@ The next table puts the new session scripts beside the stored runs. The three co
 | Delivered | 0 | 0 | 38 (45 %) |
 | Finished message 1 | 4 (8 %) | 5 (62 %) | 79 (94 %) |
 | Generated tokens in message 1, median | 25,000 | 15,807 | 6,516.5 |
-| Shortened conversation before the first change | 42 (84 %) | 2 (25 %) | 8 (10 %) |
+| Shortened conversation before the first change | 42 (84 %) | 1 (12 %) | 8 (10 %) |
 | Obligations met | 19 of 392 (5 %) | 15 of 47 (32 %) | 376 of 462 (81 %) |
 
 What the result shows, and what it does not show:
@@ -272,11 +273,53 @@ What the result shows, and what it does not show:
 The target of 20 % to 60 % is a target of the whole main set and not of each group. The plan gives the session scripts as a described subgroup that supports no claim of its own (Part 7, section 7.5).
 The work on the confirmation split stays open in [#1103](https://github.com/inferstep/ATLAS/issues/1103).
 
+### Corrections after the review
+
+A review of this page on 2026-12-31 found one wrong count and faults in six of the eight hidden checks. A hidden check is the private program that grades a result.
+The registration, the tasks of the trial, the 8 rows and the result did not change. There was no second trial. The corrected hidden checks are separate copies.
+
+**The count of shortened conversations.** This page gave 2 runs. The correct number is 1.
+A conversation is shortened when a model call has more than 3,000 prompt tokens fewer than the call before it.
+The count takes the calls of message 1 before the first change of a file. When a run changed no file in message 1, the count takes all calls of message 1.
+The first count program counted each run with no change of a file as a shortened conversation. This was wrong for the run that ended with a client error.
+The corrected program gives the same numbers as before for the stored runs: 42 of 50 and 8 of 84.
+
+**The path check.** The registration says that each new session script obeys section 2 of the task specification. This was not correct for six hidden checks.
+They read results of the tested program from a temporary folder and did not check the real path of the file. Two of them also read input files with no such check.
+The corrected copies keep these results inside the work folder, and they check the real path before each read.
+
+**The requests and the hidden checks.** Four hidden checks did not agree with the request of the user:
+
+- Two were too strict. One refused a correct way to write a data file. One asked for a form of a number that the request shows only in an example.
+- Two were not strict enough. One did not check the position of a column, and one did not check the number of decimals.
+
+**Checks of the corrected copies.** All of them used the registered grading image.
+
+| Check | Result |
+| --- | ---: |
+| Audit with all controls, and with programs that never end, for the changed session scripts | 6 of 6 |
+| Stored results of the blind control | 8 of 8 passed |
+| Changed reference solutions with the expected result from the first and from the corrected hidden check | 29 of 29 |
+| Of these, solutions with a link to a file outside the work folder: the first check passed them, the corrected check refuses them | 16 of 16 |
+| Check command of the harness | passed |
+
+The requests and the starting folders did not change. So the stored results of the blind control were graded again, and no new solver session was necessary.
+
+**How much the result depends on these faults.** The corrected hidden checks graded the 8 stored final work folders one more time. This count is separate from the result of the trial.
+
+| Measure | Hidden checks of the trial | Corrected hidden checks |
+| --- | ---: | ---: |
+| Final work folders that pass | 0 of 8 | 1 of 8 |
+| Obligations met | 15 of 47 | 16 of 47 |
+
+The difference is one run that got all of its messages and missed only the form of a number.
+The registered result stays 0 of 8. The rule needed 2 delivered runs, so the decision is the same with both counts.
+
 ### Shared lists
 
 **After this stop, the shared lists need no change for the session scripts.** The work item that joins the changed groups uses the 25 session candidates of the tag `confirmation-candidates-v1`.
 
-The 8 new session scripts are in no shared list. If a later decision uses them, that work item must do these steps:
+The 8 new session scripts are in no shared list. If a later decision uses them, that work item must use the corrected copies and do these steps:
 
 1. Decide which session candidates they replace, so that the number of tasks and the mix of languages and messages stay correct.
 2. Add the hashes of their files to `suite.json` with the shared build program, and remove the entries of the replaced candidates.
@@ -288,6 +331,7 @@ The 8 new session scripts are in no shared list. If a later decision uses them, 
 
 The private branch is `confirmation-session-v2`, at commit `dcd7c596572e4e2dceda7b6b16fec2e2bf9ff6fe`. It starts at commit `6acc056603526a703cfa5bf27f377375c0427d60`, the commit of the tag `confirmation-candidates-v1`.
 It adds the 8 session scripts, their extra controls and one record with counts. It changes no other file.
+The corrected copies are in the next commit of that branch, `36d2f3efe3aa9b4d5cc3f1e66567a049266c9b5c`. It changes six hidden checks and adds one record with counts.
 A second, separately written program counted the properties of the 8 session scripts. Its output is equal to that of the first program.
 
 The records stay private, because they hold the text of the tasks.
@@ -298,5 +342,8 @@ The records stay private, because they hold the text of the tasks.
 | The 8 rows of the trial | `8eb4b58b7cef1a6f658fa123156ce51fb859e4b3317043aa180d0e9e66c168e2` |
 | Second grades (2) | `bc21adc1c03face40a89a4187c835c5881bef433175e6bc78433ad4dbdb98c6a` |
 | Counts of the trial | `3aa9021fef82df4476a24478c899d264c5a15ad1d97b1b69baeb7febcd97cf4e` |
+| Manifest of the folder of the corrections (1,240 files) | `7476401086352cdd68ae5baa397fdbf3fb4a8e8cfe1ee3b8a578e7d1a11f2b2a` |
+
+The counts of the trial hold the wrong number of shortened conversations. That file stays as it was, and the folder of the corrections has the correct count.
 
 No candidate, control, tag or stored row of an earlier round changed.
