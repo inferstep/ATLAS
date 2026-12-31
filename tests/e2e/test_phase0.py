@@ -202,7 +202,7 @@ class FakeDocker:
             self.client_started = True
             volumes = [argv[i + 1].split(":") for i, a in enumerate(argv) if a == "-v"]
             self.mounts = {v[1]: Path(v[0]) for v in volumes}
-            self.workspace_at_start.append(sorted(p.name for p in self.mounts["/workspace"].iterdir()))
+            self.workspace_at_start.append(sorted(p.name for p in Path(volumes[0][0]).iterdir()))
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ["docker", "exec"]:
             return subprocess.CompletedProcess(argv, self.client_exit, self.client(argv), "")
@@ -214,7 +214,7 @@ class FakeDocker:
 
     def grader(self, argv):
         """Passes when the copy's answer.txt holds 42. It also writes into the copy."""
-        copy = Path(next(a.split(":")[0] for a in argv if a.endswith(":/w")))
+        copy = Path(argv[argv.index("-v") + 1].split(":")[0])
         (copy / "grader-was-here").write_text("x")
         if self.grader_exit is not None and self.client_started:
             return subprocess.CompletedProcess(argv, self.grader_exit, "the grader broke", "")
@@ -2124,6 +2124,27 @@ def test_each_task_runs_and_is_graded_in_its_own_image_in_both_arms(tmp_path):
         ("t01-A-s1", IMAGE_1), ("t02-A-s1", IMAGE_2), ("t01-B-s1", IMAGE_1), ("t02-B-s1", IMAGE_2)]
 
 
+def test_a_task_with_a_work_folder_and_a_grader_image_uses_them(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task(
+        "t01", image=IMAGE_1, grader_image=IMAGE_2, work_folder="/app")}})
+    docker = FakeDocker()
+
+    _, [row], _ = run_phase0(tmp_path, docker, ScriptedModel([{"write": "42"}, {"say": "Done."}]))
+
+    [start] = [argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
+    [message] = [argv for argv in docker.calls if argv[:2] == ["docker", "exec"]]
+    graders = [argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]
+    assert "/app" in docker.mounts
+    assert "/workspace" not in docker.mounts
+    assert message[2:6] == ["-w", "/app", "-e", "PWD=/app"]
+    # The client never starts from the grader image, and each grade does.
+    assert IMAGE_1 in start
+    assert IMAGE_2 not in start
+    assert {argv[argv.index("timeout") + 1] for argv in graders} == {IMAGE_2}
+    assert {argv[-1] for argv in graders} == {"/app"}
+    assert (row["grade"], row["work_folder"]) == ("pass", "/app")
+
+
 def test_a_task_with_no_image_runs_in_the_client_image_and_its_row_says_so(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}})
     docker = FakeDocker()
@@ -2134,10 +2155,12 @@ def test_a_task_with_no_image_runs_in_the_client_image_and_its_row_says_so(tmp_p
     assert start[-1] == "sha256:client"
     assert "--mount" not in start
     assert row["task_image"] is None
+    assert row["work_folder"] is None
 
 
-def test_an_image_that_docker_does_not_have_stops_the_command_before_the_first_run(tmp_path, capsys):
-    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"task.json": toy_task("t02", image=IMAGE_2)}})
+@pytest.mark.parametrize("field", ["image", "grader_image"])
+def test_an_image_that_docker_does_not_have_stops_the_command_before_the_first_run(tmp_path, capsys, field):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"task.json": toy_task("t02", **{field: IMAGE_2})}})
     fake = FakeDocker()
 
     def docker(argv, **kw):

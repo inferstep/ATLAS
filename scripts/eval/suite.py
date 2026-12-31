@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -12,6 +13,9 @@ MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 PROMPT_FILENAME = "prompt.md"
+# Where the harness puts its own files in a container. A work folder there would hide them.
+HARNESS_FOLDERS = tuple(PurePosixPath("/", name)
+                        for name in ("config", "relay", "grade", "grader", "phase0-client", "tmp"))
 # Keys of the task specification of the 4.0 plan that the harness only carries into its rows.
 METADATA_KEYS = ("stratum", "text_tokens", "tokenizer", "reference_files", "early_fact", "unrelated_messages")
 
@@ -39,6 +43,8 @@ class Task:
     image: Optional[str] = None  # the ID of the image that the client and the grader run in
     limit_generated_tokens: Optional[int] = None  # the limit of a run with --generated-token-budget
     protected: tuple = ()        # paths in the work folder that each grade takes from seed/
+    work_folder: Optional[str] = None   # the absolute path of the work folder in the client and the grader container
+    grader_image: Optional[str] = None  # the ID of the image that only the grader runs in, before `image`
 
     @property
     def prompt(self) -> str:
@@ -84,18 +90,20 @@ def load_suite(root: Path) -> list[Task]:
     `docker run -v`, and docker reads a relative host path as a volume name."""
     root = Path(root).resolve()
     manifest = _read_json(root / "suite.json")
-    tasks = [_load_task(root / "tasks" / entry["id"], entry)
+    tasks = [load_task(root / "tasks" / entry["id"], entry)
              for entry in manifest.get("tasks", [])]
     if not tasks:
         raise SuiteError(f"{root / 'suite.json'} lists no tasks")
     return tasks
 
 
-def _load_task(task_dir: Path, entry: dict) -> Task:
+def load_task(task_dir: Path, entry: dict) -> Task:
+    """One task, after its files are checked against its entry in suite.json."""
     _check_frozen(task_dir, entry.get("files") or {})
     meta = _read_json(task_dir / "task.json")
-    if "image" in meta and not IMAGE_ID.fullmatch(str(meta["image"])):
-        raise SuiteError(f"task {entry['id']}: image must be an image ID, sha256: and 64 lowercase hex digits")
+    for name in ("image", "grader_image"):
+        if name in meta and not IMAGE_ID.fullmatch(str(meta[name])):
+            raise SuiteError(f"task {entry['id']}: {name} must be an image ID, sha256: and 64 lowercase hex digits")
     task = Task(id=str(meta.get("id", "")), dir=task_dir,
                 mode=meta.get("mode", "work"), runtime=meta.get("runtime", ""),
                 network=meta.get("network", False),
@@ -105,19 +113,24 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 obligations=meta.get("obligations", ()),
                 metadata={key: meta.get(key) for key in METADATA_KEYS},
                 image=meta.get("image"), limit_generated_tokens=meta.get("limit_generated_tokens"),
-                protected=meta.get("protected", ()))
+                protected=meta.get("protected", ()),
+                work_folder=meta.get("work_folder"), grader_image=meta.get("grader_image"))
     _check_task(task, entry["id"])
     return task
 
 
+def file_digests(task_dir: Path) -> dict:
+    """What suite.json freezes of a task: the SHA-256 of each file, and the target text of each link."""
+    return {p.relative_to(task_dir).as_posix(): f"link:{os.readlink(p)}" if p.is_symlink() else sha256_file(p)
+            for p in sorted(task_dir.rglob("*")) if p.is_symlink() or p.is_file()}
+
+
 def _check_frozen(task_dir: Path, frozen: dict) -> None:
     """Every frozen file is present and unchanged, and nothing was added."""
-    on_disk = {p.relative_to(task_dir).as_posix()
-               for p in task_dir.rglob("*") if p.is_file()}
-    added = sorted(on_disk - set(frozen))
-    missing = sorted(set(frozen) - on_disk)
-    changed = sorted(f for f in set(frozen) & on_disk
-                     if sha256_file(task_dir / f) != frozen[f])
+    on_disk = file_digests(task_dir)
+    added = sorted(set(on_disk) - set(frozen))
+    missing = sorted(set(frozen) - set(on_disk))
+    changed = sorted(f for f in set(frozen) & set(on_disk) if on_disk[f] != frozen[f])
     problems = ([f"added after the freeze: {f}" for f in added]
                 + [f"missing: {f}" for f in missing]
                 + [f"changed since the freeze: {f}" for f in changed])
@@ -143,8 +156,7 @@ def _check_task(task: Task, listed_id: str) -> None:
         if not (task.dir / need).is_file():
             problems.append(f"no {need}")
     problems += _limit_and_message_problems(task)
-    if not all(_is_path_in_work_folder(p) for p in _as_list(task.protected)):
-        problems.append("protected must be a list of relative paths, each with a name and with no '..' part")
+    problems += _path_problems(task)
     if problems:
         raise SuiteError(f"task {listed_id}: " + "; ".join(problems))
 
@@ -165,11 +177,31 @@ def _as_list(value) -> list:
     return list(value) if isinstance(value, (list, tuple)) else [None]
 
 
+def _path_problems(task: Task) -> list:
+    """What is wrong in the paths of the task: the protected files and the work folder."""
+    problems = []
+    if not all(_is_path_in_work_folder(p) for p in _as_list(task.protected)):
+        problems.append("protected must be a list of relative paths, each with a name and with no '..' part")
+    if task.work_folder is not None and not _is_work_folder(task.work_folder):
+        problems.append("work_folder must be an absolute path that is not /, with no '..' part, colon or comma, "
+                        f"and not in or above {', '.join(map(str, HARNESS_FOLDERS))}")
+    return problems
+
+
 def _is_path_in_work_folder(value) -> bool:
     if not isinstance(value, str) or "\0" in value:
         return False
     path = PurePosixPath(value)  # "" and "." have no parts
     return bool(path.parts) and not path.is_absolute() and ".." not in path.parts
+
+
+def _is_work_folder(value) -> bool:
+    if not isinstance(value, str) or not value.startswith("/") or any(c in value for c in ":,\0"):
+        return False
+    path = PurePosixPath("/" + value.lstrip("/"))  # pathlib keeps two slashes at the start
+    if path == PurePosixPath("/") or ".." in path.parts:
+        return False
+    return not any(path == folder or path in folder.parents or folder in path.parents for folder in HARNESS_FOLDERS)
 
 
 def _is_obligation(value, message_count: int) -> bool:

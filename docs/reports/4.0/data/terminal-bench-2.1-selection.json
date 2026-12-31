@@ -1,0 +1,375 @@
+{
+ "dataset": "harbor-framework/terminal-bench-2-1",
+ "dataset_commit": "12b7565679ce5006230b820666353673a133db93",
+ "tasks": {
+  "adaptive-rejection-sampler": {
+   "cause": "network",
+   "image_digest": "alexgshaw/adaptive-rejection-sampler@sha256:985bed39e8448bc95f138b5f766b59003a95c4be171c96af8e76448338f3dd8f",
+   "status": "removed by the reference check"
+  },
+  "bn-fit-modify": {
+   "cause": "network",
+   "image_digest": "alexgshaw/bn-fit-modify@sha256:5aeb11ca6e802b83816c9a31f055ac9d028309a853509400c2e3139ac2d8380d",
+   "status": "removed by the reference check"
+  },
+  "break-filter-js-from-html": {
+   "image_digest": "alexgshaw/break-filter-js-from-html@sha256:d7bfb45e47cf10d2e21dc520239215498f4eba9c1ab2d0cd7d647985dddb4fa8",
+   "status": "selected"
+  },
+  "build-cython-ext": {
+   "status": "not reached"
+  },
+  "build-pmars": {
+   "cause": "network",
+   "image_digest": "alexgshaw/build-pmars@sha256:57a82706f7491e0b2d1ff7e927e97ae5339892dd09c47ac43290b4ba1f5abc6f",
+   "status": "removed by the reference check"
+  },
+  "build-pov-ray": {
+   "cause": "network",
+   "image_digest": "alexgshaw/build-pov-ray@sha256:874baf49341e2853a15a9184e308c7eb632e97f434359fcff2891c6e5ca1b39b",
+   "status": "removed by the reference check"
+  },
+  "caffe-cifar-10": {
+   "status": "removed by the machine limits"
+  },
+  "cancel-async-tasks": {
+   "image_digest": "alexgshaw/cancel-async-tasks@sha256:84c7fae6b256dcc56a350790e2a9715eefc7dad662a9d8e8a472363aa71ef18d",
+   "status": "selected"
+  },
+  "chess-best-move": {
+   "cause": "network",
+   "image_digest": "alexgshaw/chess-best-move@sha256:bb447f94d9e2a8ed879f85c85a514b213b7418f9fe11fd7b2428a0b0e436e647",
+   "status": "removed by the reference check"
+  },
+  "circuit-fibsqrt": {
+   "image_digest": "alexgshaw/circuit-fibsqrt@sha256:29783439f529eaed2145592f15af7a2281161528860392a382c825489030ae3a",
+   "status": "selected"
+  },
+  "cobol-modernization": {
+   "image_digest": "alexgshaw/cobol-modernization@sha256:593ab9df3d83f771e927888b2d9436b380cdf7ec4d0af2a9f0802d541edebba0",
+   "status": "selected"
+  },
+  "code-from-image": {
+   "status": "not reached"
+  },
+  "compile-compcert": {
+   "status": "removed by the machine limits"
+  },
+  "configure-git-webserver": {
+   "cause": "network",
+   "image_digest": "alexgshaw/configure-git-webserver@sha256:9e48389b917fd4650dda1f64406bd7198bbf20dc1c6b0e5c4d81a3c16369f88c",
+   "status": "removed by the reference check"
+  },
+  "constraints-scheduling": {
+   "image_digest": "alexgshaw/constraints-scheduling@sha256:567ce5a189f8d11ac461790876e934cc7af38391baf89a78f95f4dafc1fec3b0",
+   "status": "selected"
+  },
+  "count-dataset-tokens": {
+   "cause": "network",
+   "image_digest": "alexgshaw/count-dataset-tokens@sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+   "status": "removed by the reference check"
+  },
+  "crack-7z-hash": {
+   "cause": "network",
+   "image_digest": "alexgshaw/crack-7z-hash@sha256:0f4453abd774c5a3d3d7e66ba28fae88ec2e49ada3a993b324ebc16c348666d3",
+   "status": "removed by the reference check"
+  },
+  "custom-memory-heap-crash": {
+   "image_digest": "alexgshaw/custom-memory-heap-crash@sha256:1895d7d6240d5fb2ec774d6bfdd1057d170f8d199c15c582e4585d3c63802557",
+   "status": "selected"
+  },
+  "db-wal-recovery": {
+   "image_digest": "alexgshaw/db-wal-recovery@sha256:0e33ea5ec823975d1bd6c3778395c9f94251dd88f571146057bff6adb7e4594e",
+   "status": "selected"
+  },
+  "distribution-search": {
+   "image_digest": "alexgshaw/distribution-search@sha256:1448f7aa1c6080488251d00350e8e90477858989b1bec0accc866d7b3220738a",
+   "status": "selected"
+  },
+  "dna-assembly": {
+   "image_digest": "alexgshaw/dna-assembly@sha256:d1adf6835f1dd91205ba70e452c699d0aea601010038e5617f370716efb50569",
+   "status": "selected"
+  },
+  "dna-insert": {
+   "image_digest": "alexgshaw/dna-insert@sha256:4dd8760694e355de85ecf03605cb487ccdb33322f6afad513d2920829baa33b2",
+   "status": "selected"
+  },
+  "extract-elf": {
+   "status": "not reached"
+  },
+  "extract-moves-from-video": {
+   "image_digest": "alexgshaw/extract-moves-from-video@sha256:74ef87375ce2b6332ca9fe0180eb541b64cf4ef4188edd5b1be22c272e5a5b4b",
+   "status": "selected"
+  },
+  "feal-differential-cryptanalysis": {
+   "image_digest": "alexgshaw/feal-differential-cryptanalysis@sha256:bea93bafe9eab601ca58729f5735a13f8339f52055322d1cf840e3742b54a287",
+   "status": "selected"
+  },
+  "feal-linear-cryptanalysis": {
+   "image_digest": "alexgshaw/feal-linear-cryptanalysis@sha256:ea78749a8422c6228d26c8753f45906a6a2df089906764b7e3c3e27e8f718ee7",
+   "status": "selected"
+  },
+  "filter-js-from-html": {
+   "status": "removed by the machine limits"
+  },
+  "financial-document-processor": {
+   "cause": "network",
+   "image_digest": "alexgshaw/financial-document-processor@sha256:ef6c9cfaaf14cdd200163008a188d5baa9f626f3bfb8d3e7d6f30c08518e6251",
+   "status": "removed by the reference check"
+  },
+  "fix-code-vulnerability": {
+   "image_digest": "alexgshaw/fix-code-vulnerability@sha256:cac325252991f823713b2d0441502972901dd782bd67f66c03d9b1e410dac5c0",
+   "status": "selected"
+  },
+  "fix-git": {
+   "cause": "user",
+   "image_digest": "alexgshaw/fix-git@sha256:389b9c8247610c2c5be080b1ac00429007c2c69bf57f7f26c79f0f75ba2d5c74",
+   "status": "removed by the reference check"
+  },
+  "fix-ocaml-gc": {
+   "cause": "network",
+   "image_digest": "alexgshaw/fix-ocaml-gc@sha256:66a1e2293076c9ef27a118611b3089a6284fdf467fd4675592d0cce7d11e5b0b",
+   "status": "removed by the reference check"
+  },
+  "gcode-to-text": {
+   "cause": "network",
+   "image_digest": "alexgshaw/gcode-to-text@sha256:0979ef40c6a3e8c4e7ab5b6c2524c74625a84799e15cd45dd98dcf83b11efd4d",
+   "status": "removed by the reference check"
+  },
+  "git-leak-recovery": {
+   "image_digest": "alexgshaw/git-leak-recovery@sha256:62160e522a4238b8bcd522411ea97b5b200f811e5899d34947e66809bef7e586",
+   "status": "selected"
+  },
+  "git-multibranch": {
+   "cause": "other",
+   "image_digest": "alexgshaw/git-multibranch@sha256:5bc449921c138295f6ddd8dca2977319fee2ce523811dbe56cec4ca663385fb5",
+   "status": "removed by the reference check"
+  },
+  "gpt2-codegolf": {
+   "status": "removed by the machine limits"
+  },
+  "headless-terminal": {
+   "cause": "other",
+   "image_digest": "alexgshaw/headless-terminal@sha256:eb7e209672bf6cef2785fafd9e13509b10626c327bcc2b37f5bf40ca83eaf3aa",
+   "status": "removed by the reference check"
+  },
+  "hf-model-inference": {
+   "cause": "network",
+   "image_digest": "alexgshaw/hf-model-inference@sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+   "status": "removed by the reference check"
+  },
+  "install-windows-3.11": {
+   "status": "removed by the machine limits"
+  },
+  "kv-store-grpc": {
+   "cause": "network",
+   "image_digest": "alexgshaw/kv-store-grpc@sha256:3399400800dcb207634daa42bc1b052e831e285cc9d221eea66c47bc0fc79791",
+   "status": "removed by the reference check"
+  },
+  "large-scale-text-editing": {
+   "image_digest": "alexgshaw/large-scale-text-editing@sha256:719adca3f1388220546ce6a155eee56eff3c4fe318183100320606a210f6b59c",
+   "status": "selected"
+  },
+  "largest-eigenval": {
+   "cause": "network",
+   "image_digest": "alexgshaw/largest-eigenval@sha256:cb9e3e3b09d0783f3bbcfeec8d77bc32d3791204fb2be6650b19be4fbc082b2e",
+   "status": "removed by the reference check"
+  },
+  "llm-inference-batching-scheduler": {
+   "image_digest": "alexgshaw/llm-inference-batching-scheduler@sha256:19e79aa49be4e55dccca1dde966515ebe6852314b6010bcb9230afb48b996774",
+   "status": "selected"
+  },
+  "log-summary-date-ranges": {
+   "image_digest": "alexgshaw/log-summary-date-ranges@sha256:cbeb6ba905c2fec294f16cd5e16e3ea7f2e04d38ac2484d51a11de262aa7dc51",
+   "status": "selected"
+  },
+  "mailman": {
+   "cause": "other",
+   "image_digest": "alexgshaw/mailman@sha256:04fac73db7e2b4f49d43f09fbc2266a94d70131f07efa1393d370abc059f4094",
+   "status": "removed by the reference check"
+  },
+  "make-doom-for-mips": {
+   "status": "not reached"
+  },
+  "make-mips-interpreter": {
+   "image_digest": "alexgshaw/make-mips-interpreter@sha256:082fc8821b317f30fdfbf8d08d528874ce331c03e8083aef0406d48cdd7132a2",
+   "status": "selected"
+  },
+  "mcmc-sampling-stan": {
+   "status": "removed by the machine limits"
+  },
+  "merge-diff-arc-agi-task": {
+   "cause": "network",
+   "image_digest": "alexgshaw/merge-diff-arc-agi-task@sha256:bfc2a235f2ceea64ffb1ffc5529c2acebf570bff61f3668f0e5669ef570c17d4",
+   "status": "removed by the reference check"
+  },
+  "model-extraction-relu-logits": {
+   "image_digest": "alexgshaw/model-extraction-relu-logits@sha256:52fe1f089f38650f0dc22d7531ee6e01ebd526de1b349aaa2ecb331dca9fabce",
+   "status": "selected"
+  },
+  "modernize-scientific-stack": {
+   "image_digest": "alexgshaw/modernize-scientific-stack@sha256:64e69cee13bf6b0b9016e735b51891bce996a60f1e2d1a005bf12c949e221d71",
+   "status": "selected"
+  },
+  "mteb-leaderboard": {
+   "status": "removed by the machine limits"
+  },
+  "mteb-retrieve": {
+   "cause": "not enough disk space on our server",
+   "image_digest": "alexgshaw/mteb-retrieve@sha256:41bdc22a2ebb9b043b1c12283e383c8dec2a8f183bc99ca680377b666cc7c3b4",
+   "status": "no result"
+  },
+  "multi-source-data-merger": {
+   "image_digest": "alexgshaw/multi-source-data-merger@sha256:8b32782078ff7383a1b4e5d3cecca8ce287e30f50bb4c0e5db009a18064e666e",
+   "status": "selected"
+  },
+  "nginx-request-logging": {
+   "status": "not reached"
+  },
+  "openssl-selfsigned-cert": {
+   "image_digest": "alexgshaw/openssl-selfsigned-cert@sha256:4c948a4e630af2435ae0a19108fc0814a946ac2fa29a512469e0fc77b38c8c12",
+   "status": "selected"
+  },
+  "overfull-hbox": {
+   "status": "removed by the machine limits"
+  },
+  "password-recovery": {
+   "status": "not reached"
+  },
+  "path-tracing": {
+   "cause": "other",
+   "image_digest": "alexgshaw/path-tracing@sha256:4b44725102cd627dfa895191a5a30d16dae3c5623bb43da6459f79135db6b482",
+   "status": "removed by the reference check"
+  },
+  "path-tracing-reverse": {
+   "cause": "other",
+   "image_digest": "alexgshaw/path-tracing-reverse@sha256:7911e42479d8f6d8af1248bc52442a0efbc5a33e3ecf535fdc20d252a2c64142",
+   "status": "removed by the reference check"
+  },
+  "polyglot-c-py": {
+   "image_digest": "alexgshaw/polyglot-c-py@sha256:0f1c3b7816d70cf5551573fd6aeef76893f2ae3000be2419997b6871b5d987ed",
+   "status": "selected"
+  },
+  "polyglot-rust-c": {
+   "image_digest": "alexgshaw/polyglot-rust-c@sha256:3ba84f0e138a4b65e58c53f920a0fc852571e6402901c3bdbb876e9dab6e6c5e",
+   "status": "selected"
+  },
+  "portfolio-optimization": {
+   "image_digest": "alexgshaw/portfolio-optimization@sha256:93461db3cec697c31585941a3b9387c1398495aa1ff0aee2ac752c7230b50ef8",
+   "status": "selected"
+  },
+  "protein-assembly": {
+   "cause": "network",
+   "image_digest": "alexgshaw/protein-assembly@sha256:602c467ae6b661a73441b960d9fa7130f068f4c6041d37ef8632611733d83f4a",
+   "status": "removed by the reference check"
+  },
+  "prove-plus-comm": {
+   "image_digest": "alexgshaw/prove-plus-comm@sha256:e26741d01681a9da1beeff8b7b7b65fe2b921b8b122a306a3707a81ebd051f73",
+   "status": "selected"
+  },
+  "pypi-server": {
+   "cause": "network",
+   "image_digest": "alexgshaw/pypi-server@sha256:d18bb30f47c7dcaa3acdbc31ac7413c98eadca2ea16540bbd380f2f063b95276",
+   "status": "removed by the reference check"
+  },
+  "pytorch-model-cli": {
+   "cause": "network",
+   "image_digest": "alexgshaw/pytorch-model-cli@sha256:c996884b5fb5fb2c0c07d67da2c4f974f271f07234ed28e1a868240375c57a67",
+   "status": "removed by the reference check"
+  },
+  "pytorch-model-recovery": {
+   "image_digest": "alexgshaw/pytorch-model-recovery@sha256:7c2bb52851cef25bdc3939e473496d25fbf11fd0cb7ab58bcf3cefcb751cdc0e",
+   "status": "selected"
+  },
+  "qemu-alpine-ssh": {
+   "status": "not reached"
+  },
+  "qemu-startup": {
+   "cause": "a package is missing on an outside server",
+   "image_digest": "alexgshaw/qemu-startup@sha256:1a666e049db553c5e713830b1f5de1953210ab7c99212d006bb4e46cbc6b6d04",
+   "status": "no result"
+  },
+  "query-optimize": {
+   "image_digest": "alexgshaw/query-optimize@sha256:28de7da87004eab5b29bd5eaf1823579bc5b73ccea4b80349a5623185770da14",
+   "status": "selected"
+  },
+  "raman-fitting": {
+   "cause": "network",
+   "image_digest": "alexgshaw/raman-fitting@sha256:401fa95d5d491f44a473eda9d2c52930f9565cc889c796eabcb6e20fec26852e",
+   "status": "removed by the reference check"
+  },
+  "regex-chess": {
+   "image_digest": "alexgshaw/regex-chess@sha256:e3b6d61d2d3930fbbdc5f7bf091a7f8b7f6125e1951ef8a7dbe165b1ef62942c",
+   "status": "selected"
+  },
+  "regex-log": {
+   "image_digest": "alexgshaw/regex-log@sha256:90101b2e815323a8da20528a1439bebc407eb9761c9c68a3d557730856c878e9",
+   "status": "selected"
+  },
+  "reshard-c4-data": {
+   "cause": "network",
+   "image_digest": "alexgshaw/reshard-c4-data@sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+   "status": "removed by the reference check"
+  },
+  "rstan-to-pystan": {
+   "status": "removed by the machine limits"
+  },
+  "sam-cell-seg": {
+   "cause": "network",
+   "image_digest": "alexgshaw/sam-cell-seg@sha256:d76bdeef19d8113f4094013249c982eca93e62e46130484846269b2d378879d0",
+   "status": "removed by the reference check"
+  },
+  "sanitize-git-repo": {
+   "image_digest": "alexgshaw/sanitize-git-repo@sha256:4b5234da5bb0d67f3b0bf8db40a2883c07a5219f62b64c2bf9ff1ac84cd0f672",
+   "status": "selected"
+  },
+  "schemelike-metacircular-eval": {
+   "image_digest": "alexgshaw/schemelike-metacircular-eval@sha256:b485be38bf80d56c1a4cd9da95bbf7ec129dc03f6786b86c0525518a96f6d1db",
+   "status": "selected"
+  },
+  "sparql-university": {
+   "image_digest": "alexgshaw/sparql-university@sha256:92fa4304e51167f9fb4466144eba33ef9272a7df0ac1cab9fc3986bccd1ab708",
+   "status": "selected"
+  },
+  "sqlite-db-truncate": {
+   "image_digest": "alexgshaw/sqlite-db-truncate@sha256:aabac93c93bd1f310e6a6fb893911d7735026ed18491c72133c9196a09092ca4",
+   "status": "selected"
+  },
+  "sqlite-with-gcov": {
+   "cause": "network",
+   "image_digest": "alexgshaw/sqlite-with-gcov@sha256:f986820b00c74ce75db7288719d364df313fde7c7917bea6eb6352a08431a89f",
+   "status": "removed by the reference check"
+  },
+  "torch-pipeline-parallelism": {
+   "status": "removed by the machine limits"
+  },
+  "torch-tensor-parallelism": {
+   "status": "removed by the machine limits"
+  },
+  "train-fasttext": {
+   "cause": "network",
+   "image_digest": "alexgshaw/train-fasttext@sha256:3c77da9617e7fa577de04aef73fb1ac3114be32d7ffef72609c83929d842b157",
+   "status": "removed by the reference check"
+  },
+  "tune-mjcf": {
+   "image_digest": "alexgshaw/tune-mjcf@sha256:56c197739db2db79562384581fcc9d3d71e6c171bf052104b1a7ee0282e7c3cf",
+   "status": "selected"
+  },
+  "video-processing": {
+   "image_digest": "alexgshaw/video-processing@sha256:a2c0f39e3ab04e67ac6e49cad9167bb0d987babe32511768c01aa0c6905a875f",
+   "status": "selected"
+  },
+  "vulnerable-secret": {
+   "image_digest": "alexgshaw/vulnerable-secret@sha256:61ebb40454dd103aa2f7e71ad6dafd91cf2b301e6bb07e69d5b472412d1ee15b",
+   "status": "selected"
+  },
+  "winning-avg-corewars": {
+   "image_digest": "alexgshaw/winning-avg-corewars@sha256:ad7a6b1c53aed59e10916c692aa7e2ae00042a4283187430aee1e3e79f72d5c6",
+   "status": "selected"
+  },
+  "write-compressor": {
+   "image_digest": "alexgshaw/write-compressor@sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+   "status": "selected"
+  }
+ }
+}
