@@ -7,6 +7,9 @@ The [limit test](confirmation-split-token-use.md) decided that the medium and lo
 This page answers the next question: which change of a task is enough for the bare arm to deliver some of the runs?
 The answer guides the change of the medium tasks, the long tasks and the session scripts.
 
+**Answer:** neither change is enough. No run of the trial is delivered, with the names of the files or with the names and about half of the work already done.
+New tasks replace the medium and the long candidates. [Decision](#decision)
+
 ## Terms
 
 - The **bare arm** (arm A) is the coding client that talks directly to the model server, with no ATLAS part between them.
@@ -170,3 +173,101 @@ The forecast for step 1 is 3.87 GPU hours. It uses the calibration blocks that h
 - 8 runs for each group separate a very low rate from a useful rate. They do not measure the rate.
 - Step 2 changes two properties together. It cannot show which one made the difference.
 - Short tasks, session scripts, other limits and the ATLAS arms are not in the trial.
+
+## Result of the trial
+
+Added on 2026-12-31, after the last run. The registration is commit `f6fc7ccc` (2026-12-30, 20:46:12 UTC). The first scored run started at 20:49:16 UTC. No registered rule changed after it.
+
+**No run is delivered in step 1 or in step 2.** All 32 runs are done, and none is unverified. After step 1, the rule gave step 2 to both groups.
+
+The columns "Calibration" hold the 32 stored runs of the same 16 tasks. Those runs have the seeds 1 and 2, and the trial has another seed.
+So a comparison with them is a description.
+
+| Measure | Medium, calibration | Medium, step 1 | Medium, step 2 | Long, calibration | Long, step 1 | Long, step 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Runs | 16 | 8 | 8 | 16 | 8 | 8 |
+| Delivered | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unverified | 0 | 0 | 0 | 3 | 0 | 0 |
+| Stopped at the token limit | 15 | 8 | 8 | 13 | 7 | 8 |
+| Stopped at the call limit | 1 | 0 | 0 | 0 | 0 | 0 |
+| Ended by the client | 0 | 0 | 0 | 3 | 1 | 0 |
+| Obligations met at the start | 0 of 42 | 0 of 21 | 2 of 21 | 0 of 66 | 0 of 33 | 5 of 33 |
+| Obligations met at the end | 0 of 42 | 1 of 21 | 1 of 21 | 3 of 66 | 1 of 33 | 5 of 33 |
+| File reads, median | 20 | 17.5 | 22.5 | 31.5 | 30.5 | 29.5 |
+| Repeated reads, median | 11.5 | 9.5 | 12.5 | 18 | 17.5 | 15.5 |
+| Generated tokens at the first change, median | 3,974 | 4,944.5 | 6,282 | 8,012 | 7,898 | 18,021 |
+| Runs with no change of a file | 3 | 2 | 3 | 2 | 2 | 7 |
+| Prompt tokens | 5,936,726 | 2,873,384 | 3,109,176 | 8,361,065 | 4,507,040 | 4,306,060 |
+| Generated tokens | 253,612 | 128,000 | 128,000 | 392,699 | 198,060 | 200,000 |
+| Model calls | 528 | 248 | 268 | 721 | 385 | 367 |
+| GPU seconds | 6,519 | 3,204 | 3,194 | 9,725 | 4,942 | 4,941 |
+| GPU hours | 1.81 | 0.89 | 0.89 | 2.70 | 1.37 | 1.37 |
+| Wall-clock hours of the runs | 3.14 | 1.42 | 1.31 | 3.42 | 2.00 | 1.80 |
+| Delivered runs for each GPU hour | 0 | 0 | 0 | 0 | 0 | 0 |
+| GPU seconds for each 1,000 generated tokens | 25.7 | 25.0 | 25.0 | 24.8 | 25.0 | 24.7 |
+
+The median of the first change uses only the runs with a change. In step 2 of the long group, it is the value of one run.
+
+- **The names reached the model.** The first model request of each of the 32 runs has the sentence with the names.
+  In step 2, one task has only one file left, so its sentence says "this file".
+- **No run of step 2 met a new obligation.** All obligations met at the end were met by the starting folder. One medium run lost one of them.
+- **Seven of the 8 long runs of step 2 changed no file.** A comparison of each last work folder with its starting folder gives the same count. The cause is not known.
+- **Second grades.** Four runs of each step needed one. All 8 are valid, and none changed a result. One second grade of step 1 was not valid at first, and its repeat was.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 32 rows gives the same delivered runs.
+- **GPU time.** The blocks used 3.63 hours for step 1, with the smoke run, and 3.26 hours for step 2. Together this is 6.90 hours of the cap of 10.
+  No booking cut a run, and no run was repeated.
+
+**Other work ran at the same time.** Test tasks of another work item used the processor and the disk of the server beside parts of both steps.
+The wall-clock time and the GPU seconds can include their effect. The limits are calls and tokens, so this work took no part of a run's limit.
+The disk writes were above the limit of the second-grade rule at 23:57:01 and 00:00:11 UTC in step 1, and at 00:47:24, 00:50:54 and 00:53:24 UTC in step 2.
+
+## Decision
+
+The last line of the registered rule applies to both groups: 0 of 8 runs are delivered in step 2.
+
+| Group | Decision |
+| --- | --- |
+| Medium | Neither change is enough. New tasks replace the medium candidates |
+| Long, one message | Neither change is enough. New tasks replace the long candidates with one message |
+| Session scripts | The decision of the long group applies: new tasks. **This is not tested** |
+
+**The ranges for the new tasks.** Each new task has all of its counts inside the range of its group. The ranges are those of the development tasks, as minimum to maximum, with the median in parentheses.
+They were counted after the result, with the count script of the [limit test](confirmation-split-token-use.md#tasks). The changed files include the test files.
+
+| Property | Medium (21 tasks) | Long, one message (12 tasks) | Session script (18 tasks) |
+| --- | ---: | ---: | ---: |
+| Files that the reference solution changes | 1 to 5 (3) | 3 to 6 (5) | 3 to 8 (5) |
+| Of these, files that the request names | 1 to 4 (1) | 1 to 5 (3.5) | 3 to 6 (5) |
+| Changed lines | 4 to 3,437 (70) | 27 to 172 (64.5) | 32 to 238 (56.5) |
+| Characters of the starting files | 9,683 to 27,524 (19,803) | 49,538 to 63,670 (57,495.5) | 42,176 to 75,811 (56,311) |
+| Obligations | 1 to 4 (4) | 3 to 5 (4) | 5 to 7 (5) |
+
+One medium development task has 3,437 changed lines. The next highest value is 466, so new medium tasks use 466 as the maximum.
+
+What the result shows, and what it does not show:
+
+- **Shown.** For these 16 tasks, a sentence with the file names is not enough. The names together with about half of the files done are not enough.
+- **Uncertain.** With 0 of 8, the 95 % interval of the delivery rate goes up to 37 % (exact binomial). A small effect of either change is possible.
+- **Observed after the result.** All 16 tasks of step 2 are still outside the range of one property: their starting files have more characters.
+  The values are 33,764 to 59,650 in the medium group and 95,859 to 112,805 in the long group.
+  The trial did not change this property alone, so its effect is a hypothesis.
+- **Not shown.** Counts inside the ranges can be not enough. One medium candidate of 60 is inside all ranges, and its 2 calibration runs are not delivered.
+  The next calibration measures the new tasks.
+- **No established cause.** The trial does not show why the runs fail. It does not show that the model cannot do these tasks.
+
+## Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (3,003 files) | `915d0fb36702ca3e2730e5d555f595c6928d1dd2d0ed275959baa1e8b92a20ac` |
+| The 16 rows of step 1 | `a06b289ca13ecc0bdcdd287d80629e74ef6cae25339a0a157fb9890b80a03fc6` |
+| The 16 rows of step 2 | `56f9c50dc05896c18dd547cb0f65b19834716e06b04213cc887156ac3d323273` |
+| Second grades of step 1 (5, with 1 not valid) | `8809d9939da7caf1817ca33e42200378b060f54390a3c3e5a193051b8126b9ac` |
+| Second grades of step 2 (4) | `cddee55b4949c8eeef2556f17b7e23ca775b0b54817b36f94adec92935080e4e` |
+| Counts of step 1 | `ec08a76f9180678b3c6ee8e113e3d92d8a0a1760968fc4681d05008a807773d3` |
+| Counts of step 2 | `2221a93d5db3db5b1999658ae0cdd6bdd271bfba155cd66581de7cd75c9c77e7` |
+| Ranges of the development tasks | `6f6c8d4a3dd0e0f9f66dfd85ee9215d998bbc46cc0e712c3f4d0d7102cda899a` |
+
+No candidate, control, tag or stored row of an earlier round changed.
