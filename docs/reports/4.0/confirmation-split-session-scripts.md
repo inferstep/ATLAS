@@ -299,7 +299,7 @@ The corrected copies keep these results inside the work folder, and they check t
 | --- | ---: |
 | Audit with all controls, and with programs that never end, for the changed session scripts | 6 of 6 |
 | Stored results of the blind control | 8 of 8 passed |
-| Changed reference solutions with the expected result from the first and from the corrected hidden check | 29 of 29 |
+| Test cases (6 unchanged reference solutions and 23 changed ones) with the expected result from the first and from the corrected hidden check | 29 of 29 |
 | Of these, solutions with a link to a file outside the work folder: the first check passed them, the corrected check refuses them | 16 of 16 |
 | Check command of the harness | passed |
 
@@ -331,7 +331,7 @@ The 8 new session scripts are in no shared list. If a later decision uses them, 
 
 The private branch is `confirmation-session-v2`, at commit `dcd7c596572e4e2dceda7b6b16fec2e2bf9ff6fe`. It starts at commit `6acc056603526a703cfa5bf27f377375c0427d60`, the commit of the tag `confirmation-candidates-v1`.
 It adds the 8 session scripts, their extra controls and one record with counts. It changes no other file.
-The corrected copies are in the next commit of that branch, `36d2f3efe3aa9b4d5cc3f1e66567a049266c9b5c`. It changes six hidden checks and adds one record with counts.
+The corrected copies are at commit `756cad9729982799097a0ec3310a74028ffee06b` of that branch. It has six changed hidden checks and one more record with counts.
 A second, separately written program counted the properties of the 8 session scripts. Its output is equal to that of the first program.
 
 The records stay private, because they hold the text of the tasks.
