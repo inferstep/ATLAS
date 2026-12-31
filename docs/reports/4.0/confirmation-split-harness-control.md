@@ -109,3 +109,91 @@ There is no smoke run. The booking script ran the trial of the 12 new medium tas
 - The control changes the harness commit and the machine together. A low result does not name which one is the cause.
 - One run for each task gives a decision about a large loss. It does not measure the delivery rate.
 - Short tasks, long tasks and the ATLAS arms are not in the control.
+
+## Result
+
+Added on 2026-12-31, after the last run. The registration is commit `c2458896` (2026-12-31, 07:07:12 UTC). The first scored run started at 08:43:39 UTC. No registered rule changed after it.
+
+**The bare arm delivered 10 of the 12 runs.** All 12 runs are done, so the registered rule applies.
+
+| Measure | Control | Stored runs of the same 12 tasks |
+| --- | ---: | ---: |
+| Runs | 12 | 60 |
+| Delivered | 10 (83 %) | 42 (70 %) |
+| Passed checks | 11 | 44 |
+| Unverified | 1 | 2 |
+| Runs in which the client ended with an error | 1 | 2 |
+| Stopped by the end of the client | 10 | 45 |
+| Stopped at the token limit | 2 | 13 |
+| Stopped because a request had no token count | 0 | 2 |
+| Stopped at the call limit | 0 | 0 |
+| Obligations met | 22 of 24 | 86 of 120 |
+| Prompt tokens | 2,146,087 | 8,819,158 |
+| Generated tokens | 122,329 | 574,039 |
+| Model calls | 213 | 949 |
+| GPU seconds | 2,918 | 13,568 |
+| Wall-clock hours of the runs | 0.86 | 4.15 |
+| Delivered runs for each GPU hour | 12.34 | 11.14 |
+| GPU seconds for each 1,000 generated tokens | 23.9 | 23.6 |
+
+- **The two runs that are not delivered.** One run stopped at the token limit, and its check failed. It met 2 of 4 obligations.
+  In the other run, the check passed, but the client ended with exit code 1. The harness gives this run the status `infra_error` and the grade `unverified`. By the registered rule it is done, not delivered and not repeated.
+- **One delivered run stopped at the token limit.** Its check passed on the work folder at that point, and the harness gave it the grade `pass`. The count of the stored runs uses the same rule: it has 6 such runs.
+- **Second grade.** One run needed a second grade, because the record of the disk writes ended 2 seconds before the end of the run. The second grade is valid, and it did not change the result.
+- **Disk writes.** The largest value in the record of the block is 3,546 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 12 rows gives the same delivered runs.
+- **GPU time.** The control used one block of 3,153 seconds. This is 0.88 hours of the cap of 3.0. No booking cut a run, and no run was repeated.
+
+**Parts of ATLAS.** The bare arm has no part of ATLAS. So no part was on, each built part was off, and the other parts are not built.
+[The pipeline inventory](pipeline-inventory.md) describes each part. This result makes no statement about ATLAS as a whole.
+
+### Settings of the two set-ups
+
+The values come from the stored rows and the stored booking records, unless the table names another source.
+
+| Setting | Control | Stored runs | Equal |
+| --- | --- | --- | --- |
+| Suite, by SHA-256 | `36e9c791…` | `36e9c791…` | Yes |
+| Arm | A | A | Yes |
+| Limits of a run | 64 calls, 16,000 generated tokens | 64 calls, 16,000 generated tokens | Yes |
+| Context limit and output limit | 32,768 and 4,096 tokens | 32,768 and 4,096 tokens | Yes |
+| Model file, by SHA-256 | `0a270ec9…` | `0a270ec9…` | Yes |
+| Engine image, command line and environment | 2 slots, host prompt cache off | 2 slots, host prompt cache off | Yes |
+| Client image and grader image, by image ID | `4e3d993f…` and `f7282cbc…` | `4e3d993f…` and `f7282cbc…` | Yes |
+| Runs at the same time | 1 | 1 | Yes |
+| Harness commit | `d3a20484` | `c4504a69` | **No** |
+| Machine | The development server | A rented virtual machine | **No** |
+| Power limit of the card | 150 W | 180 W, from the [report of that round](integrated-round-small-parts-results.md#machine-cost-repeated-runs-and-client-exits) | **No** |
+| Graphics driver | 595.71.05 | 580.95.05, from the [registration of that round](integrated-round-small-parts.md) | **No** |
+| Seeds | 1662001 | 88 to 92 | **No** |
+
+Both cards are a GeForce RTX 5060 Ti with 16 GB. The stored runs also ran between the runs of other arms, and the control had only arm A.
+
+## Decision
+
+The first line of the registered rule applies, because 10 is 6 or more: **the harness commit and the home machine are not the main cause of the low delivery of the new tasks.**
+The extension does not run.
+
+**Consequence for trials of new tasks.** This control does not stop them. A trial of new tasks on this set-up can start, and its result is valid as far as the set-up is concerned.
+
+What the result shows, and what it does not show:
+
+- **Shown.** The set-up can deliver medium tasks. A true delivery rate of 10 % gives 6 or more of 12 with a chance of 0.05 %.
+- **Not excluded: a smaller loss.** The 95 % interval of the delivery rate of the control is 52 % to 98 % (exact binomial). At a true rate of 50 %, the control passes at the first step in 61 % of the cases.
+- **Not shown: a better set-up.** The control has a higher share of delivered runs than the stored runs. At a true rate of 70 %, a result of 10 or more of 12 has a chance of 25 %. So the difference can be chance.
+- **Not separated.** The control changed the harness commit and the machine together. It gives no value for the effect of only one of them.
+- **Observed.** On this set-up, the bare arm delivered 10 of 12 development tasks here, and 1 of 12 new tasks in the [trial of the new medium tasks](confirmation-split-medium-tasks.md). The two trials have different tasks and seeds.
+- **No established cause.** The result points to differences between the tasks. It does not show which property of the new tasks causes the low delivery, and it does not show that the model cannot do them.
+
+## Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (220 files) | `077c039fa84cfc1f22ff1981ed27025070e07d1d8ed4a759012ee32fa580d2e1` |
+| The 12 rows of the control | `6a290306dd9df9ff9879741750b965f846a5a3cc5fdd98247906b43d61c7cbf4` |
+| Second grades (1) | `284d3e506060d49deec8f35d7dec0c905103b17757b0f0899b77a7795fa1611d` |
+| Counts of the control | `0dde1b6ff4f35bb6eaee4e81919f9198ef705d33c8b07d6cc5169a932eda486a` |
+
+No candidate, development task, tag or stored row of an earlier round changed.
