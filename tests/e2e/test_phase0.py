@@ -94,11 +94,23 @@ class EngineCache(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(body).encode())
 
+    def stream(self, chunks: tuple, delay_s: float) -> None:
+        """Send a stream reply, with a wait of `delay_s` before each chunk."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for chunk in chunks:
+            time.sleep(delay_s)
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+
 
 class ScriptedModel:
     """An OpenAI-compatible server. Each work request gets the next step of
     `steps`: {"write": text} is a tool call that writes answer.txt,
-    {"say": text} is a final text, and {"error": status, "body": text} is an error reply. Each reply reports 100 prompt tokens. It
+    {"say": text} is a final text, and {"error": status, "body": text} is an
+    error reply. Each other reply reports 100 prompt tokens. It
     generates `tokens` tokens, or fewer when the request permits fewer. A side
     call gets a title.
     With usage=False the replies have no token count. With obeys_limit=False
@@ -161,16 +173,10 @@ class ScriptedModel:
                 generated = min(model.tokens, limit)
                 usage = {"prompt_tokens": 100, "completion_tokens": generated, "total_tokens": 100 + generated,
                          **reported_now}
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.end_headers()
-                for chunk in ({"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
-                              {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
-                              {"choices": [], "usage": usage})[:3 if model.usage else 2]:
-                    time.sleep(model.delay_s)
-                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
-                    self.wfile.flush()
-                self.wfile.write(b"data: [DONE]\n\n")
+                chunks = ({"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                          {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                          {"choices": [], "usage": usage})
+                self.stream(chunks[:3 if model.usage else 2], model.delay_s)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.model = self
