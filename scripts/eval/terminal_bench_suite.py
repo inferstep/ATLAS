@@ -70,7 +70,8 @@ exit 3
 PLACEHOLDER = "This file does not solve the task. The benchmark has no wrong solution.\n"
 FAILED_DOWNLOAD = re.compile(
     r"could not resolve|temporary failure|name or service not known|network is unreachable|dns error|failed to fetch|"
-    r"getaddrinfo|no such host|error sending request", re.IGNORECASE)
+    r"getaddrinfo|no such host|error sending request|unable to access index for repository", re.IGNORECASE)
+FAILED_CLONE = "fatal: unable to access"  # from git
 
 
 class PrepareError(Exception):
@@ -272,10 +273,11 @@ def check(source: Path, task_dir: Path, record: Path) -> dict:
 
 def needs_network(record: Path) -> bool:
     """True when a log shows a failed download of the reference solution or of the tests. The test script also tries
-    to download packages before pytest starts. The grader image has these packages, so that part does not count."""
+    to download packages before pytest starts. The grader image has these packages, so that part does not count.
+    A repository that the test script clones is not in the grader image, so a failed clone counts."""
     solution = "".join(log.read_text(errors="replace") for log in record.glob("solution*.log"))
-    tests = (record / "grade-solved.log").read_text(errors="replace").partition("test session starts")[2]
-    return bool(FAILED_DOWNLOAD.search(solution + tests))
+    before_pytest, _, tests = (record / "grade-solved.log").read_text(errors="replace").partition("test session starts")
+    return bool(FAILED_DOWNLOAD.search(solution + tests)) or FAILED_CLONE in before_pytest
 
 
 def grade_or_raise(task, workspace: Path, record: Path) -> str:

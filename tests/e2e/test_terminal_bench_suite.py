@@ -80,6 +80,8 @@ elif argv[0] == "run" and "/grade" in argv:
     answer = volume("/app") / "answer.txt"
     text = answer.read_text().strip() if answer.exists() else ""
     print("Temporary failure resolving 'packages.example.org'", file=sys.stderr)  # each test script tries a download
+    if text == "clone":
+        print("fatal: unable to access 'https://example.org/repository/'", file=sys.stderr)
     print("==== test session starts ====")
     if text == "data":
         print("getaddrinfo failed for data.example.org")
@@ -89,8 +91,10 @@ elif argv[0] == "run" and "/grade" in argv:
 SOLVES = "echo 42 > answer.txt\n"
 NEEDS_ROOT = 'if [ "$AS_ROOT" = yes ]; then echo 42 > answer.txt; fi\n'
 NEEDS_NETWORK = "echo 'curl: (6) Could not resolve host: example.org'\n"
+R_NEEDS_NETWORK = "echo 'Warning: unable to access index for repository https://example.org'\n"
 SOLVES_NOTHING = "echo 41 > answer.txt\n"
 TESTS_NEED_NETWORK = "echo data > answer.txt\n"
+TESTS_CLONE_A_REPOSITORY = "echo clone > answer.txt\n"
 STOPS_THE_GRADER = "echo crash > answer.txt\n"
 
 
@@ -246,7 +250,8 @@ def test_the_grader_gives_an_error_for_a_missing_or_unknown_reward(tmp_path, rew
 # --- the reference check --------------------------------------------------------------
 
 @pytest.mark.parametrize("solution, cause", [
-    (NEEDS_ROOT, "user"), (NEEDS_NETWORK, "network"), (TESTS_NEED_NETWORK, "network"), (SOLVES_NOTHING, "other")])
+    (NEEDS_ROOT, "user"), (NEEDS_NETWORK, "network"), (R_NEEDS_NETWORK, "network"), (TESTS_NEED_NETWORK, "network"),
+    (TESTS_CLONE_A_REPOSITORY, "network"), (SOLVES_NOTHING, "other")])
 def test_a_task_that_its_reference_does_not_solve_is_removed_with_one_cause(
         tmp_path, monkeypatch, calls, solution, cause):
     checkout = make_checkout(tmp_path / "bench", monkeypatch, {"red": solution})
