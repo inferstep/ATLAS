@@ -8,6 +8,7 @@ The trial of the [first 12 new medium tasks](confirmation-split-medium-tasks.md)
 Both pages keep their registered text and their results.
 This page registers one trial of 12 more medium tasks. They have the form of the new long tasks of the split, whose trial delivered 4 of 8 runs.
 The question: does the bare arm deliver 3 or more of the 12 runs? This is the last trial of a form of the medium tasks.
+[The result](#result), added after the last run: the bare arm delivered 8 of 12 runs, and the form is confirmed.
 
 The terms of the [first trial](confirmation-split-medium-tasks.md#terms) apply here: bare arm, development task, starting files, data files, reference solution, changed file, hidden check, obligation, delivered and unverified.
 These terms are also used:
@@ -230,3 +231,93 @@ One smoke run on a development task with the seed 99 checked the booking script 
 - Each language has only 4 tasks.
 - The authors, the reviewers and the blind solvers are sessions of agent tools of the same model family.
 - Long tasks, session scripts, other limits and the ATLAS arms are not in the trial.
+
+## Result
+
+Added on 2026-12-31, after the last run. The registration is commit `afae0322` (2026-12-31, 14:58:14 UTC). The first scored run started at 15:01:51 UTC. No registered rule changed after it.
+
+**The bare arm delivered 8 of the 12 runs.** All 12 runs are done, and none is unverified.
+
+| Measure | Value |
+| --- | ---: |
+| Delivered | 8 of 12 |
+| Unverified | 0 |
+| Runs that are not done | 0 |
+| 95 % interval of the delivery rate (exact binomial) | 35 % to 90 % |
+| Obligations met | 26 of 36 |
+| Ended by the client with no error | 8 |
+| Stopped at the token limit | 4 |
+| Ended by the client with an error | 0 |
+| Generated tokens at the first change, median | 4,466 |
+| Runs with no change of a file | 1 |
+| Runs with a command after a change of a file | 11 |
+| Prompt tokens | 2,199,132 |
+| Generated tokens | 143,864 |
+| Model calls | 229 |
+| GPU seconds | 3,422 |
+| Wall-clock hours of the runs | 1.14 |
+| Delivered runs for each GPU hour | 8.42 |
+| GPU seconds for each 1,000 generated tokens | 23.8 |
+
+The median of the first change uses only the 11 runs with a change.
+
+| Language | Delivered |
+| --- | ---: |
+| Python | 3 of 4 |
+| Go | 2 of 4 |
+| Node | 3 of 4 |
+
+The table of the languages is a description only.
+
+- **Delivered runs at the token limit.** Of the 8 delivered runs, 5 ended by the client, and 3 stopped at the token limit. The last work folder of these 3 runs passes the check. The calibration counts such a run as delivered too.
+- **The 4 other runs.** In one run, the program stops with an error. In one run, the program does not build. In one run, the model changed no file with a file tool before the token limit. In one run, 2 of the 3 obligations are met.
+
+### Checks of the result
+
+- **Second grade.** One run needed a second grade by the rule of the calibration. The second grade is valid, and it did not change the check.
+- **Checks of the count.** The count script gave the same bytes two times. A direct reading of the 12 rows gives the same delivered runs, the registered order, the registered seed and the registered `suite.json`.
+- **GPU time.** The trial used one block of 4,250 seconds. With the smoke run of 152 seconds, this is 1.22 hours of the cap of 2 hours. The budget script gave no ALERT. No booking cut a run, and no run was repeated.
+- **Disk writes.** The largest value in the record of the block is 13,952 KiB/s. The limit of the second-grade rule is 76,403 KiB/s.
+
+**Parts of ATLAS.** The bare arm has no part of ATLAS. So no part was on, each built part was off, and the other parts are not built.
+[The pipeline inventory](pipeline-inventory.md) describes each part. This result makes no statement about ATLAS as a whole.
+
+## Decision
+
+The second line of the rule applies: **the form is confirmed. Part 3b writes the other 48 tasks with the same ranges.** The goal of this part is reached.
+
+What the result shows, and what it does not show:
+
+- **Shown.** The bare arm delivers medium tasks of this form in some of the runs. The rule needed 3 of 12.
+- **Uncertain.** The 95 % interval is 35 % to 90 %. So 12 runs do not give the rate of the 60 tasks.
+- **No established cause.** The first 12 new medium tasks had 1 of 12 delivered runs. Several properties and all subjects changed together, so the difference does not tell which property helped.
+- **Observed.** The first 12 new medium tasks had the same model, harness and limits. So these inputs do not explain the difference.
+
+### Forecast with the result
+
+The forecast has the same method as [before the trial](#forecast-before-the-trial), with 8 of 12 for the medium tasks.
+
+| Quantity | Median | 80 % range |
+| --- | ---: | ---: |
+| Delivered runs of the 100 medium runs of the main set | 60 | 36 to 79 |
+| Delivered runs of all 320 runs of the main set | 119 | 89 to 152 |
+
+- The chance of 64 or more delivered runs is 99 %. The chance of more than 192 is below 1 %. The second calculation, with a larger spread between tasks, gives the same two values.
+- The total still depends on the long group, whose rate comes from 8 runs.
+- **A point for the calibration.** At a raw rate near 8 of 12, about half of the 60 medium tasks can have 2 of 2 delivered runs. The selection removes only 10 of them.
+  So the main set can have many medium tasks that the bare arm nearly always delivers. Such tasks leave little room for a gain. No power was calculated for this case.
+
+The medium group stays open in [#1103](https://github.com/inferstep/ATLAS/issues/1103) until the other 48 tasks exist and the calibration has measured all 60.
+
+## Private records
+
+The records stay private, because they hold the text of the tasks.
+
+| Record | SHA-256 |
+| --- | --- |
+| Manifest of the private folder (1,350 files) | `136c8fe21ce77f5e9a4bf9d49ba25e79e1ea241d71d8302255e17ccdaaec4b4d` |
+| The 12 rows of the trial | `6f4101ad390af1e77d7bea90d8bbd755aae8dae52f86e4e9b8fcd397660ee133` |
+| Second grades (1) | `9a6fdfa1acdeadbb59dc1af3b2811185dda3488715f3bd615195294e04d8a277` |
+| Counts of the trial | `de951318c226a5c95972dcfc96db1ac23568031ea9e3208309d0d6a42dcfc318` |
+
+No earlier task, tag or stored row of an earlier round changed.
