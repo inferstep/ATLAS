@@ -9,6 +9,7 @@ Both pages keep their registered text and their results.
 This page registers one trial of 12 more medium tasks. They have the form of the new long tasks of the split, whose trial delivered 4 of 8 runs.
 The question: does the bare arm deliver 3 or more of the 12 runs? This is the last trial of a form of the medium tasks.
 [The result](#result), added after the last run: the bare arm delivered 8 of 12 runs, and the form is confirmed.
+[The 60 medium tasks](#the-60-medium-tasks), added after the trial, reports the other 48 tasks of the group.
 
 The terms of the [first trial](confirmation-split-medium-tasks.md#terms) apply here: bare arm, development task, starting files, data files, reference solution, changed file, hidden check, obligation, delivered and unverified.
 These terms are also used:
@@ -321,3 +322,127 @@ The records stay private, because they hold the text of the tasks.
 | Counts of the trial | `de951318c226a5c95972dcfc96db1ac23568031ea9e3208309d0d6a42dcfc318` |
 
 No earlier task, tag or stored row of an earlier round changed.
+
+
+## The 60 medium tasks
+
+Added on 2026-12-31, after the trial. The other 48 medium tasks now exist, in the form that the trial confirmed.
+With the 12 tasks of the trial, the medium group has 60 tasks: 20 for each of Python 3.13, Go and Node.
+
+**No model ran on the 48 tasks.** So their delivery rate is not known. The 8 of 12 runs of the trial are a result of the 12 tasks only.
+No task of the 60 changed, left or entered because of a result of the trial. The 12 tasks are byte for byte the tasks of the trial.
+
+The 48 tasks are on the private branch `confirmation-medium-v2`, at commit `f879576b9f9d5e24c62245164a81ac69d2398ca3`. The branch only got added files.
+The manifest of the 48 tasks and their extra controls (1,174 files) has the SHA-256 `264e871215eb69717bcf7c52ae43fb918dffd80710316c452df8395795f86448`.
+No earlier task, list, tool or tag changed.
+
+**How the tasks were made.** 16 author agents wrote three tasks each, one for each language. A 17th author agent wrote the replacement of one task. They got the rules and the ranges of the 12 tasks.
+Only the folder paths, the task ids, the number of tasks and the local check command changed.
+No author got another task, a stored run or a grade.
+One author saw a command line with some check text of another author's task in a list of processes. Its own three tasks were complete then, and it changed nothing after that.
+The authors shared one scratch folder, and three of them saw folder or file names of other authors there. Two authors removed files with short names there and did not check the owner; no author reported a lost file.
+The later agents got rules against these things.
+
+**Subjects.** The builder fixed the 48 subjects before the first author started, and compared them with these groups:
+the 200 candidates of the first pool, the first 12 new medium tasks, the 12 tasks of the trial, the 60 new long tasks, the new session scripts, the development tasks and each other.
+No subject of the 48 final tasks repeats another one.
+The first comparison missed one repeat: one new subject was also the subject of a candidate of the first pool. A second comparison, over all files of the earlier tasks, found it after the task was complete.
+That task left the set before the private commit. Its id got a new subject, a new author, a new reviewer and a new blind solver.
+
+### Properties of the 60 tasks
+
+Each cell has the lowest value, the median and the highest value. The allowed ranges are the ranges of [the 12 tasks](#the-12-tasks). Each of the 60 tasks is inside each range.
+
+| Property | The 12 tasks | The 48 tasks | All 60 tasks |
+| --- | ---: | ---: | ---: |
+| Characters of the request | 489 / 521 / 539 | 432 / 511.5 / 580 | 432 / 515.5 / 580 |
+| Starting files | 13 / 15 / 16 | 13 / 16 / 18 | 13 / 15 / 18 |
+| Data files | 9 / 10 / 12 | 9 / 11 / 13 | 9 / 11 / 13 |
+| Characters of the largest starting file | 1,234 / 1,636 / 2,260 | 1,307 / 1,573.5 / 2,553 | 1,234 / 1,587.5 / 2,553 |
+| Text to read, tokens | 12,366 / 13,590 / 16,061 | 10,626 / 14,438 / 16,000 | 10,626 / 14,357.5 / 16,061 |
+| Share of data in the characters of the starting files | 74.1 % / 76 % / 81.2 % | 73.4 % / 76.9 % / 80.4 % | 73.4 % / 76.65 % / 81.2 % |
+| Different table formats in the data | 1 / 1 / 2 | 1 / 2 / 2 | 1 / 2 / 2 |
+| Characters of the existing code, without tests | 1,425 / 2,077.5 / 2,922 | 1,369 / 1,950 / 3,080 | 1,369 / 1,966 / 3,080 |
+| Characters of the existing code files that change | 621 / 719.5 / 914 | 329 / 565.5 / 972 | 329 / 660.5 / 972 |
+| Rule documents | 1 / 1 / 2 | 1 / 1 / 2 | 1 / 1 / 2 |
+| Characters of the documents together | 1,380 / 1,521.5 / 1,740 | 1,233 / 1,455.5 / 1,707 | 1,233 / 1,468.5 / 1,740 |
+| Test files in the starting folder | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| Changed code files, with new files | 2 / 2 / 2 | 2 / 2 / 2 | 2 / 2 / 2 |
+| Changed code files that the request does not name | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| New code files | 1 / 1 / 1 | 1 / 1 / 1 | 1 / 1 / 1 |
+| Changed lines of code | 35 / 40 / 50 | 27 / 43.5 / 58 | 27 / 43 / 58 |
+| Obligations | 3 / 3 / 3 | 3 / 3 / 4 | 3 / 3 / 4 |
+| Characters of all starting files | 15,835 / 18,292 / 21,765 | 16,046 / 18,530.5 / 21,489 | 15,835 / 18,507.5 / 21,765 |
+
+Two programs that were written separately counted these properties of all 60 tasks. Their values are equal.
+The tokens come from the same counter as for the 12 tasks. Before its first use here, it gave the stored count of each of the 12 tasks again.
+The 48 tasks have 152 obligations together: 40 tasks have 3 obligations and 8 tasks have 4.
+Some requests also say that the old output stays the same. As in the 12 tasks, no obligation names this. The test file of the task covers it in part.
+
+### Controls of the 48 tasks
+
+All controls ran on the final files, in the grading image of the calibration.
+
+| Control | Required result | Tasks |
+| --- | --- | ---: |
+| Reference solution | Pass | 48 of 48 |
+| Wrong answer | Fail | 48 of 48 |
+| Untouched starting files | Fail | 48 of 48 |
+| The wrong answer misses exactly one obligation | Yes | 48 of 48 |
+| One result line for each obligation | Yes | 48 of 48 |
+| Reference solution with a decimal point | Pass | 42 of 42 |
+| Copy of the reference solution whose programs never end | Fail, with no error of the check | 48 of 48 |
+| Test file of the task, on the starting files and on the reference solution | Pass | 48 of 48 |
+
+Six tasks have no control with a decimal point. The private branch has the reason for each one.
+
+The table gives the last control run of each task. In earlier runs, the copy that never ends was over the time limit of the control four times, in three tasks.
+The server was slow then: an empty container took up to 89 seconds to start and stop. The same files of these three tasks passed later, inside the limit.
+So the delay was probably in the server and not in the tasks.
+
+The check command of the harness (`scripts/eval/driver.py check`, at commit `d3a204849dcf9d9a24864f875dc7a7c39ef53fcf`) passed for all 60 medium tasks. It ran in 12 temporary lists of 5 tasks.
+Two lists first gave an error of the check for one task each, because the server stops a container when its disk is almost full. The same files passed in a later run.
+
+**Review.** Another agent reviewed each task before its blind control: the request, the documents and the check. The review repaired 12 of the 48 tasks.
+In 9 of them, the data or the check changed: for example, a wrong reading of a rule passed the check, or a stated rule had no test. In 3 of them, only a sentence of a document changed.
+All controls and the blind grade ran on the files after the repair.
+
+**Blind control.** Another solver got only the request and the starting files of each task. 47 of the 48 results passed in the grading image.
+The one failed result missed one obligation of four. The rule document states the rule clearly, and the solver did not follow it.
+This is a fault of the solver and not of the task. So the task did not change, and the failed result stays in the count.
+Nine solver sessions did this work. No solver was the author or the reviewer of a task that it solved.
+
+### Power of the proof run for four medium rates
+
+This part answers the point for the calibration in the [decision](#decision). It is a simulation, not a measurement.
+"Small" adds 0.45 to the log-odds of each task, and "larger" adds 0.68. These are the two assumed effects of the forecast.
+
+| Raw rate of the medium group | Bare rate of the main set | Mean gain, small | Power, small | Mean gain, larger | Power, larger |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 % | 31 % | 7.1 points | 79 % | 10.9 points | 99 % |
+| 50 % | 37 % | 7.6 points | 82 % | 11.4 points | 99 % |
+| 67 % | 43 % | 7.2 points | 80 % | 10.8 points | 99 % |
+| 80 % | 47 % | 6.5 points | 75 % | 9.8 points | 97 % |
+
+A high medium rate costs little power. With the small effect, a rate of 80 % gives about 7 points less power than a rate of 50 %.
+So a medium group near the rate of the trial is no reason to change the group before the calibration.
+
+The simulation assumes these things:
+
+- The raw rate is 40 % for the short tasks, 50 % for the long tasks and 1 % for the session scripts.
+- The rates of the tasks in a group differ, with a beta distribution and a correlation of 0.24 between runs of one task.
+- The selection is the selection of the split. It removes up to 15 of 55 short, 10 of 60 medium and 10 of 60 long tasks with 2 of 2 delivered runs.
+- Each arm has 3 runs of each of the 160 tasks. A gain is shown when the lower end of the 95 % interval of the mean gain is above zero.
+- The effect is the same for each task, on the log-odds scale.
+
+Each cell has 4,000 simulated proof runs. The simulation error of a power value is at most 1.3 points (95 % interval).
+The private script has the SHA-256 `8ac016bd79854dc4cfc6f78a7db0861f3489c47b092516a82f99e12fe084c02a`.
+
+### What the next part must add
+
+1. Join the private branches of the medium group, the long group and the session scripts.
+2. Write the shared task list again. The 60 medium tasks of this page enter. The old medium candidates and the first 12 new medium tasks do not enter.
+3. Add the ranges of the medium form to the shared author guide.
+4. Correct the counts of the medium group in [the page of the confirmation split](../confirmation-split.md).
+5. Use only seeds that no trial used.
+6. Compare the subjects of all groups again, after the branches are joined.
