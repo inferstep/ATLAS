@@ -842,7 +842,7 @@ this. One look:
   later look of that hour starts the night. Nobody has to remove the file.
   On 2026-12-31 a pause until 08:20 UTC was tested on the server, and the look
   at 08:30 started the night by itself
-  ([report](../reports/nightly-pause-check.md)).
+  ([report](../reports/4.0/nightly-pause-check.md)).
 - A file that cannot be read, that holds another form, or whose time is
   more than 4 days ahead is not a pause: the night runs, and the look says
   why the file is not used.

@@ -4,7 +4,7 @@ On 2026-12-31 the nightly run on the development server was paused until 08:20 U
 The looks before that time said that the night is paused. The first look after it started the night, with no command.
 The night passed, 37 of 37 tests. The bookings of the graphics card showed the pause and got their window back at its end.
 
-The [gates page](../project/gates.md#the-timer) gives the rules of the pause. A look is one start of the script by the
+The [gates page](../../project/gates.md#the-timer) gives the rules of the pause. A look is one start of the script by the
 timer, every 15 minutes. All times are UTC. The full output is in `~/gf1633-pause` on the server.
 
 ## Before the test
@@ -99,7 +99,8 @@ at 08:42:43 because the night had ended.
 
 ### The board
 
-The board permits a booking of more than 120 minutes only in a pause. Four requests for 121 minutes tested what it knew:
+An agent session can book more than 120 minutes only in a pause. Four requests of a session for 121 minutes tested what
+the board knew:
 `gemba-gpu-run --minutes 121 --on-vm -- true`. The board refused each one, and none made a booking.
 
 | Asked at | Reason of the refusal |
