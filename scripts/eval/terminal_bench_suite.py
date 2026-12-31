@@ -169,17 +169,21 @@ def prepare_and_check(source: Path, task_dir: Path, record: Path, keep_images: b
     grader_tag = f"terminal-bench-grader:{source.name}"
     was_here = resolve_image(official)
     digest = {}
+    grader_image = None
     try:
         digest = {"image_digest": pull(official)}
         image = resolve_image(official)
-        write_task(source, task_dir, image, build_grader_image(source, image, grader_tag, record))
+        grader_image = build_grader_image(source, image, grader_tag, record)
+        write_task(source, task_dir, image, grader_image)
         result = check(source, task_dir, record)
     except (PrepareError, OSError, subprocess.SubprocessError) as error:
         result = {"status": "error", "error": str(error)[-2000:]}
     finally:
         if not keep_images:
-            remove = [grader_tag] if was_here else [grader_tag, official]
-            subprocess.run(["docker", "image", "rm", *remove], capture_output=True)
+            # Without a new grader image, the tag can name the image that an earlier suite kept.
+            remove = ([grader_tag] if grader_image else []) + ([] if was_here else [official])
+            if remove:
+                subprocess.run(["docker", "image", "rm", *remove], capture_output=True)
     if result["status"] != "selected":
         shutil.rmtree(task_dir, ignore_errors=True)
     return {**result, **digest}

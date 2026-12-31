@@ -338,3 +338,22 @@ def test_named_tasks_can_keep_their_images(tmp_path, monkeypatch, calls):
 
     assert [task.id for task in suite.load_suite(tmp_path / "out")] == ["green"]
     assert not [call for call in calls() if call[:2] == ["image", "rm"]]
+
+
+@pytest.mark.parametrize("registry, error", [
+    ("no-registry", "docker pull failed"), ("example", "the grader image was not built")])
+def test_a_failed_pull_or_build_keeps_the_grader_image_of_an_earlier_suite(
+        tmp_path, monkeypatch, calls, registry, error):
+    earlier = make_checkout(tmp_path / "earlier", monkeypatch, {"red": SOLVES})
+    assert adapter.main([str(earlier), str(tmp_path / "kept"), "--tasks", "red", "--keep-images"]) == 0
+    kept = adapter.resolve_image("terminal-bench-grader:red")
+    assert kept
+    checkout = make_checkout(tmp_path / "bench", monkeypatch, {"red": SOLVES}, registry=registry)
+    (checkout / "tasks" / "red" / "tests" / "no-pytest").write_text("")  # the build of the grader image fails
+    commit_all(checkout, monkeypatch)
+
+    assert adapter.main([str(checkout), str(tmp_path / "out")]) == 1
+
+    result = json.loads((tmp_path / "out" / "record" / "red" / "result.json").read_text())
+    assert result["error"].startswith(error)
+    assert adapter.resolve_image("terminal-bench-grader:red") == kept
