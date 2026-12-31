@@ -275,7 +275,7 @@ def test_a_grader_error_is_no_result_and_the_next_start_checks_again(tmp_path, m
     assert sum(call[0] == "pull" for call in calls()) == pulls + 1
     result = json.loads((tmp_path / "out" / "record" / "red" / "result.json").read_text())
     error = "grader error on solved: the grader exited 3: ==== test session starts ===="
-    assert result == {"status": "error", "error": error}
+    assert result == {"status": "error", "error": error, "image_digest": "example/red@sha256:" + "d" * 64}
 
 
 def test_a_failed_pull_is_no_result(tmp_path, monkeypatch, calls):

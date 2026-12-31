@@ -169,11 +169,12 @@ def prepare_and_check(source: Path, task_dir: Path, record: Path, keep_images: b
     official = read_task(source)["environment"]["docker_image"]
     grader_tag = f"terminal-bench-grader:{source.name}"
     was_here = resolve_image(official)
+    digest = {}
     try:
-        digest = pull(official)
+        digest = {"image_digest": pull(official)}
         image = resolve_image(official)
         write_task(source, task_dir, image, build_grader_image(source, image, grader_tag, record))
-        result = {**check(source, task_dir, record), "image_digest": digest}
+        result = check(source, task_dir, record)
     except (PrepareError, OSError, subprocess.SubprocessError) as error:
         result = {"status": "error", "error": str(error)[-2000:]}
     finally:
@@ -182,7 +183,7 @@ def prepare_and_check(source: Path, task_dir: Path, record: Path, keep_images: b
             subprocess.run(["docker", "image", "rm", *remove], capture_output=True)
     if result["status"] != "selected":
         shutil.rmtree(task_dir, ignore_errors=True)
-    return result
+    return {**result, **digest}
 
 
 def pull(official: str) -> str:
