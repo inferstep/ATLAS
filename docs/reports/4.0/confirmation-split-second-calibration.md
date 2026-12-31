@@ -1,0 +1,196 @@
+# The second calibration of the confirmation split
+
+Registered on 2026-12-31, before the first scored run.
+This page cites the 4.0 plan by part and section only: Part 7, sections 7.4 and 7.8.
+
+The confirmation split needs 160 sealed tasks that the bare arm delivers in 20 % to 60 % of its runs.
+The [first calibration](../confirmation-split.md#result-of-the-calibration) missed this target: the bare arm delivered 21 of 320 runs. It delivered almost no medium task and no long task.
+New work items then wrote 60 new [medium tasks](confirmation-split-medium-form.md) and 60 new [long tasks](confirmation-split-long-tasks.md).
+This page registers the calibration of these 120 tasks. The short tasks and the session scripts did not change, so their stored rows stay valid and they do not run again.
+
+## Terms
+
+- **Bare arm:** the coding client sends its requests directly to the model server. No part of ATLAS runs.
+- **Candidate:** a sealed task that can enter the split. The **pool** is the 200 candidates.
+- **Main set:** the 160 tasks that the split selects for its comparison. **Regression group:** easy tasks that the split keeps apart. The proof run also uses them, to find tasks that ATLAS makes worse.
+- **Delivered**, **unverified**, **repeat** and **second grade** have the meaning of the [first calibration](../confirmation-split.md#result-of-a-run).
+- **Block time:** the time from the start to the end of a booking on the card.
+- **Stored rows:** the results of the first calibration.
+
+## Pool
+
+| Group | Candidates | Source |
+| --- | ---: | --- |
+| Short | 55 | First pool, no change |
+| Medium | 60 | New tasks |
+| Long, one message | 60 | New tasks |
+| Session script | 25 | First pool, no change |
+| **All** | **200** | |
+
+The pool is on a private branch. The new annotated tag `confirmation-candidates-v2` marks it. The tag `confirmation-candidates-v1` does not move.
+The medium tasks are written, but their work item is not finished at this registration. So the tag does not exist yet.
+A dated addition to this page gives the tag, its commit, the SHA-256 of its `suite.json` and the SHA-256 of the medium tasks. The commit of that addition is older than the first medium run.
+A script then compares the files of the long tasks in the tag with the files that ran.
+
+**Controls.** `scripts/eval/driver.py check` passed for the 60 new long tasks in the grading image: 60 reference solutions passed, and 60 wrong answers and 60 untouched starting folders failed.
+The same command passed for the 60 medium tasks in their state on 2026-12-31: 60 passed, and 60 and 60 failed. If a medium task changes before the tag, its controls run again before the first medium run.
+
+**Subjects.** The pool has 19,900 pairs of tasks, and 16,740 of them have one or two new tasks. A script ranked these 16,740 pairs by the words of their requests and documents.
+One reader then judged the 45 nearest pairs. No task repeats the work of another task.
+
+## Stored rows
+
+A script compared the 110 rows of the short tasks and the 50 rows of the session scripts with the new pool and with a new booking. **All parts are equal**, so no stored row needs a new run.
+
+| Part | Compared with | Result |
+| --- | --- | --- |
+| 3,013 files of the 80 tasks | The files in the new pool | Equal |
+| Limits of each run | The registered limits of its group | Equal |
+| Harness commit, client image, grading image, arm, budget, context and output | The rows of the new booking | Equal |
+| Model file, engine image and engine settings of all 43 bookings | The records of the new booking | Equal |
+| Card (RTX 5060 Ti with 16 GB, power limit of 150 W) and driver (595.71.05) of all 43 bookings | The records of the new booking | Equal |
+
+The adapted selection script gives the old result again on the 400 rows of the first calibration: 21 delivered runs in the main set, and 12 regression tasks.
+A second count script, which shares no code with it, gives the same numbers.
+
+## Registration
+
+No rule and no limit of this section changes after the first scored run.
+
+### Runs
+
+| Item | Value |
+| --- | --- |
+| Arm | The bare arm only (`--arm A`). No ATLAS arm runs on a candidate |
+| Runs | 240: one run for each new task and seed |
+| Seeds | 1612001 and 1612002. No stored row of the development server had these seeds on 2026-12-31. The proof run uses other seeds |
+| Long tasks | SHA-256 of their private `suite.json`: `4fca6726e63c5adde9017b9d32c93fa89b97396532b2a1ac310e633a526bf4db` |
+| Medium tasks | The dated addition gives the SHA-256 |
+| Order in a seed | The order of `suite.json` |
+
+The order of the seeds is:
+
+1. Long tasks with seed 1612001.
+2. Medium tasks with seed 1612001.
+3. The look.
+4. Long tasks with seed 1612002.
+5. Medium tasks with seed 1612002.
+
+If the medium tasks are not final after step 1, step 4 comes next, and it runs to its end. The look always comes directly after the first medium seed.
+All runs use the card of the development server. No sealed task goes to a rented machine.
+
+### Fixed settings
+
+These are the settings of the [first calibration](../confirmation-split.md#fixed-settings).
+
+| Input | Value |
+| --- | --- |
+| Harness | `scripts/eval/phase0.py` at commit `d3a204849dcf9d9a24864f875dc7a7c39ef53fcf`, with no local change |
+| Budget | `--generated-token-budget`: only the generated tokens count for the token limit |
+| Limits of a medium run | 64 calls and 16,000 generated tokens |
+| Limits of a long run | 120 calls and 25,000 generated tokens |
+| Context limit and output limit | 32,768 tokens and 4,096 tokens |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`, alias `default`, steering off |
+| Engine image | `sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` (stock llama.cpp v1.1.1) |
+| Engine settings | One RTX 5060 Ti with 16 GB, 16-bit key and value caches, batch and microbatch 1,024, two slots of 32,768 tokens, eight context checkpoints for each slot, slot saving on, host prompt cache off |
+| Client image | `sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d` |
+| Grading image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+
+### Rules of the first calibration that stay
+
+These rules apply without a change:
+
+- the [result of a run](../confirmation-split.md#result-of-a-run): delivered, unverified, repeat and second grade
+- the [selection](../confirmation-split.md#selection) of the regression group and the main set
+- the [target](../confirmation-split.md#target)
+- the rule for [a repeat that is cut too](../confirmation-split.md#amendment-of-the-registration-for-the-last-185-runs): the run is unverified.
+
+One thing is different: no medium candidate is left out, because the old medium candidates are not in the new pool.
+
+| Group | Candidates | Spare places | Places in the main set | Rows |
+| --- | ---: | ---: | ---: | --- |
+| Short | 55 | 15 | 40 | 110 stored rows |
+| Medium | 60 | 10 | 50 | 120 new runs |
+| Long, one message | 60 | 10 | 50 | 120 new runs |
+| Session script | 25 | 5 | 20 | 50 stored rows |
+| **All** | **200** | **40** | **160** | **400** |
+
+The target is met when these three points are true:
+
+- The main set has 160 tasks.
+- The regression group is not empty.
+- The bare arm delivers 64 to 192 of the 320 runs of the main set.
+
+If the target is met, a new annotated private tag freezes the two lists. If it is missed, nothing is frozen, and no third calibration follows from this page.
+
+### The look
+
+The look is an early stop rule. It saves about half of the card time when the target is clearly out of reach.
+
+- It runs one time, directly after the last run of the first medium seed and the second grades of the runs until then.
+- It counts the delivered runs of the first seed of both new groups. These are 120 runs.
+- 24 or fewer delivered runs stop the round: the tasks are too hard.
+- 111 or more delivered runs stop the round: the tasks are too easy.
+- The script prints only "stop" or "continue". The number stays in a private file until the round ends.
+- A stop selects nothing and freezes nothing. The page then gives the state.
+
+Except for this script, no person and no session reads a grade, a task name or an output of a check during the round. The session counts only the rows.
+No result of the long group and no result of the look goes to the authors of the medium tasks before their tasks are final.
+
+### Time
+
+| Group | Runs | Forecast of the block time | Cap | No run starts with less time left |
+| --- | ---: | ---: | ---: | ---: |
+| Long, one message | 120 | 21.5 hours | 34 hours | 50 minutes |
+| Medium | 120 | 13.0 hours | 23 hours | 30 minutes |
+
+- The forecast comes from the block time of the two trials: 4,700 seconds for 8 long runs, and 4,250 seconds for 12 medium runs. It has a reserve of 10 %.
+- The caps come from the longer runs of the first calibration. The smoke check counts in the cap of the long group.
+- `scripts/eval/round_budget.py check` checks the forecast before the first scored run of a group. `round_budget.py next` checks the time that is left before each block.
+- The first check ran on 2026-12-31, after the smoke check and before the first scored run. Both groups fit their caps:
+
+  ```text
+  long:   the round fits its cap: 120 runs x 588 block seconds x 1.1 + 0.26 used hours = 21.80 hours, and the cap is 34 hours
+  medium: the round fits its cap: 120 runs x 354 block seconds x 1.1 + 0.00 used hours = 12.99 hours, and the cap is 23 hours
+  ```
+
+- **Rule for an ALERT of this script.** The round continues to its cap, and no limit changes. A dated note on [#1103](https://github.com/inferstep/ATLAS/issues/1103) tells it before the next seed starts.
+- If a cap stops the round, no selection is made, and this page gives the state.
+- A booking has at most 120 minutes. No booking is in the night window of the server, 07:50 to 09:00 UTC.
+- The harness checks the controls of a task before it starts the run. So the recorded start of a run can be some seconds inside the reserve. Such a run is valid when it ends inside its booking.
+
+### Scripts
+
+The scripts are private, because they stay beside the sealed tasks.
+
+| Script | SHA-256 |
+| --- | --- |
+| Booking script | `32e82bd238f412f94f569843e58f6d221c0db1cc095f0aa49fbbc3f5d932cb42` |
+| Block script: it checks the blocks before, the night window and the budget | `d82925ef5724a0041c294ed21e4ec65a69dcde4a8834933fb64b29ae2471a321` |
+| Order of the steps | `a0ce14e5979e7cb99b4cb04e4eb12dec8ffacc08256db9c7be31fae211b66916` |
+| Night window | `604a1fe06d443215671fc9121837057e8f80a0f6d06e7fb98aa929a0be066dfd` |
+| Look | `cbec252331df79edf66f298b087dcdead8f56208eee519168d0eaa73dfbcb906` |
+| Second grades | `b2c2519ad0e0d86e01e5d20acf84556b6ee8e93fd8a3182952b10cb4a2e11953` |
+| Selection | `ede3ff6aafbba901477d34cf9301e2fa8bc933754ec7a2dd4e72dfcff1ae42d6` |
+| Places, seeds and limits, used by the three scripts above | `5df0d88f9f9e68795eccf7e61cb7dd9a6fe883f2082542bb7e2717e3ae4d44fc` |
+| Rules of the first calibration, imported without a change | `e198cf697e42b946051d96e41e034278562c26051121ba773f096d6f2a4d33ca` |
+| Second count | `af53a1f235029de2d2871994d2315c72947a344b02e306bda3bb1387426e4a85` |
+| Loop that starts each block and stops at a fault | `54c98762ca5d5bb608548ad1e66815e7622fe0025e7a989f20fe710fb33d1a8e` |
+| Comparison of the tasks that ran with the tasks in the tag | `60929e91952709a579e06282e7b62b4f52accd3b1f8849caca3ee5b5ee94b187` |
+| Comparison of the stored rows | `1952a22d9fe2c2ff1423990deac0350c57b78052b678d8e7b3460badeacc55cb` |
+
+**Smoke check.** Before this registration, one booking ran three development tasks with seed 99: one short task, one medium task and one long task of the private tag `phase0-development-split-v4`.
+It used the registered scripts and settings. The three runs ended without an error of the engine or the harness. The booking used 924 seconds. These runs have no score here, because the check only shows that the settings work.
+
+## Forecast
+
+| Quantity of the 320 runs of the main set | Value |
+| --- | ---: |
+| Median of the delivered runs | 119 |
+| 80 % range | 88 to 152 |
+| 95 % range | 73 to 168 |
+| Chance of fewer than 64 | about 1 % |
+| Chance of more than 192 | below 0.1 % |
+
+The simulation uses the stored rows of the short tasks and the session scripts, 4 delivered of 8 runs for the long tasks, and 8 of 12 for the medium tasks.
+These two trials are small, so the real range can be wider.
