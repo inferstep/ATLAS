@@ -114,7 +114,7 @@ Each candidate that runs with our model uses the same graphics memory, because t
 
 | Candidate | Grading | Fit with one 16 GB card and our model | Published score of our model or a near model | GPU hours | Cost, dollars |
 | --- | --- | --- | --- | ---: | ---: |
-| Terminal-Bench 4.1 | Tests in a separate container | 63 tasks need no graphics card. The 3 other tasks need the card that the model uses. | Gemma 4 12B: 0 % (AA) | 50.0 at our limit | 10.93 |
+| Terminal-Bench 4.1 | Tests in a separate container | 63 tasks need no graphics card. The 3 other tasks need an NVIDIA H100, and the card of the model cannot replace it. | Gemma 4 12B: 0 % (AA) | 50.0 at our limit | 10.93 |
 | Terminal-Bench 2.1 | Tests in the task container | Good | Gemma 4 12B: 27.3 % (AA) | 50.0 | 10.93 |
 | FrontierCode-AA 2.0 | Tests and criteria with a judge | Not found, because we cannot read the tasks | Gemma 4 12B: 0 (AA) | Not found | Not found |
 | SWE-Atlas-QnA-AA | Criteria with a judge, five votes for each criterion | The model can run. The judge is an external paid model. | Not found | 50.0 | 10.93, and the judge (not found) |
@@ -262,6 +262,12 @@ Only these corrections are permitted:
 Nobody changes the tests, the solutions, the instructions or the official images.
 A task gets the status `excluded` only when no permitted correction repairs it. Its row then gives the failed step, at least two tries, the reason, and a proposed solution with its cost. "Not enough resources on our server" is not a reason.
 Such a task stays in the total of 89 or 66, and this page reports it as a limitation. Nobody removes it from the dataset.
+
+A task gets the status `not_run` only when its task file asks for a graphics card that our rental rules do not permit. The rules permit no NVIDIA H100.
+
+- Such a task has no reward, because nobody checked it. Thus it is not `passed` and not `excluded`. A result on a different card does not count.
+- It stays in the total of 66, and this page reports it as a limitation with a proposed solution and its cost.
+- No other reason gives this status. The check command stops when a task without a graphics card has no result.
 
 ### Network control
 
