@@ -1,5 +1,7 @@
 # Agent slot of two sessions that ask at the same time
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 An engine slot is one of the parallel places where the engine holds a prompt and its cache.
 Since [the agent slot choice](agent-slot-choice.md), the switch `AgentSlot` of the endpoint is on.
 With two or more engine slots, each engine call of an agent turn of each session asks for slot 0.

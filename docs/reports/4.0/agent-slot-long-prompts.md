@@ -1,5 +1,7 @@
 # Agent slot of two sessions with long prompts
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 An engine slot is one of the parallel places where the engine holds a prompt and its cache.
 The endpoint sends the agent calls of all sessions to slot 0. Slot 1 gets only the title requests.
 [The measurement of two sessions](agent-slot-two-sessions.md) kept this choice.

@@ -1,5 +1,7 @@
 # Signs that the work is finished
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-17. Issue #1191. Part 3a, section 3a.5. Part 3, section 3.11.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 

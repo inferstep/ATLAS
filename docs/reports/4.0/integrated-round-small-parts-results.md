@@ -1,5 +1,7 @@
 # Results of the integrated round with the small parts
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-30. [Issue #1199](https://github.com/inferstep/ATLAS/issues/1199). Part 5, sections 5.1 and 5.5, Part 7, section 7.8, and Part 8, section 8.2 of the 4.0 plan.
 This page gives the result of the [registered round](integrated-round-small-parts.md). The registration defines the terms.
 

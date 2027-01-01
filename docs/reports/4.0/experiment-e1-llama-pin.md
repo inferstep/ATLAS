@@ -1,5 +1,7 @@
 # E-1 engine version decision
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **Decision of December 6, 2026: move to llama.cpp v1.1.1 (`1579b02545274244eb159d204218d8dfab37baf0`).** The first two paragraphs below are the earlier record. With eight checkpoints, v1.1.1 passed the 36 model tests and a ten-session replay inside the 10 GiB limit. [Move to v1.1.1](#move-to-v111-2026-12-06)
 
 **Keep llama.cpp at `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`.** Both v1.1.1 and v1.1.0 processed the entire prompt again in the required shared-prefix test. Each candidate passed the other five conformance tests. The stock-engine condition for Gate G1 remains open. [Issue #1099](https://github.com/inferstep/ATLAS/issues/1099)

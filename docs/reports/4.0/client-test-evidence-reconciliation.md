@@ -1,5 +1,7 @@
 # Reconciliation of client test evidence across task sets
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-20. Part 3a, section 3a.4. Part 3c, section 3c.8.
 The plan files are not in this repository. This page cites the 4.0 plan by part and section only.
 

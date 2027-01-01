@@ -1,5 +1,7 @@
 # Result of the Level 1 check
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **The outcome is BELOW.** Line 5 of Gate G2 is not met.
 
 On the development split, the ATLAS endpoint at Level 1 delivered 38 of 72 runs. The bare engine delivered 44 of 72 runs.

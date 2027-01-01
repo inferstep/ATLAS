@@ -1,5 +1,7 @@
 # Which facts survive in the last work request?
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 2026-12-04. Issue #1098, Part 8, section 8.8, row 1.7. The check used the development server's central processor only. Graphics processor time was 0 hours.
 
 The check supplies line 2 of Gate G1, the Phase 1 review. It asks whether the final request contains the evidence each proposed exit gate needs. An exit gate judges the reply to that request.

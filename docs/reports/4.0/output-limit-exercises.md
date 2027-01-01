@@ -1,5 +1,7 @@
 # Registration of the output limit test on the 12 claim trial exercises
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not an official benchmark score.
+
 Registered on 2026-12-18, before the first run. The rule on this page is frozen before the first run. This page holds no result, and no scored run exists.
 This round does not change the default output limit. If the result is Harm, a new item reviews the default output limit, before or after a change of it.
 Changed on 2026-12-18, before the first run: the count before the round is added, and [start condition 1](#start-conditions) names the commit of the round. No threshold, seed, exercise, setting, run order or outcome changed.

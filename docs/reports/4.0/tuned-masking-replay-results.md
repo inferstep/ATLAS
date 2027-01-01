@@ -1,5 +1,7 @@
 # Results of the paired replay of tuned masking
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-23. [Issue #1183](https://github.com/inferstep/ATLAS/issues/1183). Part 3, section 3.7 and Part 8, section 8.2.
 This report gives the results of the registered replay. [Registration](tuned-masking-replay.md)
 

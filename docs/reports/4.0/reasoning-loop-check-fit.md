@@ -1,5 +1,7 @@
 # A loop check setting for reasoning text, fitted and tested on held-out records
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 The reasoning text is the thinking text that the engine (the server that runs the local model) sends as `reasoning_content`.
 [The reasoning loop count](reasoning-loop-count.md) measured loops in the reasoning text of the Phase 0 records (the records of the first phase of the ATLAS 4.0 plan).
 This report uses the terms of that report:

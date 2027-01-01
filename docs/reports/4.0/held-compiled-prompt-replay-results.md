@@ -1,5 +1,7 @@
 # Results of the time and harm replay of the held compiled prompt
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-25. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184). Part 3, section 3.7, Part 5, section 5.4 and Part 8, section 8.2.
 This report gives the results of the registered replays. [Registration](held-compiled-prompt-replay.md)
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.

@@ -1,5 +1,7 @@
 # The evidence chain round by loss class
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 This page searches for the cause of the result "No difference" in the
 [integrated round of the evidence chain](integrated-round-evidence-chain.md).
 In that round, `chain` delivered 201 of 300 runs, `level1` 198 and `bare` 190.

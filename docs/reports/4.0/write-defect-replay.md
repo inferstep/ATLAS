@@ -1,5 +1,7 @@
 # Write and edit defects in calibration replies
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-04. Issue #1093. Part 8, section 8.8, row 0.5.
 The development server used its central processing unit (CPU) only. Graphics processing unit (GPU) hours were 0.
 

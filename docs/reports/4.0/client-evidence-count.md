@@ -1,5 +1,7 @@
 # Client evidence in the runs of the selected model file
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes) and [class 2, internal confirmation study](../README.md#evaluation-classes). The class 1 result is not a comparison result and supports no external performance claim. The class 2 result is not a comparison result and is not a result of a confirmation study.
+
 Date 2026-12-16. Issues #329 and #1152. Part 3a, section 3a.4. Part 3c, section 3c.8.
 
 **Does ATLAS get client evidence that it can use? Only a little.**

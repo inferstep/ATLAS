@@ -138,6 +138,60 @@ python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT --tasks NAME,NAME --ke
 - `OUT/record` holds the logs. They have text of the benchmark, so keep `OUT` out of the repository.
   `OUT/selection.json` holds only names, digests and causes.
 
+### The official check of Terminal-Bench 2.1
+
+This check runs all 89 tasks under their official conditions, with a network.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#the-official-conditions-of-terminal-bench)
+gives the rules, the blocked hosts and the results.
+
+**Use an isolated machine that has no secret and no other work. Do not run this check on the development server.**
+The task containers have a root user and a network, and the network script changes the firewall and restarts Docker.
+The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memory and 100 GB of disk.
+
+1. As root, set the network rules. Then prove them from the container of a task image. The last line must be `PASS`.
+   Run `setup` again after a restart of the machine.
+
+   ```
+   scripts/eval/rented_network.sh setup
+   scripts/eval/rented_network.sh test alexgshaw/regex-log:20251031
+   ```
+
+2. As a user of the group `docker`, get Harbor and the tasks:
+
+   ```
+   uv venv --python 3.12 harbor-env
+   uv pip install --python harbor-env/bin/python harbor==0.32.0
+   git clone https://github.com/harbor-framework/terminal-bench-2-1 tb21
+   git -C tb21 checkout 12b7565679ce5006230b820666353673a133db93
+   ```
+
+3. Run the two agents on each task. `oracle` runs the official solution, and `nop` does nothing:
+
+   ```
+   export HARBOR_TELEMETRY=off
+   mkdir -p records/images
+   for folder in tb21/tasks/*/; do
+     task=$(basename "$folder")
+     image=$(sed -n 's/^docker_image = "\(.*\)"/\1/p' "$folder/task.toml")
+     for agent in oracle nop; do
+       harbor-env/bin/harbor run --yes -p "tb21/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-1"
+     done
+     docker image inspect "$image" > "records/images/$task.json"
+     docker image rm "$image"
+   done
+   ```
+
+   For a second try, use the same command with a new job name, for example `NAME-oracle-2`.
+4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
+5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
+6. On a computer with a checkout of this repository and of the tasks, make the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_check.py tb21 records docs/reports/4.0/data/terminal-bench-2.1-official-check.json
+   ```
+
+The records have text of the benchmark. Keep them out of the repository.
+
 ## The runs
 
 - **The command.** `phase0.py` makes the runs: see [Phase 0 runs](#phase-0-runs).

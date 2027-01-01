@@ -1,5 +1,7 @@
 # The session rule gate and the contradiction repair
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-22. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 3b, section 3b.6).
 

@@ -1,5 +1,7 @@
 # Loops in the reasoning text of the Phase 0 records
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 The Level 1 loop checks of the endpoint (row 2.5c of the plan, Part 8) read the answer text and the tool-call arguments.
 They do not read the reasoning text: the thinking text that the engine sends as `reasoning_content`.
 The loop watch of 3.x counted repeats of the reasoning text. This report measures how often the recorded reasoning loops,

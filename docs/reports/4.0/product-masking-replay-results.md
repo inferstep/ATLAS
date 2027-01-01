@@ -1,5 +1,7 @@
 # Results of the paired replay of product masking
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-12. [Issue #1140](https://github.com/inferstep/ATLAS/issues/1140). Part 8, section 8.8, row 2.5a.
 This report gives the results of the registered replay. [Registration](product-masking-replay.md)
 

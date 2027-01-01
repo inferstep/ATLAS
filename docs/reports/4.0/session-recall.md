@@ -1,5 +1,7 @@
 # The recall of an old part that the model names again
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-23. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
