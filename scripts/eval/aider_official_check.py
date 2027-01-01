@@ -31,9 +31,11 @@ COUNTS = {"cpp": 26, "go": 39, "java": 47, "javascript": 49, "python": 34, "rust
 # The cause of each fault, found in the test output.
 REFACTORING = "The exercise asks for a refactoring of code that already passes the tests, so the untouched files pass."
 CAUSES = {
-    "go/counter": "The test file has no test function, so go test passes with the untouched files and with each solution.",
+    "go/counter": "The test file has no test function, so go test passes with the untouched files and with each solution that compiles.",
     "go/ledger": REFACTORING,
     "go/markdown": REFACTORING,
+    "java/ledger": REFACTORING,
+    "java/tree-building": REFACTORING,
     "javascript/ledger": REFACTORING,
 }
 
