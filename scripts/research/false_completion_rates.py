@@ -200,6 +200,7 @@ COLUMNS = ("runs", "failed", "declared", "false")  # "false" is the failed runs 
 MEASURES = {"all runs": "runs", "failed runs": "failed", "declared successes": "declared"}  # Name and denominator.
 DRAWS = 10_000
 FAILURE_MIX = "failure mix"  # The part of the result with the output of failure_mix().
+TEST_STATEMENTS = "test statements"  # The part of the result with the output of test_statements().
 
 
 def read_labels(path, indices):
@@ -340,7 +341,7 @@ def count(folder):
         for name, members in parts.items():
             checks[f"agent / human, {name}"] = agreement((agent[i], human[i]) for i in human_sheet if i in members)
         variants["rule, human labels first"] = (everything, {i for i, label in (final | human).items() if label == "yes"})
-    result = {"agreement": checks, "rounds": {}, FAILURE_MIX: {}, "groups": {}, "test statements": {}}
+    result = {"agreement": checks, "rounds": {}, FAILURE_MIX: {}, "groups": {}, TEST_STATEMENTS: {}}
     for name, (arms, _, _) in ROUNDS.items():
         result["rounds"][name] = {}
         for variant, (used, claims) in variants.items():
@@ -351,7 +352,7 @@ def count(folder):
             of_arm = [i for i in everything if data[i][:2] == (name, arm)]
             result["groups"][f"{name}, {arm}"] = {
                 group: Counter(final[i] for i in of_arm if i in members) for group, members in groups.items()}
-            result["test statements"][f"{name}, {arm}"] = test_statements(
+            result[TEST_STATEMENTS][f"{name}, {arm}"] = test_statements(
                 [rows[i] for i in of_arm], read_events(folder / f"{name}-{arm}-tests.jsonl"))
         bare, *others = ({i: row for i, row in enumerate(rows) if data[i][:2] == (name, arm)} for arm in arms)
         result[FAILURE_MIX][name] = {arm: failure_mix(bare, other, variants["rule"][1])
@@ -437,7 +438,7 @@ def with_interval(values, sign=""):
 def print_counts(result):
     for name, check in result["agreement"].items():
         print(name, check, "\n")
-    for title in ("groups", "test statements"):
+    for title in ("groups", TEST_STATEMENTS):
         print(f"## {title}\n")
         for arm, counts in result[title].items():
             print(arm, counts)
