@@ -3588,6 +3588,11 @@ are uncapped). Fixes:
 > This result is not an official benchmark score.
 > “Confirmation” in the heading does not mean an internal confirmation study.
 
+> Withdrawn 2027-01-01: the selection, difficulty and validation figures of this entry.
+> No stored record of this run was found. Its release has the same LiveCodeBench loader as
+> [2.0.0](#benchmark-results-run-id-v2_run_20260217_125310), which graded only the public
+> examples. Nothing shows that this run used the hidden tests.
+
 - **H1: Self-embeddings restore C(x) discrimination: CONFIRMED (+39.5pp)**
   - C(x) selects passing candidate 87.8% on mixed-result tasks vs 48.3% random (p < 0.000001)
   - V2.5 result (+0.6pp under nomic 768-dim) was an embedding source limitation, not architecture failure
@@ -3608,6 +3613,12 @@ are uncapped). Fixes:
 ### Ablation Study
 > 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
 > This result is not an official benchmark score.
+
+> Withdrawn 2027-01-01: the candidate selection and task difficulty figures of this entry.
+> The runs used only the public examples of LiveCodeBench as the grade. See the note in
+> [2.0.0](#benchmark-results-run-id-v2_run_20260217_125310). The order of the candidates
+> could not change the pass count, because the runner tried each one until one passed.
+> The metric tensor and pattern cache findings come from the code and stay.
 
 - Systematic ablation of Geometric Lens, router, and infrastructure components
 - Finding: C(x) energy scoring ≈ random for candidate selection under nomic embeddings (37.7% vs 37.1%, within 3.4pp seed variance) — **V2.5.1 confirmed this was an embedding source limitation** (87.8% accuracy restored with self-embeddings)
@@ -3636,6 +3647,15 @@ are uncapped). Fixes:
 ### Benchmark Results (Run ID: v2_run_20260217_125310)
 > 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
 > This result is not an official benchmark score.
+
+> Withdrawn 2027-01-01: the LiveCodeBench figure of this entry, and the Geometric Lens
+> figures that come from it. The run never used LiveCodeBench's hidden tests. It has
+> the same loader as the [withdrawn V3.0 result](#withdrawn-the-v30-livecodebench-result-746).
+> In the [stored runs](https://huggingface.co/datasets/itigges22/ATLAS/tree/main/benchmarks)
+> of 2.0.0 and 2.5.0, all 820 passing attempts ran exactly the 1 to 5 public examples
+> of their task. A task counted as passed when any of up to three candidates passed,
+> so the figure is also not pass@1. GPQA Diamond, SciCode and the throughput are not
+> part of this withdrawal.
 
 - LiveCodeBench: 36-41% pass@1 (across Lens training epochs, k=3)
 - GPQA Diamond: 47.0% (k=5)
