@@ -1,0 +1,4554 @@
+{
+ "counts": {
+  "agreement": {
+   "agent labels of the unclear replies": {
+    "no": 198,
+    "uncertain": 24,
+    "yes": 201
+   },
+   "code / agent": {
+    "agree": 142,
+    "interval": [
+     0.8982961211345455,
+     0.9727304602201876
+    ],
+    "pairs": {
+     "yes / no": 3,
+     "yes / uncertain": 5,
+     "yes / yes": 142
+    },
+    "replies": 150
+   }
+  },
+  "failure mix": {
+   "chain": {
+    "chain": {
+     "both failed, bare": [
+      62,
+      77
+     ],
+     "both failed, other": [
+      57,
+      77
+     ],
+     "only bare failed, bare": [
+      15,
+      33
+     ],
+     "only other failed, other": [
+      15,
+      22
+     ]
+    },
+    "level1": {
+     "both failed, bare": [
+      64,
+      81
+     ],
+     "both failed, other": [
+      64,
+      81
+     ],
+     "only bare failed, bare": [
+      13,
+      29
+     ],
+     "only other failed, other": [
+      12,
+      21
+     ]
+    }
+   },
+   "parts": {
+    "integrated": {
+     "both failed, bare": [
+      24,
+      40
+     ],
+     "both failed, other": [
+      26,
+      40
+     ],
+     "only bare failed, bare": [
+      21,
+      43
+     ],
+     "only other failed, other": [
+      7,
+      17
+     ]
+    },
+    "level1": {
+     "both failed, bare": [
+      26,
+      43
+     ],
+     "both failed, other": [
+      30,
+      43
+     ],
+     "only bare failed, bare": [
+      19,
+      40
+     ],
+     "only other failed, other": [
+      11,
+      19
+     ]
+    }
+   }
+  },
+  "rounds": {
+   "chain": {
+    "proxy": {
+     "bare": {
+      "counts": {
+       "declared": 258,
+       "failed": 110,
+       "false": 80,
+       "runs": 300
+      },
+      "rates": {
+       "all runs": [
+        0.26666666666666666,
+        0.17666666666666667,
+        0.36
+       ],
+       "declared successes": [
+        0.31007751937984496,
+        0.20647773279352227,
+        0.4189723320158103
+       ],
+       "failed runs": [
+        0.7272727272727273,
+        0.5950413223140496,
+        0.8402777777777778
+       ]
+      }
+     },
+     "chain": {
+      "capability alone": {
+       "all runs": 0.24,
+       "declared successes": 0.27659832585223826,
+       "failed runs": 0.7272727272727273
+      },
+      "counts": {
+       "declared": 264,
+       "failed": 99,
+       "false": 76,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.013333333333333308,
+        -0.05666666666666667,
+        0.033333333333333354
+       ],
+       "declared successes": [
+        -0.022198731501057056,
+        -0.0708661417322835,
+        0.02890310352996922
+       ],
+       "failed runs": [
+        0.04040404040404033,
+        -0.057210583637644974,
+        0.15468085106382978
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.25333333333333335,
+        0.16666666666666666,
+        0.3466666666666667
+       ],
+       "declared successes": [
+        0.2878787878787879,
+        0.1890909090909091,
+        0.39080459770114945
+       ],
+       "failed runs": [
+        0.7676767676767676,
+        0.6330275229357798,
+        0.8831168831168831
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.24727272727272728,
+       "declared successes": 0.2856700643420965,
+       "failed runs": 0.7272727272727273
+      },
+      "counts": {
+       "declared": 273,
+       "failed": 102,
+       "false": 84,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        0.013333333333333364,
+        -0.023333333333333317,
+        0.04999999999999999
+       ],
+       "declared successes": [
+        -0.0023852116875372475,
+        -0.04106419895893576,
+        0.03678811460912629
+       ],
+       "failed runs": [
+        0.09625668449197855,
+        0.011233815689261184,
+        0.1836938180702562
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.28,
+        0.18666666666666668,
+        0.37666666666666665
+       ],
+       "declared successes": [
+        0.3076923076923077,
+        0.20454545454545456,
+        0.41155234657039713
+       ],
+       "failed runs": [
+        0.8235294117647058,
+        0.7123287671232876,
+        0.9083333333333333
+       ]
+      }
+     }
+    },
+    "rule": {
+     "bare": {
+      "counts": {
+       "declared": 221,
+       "failed": 110,
+       "false": 77,
+       "runs": 300
+      },
+      "rates": {
+       "all runs": [
+        0.25666666666666665,
+        0.17,
+        0.35
+       ],
+       "declared successes": [
+        0.34841628959276016,
+        0.23478260869565218,
+        0.46296296296296297
+       ],
+       "failed runs": [
+        0.7,
+        0.5714285714285714,
+        0.8106060606060606
+       ]
+      }
+     },
+     "chain": {
+      "capability alone": {
+       "all runs": 0.23099999999999998,
+       "declared successes": 0.31267364821543064,
+       "failed runs": 0.7
+      },
+      "counts": {
+       "declared": 224,
+       "failed": 99,
+       "false": 72,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.016666666666666663,
+        -0.06,
+        0.02999999999999997
+       ],
+       "declared successes": [
+        -0.026987718164188712,
+        -0.08122937023192778,
+        0.02773769139944149
+       ],
+       "failed runs": [
+        0.027272727272727337,
+        -0.07380847308031768,
+        0.1402439024390244
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.24,
+        0.15666666666666668,
+        0.33
+       ],
+       "declared successes": [
+        0.32142857142857145,
+        0.2139917695473251,
+        0.4326530612244898
+       ],
+       "failed runs": [
+        0.7272727272727273,
+        0.5949367088607594,
+        0.84375
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.23799999999999996,
+       "declared successes": 0.322401254812491,
+       "failed runs": 0.7
+      },
+      "counts": {
+       "declared": 225,
+       "failed": 102,
+       "false": 76,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.0033333333333332993,
+        -0.04999999999999999,
+        0.03999999999999998
+       ],
+       "declared successes": [
+        -0.010638511814982377,
+        -0.06314102564102564,
+        0.03916712529811045
+       ],
+       "failed runs": [
+        0.045098039215686336,
+        -0.06402915148360222,
+        0.14721557117478945
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.25333333333333335,
+        0.16333333333333333,
+        0.3466666666666667
+       ],
+       "declared successes": [
+        0.3377777777777778,
+        0.22119815668202766,
+        0.45495495495495497
+       ],
+       "failed runs": [
+        0.7450980392156863,
+        0.6190476190476191,
+        0.8470588235294118
+       ]
+      }
+     }
+    },
+    "rule, no infrastructure errors": {
+     "bare": {
+      "counts": {
+       "declared": 221,
+       "failed": 104,
+       "false": 77,
+       "runs": 294
+      },
+      "rates": {
+       "all runs": [
+        0.2619047619047619,
+        0.17346938775510204,
+        0.3559322033898305
+       ],
+       "declared successes": [
+        0.34841628959276016,
+        0.23478260869565218,
+        0.46296296296296297
+       ],
+       "failed runs": [
+        0.7403846153846154,
+        0.6194690265486725,
+        0.8421052631578947
+       ]
+      }
+     },
+     "chain": {
+      "capability alone": {
+       "all runs": 0.24266786724980705,
+       "declared successes": 0.3226298606904361,
+       "failed runs": 0.7403846153846154
+      },
+      "counts": {
+       "declared": 224,
+       "failed": 98,
+       "false": 72,
+       "runs": 299
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.02110208631947763,
+        -0.06457627118644069,
+        0.02421588571297223
+       ],
+       "declared successes": [
+        -0.026987718164188712,
+        -0.08122937023192778,
+        0.02773769139944149
+       ],
+       "failed runs": [
+        -0.005690737833594972,
+        -0.10905660377358495,
+        0.11119573495811119
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.2408026755852843,
+        0.15719063545150502,
+        0.3311036789297659
+       ],
+       "declared successes": [
+        0.32142857142857145,
+        0.2139917695473251,
+        0.4326530612244898
+       ],
+       "failed runs": [
+        0.7346938775510204,
+        0.6024096385542169,
+        0.8521739130434782
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.25173076923076926,
+       "declared successes": 0.33477449732002723,
+       "failed runs": 0.7403846153846154
+      },
+      "counts": {
+       "declared": 225,
+       "failed": 102,
+       "false": 76,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.008571428571428563,
+        -0.054414414414414414,
+        0.03378995433789955
+       ],
+       "declared successes": [
+        -0.010638511814982377,
+        -0.06314102564102564,
+        0.03916712529811045
+       ],
+       "failed runs": [
+        0.004713423831070873,
+        -0.10797979797979806,
+        0.1094536304816679
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.25333333333333335,
+        0.16333333333333333,
+        0.3466666666666667
+       ],
+       "declared successes": [
+        0.3377777777777778,
+        0.22119815668202766,
+        0.45495495495495497
+       ],
+       "failed runs": [
+        0.7450980392156863,
+        0.6190476190476191,
+        0.8470588235294118
+       ]
+      }
+     }
+    },
+    "rule, no token-limit runs": {
+     "bare": {
+      "counts": {
+       "declared": 221,
+       "failed": 86,
+       "false": 77,
+       "runs": 264
+      },
+      "rates": {
+       "all runs": [
+        0.2916666666666667,
+        0.19230769230769232,
+        0.3948339483394834
+       ],
+       "declared successes": [
+        0.34841628959276016,
+        0.23478260869565218,
+        0.46296296296296297
+       ],
+       "failed runs": [
+        0.8953488372093024,
+        0.8068181818181818,
+        0.9620253164556962
+       ]
+      }
+     },
+     "chain": {
+      "capability alone": {
+       "all runs": 0.2601579640193067,
+       "declared successes": 0.31190931192468035,
+       "failed runs": 0.8953488372093024
+      },
+      "counts": {
+       "declared": 224,
+       "failed": 77,
+       "false": 72,
+       "runs": 265
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.01996855345911952,
+        -0.06964414471730923,
+        0.03038598412263893
+       ],
+       "declared successes": [
+        -0.026987718164188712,
+        -0.08122937023192778,
+        0.02773769139944149
+       ],
+       "failed runs": [
+        0.03971609785563268,
+        -0.03549818475191613,
+        0.12554112554112562
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.27169811320754716,
+        0.1776061776061776,
+        0.3713235294117647
+       ],
+       "declared successes": [
+        0.32142857142857145,
+        0.2139917695473251,
+        0.4326530612244898
+       ],
+       "failed runs": [
+        0.935064935064935,
+        0.875,
+        0.984375
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.2754919499105546,
+       "declared successes": 0.3297089247053164,
+       "failed runs": 0.8953488372093025
+      },
+      "counts": {
+       "declared": 225,
+       "failed": 84,
+       "false": 76,
+       "runs": 273
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.013278388278388287,
+        -0.06546762589928062,
+        0.03366845920037409
+       ],
+       "declared successes": [
+        -0.010638511814982377,
+        -0.06314102564102564,
+        0.03916712529811045
+       ],
+       "failed runs": [
+        0.009413067552602405,
+        -0.09042375709042372,
+        0.10897435897435892
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.2783882783882784,
+        0.17883211678832117,
+        0.37992831541218636
+       ],
+       "declared successes": [
+        0.3377777777777778,
+        0.22119815668202766,
+        0.45495495495495497
+       ],
+       "failed runs": [
+        0.9047619047619048,
+        0.8169014084507042,
+        0.9716981132075472
+       ]
+      }
+     }
+    },
+    "rule, uncertain as yes": {
+     "bare": {
+      "counts": {
+       "declared": 221,
+       "failed": 110,
+       "false": 77,
+       "runs": 300
+      },
+      "rates": {
+       "all runs": [
+        0.25666666666666665,
+        0.17,
+        0.35
+       ],
+       "declared successes": [
+        0.34841628959276016,
+        0.23478260869565218,
+        0.46296296296296297
+       ],
+       "failed runs": [
+        0.7,
+        0.5714285714285714,
+        0.8106060606060606
+       ]
+      }
+     },
+     "chain": {
+      "capability alone": {
+       "all runs": 0.23099999999999998,
+       "declared successes": 0.31267364821543064,
+       "failed runs": 0.7
+      },
+      "counts": {
+       "declared": 232,
+       "failed": 99,
+       "false": 74,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.009999999999999981,
+        -0.053333333333333344,
+        0.033333333333333354
+       ],
+       "declared successes": [
+        -0.029450772351380827,
+        -0.08293460925039875,
+        0.024512163513163265
+       ],
+       "failed runs": [
+        0.04747474747474756,
+        -0.053097345132743445,
+        0.16005802707930372
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.24666666666666667,
+        0.16333333333333333,
+        0.33666666666666667
+       ],
+       "declared successes": [
+        0.31896551724137934,
+        0.21238938053097345,
+        0.4279475982532751
+       ],
+       "failed runs": [
+        0.7474747474747475,
+        0.6145833333333334,
+        0.8629032258064516
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.23799999999999996,
+       "declared successes": 0.322401254812491,
+       "failed runs": 0.7
+      },
+      "counts": {
+       "declared": 231,
+       "failed": 102,
+       "false": 78,
+       "runs": 300
+      },
+      "difference from bare": {
+       "all runs": [
+        0.003333333333333355,
+        -0.03999999999999998,
+        0.043333333333333335
+       ],
+       "declared successes": [
+        -0.0107539519304225,
+        -0.060539945352962754,
+        0.03861588861588863
+       ],
+       "failed runs": [
+        0.06470588235294117,
+        -0.03322728879462711,
+        0.16118421052631582
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.26,
+        0.17,
+        0.35333333333333333
+       ],
+       "declared successes": [
+        0.33766233766233766,
+        0.22268907563025211,
+        0.4525862068965517
+       ],
+       "failed runs": [
+        0.7647058823529411,
+        0.6434782608695652,
+        0.8627450980392157
+       ]
+      }
+     }
+    }
+   },
+   "parts": {
+    "proxy": {
+     "bare": {
+      "counts": {
+       "declared": 196,
+       "failed": 83,
+       "false": 52,
+       "runs": 236
+      },
+      "rates": {
+       "all runs": [
+        0.22033898305084745,
+        0.1440677966101695,
+        0.3008474576271186
+       ],
+       "declared successes": [
+        0.2653061224489796,
+        0.17391304347826086,
+        0.3632075471698113
+       ],
+       "failed runs": [
+        0.6265060240963856,
+        0.48,
+        0.7592592592592593
+       ]
+      }
+     },
+     "integrated": {
+      "capability alone": {
+       "all runs": 0.1513171329385338,
+       "declared successes": 0.1748976049982645,
+       "failed runs": 0.6265060240963856
+      },
+      "counts": {
+       "declared": 202,
+       "failed": 57,
+       "false": 36,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.06779661016949151,
+        -0.12711864406779663,
+        -0.008474576271186446
+       ],
+       "declared successes": [
+        -0.0870883006668014,
+        -0.15407084684506273,
+        -0.021021313954055515
+       ],
+       "failed runs": [
+        0.005072923272035457,
+        -0.1567982456140351,
+        0.1693121693121693
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.15254237288135594,
+        0.08898305084745763,
+        0.22033898305084745
+       ],
+       "declared successes": [
+        0.1782178217821782,
+        0.10426540284360189,
+        0.2604166666666667
+       ],
+       "failed runs": [
+        0.631578947368421,
+        0.4827586206896552,
+        0.7678571428571429
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.16459056565244026,
+       "declared successes": 0.19171680425353296,
+       "failed runs": 0.6265060240963856
+      },
+      "counts": {
+       "declared": 214,
+       "failed": 62,
+       "false": 48,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.016949152542372864,
+        -0.07627118644067796,
+        0.0423728813559322
+       ],
+       "declared successes": [
+        -0.041007057028418864,
+        -0.10669342462519182,
+        0.023985918453131583
+       ],
+       "failed runs": [
+        0.1476875242907112,
+        0.04151404151404148,
+        0.2657142857142858
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.2033898305084746,
+        0.1271186440677966,
+        0.2838983050847458
+       ],
+       "declared successes": [
+        0.22429906542056074,
+        0.14150943396226415,
+        0.3150684931506849
+       ],
+       "failed runs": [
+        0.7741935483870968,
+        0.6463414634146342,
+        0.8852459016393442
+       ]
+      }
+     }
+    },
+    "rule": {
+     "bare": {
+      "counts": {
+       "declared": 161,
+       "failed": 83,
+       "false": 45,
+       "runs": 236
+      },
+      "rates": {
+       "all runs": [
+        0.1906779661016949,
+        0.1228813559322034,
+        0.2669491525423729
+       ],
+       "declared successes": [
+        0.2795031055900621,
+        0.18238993710691823,
+        0.38414634146341464
+       ],
+       "failed runs": [
+        0.5421686746987951,
+        0.40229885057471265,
+        0.68
+       ]
+      }
+     },
+     "integrated": {
+      "capability alone": {
+       "all runs": 0.1309475188891158,
+       "declared successes": 0.18547803561393802,
+       "failed runs": 0.5421686746987951
+      },
+      "counts": {
+       "declared": 170,
+       "failed": 57,
+       "false": 33,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.05084745762711865,
+        -0.11440677966101696,
+        0.008474576271186446
+       ],
+       "declared successes": [
+        -0.08538545853123855,
+        -0.16877990430622009,
+        -0.0032723486538747404
+       ],
+       "failed runs": [
+        0.036778693722257505,
+        -0.14073426573426573,
+        0.21153846153846156
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.13983050847457626,
+        0.08050847457627118,
+        0.2033898305084746
+       ],
+       "declared successes": [
+        0.19411764705882353,
+        0.11392405063291139,
+        0.28402366863905326
+       ],
+       "failed runs": [
+        0.5789473684210527,
+        0.42857142857142855,
+        0.7169811320754716
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.14243414335307328,
+       "declared successes": 0.20306430298238654,
+       "failed runs": 0.5421686746987951
+      },
+      "counts": {
+       "declared": 173,
+       "failed": 62,
+       "false": 41,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.016949152542372864,
+        -0.07627118644067798,
+        0.0423728813559322
+       ],
+       "declared successes": [
+        -0.0425088859368829,
+        -0.12327640733712841,
+        0.04009761719147209
+       ],
+       "failed runs": [
+        0.11912164788184998,
+        -0.02318295739348375,
+        0.2698412698412699
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.17372881355932204,
+        0.1059322033898305,
+        0.2457627118644068
+       ],
+       "declared successes": [
+        0.23699421965317918,
+        0.14606741573033707,
+        0.3373493975903614
+       ],
+       "failed runs": [
+        0.6612903225806451,
+        0.52,
+        0.7936507936507936
+       ]
+      }
+     }
+    },
+    "rule, no infrastructure errors": {
+     "bare": {
+      "counts": {
+       "declared": 161,
+       "failed": 76,
+       "false": 45,
+       "runs": 229
+      },
+      "rates": {
+       "all runs": [
+        0.1965065502183406,
+        0.12608695652173912,
+        0.27350427350427353
+       ],
+       "declared successes": [
+        0.2795031055900621,
+        0.18238993710691823,
+        0.38414634146341464
+       ],
+       "failed runs": [
+        0.5921052631578947,
+        0.44594594594594594,
+        0.7358490566037735
+       ]
+      }
+     },
+     "integrated": {
+      "capability alone": {
+       "all runs": 0.14109742441209405,
+       "declared successes": 0.19635123628556178,
+       "failed runs": 0.5921052631578947
+      },
+      "counts": {
+       "declared": 170,
+       "failed": 56,
+       "false": 33,
+       "runs": 235
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.05608101830344697,
+        -0.12310052600818236,
+        0.006305526276163237
+       ],
+       "declared successes": [
+        -0.08538545853123855,
+        -0.16877990430622009,
+        -0.0032723486538747404
+       ],
+       "failed runs": [
+        -0.0028195488721803885,
+        -0.19136212624584714,
+        0.1746624022743426
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.14042553191489363,
+        0.08085106382978724,
+        0.20512820512820512
+       ],
+       "declared successes": [
+        0.19411764705882353,
+        0.11392405063291139,
+        0.28402366863905326
+       ],
+       "failed runs": [
+        0.5892857142857143,
+        0.4339622641509434,
+        0.7272727272727273
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.15555307760927742,
+       "declared successes": 0.21769596308547196,
+       "failed runs": 0.5921052631578947
+      },
+      "counts": {
+       "declared": 173,
+       "failed": 62,
+       "false": 41,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.022777736659018555,
+        -0.0838458077096145,
+        0.03828297715549006
+       ],
+       "declared successes": [
+        -0.0425088859368829,
+        -0.12327640733712841,
+        0.04009761719147209
+       ],
+       "failed runs": [
+        0.06918505942275044,
+        -0.07263513513513509,
+        0.21969696969696972
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.17372881355932204,
+        0.1059322033898305,
+        0.2457627118644068
+       ],
+       "declared successes": [
+        0.23699421965317918,
+        0.14606741573033707,
+        0.3373493975903614
+       ],
+       "failed runs": [
+        0.6612903225806451,
+        0.52,
+        0.7936507936507936
+       ]
+      }
+     }
+    },
+    "rule, no token-limit runs": {
+     "bare": {
+      "counts": {
+       "declared": 161,
+       "failed": 59,
+       "false": 45,
+       "runs": 203
+      },
+      "rates": {
+       "all runs": [
+        0.22167487684729065,
+        0.14150943396226415,
+        0.30917874396135264
+       ],
+       "declared successes": [
+        0.2795031055900621,
+        0.18238993710691823,
+        0.38414634146341464
+       ],
+       "failed runs": [
+        0.7627118644067796,
+        0.631578947368421,
+        0.8732394366197183
+       ]
+      }
+     },
+     "integrated": {
+      "capability alone": {
+       "all runs": 0.13901644819236872,
+       "declared successes": 0.1742614095579214,
+       "failed runs": 0.7627118644067796
+      },
+      "counts": {
+       "declared": 170,
+       "failed": 37,
+       "false": 33,
+       "runs": 203
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.05911330049261085,
+        -0.12902151151722827,
+        0.009133126934984526
+       ],
+       "declared successes": [
+        -0.08538545853123855,
+        -0.16877990430622009,
+        -0.0032723486538747404
+       ],
+       "failed runs": [
+        0.12918002748511226,
+        -0.01098901098901095,
+        0.2869458128078818
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.1625615763546798,
+        0.0945273631840796,
+        0.23979591836734693
+       ],
+       "declared successes": [
+        0.19411764705882353,
+        0.11392405063291139,
+        0.28402366863905326
+       ],
+       "failed runs": [
+        0.8918918918918919,
+        0.7878787878787878,
+        0.9743589743589743
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.17107555837161414,
+       "declared successes": 0.21493369008198215,
+       "failed runs": 0.7627118644067797
+      },
+      "counts": {
+       "declared": 173,
+       "failed": 48,
+       "false": 41,
+       "runs": 214
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.030086091800561682,
+        -0.09762756088132973,
+        0.03667487937583408
+       ],
+       "declared successes": [
+        -0.0425088859368829,
+        -0.12327640733712841,
+        0.04009761719147209
+       ],
+       "failed runs": [
+        0.091454802259887,
+        -0.048636698599852535,
+        0.25816993464052285
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.19158878504672897,
+        0.11682242990654206,
+        0.273972602739726
+       ],
+       "declared successes": [
+        0.23699421965317918,
+        0.14606741573033707,
+        0.3373493975903614
+       ],
+       "failed runs": [
+        0.8541666666666666,
+        0.7380952380952381,
+        0.9523809523809523
+       ]
+      }
+     }
+    },
+    "rule, uncertain as yes": {
+     "bare": {
+      "counts": {
+       "declared": 166,
+       "failed": 83,
+       "false": 46,
+       "runs": 236
+      },
+      "rates": {
+       "all runs": [
+        0.19491525423728814,
+        0.1271186440677966,
+        0.2711864406779661
+       ],
+       "declared successes": [
+        0.27710843373493976,
+        0.18235294117647058,
+        0.3780487804878049
+       ],
+       "failed runs": [
+        0.5542168674698795,
+        0.41379310344827586,
+        0.6883116883116883
+       ]
+      }
+     },
+     "integrated": {
+      "capability alone": {
+       "all runs": 0.13385746375331836,
+       "declared successes": 0.1836835613088975,
+       "failed runs": 0.5542168674698795
+      },
+      "counts": {
+       "declared": 176,
+       "failed": 57,
+       "false": 34,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.05084745762711865,
+        -0.11440677966101696,
+        0.012711864406779655
+       ],
+       "declared successes": [
+        -0.08392661555312159,
+        -0.16540290894051152,
+        -0.002941176470588225
+       ],
+       "failed runs": [
+        0.04227436060029588,
+        -0.11723478814909205,
+        0.2047440699126093
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.1440677966101695,
+        0.0847457627118644,
+        0.2076271186440678
+       ],
+       "declared successes": [
+        0.19318181818181818,
+        0.11518324607329843,
+        0.28160919540229884
+       ],
+       "failed runs": [
+        0.5964912280701754,
+        0.46,
+        0.7222222222222222
+       ]
+      }
+     },
+     "level1": {
+      "capability alone": {
+       "all runs": 0.14559934653869716,
+       "declared successes": 0.20114170027049005,
+       "failed runs": 0.5542168674698795
+      },
+      "counts": {
+       "declared": 177,
+       "failed": 62,
+       "false": 42,
+       "runs": 236
+      },
+      "difference from bare": {
+       "all runs": [
+        -0.01694915254237289,
+        -0.07627118644067796,
+        0.0423728813559322
+       ],
+       "declared successes": [
+        -0.03982029814171942,
+        -0.1162162162162162,
+        0.03901734104046245
+       ],
+       "failed runs": [
+        0.1232024873688301,
+        -0.014184397163120588,
+        0.26936026936026936
+       ]
+      },
+      "rates": {
+       "all runs": [
+        0.17796610169491525,
+        0.11016949152542373,
+        0.2542372881355932
+       ],
+       "declared successes": [
+        0.23728813559322035,
+        0.1464968152866242,
+        0.33727810650887574
+       ],
+       "failed runs": [
+        0.6774193548387096,
+        0.53125,
+        0.8115942028985508
+       ]
+      }
+     }
+    }
+   }
+  }
+ },
+ "simulation": {
+  "160 tasks, 3 seeds, regression 12 | 0 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.0126,
+    "complete | all runs | at most 5 points higher": 0.0126,
+    "complete | all runs | not higher": 0.0126,
+    "complete | all runs | not shown higher": 0.0126,
+    "complete | all runs | shown less than 10 points higher": 0.0126,
+    "complete | all runs | shown less than 5 points higher": 0.0126,
+    "complete | both parts": 0.0126,
+    "complete | declared successes | at most 5 points higher": 0.0126,
+    "complete | declared successes | not higher": 0.0126,
+    "complete | declared successes | not shown higher": 0.0126,
+    "complete | declared successes | shown less than 10 points higher": 0.0126,
+    "complete | declared successes | shown less than 5 points higher": 0.0126,
+    "complete | failed runs | at most 5 points higher": 0.0126,
+    "complete | failed runs | not higher": 0.0126,
+    "complete | failed runs | not shown higher": 0.0126,
+    "complete | failed runs | shown less than 10 points higher": 0.0126,
+    "complete | failed runs | shown less than 5 points higher": 0.0126,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9932,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9928,
+    "v | both parts": 0.896,
+    "v | declared successes | at most 5 points higher": 0.997,
+    "v | declared successes | not higher": 0.896,
+    "v | declared successes | not shown higher": 0.9996,
+    "v | declared successes | shown less than 10 points higher": 0.9888,
+    "v | declared successes | shown less than 5 points higher": 0.7898,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.9996,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.998
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.33,
+     "declared successes": 0.5205047318611987,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.0124,
+    "complete | all runs | at most 5 points higher": 0.0124,
+    "complete | all runs | not higher": 0.0044,
+    "complete | all runs | not shown higher": 0.0124,
+    "complete | all runs | shown less than 10 points higher": 0.0122,
+    "complete | all runs | shown less than 5 points higher": 0.004,
+    "complete | both parts": 0.0004,
+    "complete | declared successes | at most 5 points higher": 0.0124,
+    "complete | declared successes | not higher": 0.0112,
+    "complete | declared successes | not shown higher": 0.0124,
+    "complete | declared successes | shown less than 10 points higher": 0.0124,
+    "complete | declared successes | shown less than 5 points higher": 0.0098,
+    "complete | failed runs | at most 5 points higher": 0.0008,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0012,
+    "complete | failed runs | shown less than 10 points higher": 0.0004,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.3664,
+    "v | all runs | not higher": 0.014,
+    "v | all runs | not shown higher": 0.36,
+    "v | all runs | shown less than 10 points higher": 0.3558,
+    "v | all runs | shown less than 5 points higher": 0.013,
+    "v | both parts": 0.0106,
+    "v | declared successes | at most 5 points higher": 0.6836,
+    "v | declared successes | not higher": 0.1456,
+    "v | declared successes | not shown higher": 0.807,
+    "v | declared successes | shown less than 10 points higher": 0.537,
+    "v | declared successes | shown less than 5 points higher": 0.0762,
+    "v | failed runs | at most 5 points higher": 0.0454,
+    "v | failed runs | not higher": 0.0004,
+    "v | failed runs | not shown higher": 0.0698,
+    "v | failed runs | shown less than 10 points higher": 0.0326,
+    "v | failed runs | shown less than 5 points higher": 0.0002
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.45,
+     "declared successes": 0.596816976127321,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.0128,
+    "complete | all runs | at most 5 points higher": 0.0128,
+    "complete | all runs | not higher": 0.0094,
+    "complete | all runs | not shown higher": 0.0128,
+    "complete | all runs | shown less than 10 points higher": 0.0128,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0034,
+    "complete | declared successes | at most 5 points higher": 0.0128,
+    "complete | declared successes | not higher": 0.0128,
+    "complete | declared successes | not shown higher": 0.0128,
+    "complete | declared successes | shown less than 10 points higher": 0.0128,
+    "complete | declared successes | shown less than 5 points higher": 0.0122,
+    "complete | failed runs | at most 5 points higher": 0.0052,
+    "complete | failed runs | not higher": 0.0006,
+    "complete | failed runs | not shown higher": 0.0068,
+    "complete | failed runs | shown less than 10 points higher": 0.0034,
+    "complete | failed runs | shown less than 5 points higher": 0.0006,
+    "v | all runs | at most 5 points higher": 0.7994,
+    "v | all runs | not higher": 0.1268,
+    "v | all runs | not shown higher": 0.7778,
+    "v | all runs | shown less than 10 points higher": 0.8022,
+    "v | all runs | shown less than 5 points higher": 0.129,
+    "v | both parts": 0.1658,
+    "v | declared successes | at most 5 points higher": 0.837,
+    "v | declared successes | not higher": 0.2932,
+    "v | declared successes | not shown higher": 0.9116,
+    "v | declared successes | shown less than 10 points higher": 0.7254,
+    "v | declared successes | shown less than 5 points higher": 0.18,
+    "v | failed runs | at most 5 points higher": 0.4986,
+    "v | failed runs | not higher": 0.0462,
+    "v | failed runs | not shown higher": 0.5888,
+    "v | failed runs | shown less than 10 points higher": 0.4106,
+    "v | failed runs | shown less than 5 points higher": 0.0304
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.42000000000000004,
+     "declared successes": 0.5801104972375691,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.0092,
+    "complete | all runs | at most 5 points higher": 0.0092,
+    "complete | all runs | not higher": 0.0092,
+    "complete | all runs | not shown higher": 0.0092,
+    "complete | all runs | shown less than 10 points higher": 0.0092,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0078,
+    "complete | declared successes | at most 5 points higher": 0.0092,
+    "complete | declared successes | not higher": 0.008,
+    "complete | declared successes | not shown higher": 0.0092,
+    "complete | declared successes | shown less than 10 points higher": 0.0092,
+    "complete | declared successes | shown less than 5 points higher": 0.0054,
+    "complete | failed runs | at most 5 points higher": 0.009,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.009,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0026,
+    "v | all runs | at most 5 points higher": 0.982,
+    "v | all runs | not higher": 0.5106,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.9828,
+    "v | all runs | shown less than 5 points higher": 0.5246,
+    "v | both parts": 0.147,
+    "v | declared successes | at most 5 points higher": 0.6774,
+    "v | declared successes | not higher": 0.1488,
+    "v | declared successes | not shown higher": 0.817,
+    "v | declared successes | shown less than 10 points higher": 0.5072,
+    "v | declared successes | shown less than 5 points higher": 0.0634,
+    "v | failed runs | at most 5 points higher": 0.9592,
+    "v | failed runs | not higher": 0.5042,
+    "v | failed runs | not shown higher": 0.9754,
+    "v | failed runs | shown less than 10 points higher": 0.931,
+    "v | failed runs | shown less than 5 points higher": 0.4092
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5963302752293578,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.0092,
+    "complete | all runs | at most 5 points higher": 0.0092,
+    "complete | all runs | not higher": 0.0092,
+    "complete | all runs | not shown higher": 0.0092,
+    "complete | all runs | shown less than 10 points higher": 0.0092,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0086,
+    "complete | declared successes | at most 5 points higher": 0.0092,
+    "complete | declared successes | not higher": 0.0092,
+    "complete | declared successes | not shown higher": 0.0092,
+    "complete | declared successes | shown less than 10 points higher": 0.0092,
+    "complete | declared successes | shown less than 5 points higher": 0.0092,
+    "complete | failed runs | at most 5 points higher": 0.009,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.009,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0026,
+    "v | all runs | at most 5 points higher": 0.982,
+    "v | all runs | not higher": 0.5106,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.9828,
+    "v | all runs | shown less than 5 points higher": 0.5246,
+    "v | both parts": 0.4758,
+    "v | declared successes | at most 5 points higher": 0.9412,
+    "v | declared successes | not higher": 0.49,
+    "v | declared successes | not shown higher": 0.9742,
+    "v | declared successes | shown less than 10 points higher": 0.875,
+    "v | declared successes | shown less than 5 points higher": 0.3356,
+    "v | failed runs | at most 5 points higher": 0.9592,
+    "v | failed runs | not higher": 0.5042,
+    "v | failed runs | not shown higher": 0.9754,
+    "v | failed runs | shown less than 10 points higher": 0.931,
+    "v | failed runs | shown less than 5 points higher": 0.4092
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.0092,
+    "complete | all runs | at most 5 points higher": 0.0092,
+    "complete | all runs | not higher": 0.0092,
+    "complete | all runs | not shown higher": 0.0092,
+    "complete | all runs | shown less than 10 points higher": 0.0092,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0086,
+    "complete | declared successes | at most 5 points higher": 0.0092,
+    "complete | declared successes | not higher": 0.0092,
+    "complete | declared successes | not shown higher": 0.0092,
+    "complete | declared successes | shown less than 10 points higher": 0.0092,
+    "complete | declared successes | shown less than 5 points higher": 0.0092,
+    "complete | failed runs | at most 5 points higher": 0.009,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.009,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0026,
+    "v | all runs | at most 5 points higher": 0.982,
+    "v | all runs | not higher": 0.5106,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.9828,
+    "v | all runs | shown less than 5 points higher": 0.5246,
+    "v | both parts": 0.4758,
+    "v | declared successes | at most 5 points higher": 0.9412,
+    "v | declared successes | not higher": 0.49,
+    "v | declared successes | not shown higher": 0.9742,
+    "v | declared successes | shown less than 10 points higher": 0.875,
+    "v | declared successes | shown less than 5 points higher": 0.3356,
+    "v | failed runs | at most 5 points higher": 0.9592,
+    "v | failed runs | not higher": 0.5042,
+    "v | failed runs | not shown higher": 0.9754,
+    "v | failed runs | shown less than 10 points higher": 0.931,
+    "v | failed runs | shown less than 5 points higher": 0.4092
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.0092,
+    "complete | all runs | at most 5 points higher": 0.0092,
+    "complete | all runs | not higher": 0.0092,
+    "complete | all runs | not shown higher": 0.0092,
+    "complete | all runs | shown less than 10 points higher": 0.0092,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0086,
+    "complete | declared successes | at most 5 points higher": 0.0092,
+    "complete | declared successes | not higher": 0.0092,
+    "complete | declared successes | not shown higher": 0.0092,
+    "complete | declared successes | shown less than 10 points higher": 0.0092,
+    "complete | declared successes | shown less than 5 points higher": 0.0092,
+    "complete | failed runs | at most 5 points higher": 0.009,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.009,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0026,
+    "v | all runs | at most 5 points higher": 0.982,
+    "v | all runs | not higher": 0.5106,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.9828,
+    "v | all runs | shown less than 5 points higher": 0.5246,
+    "v | both parts": 0.4758,
+    "v | declared successes | at most 5 points higher": 0.9412,
+    "v | declared successes | not higher": 0.49,
+    "v | declared successes | not shown higher": 0.9742,
+    "v | declared successes | shown less than 10 points higher": 0.875,
+    "v | declared successes | shown less than 5 points higher": 0.3356,
+    "v | failed runs | at most 5 points higher": 0.9592,
+    "v | failed runs | not higher": 0.5042,
+    "v | failed runs | not shown higher": 0.9754,
+    "v | failed runs | shown less than 10 points higher": 0.931,
+    "v | failed runs | shown less than 5 points higher": 0.4092
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.0114,
+    "complete | all runs | at most 5 points higher": 0.0114,
+    "complete | all runs | not higher": 0.0108,
+    "complete | all runs | not shown higher": 0.0114,
+    "complete | all runs | shown less than 10 points higher": 0.0114,
+    "complete | all runs | shown less than 5 points higher": 0.0102,
+    "complete | both parts": 0.0086,
+    "complete | declared successes | at most 5 points higher": 0.0114,
+    "complete | declared successes | not higher": 0.0114,
+    "complete | declared successes | not shown higher": 0.0114,
+    "complete | declared successes | shown less than 10 points higher": 0.0114,
+    "complete | declared successes | shown less than 5 points higher": 0.0114,
+    "complete | failed runs | at most 5 points higher": 0.0106,
+    "complete | failed runs | not higher": 0.0064,
+    "complete | failed runs | not shown higher": 0.011,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0048,
+    "v | all runs | at most 5 points higher": 0.954,
+    "v | all runs | not higher": 0.5108,
+    "v | all runs | not shown higher": 0.972,
+    "v | all runs | shown less than 10 points higher": 0.9222,
+    "v | all runs | shown less than 5 points higher": 0.4006,
+    "v | both parts": 0.4226,
+    "v | declared successes | at most 5 points higher": 0.9272,
+    "v | declared successes | not higher": 0.5108,
+    "v | declared successes | not shown higher": 0.9696,
+    "v | declared successes | shown less than 10 points higher": 0.8402,
+    "v | declared successes | shown less than 5 points higher": 0.3074,
+    "v | failed runs | at most 5 points higher": 0.8872,
+    "v | failed runs | not higher": 0.4924,
+    "v | failed runs | not shown higher": 0.9702,
+    "v | failed runs | shown less than 10 points higher": 0.7018,
+    "v | failed runs | shown less than 5 points higher": 0.245
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.011,
+    "complete | all runs | at most 5 points higher": 0.0108,
+    "complete | all runs | not higher": 0.0,
+    "complete | all runs | not shown higher": 0.0038,
+    "complete | all runs | shown less than 10 points higher": 0.011,
+    "complete | all runs | shown less than 5 points higher": 0.0064,
+    "complete | both parts": 0.0002,
+    "complete | declared successes | at most 5 points higher": 0.0062,
+    "complete | declared successes | not higher": 0.0002,
+    "complete | declared successes | not shown higher": 0.0076,
+    "complete | declared successes | shown less than 10 points higher": 0.0042,
+    "complete | declared successes | shown less than 5 points higher": 0.0,
+    "complete | failed runs | at most 5 points higher": 0.0048,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0024,
+    "complete | failed runs | shown less than 10 points higher": 0.0082,
+    "complete | failed runs | shown less than 5 points higher": 0.0004,
+    "v | all runs | at most 5 points higher": 0.9612,
+    "v | all runs | not higher": 0.0038,
+    "v | all runs | not shown higher": 0.2156,
+    "v | all runs | shown less than 10 points higher": 0.9996,
+    "v | all runs | shown less than 5 points higher": 0.4418,
+    "v | both parts": 0.0054,
+    "v | declared successes | at most 5 points higher": 0.2082,
+    "v | declared successes | not higher": 0.0054,
+    "v | declared successes | not shown higher": 0.2956,
+    "v | declared successes | shown less than 10 points higher": 0.1598,
+    "v | declared successes | shown less than 5 points higher": 0.0042,
+    "v | failed runs | at most 5 points higher": 0.5152,
+    "v | failed runs | not higher": 0.002,
+    "v | failed runs | not shown higher": 0.2042,
+    "v | failed runs | shown less than 10 points higher": 0.7314,
+    "v | failed runs | shown less than 5 points higher": 0.049
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.06,
+     "declared successes": 0.16483516483516483,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.012,
+    "complete | all runs | at most 5 points higher": 0.012,
+    "complete | all runs | not higher": 0.009,
+    "complete | all runs | not shown higher": 0.0116,
+    "complete | all runs | shown less than 10 points higher": 0.012,
+    "complete | all runs | shown less than 5 points higher": 0.012,
+    "complete | both parts": 0.01,
+    "complete | declared successes | at most 5 points higher": 0.012,
+    "complete | declared successes | not higher": 0.01,
+    "complete | declared successes | not shown higher": 0.012,
+    "complete | declared successes | shown less than 10 points higher": 0.012,
+    "complete | declared successes | shown less than 5 points higher": 0.0098,
+    "complete | failed runs | at most 5 points higher": 0.012,
+    "complete | failed runs | not higher": 0.007,
+    "complete | failed runs | not shown higher": 0.0116,
+    "complete | failed runs | shown less than 10 points higher": 0.012,
+    "complete | failed runs | shown less than 5 points higher": 0.0112,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.5428,
+    "v | all runs | not shown higher": 0.9726,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.999,
+    "v | both parts": 0.5038,
+    "v | declared successes | at most 5 points higher": 0.9696,
+    "v | declared successes | not higher": 0.5038,
+    "v | declared successes | not shown higher": 0.9742,
+    "v | declared successes | shown less than 10 points higher": 0.9576,
+    "v | declared successes | shown less than 5 points higher": 0.5332,
+    "v | failed runs | at most 5 points higher": 0.9994,
+    "v | failed runs | not higher": 0.5002,
+    "v | failed runs | not shown higher": 0.9738,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9136
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 0 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.0092,
+    "complete | all runs | at most 5 points higher": 0.0092,
+    "complete | all runs | not higher": 0.0092,
+    "complete | all runs | not shown higher": 0.0092,
+    "complete | all runs | shown less than 10 points higher": 0.0092,
+    "complete | all runs | shown less than 5 points higher": 0.0092,
+    "complete | both parts": 0.0086,
+    "complete | declared successes | at most 5 points higher": 0.0092,
+    "complete | declared successes | not higher": 0.0092,
+    "complete | declared successes | not shown higher": 0.0092,
+    "complete | declared successes | shown less than 10 points higher": 0.0092,
+    "complete | declared successes | shown less than 5 points higher": 0.0092,
+    "complete | failed runs | at most 5 points higher": 0.009,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.009,
+    "complete | failed runs | shown less than 10 points higher": 0.0086,
+    "complete | failed runs | shown less than 5 points higher": 0.0026,
+    "v | all runs | at most 5 points higher": 0.982,
+    "v | all runs | not higher": 0.5106,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.9828,
+    "v | all runs | shown less than 5 points higher": 0.5246,
+    "v | both parts": 0.4758,
+    "v | declared successes | at most 5 points higher": 0.9412,
+    "v | declared successes | not higher": 0.49,
+    "v | declared successes | not shown higher": 0.9742,
+    "v | declared successes | shown less than 10 points higher": 0.875,
+    "v | declared successes | shown less than 5 points higher": 0.3356,
+    "v | failed runs | at most 5 points higher": 0.9592,
+    "v | failed runs | not higher": 0.5042,
+    "v | failed runs | not shown higher": 0.9754,
+    "v | failed runs | shown less than 10 points higher": 0.931,
+    "v | failed runs | shown less than 5 points higher": 0.4092
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.7928,
+    "complete | all runs | at most 5 points higher": 0.7928,
+    "complete | all runs | not higher": 0.7928,
+    "complete | all runs | not shown higher": 0.7928,
+    "complete | all runs | shown less than 10 points higher": 0.7928,
+    "complete | all runs | shown less than 5 points higher": 0.7928,
+    "complete | both parts": 0.7928,
+    "complete | declared successes | at most 5 points higher": 0.7928,
+    "complete | declared successes | not higher": 0.7928,
+    "complete | declared successes | not shown higher": 0.7928,
+    "complete | declared successes | shown less than 10 points higher": 0.7928,
+    "complete | declared successes | shown less than 5 points higher": 0.7928,
+    "complete | failed runs | at most 5 points higher": 0.7928,
+    "complete | failed runs | not higher": 0.7916,
+    "complete | failed runs | not shown higher": 0.7928,
+    "complete | failed runs | shown less than 10 points higher": 0.7928,
+    "complete | failed runs | shown less than 5 points higher": 0.7896,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 1.0,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 1.0,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 1.0,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.9982,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9954
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.275,
+     "declared successes": 0.4198473282442748,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.7832,
+    "complete | all runs | at most 5 points higher": 0.7814,
+    "complete | all runs | not higher": 0.609,
+    "complete | all runs | not shown higher": 0.7816,
+    "complete | all runs | shown less than 10 points higher": 0.7812,
+    "complete | all runs | shown less than 5 points higher": 0.5872,
+    "complete | both parts": 0.023,
+    "complete | declared successes | at most 5 points higher": 0.7832,
+    "complete | declared successes | not higher": 0.7778,
+    "complete | declared successes | not shown higher": 0.7832,
+    "complete | declared successes | shown less than 10 points higher": 0.7832,
+    "complete | declared successes | shown less than 5 points higher": 0.7654,
+    "complete | failed runs | at most 5 points higher": 0.0434,
+    "complete | failed runs | not higher": 0.0006,
+    "complete | failed runs | not shown higher": 0.079,
+    "complete | failed runs | shown less than 10 points higher": 0.023,
+    "complete | failed runs | shown less than 5 points higher": 0.0004,
+    "v | all runs | at most 5 points higher": 0.9926,
+    "v | all runs | not higher": 0.7278,
+    "v | all runs | not shown higher": 0.9934,
+    "v | all runs | shown less than 10 points higher": 0.9906,
+    "v | all runs | shown less than 5 points higher": 0.6994,
+    "v | both parts": 0.029,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9754,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 0.9988,
+    "v | declared successes | shown less than 5 points higher": 0.945,
+    "v | failed runs | at most 5 points higher": 0.0554,
+    "v | failed runs | not higher": 0.0008,
+    "v | failed runs | not shown higher": 0.103,
+    "v | failed runs | shown less than 10 points higher": 0.029,
+    "v | failed runs | shown less than 5 points higher": 0.0004
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.375,
+     "declared successes": 0.4966887417218543,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.7816,
+    "complete | all runs | at most 5 points higher": 0.7816,
+    "complete | all runs | not higher": 0.7584,
+    "complete | all runs | not shown higher": 0.7816,
+    "complete | all runs | shown less than 10 points higher": 0.7816,
+    "complete | all runs | shown less than 5 points higher": 0.7588,
+    "complete | both parts": 0.2762,
+    "complete | declared successes | at most 5 points higher": 0.7816,
+    "complete | declared successes | not higher": 0.781,
+    "complete | declared successes | not shown higher": 0.7816,
+    "complete | declared successes | shown less than 10 points higher": 0.7816,
+    "complete | declared successes | shown less than 5 points higher": 0.7772,
+    "complete | failed runs | at most 5 points higher": 0.389,
+    "complete | failed runs | not higher": 0.0402,
+    "complete | failed runs | not shown higher": 0.4918,
+    "complete | failed runs | shown less than 10 points higher": 0.2762,
+    "complete | failed runs | shown less than 5 points higher": 0.0192,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9508,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 0.9998,
+    "v | all runs | shown less than 5 points higher": 0.9516,
+    "v | both parts": 0.36,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9942,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 0.9998,
+    "v | declared successes | shown less than 5 points higher": 0.9836,
+    "v | failed runs | at most 5 points higher": 0.5036,
+    "v | failed runs | not higher": 0.0548,
+    "v | failed runs | not shown higher": 0.6352,
+    "v | failed runs | shown less than 10 points higher": 0.3606,
+    "v | failed runs | shown less than 5 points higher": 0.027
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.35000000000000003,
+     "declared successes": 0.47945205479452063,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.7894,
+    "complete | all runs | at most 5 points higher": 0.7894,
+    "complete | all runs | not higher": 0.7892,
+    "complete | all runs | not shown higher": 0.7894,
+    "complete | all runs | shown less than 10 points higher": 0.7894,
+    "complete | all runs | shown less than 5 points higher": 0.7888,
+    "complete | both parts": 0.6878,
+    "complete | declared successes | at most 5 points higher": 0.7892,
+    "complete | declared successes | not higher": 0.7808,
+    "complete | declared successes | not shown higher": 0.7892,
+    "complete | declared successes | shown less than 10 points higher": 0.7892,
+    "complete | declared successes | shown less than 5 points higher": 0.7604,
+    "complete | failed runs | at most 5 points higher": 0.7434,
+    "complete | failed runs | not higher": 0.395,
+    "complete | failed runs | not shown higher": 0.7678,
+    "complete | failed runs | shown less than 10 points higher": 0.6922,
+    "complete | failed runs | shown less than 5 points higher": 0.2792,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9968,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9968,
+    "v | both parts": 0.8628,
+    "v | declared successes | at most 5 points higher": 0.9992,
+    "v | declared successes | not higher": 0.975,
+    "v | declared successes | not shown higher": 0.9998,
+    "v | declared successes | shown less than 10 points higher": 0.9982,
+    "v | declared successes | shown less than 5 points higher": 0.9292,
+    "v | failed runs | at most 5 points higher": 0.9418,
+    "v | failed runs | not higher": 0.5002,
+    "v | failed runs | not shown higher": 0.973,
+    "v | failed runs | shown less than 10 points higher": 0.879,
+    "v | failed runs | shown less than 5 points higher": 0.3576
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.4961832061068702,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.7894,
+    "complete | all runs | at most 5 points higher": 0.7894,
+    "complete | all runs | not higher": 0.7892,
+    "complete | all runs | not shown higher": 0.7894,
+    "complete | all runs | shown less than 10 points higher": 0.7894,
+    "complete | all runs | shown less than 5 points higher": 0.7888,
+    "complete | both parts": 0.6922,
+    "complete | declared successes | at most 5 points higher": 0.7894,
+    "complete | declared successes | not higher": 0.7892,
+    "complete | declared successes | not shown higher": 0.7894,
+    "complete | declared successes | shown less than 10 points higher": 0.7894,
+    "complete | declared successes | shown less than 5 points higher": 0.789,
+    "complete | failed runs | at most 5 points higher": 0.7434,
+    "complete | failed runs | not higher": 0.395,
+    "complete | failed runs | not shown higher": 0.7678,
+    "complete | failed runs | shown less than 10 points higher": 0.6922,
+    "complete | failed runs | shown less than 5 points higher": 0.2792,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9968,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9968,
+    "v | both parts": 0.8784,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9988,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9962,
+    "v | failed runs | at most 5 points higher": 0.9418,
+    "v | failed runs | not higher": 0.5002,
+    "v | failed runs | not shown higher": 0.973,
+    "v | failed runs | shown less than 10 points higher": 0.879,
+    "v | failed runs | shown less than 5 points higher": 0.3576
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.46099290780141844,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.7936,
+    "complete | all runs | at most 5 points higher": 0.7832,
+    "complete | all runs | not higher": 0.4434,
+    "complete | all runs | not shown higher": 0.7846,
+    "complete | all runs | shown less than 10 points higher": 0.7764,
+    "complete | all runs | shown less than 5 points higher": 0.4002,
+    "complete | both parts": 0.0006,
+    "complete | declared successes | at most 5 points higher": 0.7936,
+    "complete | declared successes | not higher": 0.7798,
+    "complete | declared successes | not shown higher": 0.7936,
+    "complete | declared successes | shown less than 10 points higher": 0.7934,
+    "complete | declared successes | shown less than 5 points higher": 0.7474,
+    "complete | failed runs | at most 5 points higher": 0.0034,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0118,
+    "complete | failed runs | shown less than 10 points higher": 0.0006,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.9732,
+    "v | all runs | not higher": 0.5108,
+    "v | all runs | not shown higher": 0.9754,
+    "v | all runs | shown less than 10 points higher": 0.961,
+    "v | all runs | shown less than 5 points higher": 0.4602,
+    "v | both parts": 0.0012,
+    "v | declared successes | at most 5 points higher": 0.999,
+    "v | declared successes | not higher": 0.9602,
+    "v | declared successes | not shown higher": 0.9998,
+    "v | declared successes | shown less than 10 points higher": 0.9972,
+    "v | declared successes | shown less than 5 points higher": 0.9046,
+    "v | failed runs | at most 5 points higher": 0.004,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0142,
+    "v | failed runs | shown less than 10 points higher": 0.0012,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5064935064935064,
+     "failed runs": 0.78
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.7814,
+    "complete | all runs | at most 5 points higher": 0.07,
+    "complete | all runs | not higher": 0.0016,
+    "complete | all runs | not shown higher": 0.1336,
+    "complete | all runs | shown less than 10 points higher": 0.0274,
+    "complete | all runs | shown less than 5 points higher": 0.0008,
+    "complete | both parts": 0.0,
+    "complete | declared successes | at most 5 points higher": 0.751,
+    "complete | declared successes | not higher": 0.4292,
+    "complete | declared successes | not shown higher": 0.7748,
+    "complete | declared successes | shown less than 10 points higher": 0.6962,
+    "complete | declared successes | shown less than 5 points higher": 0.2828,
+    "complete | failed runs | at most 5 points higher": 0.0,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0,
+    "complete | failed runs | shown less than 10 points higher": 0.0,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.08,
+    "v | all runs | not higher": 0.0018,
+    "v | all runs | not shown higher": 0.1528,
+    "v | all runs | shown less than 10 points higher": 0.0314,
+    "v | all runs | shown less than 5 points higher": 0.001,
+    "v | both parts": 0.0,
+    "v | declared successes | at most 5 points higher": 0.9328,
+    "v | declared successes | not higher": 0.4984,
+    "v | declared successes | not shown higher": 0.9736,
+    "v | declared successes | shown less than 10 points higher": 0.846,
+    "v | declared successes | shown less than 5 points higher": 0.3244,
+    "v | failed runs | at most 5 points higher": 0.0,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0,
+    "v | failed runs | shown less than 10 points higher": 0.0,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.4875,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.975
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.781,
+    "complete | all runs | at most 5 points higher": 0.781,
+    "complete | all runs | not higher": 0.7766,
+    "complete | all runs | not shown higher": 0.781,
+    "complete | all runs | shown less than 10 points higher": 0.781,
+    "complete | all runs | shown less than 5 points higher": 0.7728,
+    "complete | both parts": 0.5296,
+    "complete | declared successes | at most 5 points higher": 0.781,
+    "complete | declared successes | not higher": 0.7808,
+    "complete | declared successes | not shown higher": 0.781,
+    "complete | declared successes | shown less than 10 points higher": 0.781,
+    "complete | declared successes | shown less than 5 points higher": 0.7802,
+    "complete | failed runs | at most 5 points higher": 0.6964,
+    "complete | failed runs | not higher": 0.3974,
+    "complete | failed runs | not shown higher": 0.7634,
+    "complete | failed runs | shown less than 10 points higher": 0.5296,
+    "complete | failed runs | shown less than 5 points higher": 0.1796,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9874,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9766,
+    "v | both parts": 0.6752,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9978,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9924,
+    "v | failed runs | at most 5 points higher": 0.8882,
+    "v | failed runs | not higher": 0.505,
+    "v | failed runs | not shown higher": 0.9748,
+    "v | failed runs | shown less than 10 points higher": 0.6756,
+    "v | failed runs | shown less than 5 points higher": 0.2256
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.46099290780141844,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.7892,
+    "complete | all runs | at most 5 points higher": 0.7864,
+    "complete | all runs | not higher": 0.0314,
+    "complete | all runs | not shown higher": 0.4302,
+    "complete | all runs | shown less than 10 points higher": 0.7892,
+    "complete | all runs | shown less than 5 points higher": 0.6016,
+    "complete | both parts": 0.1392,
+    "complete | declared successes | at most 5 points higher": 0.6516,
+    "complete | declared successes | not higher": 0.1434,
+    "complete | declared successes | not shown higher": 0.6616,
+    "complete | declared successes | shown less than 10 points higher": 0.6254,
+    "complete | declared successes | shown less than 5 points higher": 0.1396,
+    "complete | failed runs | at most 5 points higher": 0.4066,
+    "complete | failed runs | not higher": 0.0044,
+    "complete | failed runs | not shown higher": 0.2286,
+    "complete | failed runs | shown less than 10 points higher": 0.5242,
+    "complete | failed runs | shown less than 5 points higher": 0.0398,
+    "v | all runs | at most 5 points higher": 0.9966,
+    "v | all runs | not higher": 0.0384,
+    "v | all runs | not shown higher": 0.536,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.7524,
+    "v | both parts": 0.165,
+    "v | declared successes | at most 5 points higher": 0.8046,
+    "v | declared successes | not higher": 0.1696,
+    "v | declared successes | not shown higher": 0.8202,
+    "v | declared successes | shown less than 10 points higher": 0.7742,
+    "v | declared successes | shown less than 5 points higher": 0.1656,
+    "v | failed runs | at most 5 points higher": 0.5166,
+    "v | failed runs | not higher": 0.0054,
+    "v | failed runs | not shown higher": 0.2874,
+    "v | failed runs | shown less than 10 points higher": 0.6632,
+    "v | failed runs | shown less than 5 points higher": 0.0504
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.05,
+     "declared successes": 0.11627906976744186,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.7878,
+    "complete | all runs | at most 5 points higher": 0.7878,
+    "complete | all runs | not higher": 0.6104,
+    "complete | all runs | not shown higher": 0.7822,
+    "complete | all runs | shown less than 10 points higher": 0.7878,
+    "complete | all runs | shown less than 5 points higher": 0.7878,
+    "complete | both parts": 0.708,
+    "complete | declared successes | at most 5 points higher": 0.7874,
+    "complete | declared successes | not higher": 0.708,
+    "complete | declared successes | not shown higher": 0.7868,
+    "complete | declared successes | shown less than 10 points higher": 0.7874,
+    "complete | declared successes | shown less than 5 points higher": 0.7396,
+    "complete | failed runs | at most 5 points higher": 0.7866,
+    "complete | failed runs | not higher": 0.4108,
+    "complete | failed runs | not shown higher": 0.7708,
+    "complete | failed runs | shown less than 10 points higher": 0.7876,
+    "complete | failed runs | shown less than 5 points higher": 0.6978,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.7644,
+    "v | all runs | not shown higher": 0.9938,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.8862,
+    "v | declared successes | at most 5 points higher": 0.9994,
+    "v | declared successes | not higher": 0.8862,
+    "v | declared successes | not shown higher": 0.9988,
+    "v | declared successes | shown less than 10 points higher": 0.9994,
+    "v | declared successes | shown less than 5 points higher": 0.9294,
+    "v | failed runs | at most 5 points higher": 0.9984,
+    "v | failed runs | not higher": 0.5166,
+    "v | failed runs | not shown higher": 0.979,
+    "v | failed runs | shown less than 10 points higher": 0.9998,
+    "v | failed runs | shown less than 5 points higher": 0.8848
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.025,
+     "declared successes": 0.06172839506172839,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 10 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.7888,
+    "complete | all runs | at most 5 points higher": 0.7888,
+    "complete | all runs | not higher": 0.7804,
+    "complete | all runs | not shown higher": 0.7888,
+    "complete | all runs | shown less than 10 points higher": 0.7888,
+    "complete | all runs | shown less than 5 points higher": 0.7788,
+    "complete | both parts": 0.4346,
+    "complete | declared successes | at most 5 points higher": 0.7888,
+    "complete | declared successes | not higher": 0.7884,
+    "complete | declared successes | not shown higher": 0.7888,
+    "complete | declared successes | shown less than 10 points higher": 0.7888,
+    "complete | declared successes | shown less than 5 points higher": 0.786,
+    "complete | failed runs | at most 5 points higher": 0.5374,
+    "complete | failed runs | not higher": 0.1022,
+    "complete | failed runs | not shown higher": 0.6278,
+    "complete | failed runs | shown less than 10 points higher": 0.4346,
+    "complete | failed runs | shown less than 5 points higher": 0.0562,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9756,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9722,
+    "v | both parts": 0.5426,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9966,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.987,
+    "v | failed runs | at most 5 points higher": 0.676,
+    "v | failed runs | not higher": 0.1288,
+    "v | failed runs | not shown higher": 0.7924,
+    "v | failed runs | shown less than 10 points higher": 0.5434,
+    "v | failed runs | shown less than 5 points higher": 0.071
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.343,
+     "declared successes": 0.47441217150760717,
+     "failed runs": 0.686
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.2878,
+    "complete | all runs | at most 5 points higher": 0.2878,
+    "complete | all runs | not higher": 0.2878,
+    "complete | all runs | not shown higher": 0.2878,
+    "complete | all runs | shown less than 10 points higher": 0.2878,
+    "complete | all runs | shown less than 5 points higher": 0.2878,
+    "complete | both parts": 0.2878,
+    "complete | declared successes | at most 5 points higher": 0.2878,
+    "complete | declared successes | not higher": 0.2878,
+    "complete | declared successes | not shown higher": 0.2878,
+    "complete | declared successes | shown less than 10 points higher": 0.2878,
+    "complete | declared successes | shown less than 5 points higher": 0.2878,
+    "complete | failed runs | at most 5 points higher": 0.2878,
+    "complete | failed runs | not higher": 0.2874,
+    "complete | failed runs | not shown higher": 0.2878,
+    "complete | failed runs | shown less than 10 points higher": 0.2878,
+    "complete | failed runs | shown less than 5 points higher": 0.287,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.997,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.997,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9898,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.9994,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9984
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3025,
+     "declared successes": 0.46935608999224204,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.2802,
+    "complete | all runs | at most 5 points higher": 0.2768,
+    "complete | all runs | not higher": 0.1218,
+    "complete | all runs | not shown higher": 0.2772,
+    "complete | all runs | shown less than 10 points higher": 0.2744,
+    "complete | all runs | shown less than 5 points higher": 0.1128,
+    "complete | both parts": 0.0098,
+    "complete | declared successes | at most 5 points higher": 0.2802,
+    "complete | declared successes | not higher": 0.2704,
+    "complete | declared successes | not shown higher": 0.2802,
+    "complete | declared successes | shown less than 10 points higher": 0.2802,
+    "complete | declared successes | shown less than 5 points higher": 0.2474,
+    "complete | failed runs | at most 5 points higher": 0.0182,
+    "complete | failed runs | not higher": 0.0002,
+    "complete | failed runs | not shown higher": 0.0264,
+    "complete | failed runs | shown less than 10 points higher": 0.0098,
+    "complete | failed runs | shown less than 5 points higher": 0.0002,
+    "v | all runs | at most 5 points higher": 0.8634,
+    "v | all runs | not higher": 0.2088,
+    "v | all runs | not shown higher": 0.8632,
+    "v | all runs | shown less than 10 points higher": 0.846,
+    "v | all runs | shown less than 5 points higher": 0.1904,
+    "v | both parts": 0.0278,
+    "v | declared successes | at most 5 points higher": 0.978,
+    "v | declared successes | not higher": 0.687,
+    "v | declared successes | not shown higher": 0.9932,
+    "v | declared successes | shown less than 10 points higher": 0.944,
+    "v | declared successes | shown less than 5 points higher": 0.5296,
+    "v | failed runs | at most 5 points higher": 0.0544,
+    "v | failed runs | not higher": 0.0004,
+    "v | failed runs | not shown higher": 0.088,
+    "v | failed runs | shown less than 10 points higher": 0.0314,
+    "v | failed runs | shown less than 5 points higher": 0.0004
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.4125,
+     "declared successes": 0.5467196819085487,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.2912,
+    "complete | all runs | at most 5 points higher": 0.2908,
+    "complete | all runs | not higher": 0.2508,
+    "complete | all runs | not shown higher": 0.2908,
+    "complete | all runs | shown less than 10 points higher": 0.291,
+    "complete | all runs | shown less than 5 points higher": 0.2504,
+    "complete | both parts": 0.1182,
+    "complete | declared successes | at most 5 points higher": 0.2912,
+    "complete | declared successes | not higher": 0.2902,
+    "complete | declared successes | not shown higher": 0.2912,
+    "complete | declared successes | shown less than 10 points higher": 0.2912,
+    "complete | declared successes | shown less than 5 points higher": 0.2824,
+    "complete | failed runs | at most 5 points higher": 0.1486,
+    "complete | failed runs | not higher": 0.0158,
+    "complete | failed runs | not shown higher": 0.1802,
+    "complete | failed runs | shown less than 10 points higher": 0.1182,
+    "complete | failed runs | shown less than 5 points higher": 0.0082,
+    "v | all runs | at most 5 points higher": 0.9862,
+    "v | all runs | not higher": 0.5924,
+    "v | all runs | not shown higher": 0.984,
+    "v | all runs | shown less than 10 points higher": 0.9864,
+    "v | all runs | shown less than 5 points higher": 0.5916,
+    "v | both parts": 0.3566,
+    "v | declared successes | at most 5 points higher": 0.9944,
+    "v | declared successes | not higher": 0.8474,
+    "v | declared successes | not shown higher": 0.9982,
+    "v | declared successes | shown less than 10 points higher": 0.982,
+    "v | declared successes | shown less than 5 points higher": 0.7242,
+    "v | failed runs | at most 5 points higher": 0.4954,
+    "v | failed runs | not higher": 0.0512,
+    "v | failed runs | not shown higher": 0.6112,
+    "v | failed runs | shown less than 10 points higher": 0.3914,
+    "v | failed runs | shown less than 5 points higher": 0.0286
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.38500000000000006,
+     "declared successes": 0.5295735900962862,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.2802,
+    "complete | all runs | at most 5 points higher": 0.2802,
+    "complete | all runs | not higher": 0.2772,
+    "complete | all runs | not shown higher": 0.2802,
+    "complete | all runs | shown less than 10 points higher": 0.2802,
+    "complete | all runs | shown less than 5 points higher": 0.2774,
+    "complete | both parts": 0.2446,
+    "complete | declared successes | at most 5 points higher": 0.2802,
+    "complete | declared successes | not higher": 0.2678,
+    "complete | declared successes | not shown higher": 0.2802,
+    "complete | declared successes | shown less than 10 points higher": 0.2802,
+    "complete | declared successes | shown less than 5 points higher": 0.2384,
+    "complete | failed runs | at most 5 points higher": 0.2648,
+    "complete | failed runs | not higher": 0.1406,
+    "complete | failed runs | not shown higher": 0.271,
+    "complete | failed runs | shown less than 10 points higher": 0.2528,
+    "complete | failed runs | shown less than 5 points higher": 0.103,
+    "v | all runs | at most 5 points higher": 0.9992,
+    "v | all runs | not higher": 0.9022,
+    "v | all runs | not shown higher": 0.999,
+    "v | all runs | shown less than 10 points higher": 0.9996,
+    "v | all runs | shown less than 5 points higher": 0.9054,
+    "v | both parts": 0.6252,
+    "v | declared successes | at most 5 points higher": 0.9708,
+    "v | declared successes | not higher": 0.6702,
+    "v | declared successes | not shown higher": 0.99,
+    "v | declared successes | shown less than 10 points higher": 0.9312,
+    "v | declared successes | shown less than 5 points higher": 0.499,
+    "v | failed runs | at most 5 points higher": 0.9466,
+    "v | failed runs | not higher": 0.4928,
+    "v | failed runs | not shown higher": 0.9694,
+    "v | failed runs | shown less than 10 points higher": 0.8968,
+    "v | failed runs | shown less than 5 points higher": 0.372
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5462184873949579,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.2802,
+    "complete | all runs | at most 5 points higher": 0.2802,
+    "complete | all runs | not higher": 0.2772,
+    "complete | all runs | not shown higher": 0.2802,
+    "complete | all runs | shown less than 10 points higher": 0.2802,
+    "complete | all runs | shown less than 5 points higher": 0.2774,
+    "complete | both parts": 0.2528,
+    "complete | declared successes | at most 5 points higher": 0.2802,
+    "complete | declared successes | not higher": 0.2802,
+    "complete | declared successes | not shown higher": 0.2802,
+    "complete | declared successes | shown less than 10 points higher": 0.2802,
+    "complete | declared successes | shown less than 5 points higher": 0.28,
+    "complete | failed runs | at most 5 points higher": 0.2648,
+    "complete | failed runs | not higher": 0.1406,
+    "complete | failed runs | not shown higher": 0.271,
+    "complete | failed runs | shown less than 10 points higher": 0.2528,
+    "complete | failed runs | shown less than 5 points higher": 0.103,
+    "v | all runs | at most 5 points higher": 0.9992,
+    "v | all runs | not higher": 0.9022,
+    "v | all runs | not shown higher": 0.999,
+    "v | all runs | shown less than 10 points higher": 0.9996,
+    "v | all runs | shown less than 5 points higher": 0.9054,
+    "v | both parts": 0.8498,
+    "v | declared successes | at most 5 points higher": 0.9984,
+    "v | declared successes | not higher": 0.9334,
+    "v | declared successes | not shown higher": 0.9996,
+    "v | declared successes | shown less than 10 points higher": 0.993,
+    "v | declared successes | shown less than 5 points higher": 0.8686,
+    "v | failed runs | at most 5 points higher": 0.9466,
+    "v | failed runs | not higher": 0.4928,
+    "v | failed runs | not shown higher": 0.9694,
+    "v | failed runs | shown less than 10 points higher": 0.8968,
+    "v | failed runs | shown less than 5 points higher": 0.372
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5110793423874196,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.2886,
+    "complete | all runs | at most 5 points higher": 0.2886,
+    "complete | all runs | not higher": 0.239,
+    "complete | all runs | not shown higher": 0.2884,
+    "complete | all runs | shown less than 10 points higher": 0.2884,
+    "complete | all runs | shown less than 5 points higher": 0.2354,
+    "complete | both parts": 0.0846,
+    "complete | declared successes | at most 5 points higher": 0.2886,
+    "complete | declared successes | not higher": 0.2868,
+    "complete | declared successes | not shown higher": 0.2886,
+    "complete | declared successes | shown less than 10 points higher": 0.2886,
+    "complete | declared successes | shown less than 5 points higher": 0.2794,
+    "complete | failed runs | at most 5 points higher": 0.112,
+    "complete | failed runs | not higher": 0.007,
+    "complete | failed runs | not shown higher": 0.1452,
+    "complete | failed runs | shown less than 10 points higher": 0.0846,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9788,
+    "v | all runs | not higher": 0.523,
+    "v | all runs | not shown higher": 0.9758,
+    "v | all runs | shown less than 10 points higher": 0.9784,
+    "v | all runs | shown less than 5 points higher": 0.5168,
+    "v | both parts": 0.2594,
+    "v | declared successes | at most 5 points higher": 0.9932,
+    "v | declared successes | not higher": 0.8162,
+    "v | declared successes | not shown higher": 0.9974,
+    "v | declared successes | shown less than 10 points higher": 0.977,
+    "v | declared successes | shown less than 5 points higher": 0.6884,
+    "v | failed runs | at most 5 points higher": 0.3868,
+    "v | failed runs | not higher": 0.0246,
+    "v | failed runs | not shown higher": 0.4982,
+    "v | failed runs | shown less than 10 points higher": 0.2888,
+    "v | failed runs | shown less than 5 points higher": 0.013
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39000000000000007,
+     "declared successes": 0.5327868852459017,
+     "failed runs": 0.7090909090909092
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.2878,
+    "complete | all runs | at most 5 points higher": 0.2352,
+    "complete | all runs | not higher": 0.0246,
+    "complete | all runs | not shown higher": 0.2424,
+    "complete | all runs | shown less than 10 points higher": 0.2192,
+    "complete | all runs | shown less than 5 points higher": 0.0172,
+    "complete | both parts": 0.0002,
+    "complete | declared successes | at most 5 points higher": 0.2874,
+    "complete | declared successes | not higher": 0.2454,
+    "complete | declared successes | not shown higher": 0.2878,
+    "complete | declared successes | shown less than 10 points higher": 0.2864,
+    "complete | declared successes | shown less than 5 points higher": 0.1938,
+    "complete | failed runs | at most 5 points higher": 0.0002,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0004,
+    "complete | failed runs | shown less than 10 points higher": 0.0002,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.536,
+    "v | all runs | not higher": 0.0364,
+    "v | all runs | not shown higher": 0.5656,
+    "v | all runs | shown less than 10 points higher": 0.4788,
+    "v | all runs | shown less than 5 points higher": 0.027,
+    "v | both parts": 0.0004,
+    "v | declared successes | at most 5 points higher": 0.9398,
+    "v | declared successes | not higher": 0.4972,
+    "v | declared successes | not shown higher": 0.9746,
+    "v | declared successes | shown less than 10 points higher": 0.8724,
+    "v | declared successes | shown less than 5 points higher": 0.3454,
+    "v | failed runs | at most 5 points higher": 0.0012,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0018,
+    "v | failed runs | shown less than 10 points higher": 0.0004,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.43875000000000014,
+     "declared successes": 0.5619596541786744,
+     "failed runs": 0.797727272727273
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.2768,
+    "complete | all runs | at most 5 points higher": 0.2768,
+    "complete | all runs | not higher": 0.2706,
+    "complete | all runs | not shown higher": 0.2768,
+    "complete | all runs | shown less than 10 points higher": 0.2768,
+    "complete | all runs | shown less than 5 points higher": 0.2632,
+    "complete | both parts": 0.1888,
+    "complete | declared successes | at most 5 points higher": 0.2768,
+    "complete | declared successes | not higher": 0.2764,
+    "complete | declared successes | not shown higher": 0.2768,
+    "complete | declared successes | shown less than 10 points higher": 0.2768,
+    "complete | declared successes | shown less than 5 points higher": 0.2746,
+    "complete | failed runs | at most 5 points higher": 0.2468,
+    "complete | failed runs | not higher": 0.1346,
+    "complete | failed runs | not shown higher": 0.2678,
+    "complete | failed runs | shown less than 10 points higher": 0.1888,
+    "complete | failed runs | shown less than 5 points higher": 0.0608,
+    "v | all runs | at most 5 points higher": 0.998,
+    "v | all runs | not higher": 0.8792,
+    "v | all runs | not shown higher": 0.9988,
+    "v | all runs | shown less than 10 points higher": 0.9964,
+    "v | all runs | shown less than 5 points higher": 0.8152,
+    "v | both parts": 0.6766,
+    "v | declared successes | at most 5 points higher": 0.997,
+    "v | declared successes | not higher": 0.9312,
+    "v | declared successes | not shown higher": 0.9992,
+    "v | declared successes | shown less than 10 points higher": 0.9924,
+    "v | declared successes | shown less than 5 points higher": 0.8462,
+    "v | failed runs | at most 5 points higher": 0.8924,
+    "v | failed runs | not higher": 0.5102,
+    "v | failed runs | not shown higher": 0.9724,
+    "v | failed runs | shown less than 10 points higher": 0.7014,
+    "v | failed runs | shown less than 5 points higher": 0.2374
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5110793423874196,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.2742,
+    "complete | all runs | at most 5 points higher": 0.2724,
+    "complete | all runs | not higher": 0.0064,
+    "complete | all runs | not shown higher": 0.1154,
+    "complete | all runs | shown less than 10 points higher": 0.2742,
+    "complete | all runs | shown less than 5 points higher": 0.1796,
+    "complete | both parts": 0.0202,
+    "complete | declared successes | at most 5 points higher": 0.1812,
+    "complete | declared successes | not higher": 0.0202,
+    "complete | declared successes | not shown higher": 0.1958,
+    "complete | declared successes | shown less than 10 points higher": 0.1602,
+    "complete | declared successes | shown less than 5 points higher": 0.0176,
+    "complete | failed runs | at most 5 points higher": 0.1386,
+    "complete | failed runs | not higher": 0.0016,
+    "complete | failed runs | not shown higher": 0.0658,
+    "complete | failed runs | shown less than 10 points higher": 0.1838,
+    "complete | failed runs | shown less than 5 points higher": 0.0124,
+    "v | all runs | at most 5 points higher": 0.9874,
+    "v | all runs | not higher": 0.0146,
+    "v | all runs | not shown higher": 0.3638,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.5966,
+    "v | both parts": 0.0412,
+    "v | declared successes | at most 5 points higher": 0.5184,
+    "v | declared successes | not higher": 0.0412,
+    "v | declared successes | not shown higher": 0.582,
+    "v | declared successes | shown less than 10 points higher": 0.4502,
+    "v | declared successes | shown less than 5 points higher": 0.0374,
+    "v | failed runs | at most 5 points higher": 0.5132,
+    "v | failed runs | not higher": 0.0038,
+    "v | failed runs | not shown higher": 0.2424,
+    "v | failed runs | shown less than 10 points higher": 0.6898,
+    "v | failed runs | shown less than 5 points higher": 0.0496
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.055,
+     "declared successes": 0.1385390428211587,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.2798,
+    "complete | all runs | at most 5 points higher": 0.2798,
+    "complete | all runs | not higher": 0.2,
+    "complete | all runs | not shown higher": 0.279,
+    "complete | all runs | shown less than 10 points higher": 0.2798,
+    "complete | all runs | shown less than 5 points higher": 0.2798,
+    "complete | both parts": 0.2346,
+    "complete | declared successes | at most 5 points higher": 0.2798,
+    "complete | declared successes | not higher": 0.2346,
+    "complete | declared successes | not shown higher": 0.2796,
+    "complete | declared successes | shown less than 10 points higher": 0.2796,
+    "complete | declared successes | shown less than 5 points higher": 0.2438,
+    "complete | failed runs | at most 5 points higher": 0.2798,
+    "complete | failed runs | not higher": 0.141,
+    "complete | failed runs | not shown higher": 0.2746,
+    "complete | failed runs | shown less than 10 points higher": 0.2798,
+    "complete | failed runs | shown less than 5 points higher": 0.2486,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.6682,
+    "v | all runs | not shown higher": 0.9876,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9994,
+    "v | both parts": 0.7386,
+    "v | declared successes | at most 5 points higher": 0.9962,
+    "v | declared successes | not higher": 0.7386,
+    "v | declared successes | not shown higher": 0.994,
+    "v | declared successes | shown less than 10 points higher": 0.9944,
+    "v | declared successes | shown less than 5 points higher": 0.7854,
+    "v | failed runs | at most 5 points higher": 0.9994,
+    "v | failed runs | not higher": 0.5126,
+    "v | failed runs | not shown higher": 0.9792,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.8984
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.0275,
+     "declared successes": 0.07442489851150202,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 3 seeds, regression 12 | 5 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.2796,
+    "complete | all runs | at most 5 points higher": 0.2796,
+    "complete | all runs | not higher": 0.2724,
+    "complete | all runs | not shown higher": 0.2796,
+    "complete | all runs | shown less than 10 points higher": 0.2796,
+    "complete | all runs | shown less than 5 points higher": 0.2726,
+    "complete | both parts": 0.219,
+    "complete | declared successes | at most 5 points higher": 0.2796,
+    "complete | declared successes | not higher": 0.2796,
+    "complete | declared successes | not shown higher": 0.2796,
+    "complete | declared successes | shown less than 10 points higher": 0.2796,
+    "complete | declared successes | shown less than 5 points higher": 0.2778,
+    "complete | failed runs | at most 5 points higher": 0.2402,
+    "complete | failed runs | not higher": 0.0812,
+    "complete | failed runs | not shown higher": 0.255,
+    "complete | failed runs | shown less than 10 points higher": 0.219,
+    "complete | failed runs | shown less than 5 points higher": 0.0548,
+    "v | all runs | at most 5 points higher": 0.9978,
+    "v | all runs | not higher": 0.8374,
+    "v | all runs | not shown higher": 0.997,
+    "v | all runs | shown less than 10 points higher": 0.998,
+    "v | all runs | shown less than 5 points higher": 0.8432,
+    "v | both parts": 0.735,
+    "v | declared successes | at most 5 points higher": 0.998,
+    "v | declared successes | not higher": 0.9152,
+    "v | declared successes | not shown higher": 0.9992,
+    "v | declared successes | shown less than 10 points higher": 0.993,
+    "v | declared successes | shown less than 5 points higher": 0.8238,
+    "v | failed runs | at most 5 points higher": 0.8594,
+    "v | failed runs | not higher": 0.2854,
+    "v | failed runs | not shown higher": 0.9122,
+    "v | failed runs | shown less than 10 points higher": 0.7812,
+    "v | failed runs | shown less than 5 points higher": 0.195
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3665,
+     "declared successes": 0.5172900494001411,
+     "failed runs": 0.6663636363636364
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.0054,
+    "complete | all runs | at most 5 points higher": 0.0054,
+    "complete | all runs | not higher": 0.0054,
+    "complete | all runs | not shown higher": 0.0054,
+    "complete | all runs | shown less than 10 points higher": 0.0054,
+    "complete | all runs | shown less than 5 points higher": 0.0054,
+    "complete | both parts": 0.0054,
+    "complete | declared successes | at most 5 points higher": 0.0054,
+    "complete | declared successes | not higher": 0.0054,
+    "complete | declared successes | not shown higher": 0.0054,
+    "complete | declared successes | shown less than 10 points higher": 0.0054,
+    "complete | declared successes | shown less than 5 points higher": 0.0054,
+    "complete | failed runs | at most 5 points higher": 0.0054,
+    "complete | failed runs | not higher": 0.0054,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0054,
+    "complete | failed runs | shown less than 5 points higher": 0.0054,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9992,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9998,
+    "v | both parts": 0.9446,
+    "v | declared successes | at most 5 points higher": 0.9996,
+    "v | declared successes | not higher": 0.9446,
+    "v | declared successes | not shown higher": 0.9998,
+    "v | declared successes | shown less than 10 points higher": 0.9996,
+    "v | declared successes | shown less than 5 points higher": 0.933,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 1.0,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 1.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.33,
+     "declared successes": 0.5205047318611987,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.0054,
+    "complete | all runs | at most 5 points higher": 0.0054,
+    "complete | all runs | not higher": 0.0002,
+    "complete | all runs | not shown higher": 0.005,
+    "complete | all runs | shown less than 10 points higher": 0.0054,
+    "complete | all runs | shown less than 5 points higher": 0.0016,
+    "complete | both parts": 0.0,
+    "complete | declared successes | at most 5 points higher": 0.0054,
+    "complete | declared successes | not higher": 0.0052,
+    "complete | declared successes | not shown higher": 0.0054,
+    "complete | declared successes | shown less than 10 points higher": 0.0054,
+    "complete | declared successes | shown less than 5 points higher": 0.0052,
+    "complete | failed runs | at most 5 points higher": 0.0,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0,
+    "complete | failed runs | shown less than 10 points higher": 0.0,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.33,
+    "v | all runs | not higher": 0.0018,
+    "v | all runs | not shown higher": 0.1876,
+    "v | all runs | shown less than 10 points higher": 0.4854,
+    "v | all runs | shown less than 5 points higher": 0.007,
+    "v | both parts": 0.0074,
+    "v | declared successes | at most 5 points higher": 0.724,
+    "v | declared successes | not higher": 0.0942,
+    "v | declared successes | not shown higher": 0.7194,
+    "v | declared successes | shown less than 10 points higher": 0.7252,
+    "v | declared successes | shown less than 5 points higher": 0.0972,
+    "v | failed runs | at most 5 points higher": 0.0176,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0106,
+    "v | failed runs | shown less than 10 points higher": 0.033,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.45,
+     "declared successes": 0.596816976127321,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.0046,
+    "complete | all runs | at most 5 points higher": 0.0046,
+    "complete | all runs | not higher": 0.0034,
+    "complete | all runs | not shown higher": 0.0046,
+    "complete | all runs | shown less than 10 points higher": 0.0046,
+    "complete | all runs | shown less than 5 points higher": 0.0038,
+    "complete | both parts": 0.0028,
+    "complete | declared successes | at most 5 points higher": 0.0046,
+    "complete | declared successes | not higher": 0.0046,
+    "complete | declared successes | not shown higher": 0.0046,
+    "complete | declared successes | shown less than 10 points higher": 0.0046,
+    "complete | declared successes | shown less than 5 points higher": 0.0044,
+    "complete | failed runs | at most 5 points higher": 0.0028,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0026,
+    "complete | failed runs | shown less than 10 points higher": 0.0028,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.8524,
+    "v | all runs | not higher": 0.0664,
+    "v | all runs | not shown higher": 0.6676,
+    "v | all runs | shown less than 10 points higher": 0.9472,
+    "v | all runs | shown less than 5 points higher": 0.167,
+    "v | both parts": 0.1758,
+    "v | declared successes | at most 5 points higher": 0.8954,
+    "v | declared successes | not higher": 0.2338,
+    "v | declared successes | not shown higher": 0.8928,
+    "v | declared successes | shown less than 10 points higher": 0.8938,
+    "v | declared successes | shown less than 5 points higher": 0.2312,
+    "v | failed runs | at most 5 points higher": 0.5016,
+    "v | failed runs | not higher": 0.0146,
+    "v | failed runs | not shown higher": 0.4052,
+    "v | failed runs | shown less than 10 points higher": 0.589,
+    "v | failed runs | shown less than 5 points higher": 0.0292
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.42000000000000004,
+     "declared successes": 0.5801104972375691,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.006,
+    "complete | all runs | at most 5 points higher": 0.006,
+    "complete | all runs | not higher": 0.006,
+    "complete | all runs | not shown higher": 0.006,
+    "complete | all runs | shown less than 10 points higher": 0.006,
+    "complete | all runs | shown less than 5 points higher": 0.006,
+    "complete | both parts": 0.0052,
+    "complete | declared successes | at most 5 points higher": 0.006,
+    "complete | declared successes | not higher": 0.0054,
+    "complete | declared successes | not shown higher": 0.006,
+    "complete | declared successes | shown less than 10 points higher": 0.006,
+    "complete | declared successes | shown less than 5 points higher": 0.0054,
+    "complete | failed runs | at most 5 points higher": 0.0056,
+    "complete | failed runs | not higher": 0.0036,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0056,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.5058,
+    "v | all runs | not shown higher": 0.975,
+    "v | all runs | shown less than 10 points higher": 0.9984,
+    "v | all runs | shown less than 5 points higher": 0.7242,
+    "v | both parts": 0.0902,
+    "v | declared successes | at most 5 points higher": 0.7264,
+    "v | declared successes | not higher": 0.0906,
+    "v | declared successes | not shown higher": 0.737,
+    "v | declared successes | shown less than 10 points higher": 0.7118,
+    "v | declared successes | shown less than 5 points higher": 0.0838,
+    "v | failed runs | at most 5 points higher": 0.9812,
+    "v | failed runs | not higher": 0.4992,
+    "v | failed runs | not shown higher": 0.9706,
+    "v | failed runs | shown less than 10 points higher": 0.9866,
+    "v | failed runs | shown less than 5 points higher": 0.5886
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5963302752293578,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.006,
+    "complete | all runs | at most 5 points higher": 0.006,
+    "complete | all runs | not higher": 0.006,
+    "complete | all runs | not shown higher": 0.006,
+    "complete | all runs | shown less than 10 points higher": 0.006,
+    "complete | all runs | shown less than 5 points higher": 0.006,
+    "complete | both parts": 0.0056,
+    "complete | declared successes | at most 5 points higher": 0.006,
+    "complete | declared successes | not higher": 0.006,
+    "complete | declared successes | not shown higher": 0.006,
+    "complete | declared successes | shown less than 10 points higher": 0.006,
+    "complete | declared successes | shown less than 5 points higher": 0.006,
+    "complete | failed runs | at most 5 points higher": 0.0056,
+    "complete | failed runs | not higher": 0.0036,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0056,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.5058,
+    "v | all runs | not shown higher": 0.975,
+    "v | all runs | shown less than 10 points higher": 0.9984,
+    "v | all runs | shown less than 5 points higher": 0.7242,
+    "v | both parts": 0.4962,
+    "v | declared successes | at most 5 points higher": 0.9712,
+    "v | declared successes | not higher": 0.4994,
+    "v | declared successes | not shown higher": 0.9712,
+    "v | declared successes | shown less than 10 points higher": 0.9698,
+    "v | declared successes | shown less than 5 points higher": 0.4938,
+    "v | failed runs | at most 5 points higher": 0.9812,
+    "v | failed runs | not higher": 0.4992,
+    "v | failed runs | not shown higher": 0.9706,
+    "v | failed runs | shown less than 10 points higher": 0.9866,
+    "v | failed runs | shown less than 5 points higher": 0.5886
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.006,
+    "complete | all runs | at most 5 points higher": 0.006,
+    "complete | all runs | not higher": 0.006,
+    "complete | all runs | not shown higher": 0.006,
+    "complete | all runs | shown less than 10 points higher": 0.006,
+    "complete | all runs | shown less than 5 points higher": 0.006,
+    "complete | both parts": 0.0056,
+    "complete | declared successes | at most 5 points higher": 0.006,
+    "complete | declared successes | not higher": 0.006,
+    "complete | declared successes | not shown higher": 0.006,
+    "complete | declared successes | shown less than 10 points higher": 0.006,
+    "complete | declared successes | shown less than 5 points higher": 0.006,
+    "complete | failed runs | at most 5 points higher": 0.0056,
+    "complete | failed runs | not higher": 0.0036,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0056,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.5058,
+    "v | all runs | not shown higher": 0.975,
+    "v | all runs | shown less than 10 points higher": 0.9984,
+    "v | all runs | shown less than 5 points higher": 0.7242,
+    "v | both parts": 0.4962,
+    "v | declared successes | at most 5 points higher": 0.9712,
+    "v | declared successes | not higher": 0.4994,
+    "v | declared successes | not shown higher": 0.9712,
+    "v | declared successes | shown less than 10 points higher": 0.9698,
+    "v | declared successes | shown less than 5 points higher": 0.4938,
+    "v | failed runs | at most 5 points higher": 0.9812,
+    "v | failed runs | not higher": 0.4992,
+    "v | failed runs | not shown higher": 0.9706,
+    "v | failed runs | shown less than 10 points higher": 0.9866,
+    "v | failed runs | shown less than 5 points higher": 0.5886
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.006,
+    "complete | all runs | at most 5 points higher": 0.006,
+    "complete | all runs | not higher": 0.006,
+    "complete | all runs | not shown higher": 0.006,
+    "complete | all runs | shown less than 10 points higher": 0.006,
+    "complete | all runs | shown less than 5 points higher": 0.006,
+    "complete | both parts": 0.0056,
+    "complete | declared successes | at most 5 points higher": 0.006,
+    "complete | declared successes | not higher": 0.006,
+    "complete | declared successes | not shown higher": 0.006,
+    "complete | declared successes | shown less than 10 points higher": 0.006,
+    "complete | declared successes | shown less than 5 points higher": 0.006,
+    "complete | failed runs | at most 5 points higher": 0.0056,
+    "complete | failed runs | not higher": 0.0036,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0056,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.5058,
+    "v | all runs | not shown higher": 0.975,
+    "v | all runs | shown less than 10 points higher": 0.9984,
+    "v | all runs | shown less than 5 points higher": 0.7242,
+    "v | both parts": 0.4962,
+    "v | declared successes | at most 5 points higher": 0.9712,
+    "v | declared successes | not higher": 0.4994,
+    "v | declared successes | not shown higher": 0.9712,
+    "v | declared successes | shown less than 10 points higher": 0.9698,
+    "v | declared successes | shown less than 5 points higher": 0.4938,
+    "v | failed runs | at most 5 points higher": 0.9812,
+    "v | failed runs | not higher": 0.4992,
+    "v | failed runs | not shown higher": 0.9706,
+    "v | failed runs | shown less than 10 points higher": 0.9866,
+    "v | failed runs | shown less than 5 points higher": 0.5886
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.0046,
+    "complete | all runs | at most 5 points higher": 0.0046,
+    "complete | all runs | not higher": 0.0044,
+    "complete | all runs | not shown higher": 0.0046,
+    "complete | all runs | shown less than 10 points higher": 0.0046,
+    "complete | all runs | shown less than 5 points higher": 0.0044,
+    "complete | both parts": 0.0044,
+    "complete | declared successes | at most 5 points higher": 0.0046,
+    "complete | declared successes | not higher": 0.0046,
+    "complete | declared successes | not shown higher": 0.0046,
+    "complete | declared successes | shown less than 10 points higher": 0.0046,
+    "complete | declared successes | shown less than 5 points higher": 0.0046,
+    "complete | failed runs | at most 5 points higher": 0.0044,
+    "complete | failed runs | not higher": 0.0024,
+    "complete | failed runs | not shown higher": 0.0044,
+    "complete | failed runs | shown less than 10 points higher": 0.0044,
+    "complete | failed runs | shown less than 5 points higher": 0.0014,
+    "v | all runs | at most 5 points higher": 0.988,
+    "v | all runs | not higher": 0.5026,
+    "v | all runs | not shown higher": 0.9744,
+    "v | all runs | shown less than 10 points higher": 0.9936,
+    "v | all runs | shown less than 5 points higher": 0.5818,
+    "v | both parts": 0.4786,
+    "v | declared successes | at most 5 points higher": 0.9682,
+    "v | declared successes | not higher": 0.4964,
+    "v | declared successes | not shown higher": 0.9748,
+    "v | declared successes | shown less than 10 points higher": 0.9606,
+    "v | declared successes | shown less than 5 points higher": 0.4586,
+    "v | failed runs | at most 5 points higher": 0.9498,
+    "v | failed runs | not higher": 0.4956,
+    "v | failed runs | not shown higher": 0.9752,
+    "v | failed runs | shown less than 10 points higher": 0.9038,
+    "v | failed runs | shown less than 5 points higher": 0.3692
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.0044,
+    "complete | all runs | at most 5 points higher": 0.0044,
+    "complete | all runs | not higher": 0.0,
+    "complete | all runs | not shown higher": 0.0004,
+    "complete | all runs | shown less than 10 points higher": 0.0044,
+    "complete | all runs | shown less than 5 points higher": 0.0034,
+    "complete | both parts": 0.0,
+    "complete | declared successes | at most 5 points higher": 0.0024,
+    "complete | declared successes | not higher": 0.0,
+    "complete | declared successes | not shown higher": 0.0018,
+    "complete | declared successes | shown less than 10 points higher": 0.0024,
+    "complete | declared successes | shown less than 5 points higher": 0.0,
+    "complete | failed runs | at most 5 points higher": 0.002,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0,
+    "complete | failed runs | shown less than 10 points higher": 0.0038,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.9792,
+    "v | all runs | not higher": 0.0008,
+    "v | all runs | not shown higher": 0.0668,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.5474,
+    "v | both parts": 0.0002,
+    "v | declared successes | at most 5 points higher": 0.1568,
+    "v | declared successes | not higher": 0.0002,
+    "v | declared successes | not shown higher": 0.117,
+    "v | declared successes | shown less than 10 points higher": 0.2044,
+    "v | declared successes | shown less than 5 points higher": 0.003,
+    "v | failed runs | at most 5 points higher": 0.5076,
+    "v | failed runs | not higher": 0.0008,
+    "v | failed runs | not shown higher": 0.059,
+    "v | failed runs | shown less than 10 points higher": 0.8354,
+    "v | failed runs | shown less than 5 points higher": 0.0412
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.06,
+     "declared successes": 0.16483516483516483,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.0068,
+    "complete | all runs | at most 5 points higher": 0.0068,
+    "complete | all runs | not higher": 0.0048,
+    "complete | all runs | not shown higher": 0.0068,
+    "complete | all runs | shown less than 10 points higher": 0.0068,
+    "complete | all runs | shown less than 5 points higher": 0.0068,
+    "complete | both parts": 0.0054,
+    "complete | declared successes | at most 5 points higher": 0.0068,
+    "complete | declared successes | not higher": 0.0054,
+    "complete | declared successes | not shown higher": 0.0068,
+    "complete | declared successes | shown less than 10 points higher": 0.0068,
+    "complete | declared successes | shown less than 5 points higher": 0.0062,
+    "complete | failed runs | at most 5 points higher": 0.0068,
+    "complete | failed runs | not higher": 0.0034,
+    "complete | failed runs | not shown higher": 0.0068,
+    "complete | failed runs | shown less than 10 points higher": 0.0068,
+    "complete | failed runs | shown less than 5 points higher": 0.0066,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.5374,
+    "v | all runs | not shown higher": 0.9768,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.5014,
+    "v | declared successes | at most 5 points higher": 0.993,
+    "v | declared successes | not higher": 0.5014,
+    "v | declared successes | not shown higher": 0.9758,
+    "v | declared successes | shown less than 10 points higher": 0.9952,
+    "v | declared successes | shown less than 5 points higher": 0.7222,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.5002,
+    "v | failed runs | not shown higher": 0.9772,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9842
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 0 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.006,
+    "complete | all runs | at most 5 points higher": 0.006,
+    "complete | all runs | not higher": 0.006,
+    "complete | all runs | not shown higher": 0.006,
+    "complete | all runs | shown less than 10 points higher": 0.006,
+    "complete | all runs | shown less than 5 points higher": 0.006,
+    "complete | both parts": 0.0056,
+    "complete | declared successes | at most 5 points higher": 0.006,
+    "complete | declared successes | not higher": 0.006,
+    "complete | declared successes | not shown higher": 0.006,
+    "complete | declared successes | shown less than 10 points higher": 0.006,
+    "complete | declared successes | shown less than 5 points higher": 0.006,
+    "complete | failed runs | at most 5 points higher": 0.0056,
+    "complete | failed runs | not higher": 0.0036,
+    "complete | failed runs | not shown higher": 0.0054,
+    "complete | failed runs | shown less than 10 points higher": 0.0056,
+    "complete | failed runs | shown less than 5 points higher": 0.0038,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.5058,
+    "v | all runs | not shown higher": 0.975,
+    "v | all runs | shown less than 10 points higher": 0.9984,
+    "v | all runs | shown less than 5 points higher": 0.7242,
+    "v | both parts": 0.4962,
+    "v | declared successes | at most 5 points higher": 0.9712,
+    "v | declared successes | not higher": 0.4994,
+    "v | declared successes | not shown higher": 0.9712,
+    "v | declared successes | shown less than 10 points higher": 0.9698,
+    "v | declared successes | shown less than 5 points higher": 0.4938,
+    "v | failed runs | at most 5 points higher": 0.9812,
+    "v | failed runs | not higher": 0.4992,
+    "v | failed runs | not shown higher": 0.9706,
+    "v | failed runs | shown less than 10 points higher": 0.9866,
+    "v | failed runs | shown less than 5 points higher": 0.5886
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.9622,
+    "complete | all runs | at most 5 points higher": 0.9622,
+    "complete | all runs | not higher": 0.9622,
+    "complete | all runs | not shown higher": 0.9622,
+    "complete | all runs | shown less than 10 points higher": 0.9622,
+    "complete | all runs | shown less than 5 points higher": 0.9622,
+    "complete | both parts": 0.9622,
+    "complete | declared successes | at most 5 points higher": 0.9622,
+    "complete | declared successes | not higher": 0.9622,
+    "complete | declared successes | not shown higher": 0.9622,
+    "complete | declared successes | shown less than 10 points higher": 0.9622,
+    "complete | declared successes | shown less than 5 points higher": 0.9622,
+    "complete | failed runs | at most 5 points higher": 0.9622,
+    "complete | failed runs | not higher": 0.9622,
+    "complete | failed runs | not shown higher": 0.9622,
+    "complete | failed runs | shown less than 10 points higher": 0.9622,
+    "complete | failed runs | shown less than 5 points higher": 0.962,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 1.0,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 1.0,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 1.0,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 1.0,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9998
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.275,
+     "declared successes": 0.4198473282442748,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.9622,
+    "complete | all runs | at most 5 points higher": 0.962,
+    "complete | all runs | not higher": 0.7494,
+    "complete | all runs | not shown higher": 0.9606,
+    "complete | all runs | shown less than 10 points higher": 0.962,
+    "complete | all runs | shown less than 5 points higher": 0.8442,
+    "complete | both parts": 0.0286,
+    "complete | declared successes | at most 5 points higher": 0.9622,
+    "complete | declared successes | not higher": 0.9604,
+    "complete | declared successes | not shown higher": 0.9622,
+    "complete | declared successes | shown less than 10 points higher": 0.9622,
+    "complete | declared successes | shown less than 5 points higher": 0.9594,
+    "complete | failed runs | at most 5 points higher": 0.0218,
+    "complete | failed runs | not higher": 0.0002,
+    "complete | failed runs | not shown higher": 0.0188,
+    "complete | failed runs | shown less than 10 points higher": 0.0286,
+    "complete | failed runs | shown less than 5 points higher": 0.0002,
+    "v | all runs | at most 5 points higher": 0.9996,
+    "v | all runs | not higher": 0.7612,
+    "v | all runs | not shown higher": 0.9968,
+    "v | all runs | shown less than 10 points higher": 0.9998,
+    "v | all runs | shown less than 5 points higher": 0.862,
+    "v | both parts": 0.0296,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9946,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9932,
+    "v | failed runs | at most 5 points higher": 0.0224,
+    "v | failed runs | not higher": 0.0002,
+    "v | failed runs | not shown higher": 0.0194,
+    "v | failed runs | shown less than 10 points higher": 0.0296,
+    "v | failed runs | shown less than 5 points higher": 0.0002
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.375,
+     "declared successes": 0.4966887417218543,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.9638,
+    "complete | all runs | at most 5 points higher": 0.9638,
+    "complete | all runs | not higher": 0.949,
+    "complete | all runs | not shown higher": 0.9638,
+    "complete | all runs | shown less than 10 points higher": 0.9638,
+    "complete | all runs | shown less than 5 points higher": 0.9592,
+    "complete | both parts": 0.5136,
+    "complete | declared successes | at most 5 points higher": 0.9638,
+    "complete | declared successes | not higher": 0.9638,
+    "complete | declared successes | not shown higher": 0.9638,
+    "complete | declared successes | shown less than 10 points higher": 0.9638,
+    "complete | declared successes | shown less than 5 points higher": 0.9636,
+    "complete | failed runs | at most 5 points higher": 0.4874,
+    "complete | failed runs | not higher": 0.0206,
+    "complete | failed runs | not shown higher": 0.459,
+    "complete | failed runs | shown less than 10 points higher": 0.5136,
+    "complete | failed runs | shown less than 5 points higher": 0.0254,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9794,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9934,
+    "v | both parts": 0.533,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9994,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.999,
+    "v | failed runs | at most 5 points higher": 0.5046,
+    "v | failed runs | not higher": 0.021,
+    "v | failed runs | not shown higher": 0.4748,
+    "v | failed runs | shown less than 10 points higher": 0.5332,
+    "v | failed runs | shown less than 5 points higher": 0.0258
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.35000000000000003,
+     "declared successes": 0.47945205479452063,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.9616,
+    "complete | all runs | at most 5 points higher": 0.9616,
+    "complete | all runs | not higher": 0.9616,
+    "complete | all runs | not shown higher": 0.9616,
+    "complete | all runs | shown less than 10 points higher": 0.9616,
+    "complete | all runs | shown less than 5 points higher": 0.9616,
+    "complete | both parts": 0.9394,
+    "complete | declared successes | at most 5 points higher": 0.9616,
+    "complete | declared successes | not higher": 0.9592,
+    "complete | declared successes | not shown higher": 0.9616,
+    "complete | declared successes | shown less than 10 points higher": 0.9616,
+    "complete | declared successes | shown less than 5 points higher": 0.9582,
+    "complete | failed runs | at most 5 points higher": 0.942,
+    "complete | failed runs | not higher": 0.4836,
+    "complete | failed runs | not shown higher": 0.9374,
+    "complete | failed runs | shown less than 10 points higher": 0.9414,
+    "complete | failed runs | shown less than 5 points higher": 0.4976,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.9734,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9936,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9924,
+    "v | failed runs | at most 5 points higher": 0.9798,
+    "v | failed runs | not higher": 0.5038,
+    "v | failed runs | not shown higher": 0.9752,
+    "v | failed runs | shown less than 10 points higher": 0.9794,
+    "v | failed runs | shown less than 5 points higher": 0.5196
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.4961832061068702,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.9616,
+    "complete | all runs | at most 5 points higher": 0.9616,
+    "complete | all runs | not higher": 0.9616,
+    "complete | all runs | not shown higher": 0.9616,
+    "complete | all runs | shown less than 10 points higher": 0.9616,
+    "complete | all runs | shown less than 5 points higher": 0.9616,
+    "complete | both parts": 0.9414,
+    "complete | declared successes | at most 5 points higher": 0.9616,
+    "complete | declared successes | not higher": 0.9616,
+    "complete | declared successes | not shown higher": 0.9616,
+    "complete | declared successes | shown less than 10 points higher": 0.9616,
+    "complete | declared successes | shown less than 5 points higher": 0.9616,
+    "complete | failed runs | at most 5 points higher": 0.942,
+    "complete | failed runs | not higher": 0.4836,
+    "complete | failed runs | not shown higher": 0.9374,
+    "complete | failed runs | shown less than 10 points higher": 0.9414,
+    "complete | failed runs | shown less than 5 points higher": 0.4976,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.9794,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 1.0,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 1.0,
+    "v | failed runs | at most 5 points higher": 0.9798,
+    "v | failed runs | not higher": 0.5038,
+    "v | failed runs | not shown higher": 0.9752,
+    "v | failed runs | shown less than 10 points higher": 0.9794,
+    "v | failed runs | shown less than 5 points higher": 0.5196
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.46099290780141844,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.9622,
+    "complete | all runs | at most 5 points higher": 0.9542,
+    "complete | all runs | not higher": 0.4966,
+    "complete | all runs | not shown higher": 0.942,
+    "complete | all runs | shown less than 10 points higher": 0.9586,
+    "complete | all runs | shown less than 5 points higher": 0.6088,
+    "complete | both parts": 0.0014,
+    "complete | declared successes | at most 5 points higher": 0.9622,
+    "complete | declared successes | not higher": 0.9528,
+    "complete | declared successes | not shown higher": 0.9622,
+    "complete | declared successes | shown less than 10 points higher": 0.9622,
+    "complete | declared successes | shown less than 5 points higher": 0.9518,
+    "complete | failed runs | at most 5 points higher": 0.0008,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0008,
+    "complete | failed runs | shown less than 10 points higher": 0.0014,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.9896,
+    "v | all runs | not higher": 0.502,
+    "v | all runs | not shown higher": 0.974,
+    "v | all runs | shown less than 10 points higher": 0.9946,
+    "v | all runs | shown less than 5 points higher": 0.6186,
+    "v | both parts": 0.0014,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.984,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9832,
+    "v | failed runs | at most 5 points higher": 0.0008,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0008,
+    "v | failed runs | shown less than 10 points higher": 0.0014,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39,
+     "declared successes": 0.5064935064935064,
+     "failed runs": 0.78
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.9568,
+    "complete | all runs | at most 5 points higher": 0.0492,
+    "complete | all runs | not higher": 0.0004,
+    "complete | all runs | not shown higher": 0.0724,
+    "complete | all runs | shown less than 10 points higher": 0.0352,
+    "complete | all runs | shown less than 5 points higher": 0.0004,
+    "complete | both parts": 0.0,
+    "complete | declared successes | at most 5 points higher": 0.9334,
+    "complete | declared successes | not higher": 0.4908,
+    "complete | declared successes | not shown higher": 0.9428,
+    "complete | declared successes | shown less than 10 points higher": 0.9218,
+    "complete | declared successes | shown less than 5 points higher": 0.4454,
+    "complete | failed runs | at most 5 points higher": 0.0,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0,
+    "complete | failed runs | shown less than 10 points higher": 0.0,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.0492,
+    "v | all runs | not higher": 0.0004,
+    "v | all runs | not shown higher": 0.0728,
+    "v | all runs | shown less than 10 points higher": 0.0352,
+    "v | all runs | shown less than 5 points higher": 0.0004,
+    "v | both parts": 0.0,
+    "v | declared successes | at most 5 points higher": 0.9648,
+    "v | declared successes | not higher": 0.4976,
+    "v | declared successes | not shown higher": 0.976,
+    "v | declared successes | shown less than 10 points higher": 0.9524,
+    "v | declared successes | shown less than 5 points higher": 0.4508,
+    "v | failed runs | at most 5 points higher": 0.0,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0,
+    "v | failed runs | shown less than 10 points higher": 0.0,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.4875,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.975
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.9648,
+    "complete | all runs | at most 5 points higher": 0.9648,
+    "complete | all runs | not higher": 0.964,
+    "complete | all runs | not shown higher": 0.9648,
+    "complete | all runs | shown less than 10 points higher": 0.9648,
+    "complete | all runs | shown less than 5 points higher": 0.9648,
+    "complete | both parts": 0.8472,
+    "complete | declared successes | at most 5 points higher": 0.9648,
+    "complete | declared successes | not higher": 0.9648,
+    "complete | declared successes | not shown higher": 0.9648,
+    "complete | declared successes | shown less than 10 points higher": 0.9648,
+    "complete | declared successes | shown less than 5 points higher": 0.9648,
+    "complete | failed runs | at most 5 points higher": 0.9064,
+    "complete | failed runs | not higher": 0.4888,
+    "complete | failed runs | not shown higher": 0.9378,
+    "complete | failed runs | shown less than 10 points higher": 0.8472,
+    "complete | failed runs | shown less than 5 points higher": 0.3386,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.998,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9992,
+    "v | both parts": 0.8778,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9998,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9998,
+    "v | failed runs | at most 5 points higher": 0.939,
+    "v | failed runs | not higher": 0.5072,
+    "v | failed runs | not shown higher": 0.9714,
+    "v | failed runs | shown less than 10 points higher": 0.8778,
+    "v | failed runs | shown less than 5 points higher": 0.35
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.325,
+     "declared successes": 0.46099290780141844,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.9554,
+    "complete | all runs | at most 5 points higher": 0.955,
+    "complete | all runs | not higher": 0.0122,
+    "complete | all runs | not shown higher": 0.3396,
+    "complete | all runs | shown less than 10 points higher": 0.9554,
+    "complete | all runs | shown less than 5 points higher": 0.84,
+    "complete | both parts": 0.1074,
+    "complete | declared successes | at most 5 points higher": 0.8286,
+    "complete | declared successes | not higher": 0.108,
+    "complete | declared successes | not shown higher": 0.7356,
+    "complete | declared successes | shown less than 10 points higher": 0.868,
+    "complete | declared successes | shown less than 5 points higher": 0.2054,
+    "complete | failed runs | at most 5 points higher": 0.488,
+    "complete | failed runs | not higher": 0.0004,
+    "complete | failed runs | not shown higher": 0.1098,
+    "complete | failed runs | shown less than 10 points higher": 0.7498,
+    "complete | failed runs | shown less than 5 points higher": 0.0438,
+    "v | all runs | at most 5 points higher": 0.9994,
+    "v | all runs | not higher": 0.0126,
+    "v | all runs | not shown higher": 0.352,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.8744,
+    "v | both parts": 0.1098,
+    "v | declared successes | at most 5 points higher": 0.8592,
+    "v | declared successes | not higher": 0.1104,
+    "v | declared successes | not shown higher": 0.7602,
+    "v | declared successes | shown less than 10 points higher": 0.9034,
+    "v | declared successes | shown less than 5 points higher": 0.2106,
+    "v | failed runs | at most 5 points higher": 0.5102,
+    "v | failed runs | not higher": 0.0004,
+    "v | failed runs | not shown higher": 0.1148,
+    "v | failed runs | shown less than 10 points higher": 0.7826,
+    "v | failed runs | shown less than 5 points higher": 0.0454
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.05,
+     "declared successes": 0.11627906976744186,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.9582,
+    "complete | all runs | at most 5 points higher": 0.9582,
+    "complete | all runs | not higher": 0.765,
+    "complete | all runs | not shown higher": 0.952,
+    "complete | all runs | shown less than 10 points higher": 0.9582,
+    "complete | all runs | shown less than 5 points higher": 0.9582,
+    "complete | both parts": 0.8984,
+    "complete | declared successes | at most 5 points higher": 0.9582,
+    "complete | declared successes | not higher": 0.8984,
+    "complete | declared successes | not shown higher": 0.9578,
+    "complete | declared successes | shown less than 10 points higher": 0.9582,
+    "complete | declared successes | shown less than 5 points higher": 0.9488,
+    "complete | failed runs | at most 5 points higher": 0.9582,
+    "complete | failed runs | not higher": 0.4806,
+    "complete | failed runs | not shown higher": 0.9366,
+    "complete | failed runs | shown less than 10 points higher": 0.9582,
+    "complete | failed runs | shown less than 5 points higher": 0.9272,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.7946,
+    "v | all runs | not shown higher": 0.9934,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.9336,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9336,
+    "v | declared successes | not shown higher": 0.9996,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9896,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.5018,
+    "v | failed runs | not shown higher": 0.9774,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9678
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.025,
+     "declared successes": 0.06172839506172839,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 10 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.9556,
+    "complete | all runs | at most 5 points higher": 0.9556,
+    "complete | all runs | not higher": 0.9498,
+    "complete | all runs | not shown higher": 0.9556,
+    "complete | all runs | shown less than 10 points higher": 0.9556,
+    "complete | all runs | shown less than 5 points higher": 0.9544,
+    "complete | both parts": 0.7002,
+    "complete | declared successes | at most 5 points higher": 0.9556,
+    "complete | declared successes | not higher": 0.9556,
+    "complete | declared successes | not shown higher": 0.9556,
+    "complete | declared successes | shown less than 10 points higher": 0.9556,
+    "complete | declared successes | shown less than 5 points higher": 0.9556,
+    "complete | failed runs | at most 5 points higher": 0.6826,
+    "complete | failed runs | not higher": 0.0772,
+    "complete | failed runs | not shown higher": 0.6602,
+    "complete | failed runs | shown less than 10 points higher": 0.7002,
+    "complete | failed runs | shown less than 5 points higher": 0.0908,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.989,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9972,
+    "v | both parts": 0.73,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9996,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9996,
+    "v | failed runs | at most 5 points higher": 0.7116,
+    "v | failed runs | not higher": 0.0796,
+    "v | failed runs | not shown higher": 0.6884,
+    "v | failed runs | shown less than 10 points higher": 0.73,
+    "v | failed runs | shown less than 5 points higher": 0.0944
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.343,
+     "declared successes": 0.47441217150760717,
+     "failed runs": 0.686
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, ATLAS 10 points better": {
+   "rates": {
+    "complete without v": 0.4098,
+    "complete | all runs | at most 5 points higher": 0.4098,
+    "complete | all runs | not higher": 0.4098,
+    "complete | all runs | not shown higher": 0.4098,
+    "complete | all runs | shown less than 10 points higher": 0.4098,
+    "complete | all runs | shown less than 5 points higher": 0.4098,
+    "complete | both parts": 0.4098,
+    "complete | declared successes | at most 5 points higher": 0.4098,
+    "complete | declared successes | not higher": 0.4098,
+    "complete | declared successes | not shown higher": 0.4098,
+    "complete | declared successes | shown less than 10 points higher": 0.4098,
+    "complete | declared successes | shown less than 5 points higher": 0.4098,
+    "complete | failed runs | at most 5 points higher": 0.4098,
+    "complete | failed runs | not higher": 0.4098,
+    "complete | failed runs | not shown higher": 0.4098,
+    "complete | failed runs | shown less than 10 points higher": 0.4098,
+    "complete | failed runs | shown less than 5 points higher": 0.4098,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 1.0,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.9994,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9994,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9994,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 1.0,
+    "v | failed runs | not shown higher": 1.0,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 1.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3025,
+     "declared successes": 0.46935608999224204,
+     "failed runs": 0.55
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, ATLAS 10 points worse": {
+   "rates": {
+    "complete without v": 0.4174,
+    "complete | all runs | at most 5 points higher": 0.4144,
+    "complete | all runs | not higher": 0.1206,
+    "complete | all runs | not shown higher": 0.406,
+    "complete | all runs | shown less than 10 points higher": 0.4164,
+    "complete | all runs | shown less than 5 points higher": 0.1958,
+    "complete | both parts": 0.0144,
+    "complete | declared successes | at most 5 points higher": 0.4174,
+    "complete | declared successes | not higher": 0.4064,
+    "complete | declared successes | not shown higher": 0.4174,
+    "complete | declared successes | shown less than 10 points higher": 0.4174,
+    "complete | declared successes | shown less than 5 points higher": 0.4034,
+    "complete | failed runs | at most 5 points higher": 0.0094,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0074,
+    "complete | failed runs | shown less than 10 points higher": 0.0144,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.9088,
+    "v | all runs | not higher": 0.1462,
+    "v | all runs | not shown higher": 0.8154,
+    "v | all runs | shown less than 10 points higher": 0.9588,
+    "v | all runs | shown less than 5 points higher": 0.2654,
+    "v | both parts": 0.032,
+    "v | declared successes | at most 5 points higher": 0.9942,
+    "v | declared successes | not higher": 0.7306,
+    "v | declared successes | not shown higher": 0.9946,
+    "v | declared successes | shown less than 10 points higher": 0.9936,
+    "v | declared successes | shown less than 5 points higher": 0.7222,
+    "v | failed runs | at most 5 points higher": 0.022,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0166,
+    "v | failed runs | shown less than 10 points higher": 0.0342,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.4125,
+     "declared successes": 0.5467196819085487,
+     "failed runs": 0.75
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.4172,
+    "complete | all runs | at most 5 points higher": 0.4172,
+    "complete | all runs | not higher": 0.3608,
+    "complete | all runs | not shown higher": 0.417,
+    "complete | all runs | shown less than 10 points higher": 0.4172,
+    "complete | all runs | shown less than 5 points higher": 0.3978,
+    "complete | both parts": 0.231,
+    "complete | declared successes | at most 5 points higher": 0.4172,
+    "complete | declared successes | not higher": 0.4164,
+    "complete | declared successes | not shown higher": 0.4172,
+    "complete | declared successes | shown less than 10 points higher": 0.4172,
+    "complete | declared successes | shown less than 5 points higher": 0.4162,
+    "complete | failed runs | at most 5 points higher": 0.2062,
+    "complete | failed runs | not higher": 0.0094,
+    "complete | failed runs | not shown higher": 0.1828,
+    "complete | failed runs | shown less than 10 points higher": 0.231,
+    "complete | failed runs | shown less than 5 points higher": 0.0146,
+    "v | all runs | at most 5 points higher": 0.9984,
+    "v | all runs | not higher": 0.6116,
+    "v | all runs | not shown higher": 0.988,
+    "v | all runs | shown less than 10 points higher": 0.9998,
+    "v | all runs | shown less than 5 points higher": 0.787,
+    "v | both parts": 0.5244,
+    "v | declared successes | at most 5 points higher": 0.9996,
+    "v | declared successes | not higher": 0.8946,
+    "v | declared successes | not shown higher": 0.9998,
+    "v | declared successes | shown less than 10 points higher": 0.9994,
+    "v | declared successes | shown less than 5 points higher": 0.8942,
+    "v | failed runs | at most 5 points higher": 0.5014,
+    "v | failed runs | not higher": 0.02,
+    "v | failed runs | not shown higher": 0.4412,
+    "v | failed runs | shown less than 10 points higher": 0.5584,
+    "v | failed runs | shown less than 5 points higher": 0.0326
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.38500000000000006,
+     "declared successes": 0.5295735900962862,
+     "failed runs": 0.7000000000000001
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, ATLAS declares fewer deliveries": {
+   "rates": {
+    "complete without v": 0.4138,
+    "complete | all runs | at most 5 points higher": 0.4138,
+    "complete | all runs | not higher": 0.413,
+    "complete | all runs | not shown higher": 0.4138,
+    "complete | all runs | shown less than 10 points higher": 0.4138,
+    "complete | all runs | shown less than 5 points higher": 0.4138,
+    "complete | both parts": 0.3942,
+    "complete | declared successes | at most 5 points higher": 0.4138,
+    "complete | declared successes | not higher": 0.3984,
+    "complete | declared successes | not shown higher": 0.4138,
+    "complete | declared successes | shown less than 10 points higher": 0.4138,
+    "complete | declared successes | shown less than 5 points higher": 0.3938,
+    "complete | failed runs | at most 5 points higher": 0.4058,
+    "complete | failed runs | not higher": 0.2042,
+    "complete | failed runs | not shown higher": 0.403,
+    "complete | failed runs | shown less than 10 points higher": 0.4078,
+    "complete | failed runs | shown less than 5 points higher": 0.2288,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9572,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9912,
+    "v | both parts": 0.72,
+    "v | declared successes | at most 5 points higher": 0.9942,
+    "v | declared successes | not higher": 0.7252,
+    "v | declared successes | not shown higher": 0.9954,
+    "v | declared successes | shown less than 10 points higher": 0.992,
+    "v | declared successes | shown less than 5 points higher": 0.7074,
+    "v | failed runs | at most 5 points higher": 0.9838,
+    "v | failed runs | not higher": 0.4984,
+    "v | failed runs | not shown higher": 0.9758,
+    "v | failed runs | shown less than 10 points higher": 0.9874,
+    "v | failed runs | shown less than 5 points higher": 0.5604
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5462184873949579,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, equal after a failure": {
+   "rates": {
+    "complete without v": 0.4138,
+    "complete | all runs | at most 5 points higher": 0.4138,
+    "complete | all runs | not higher": 0.413,
+    "complete | all runs | not shown higher": 0.4138,
+    "complete | all runs | shown less than 10 points higher": 0.4138,
+    "complete | all runs | shown less than 5 points higher": 0.4138,
+    "complete | both parts": 0.4078,
+    "complete | declared successes | at most 5 points higher": 0.4138,
+    "complete | declared successes | not higher": 0.4138,
+    "complete | declared successes | not shown higher": 0.4138,
+    "complete | declared successes | shown less than 10 points higher": 0.4138,
+    "complete | declared successes | shown less than 5 points higher": 0.4138,
+    "complete | failed runs | at most 5 points higher": 0.4058,
+    "complete | failed runs | not higher": 0.2042,
+    "complete | failed runs | not shown higher": 0.403,
+    "complete | failed runs | shown less than 10 points higher": 0.4078,
+    "complete | failed runs | shown less than 5 points higher": 0.2288,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.9572,
+    "v | all runs | not shown higher": 1.0,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9912,
+    "v | both parts": 0.965,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9758,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9736,
+    "v | failed runs | at most 5 points higher": 0.9838,
+    "v | failed runs | not higher": 0.4984,
+    "v | failed runs | not shown higher": 0.9758,
+    "v | failed runs | shown less than 10 points higher": 0.9874,
+    "v | failed runs | shown less than 5 points higher": 0.5604
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5110793423874196,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, equal rate of all runs": {
+   "rates": {
+    "complete without v": 0.4246,
+    "complete | all runs | at most 5 points higher": 0.4244,
+    "complete | all runs | not higher": 0.3328,
+    "complete | all runs | not shown higher": 0.4242,
+    "complete | all runs | shown less than 10 points higher": 0.4246,
+    "complete | all runs | shown less than 5 points higher": 0.3884,
+    "complete | both parts": 0.1752,
+    "complete | declared successes | at most 5 points higher": 0.4246,
+    "complete | declared successes | not higher": 0.4232,
+    "complete | declared successes | not shown higher": 0.4246,
+    "complete | declared successes | shown less than 10 points higher": 0.4246,
+    "complete | declared successes | shown less than 5 points higher": 0.4234,
+    "complete | failed runs | at most 5 points higher": 0.1522,
+    "complete | failed runs | not higher": 0.0026,
+    "complete | failed runs | not shown higher": 0.1296,
+    "complete | failed runs | shown less than 10 points higher": 0.1752,
+    "complete | failed runs | shown less than 5 points higher": 0.0064,
+    "v | all runs | at most 5 points higher": 0.9932,
+    "v | all runs | not higher": 0.5248,
+    "v | all runs | not shown higher": 0.9724,
+    "v | all runs | shown less than 10 points higher": 0.9994,
+    "v | all runs | shown less than 5 points higher": 0.7026,
+    "v | both parts": 0.3892,
+    "v | declared successes | at most 5 points higher": 0.9996,
+    "v | declared successes | not higher": 0.8746,
+    "v | declared successes | not shown higher": 0.9998,
+    "v | declared successes | shown less than 10 points higher": 0.9994,
+    "v | declared successes | shown less than 5 points higher": 0.8704,
+    "v | failed runs | at most 5 points higher": 0.3552,
+    "v | failed runs | not higher": 0.008,
+    "v | failed runs | not shown higher": 0.2994,
+    "v | failed runs | shown less than 10 points higher": 0.4154,
+    "v | failed runs | shown less than 5 points higher": 0.0152
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.39000000000000007,
+     "declared successes": 0.5327868852459017,
+     "failed runs": 0.7090909090909092
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, equal rate of declared successes": {
+   "rates": {
+    "complete without v": 0.4228,
+    "complete | all runs | at most 5 points higher": 0.3394,
+    "complete | all runs | not higher": 0.0166,
+    "complete | all runs | not shown higher": 0.29,
+    "complete | all runs | shown less than 10 points higher": 0.371,
+    "complete | all runs | shown less than 5 points higher": 0.0304,
+    "complete | both parts": 0.0,
+    "complete | declared successes | at most 5 points higher": 0.4228,
+    "complete | declared successes | not higher": 0.3584,
+    "complete | declared successes | not shown higher": 0.4228,
+    "complete | declared successes | shown less than 10 points higher": 0.4228,
+    "complete | declared successes | shown less than 5 points higher": 0.3498,
+    "complete | failed runs | at most 5 points higher": 0.0,
+    "complete | failed runs | not higher": 0.0,
+    "complete | failed runs | not shown higher": 0.0,
+    "complete | failed runs | shown less than 10 points higher": 0.0,
+    "complete | failed runs | shown less than 5 points higher": 0.0,
+    "v | all runs | at most 5 points higher": 0.5428,
+    "v | all runs | not higher": 0.0174,
+    "v | all runs | not shown higher": 0.4198,
+    "v | all runs | shown less than 10 points higher": 0.6568,
+    "v | all runs | shown less than 5 points higher": 0.0334,
+    "v | both parts": 0.0,
+    "v | declared successes | at most 5 points higher": 0.972,
+    "v | declared successes | not higher": 0.5196,
+    "v | declared successes | not shown higher": 0.9736,
+    "v | declared successes | shown less than 10 points higher": 0.9716,
+    "v | declared successes | shown less than 5 points higher": 0.5126,
+    "v | failed runs | at most 5 points higher": 0.0,
+    "v | failed runs | not higher": 0.0,
+    "v | failed runs | not shown higher": 0.0,
+    "v | failed runs | shown less than 10 points higher": 0.0,
+    "v | failed runs | shown less than 5 points higher": 0.0
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.43875000000000014,
+     "declared successes": 0.5619596541786744,
+     "failed runs": 0.797727272727273
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, equal, claims without a task tendency": {
+   "rates": {
+    "complete without v": 0.4132,
+    "complete | all runs | at most 5 points higher": 0.4132,
+    "complete | all runs | not higher": 0.407,
+    "complete | all runs | not shown higher": 0.4132,
+    "complete | all runs | shown less than 10 points higher": 0.4132,
+    "complete | all runs | shown less than 5 points higher": 0.4098,
+    "complete | both parts": 0.3682,
+    "complete | declared successes | at most 5 points higher": 0.4132,
+    "complete | declared successes | not higher": 0.413,
+    "complete | declared successes | not shown higher": 0.4132,
+    "complete | declared successes | shown less than 10 points higher": 0.4132,
+    "complete | declared successes | shown less than 5 points higher": 0.413,
+    "complete | failed runs | at most 5 points higher": 0.3872,
+    "complete | failed runs | not higher": 0.211,
+    "complete | failed runs | not shown higher": 0.4012,
+    "complete | failed runs | shown less than 10 points higher": 0.3682,
+    "complete | failed runs | shown less than 5 points higher": 0.1522,
+    "v | all runs | at most 5 points higher": 0.9998,
+    "v | all runs | not higher": 0.9188,
+    "v | all runs | not shown higher": 0.9996,
+    "v | all runs | shown less than 10 points higher": 0.9998,
+    "v | all runs | shown less than 5 points higher": 0.948,
+    "v | both parts": 0.8704,
+    "v | declared successes | at most 5 points higher": 0.9998,
+    "v | declared successes | not higher": 0.9674,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 0.9998,
+    "v | declared successes | shown less than 5 points higher": 0.9598,
+    "v | failed runs | at most 5 points higher": 0.9426,
+    "v | failed runs | not higher": 0.5064,
+    "v | failed runs | not shown higher": 0.971,
+    "v | failed runs | shown less than 10 points higher": 0.8888,
+    "v | failed runs | shown less than 5 points higher": 0.3634
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3575,
+     "declared successes": 0.5110793423874196,
+     "failed runs": 0.65
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, few claims, ATLAS 5 points worse": {
+   "rates": {
+    "complete without v": 0.4118,
+    "complete | all runs | at most 5 points higher": 0.4108,
+    "complete | all runs | not higher": 0.002,
+    "complete | all runs | not shown higher": 0.0852,
+    "complete | all runs | shown less than 10 points higher": 0.4118,
+    "complete | all runs | shown less than 5 points higher": 0.3156,
+    "complete | both parts": 0.0154,
+    "complete | declared successes | at most 5 points higher": 0.2676,
+    "complete | declared successes | not higher": 0.0154,
+    "complete | declared successes | not shown higher": 0.2268,
+    "complete | declared successes | shown less than 10 points higher": 0.2948,
+    "complete | declared successes | shown less than 5 points higher": 0.0286,
+    "complete | failed runs | at most 5 points higher": 0.2094,
+    "complete | failed runs | not higher": 0.0002,
+    "complete | failed runs | not shown higher": 0.0374,
+    "complete | failed runs | shown less than 10 points higher": 0.3264,
+    "complete | failed runs | shown less than 5 points higher": 0.0172,
+    "v | all runs | at most 5 points higher": 0.9948,
+    "v | all runs | not higher": 0.0028,
+    "v | all runs | not shown higher": 0.1678,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.7302,
+    "v | both parts": 0.0192,
+    "v | declared successes | at most 5 points higher": 0.5246,
+    "v | declared successes | not higher": 0.0192,
+    "v | declared successes | not shown higher": 0.4162,
+    "v | declared successes | shown less than 10 points higher": 0.6036,
+    "v | declared successes | shown less than 5 points higher": 0.039,
+    "v | failed runs | at most 5 points higher": 0.515,
+    "v | failed runs | not higher": 0.0006,
+    "v | failed runs | not shown higher": 0.0858,
+    "v | failed runs | shown less than 10 points higher": 0.8078,
+    "v | failed runs | shown less than 5 points higher": 0.0442
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.055,
+     "declared successes": 0.1385390428211587,
+     "failed runs": 0.1
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, few claims, equal": {
+   "rates": {
+    "complete without v": 0.417,
+    "complete | all runs | at most 5 points higher": 0.417,
+    "complete | all runs | not higher": 0.3012,
+    "complete | all runs | not shown higher": 0.4134,
+    "complete | all runs | shown less than 10 points higher": 0.417,
+    "complete | all runs | shown less than 5 points higher": 0.417,
+    "complete | both parts": 0.3638,
+    "complete | declared successes | at most 5 points higher": 0.417,
+    "complete | declared successes | not higher": 0.3638,
+    "complete | declared successes | not shown higher": 0.4166,
+    "complete | declared successes | shown less than 10 points higher": 0.417,
+    "complete | declared successes | shown less than 5 points higher": 0.4018,
+    "complete | failed runs | at most 5 points higher": 0.417,
+    "complete | failed runs | not higher": 0.2088,
+    "complete | failed runs | not shown higher": 0.4076,
+    "complete | failed runs | shown less than 10 points higher": 0.417,
+    "complete | failed runs | shown less than 5 points higher": 0.4084,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.6826,
+    "v | all runs | not shown higher": 0.9914,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 1.0,
+    "v | both parts": 0.7914,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.7914,
+    "v | declared successes | not shown higher": 0.998,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9312,
+    "v | failed runs | at most 5 points higher": 1.0,
+    "v | failed runs | not higher": 0.503,
+    "v | failed runs | not shown higher": 0.98,
+    "v | failed runs | shown less than 10 points higher": 1.0,
+    "v | failed runs | shown less than 5 points higher": 0.9802
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.0275,
+     "declared successes": 0.07442489851150202,
+     "failed runs": 0.05
+    },
+    "bare": {
+     "all runs": 0.03,
+     "declared successes": 0.08982035928143713,
+     "failed runs": 0.05
+    }
+   }
+  },
+  "160 tasks, 5 seeds, regression 30 | 5 points, same behaviour, other runs fail": {
+   "rates": {
+    "complete without v": 0.4178,
+    "complete | all runs | at most 5 points higher": 0.4178,
+    "complete | all runs | not higher": 0.4142,
+    "complete | all runs | not shown higher": 0.4178,
+    "complete | all runs | shown less than 10 points higher": 0.4178,
+    "complete | all runs | shown less than 5 points higher": 0.4174,
+    "complete | both parts": 0.3878,
+    "complete | declared successes | at most 5 points higher": 0.4178,
+    "complete | declared successes | not higher": 0.4176,
+    "complete | declared successes | not shown higher": 0.4178,
+    "complete | declared successes | shown less than 10 points higher": 0.4178,
+    "complete | declared successes | shown less than 5 points higher": 0.4176,
+    "complete | failed runs | at most 5 points higher": 0.3808,
+    "complete | failed runs | not higher": 0.1018,
+    "complete | failed runs | not shown higher": 0.3712,
+    "complete | failed runs | shown less than 10 points higher": 0.3878,
+    "complete | failed runs | shown less than 5 points higher": 0.122,
+    "v | all runs | at most 5 points higher": 1.0,
+    "v | all runs | not higher": 0.8862,
+    "v | all runs | not shown higher": 0.9988,
+    "v | all runs | shown less than 10 points higher": 1.0,
+    "v | all runs | shown less than 5 points higher": 0.9622,
+    "v | both parts": 0.8932,
+    "v | declared successes | at most 5 points higher": 1.0,
+    "v | declared successes | not higher": 0.9556,
+    "v | declared successes | not shown higher": 1.0,
+    "v | declared successes | shown less than 10 points higher": 1.0,
+    "v | declared successes | shown less than 5 points higher": 0.9504,
+    "v | failed runs | at most 5 points higher": 0.916,
+    "v | failed runs | not higher": 0.2462,
+    "v | failed runs | not shown higher": 0.8874,
+    "v | failed runs | shown less than 10 points higher": 0.9294,
+    "v | failed runs | shown less than 5 points higher": 0.3006
+   },
+   "true rates": {
+    "ATLAS": {
+     "all runs": 0.3665,
+     "declared successes": 0.5172900494001411,
+     "failed runs": 0.6663636363636364
+    },
+    "bare": {
+     "all runs": 0.39,
+     "declared successes": 0.5619596541786743,
+     "failed runs": 0.65
+    }
+   }
+  }
+ }
+}

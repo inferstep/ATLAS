@@ -58,6 +58,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Drift events](4.0/drift-event-replay.md) | 1 | Replay |
 | [Early candidate rule](4.0/early-rule-count.md) | 1 | Replay |
 | [Efficiency proposal, development runs](4.0/efficiency-claim-proposal.md) | 1 | Comparison of stored runs |
+| [False completion measure](4.0/false-completion-measure.md) | 1 | Comparison of stored runs |
 | [Signs that work has finished](4.0/end-of-work-signs.md) | 1 | Replay |
 | [Endpoint differences](4.0/endpoint-differences.md) | 1 | Comparison of stored runs |
 | [Evidence chain baseline](4.0/evidence-chain.md) | 1 | Replay |
