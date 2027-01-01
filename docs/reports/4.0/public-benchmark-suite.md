@@ -2,7 +2,7 @@
 
 **Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not a comparison result and is not an official benchmark score.
 
-Written on 2026-12-30. Each source on this page was read on that day. No scored benchmark run exists, and this page holds no result of ATLAS.
+Written on 2026-12-30. Each source on this page was read on that day, if no other date stands beside it. No scored benchmark run exists, and this page holds no result of ATLAS.
 
 **Order of 2026-12-31:** the maintainer ordered the preparation of all 89 tasks of Terminal-Bench 2.1 and all 66 tasks of Terminal-Bench 4.1, under the official conditions of the tasks.
 [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench) gives the new rules. They replace five earlier rules of this page, for Terminal-Bench only. A note stands at each place of an earlier rule.
@@ -463,7 +463,133 @@ The costs use the measured size, because Harbor does not ask Docker or Modal for
 **Comparison with the budget.** About 133 dollars of the 200 dollars are left after this check. At the official limits of the solution, the cheapest way costs 302.65 dollars, which is 2.3 times that amount. With the full limits of the grading it costs 367.09 dollars, which is 2.8 times that amount.
 
 **Recommendation: keep the status `not_run` for these three tasks, and do not run them in the final evaluation.** Each result for Terminal-Bench 4.1 then names 63 checked tasks and these three as a limitation.
+They stay in the divisor of 66 and count as failures, as [the scoring rule](#the-scoring-rule) says.
 If the budget grows, start with the check at Modal for about 18 dollars. It shows whether the three tasks work there before a scored run costs more.
+
+### The scoring rule
+
+Written on 2027-01-01, before the first model request of [the timed sample](#the-timed-sample-of-terminal-bench-21). The rule is the same for both arms, and for the versions 2.1 and 4.1:
+
+1. **All tasks run.** Each arm runs each task of the dataset: 89 tasks for version 2.1 and 66 tasks for version 4.1.
+2. **The score** of an arm is the number of successful planned runs divided by the number of all planned runs. Version 2.1 with 3 seeds has 89 × 3 = 267 planned runs in each arm. This is the same as the mean number of successful tasks over the seeds, divided by 89.
+3. **A successful run** has the reward 1 from the official tests. Each other planned run is a failure: a run with the reward 0, a run with an error and no reward, a run with no result, and a run whose grader passes its time limit.
+   The official program also grades a run that its time limit stopped. The reward of that grading counts.
+4. **A repeat.** A run is repeated only for a fault of our connection, the machine, the engine process or the endpoint process. The page of the result names each repeat and its reason. No test result causes a repeat.
+5. **The three H100 tasks** of version 4.1 stay in the divisor of 66. If they do not run, they count as failures, and the page of the result says so.
+6. **An extra figure.** A figure without the tasks that failed the reference check is only an extra figure. It has a clear label and never replaces the score.
+
+`terminal_bench_check.py score` applies this rule. It reads the result file of each run, and not the final mean of Harbor.
+
+**No task is removed.** The status `excluded` describes the reference check only. No task is removed from the dataset or from the score because of it. This is also true for the status `not_run`.
+
+| Version | Status in the reference check | Task | Reason |
+| --- | --- | --- | --- |
+| 2.1 | `excluded` | `build-cython-ext` | The official solution installs `planarity` without a fixed version. The new version 1.1.0 breaks one official test. |
+| 2.1 | `excluded` | `mcmc-sampling-stan` | The official solution installs `RcppParallel` without a fixed version. The new version 6.2.2 needs `cmake`, which the official image does not have. |
+| 2.1 | `excluded` | `protein-assembly` | The official solution asks a live service at `data.rcsb.org`. The service changed the name of a type in its answers. |
+| 4.1 | `excluded` | `protein-autointerp-disulfide` | A live protein database now returns an entry with no `.pdb` file. |
+| 4.1 | `excluded` | `live-database-cutover` | Too many requests to the web service fail during the copy of the database. The cause is not proved. |
+| 4.1 | `not_run` | `fp8-rmsnorm-gemm`, `jax-speedrun-gpu`, `math-eval-grader` | Each needs an NVIDIA H100, which our rental rules do not permit. |
+
+[The list of all 155 names](terminal-bench-tasks.md) gives the status of each task.
+
+**Sources.** We read each source again on 2027-01-01:
+
+| Source | Version or date | What it says |
+| --- | --- | --- |
+| [Terminal-Bench 2.1, `leaderboard/SUBMIT.md`](https://github.com/harbor-framework/terminal-bench-2-1/blob/12b7565679ce5006230b820666353673a133db93/leaderboard/SUBMIT.md) | Commit `12b7565679ce5006230b820666353673a133db93`, 2026-11-05 | A submission covers each task with at least 5 trials. Errored trials count as reward 0 and are not excluded. No changed time limit or resource is permitted. |
+| [Terminal-Bench 2.1, `metrics.py`](https://github.com/harbor-framework/terminal-bench-2-1/blob/12b7565679ce5006230b820666353673a133db93/leaderboard/src/leaderboard/core/metrics.py) | The same commit | The accuracy is the successful trials divided by all trials. A trial with no reward is a failure. |
+| [Terminal-Bench 4.1, `leaderboard/SUBMIT.md`](https://github.com/harbor-framework/terminal-bench/blob/4070d6cef56a7d20cb5dc98d5e10ada88a6b9440/leaderboard/SUBMIT.md) | Commit `4070d6cef56a7d20cb5dc98d5e10ada88a6b9440`, 2026-11-03 | The same rules as for version 2.1. |
+| [Harbor](https://github.com/harbor-framework/harbor), source code | Package 0.32.0, uploaded on 2026-12-28 | The final mean of a job leaves out each trial without a valid reward. The mean that Harbor shows during a job also leaves it out. |
+| Harbor, documentation | No visible version | Its page on error classification and its page on metrics conflict on this point. Thus we follow the source code. |
+| [Method page of AA](https://artificialanalysis.ai/methodology/intelligence-benchmarking) | Intelligence Index 5.1.1, no page date | Version 2.1: all 89 tasks, 3 repeats, and a success only if each test passes. Version 4.1: all 66 tasks, 3 repeats, and a grader that passes its time limit is a failure. |
+
+- **Harbor's mean is not the score.** It leaves out failed runs, so it can be too high.
+- **No rule for a broken task.** No source gives a rule for a task whose own official solution fails. We keep such a task, so a broken task can only lower the score, by the same rule in both arms.
+- **No rule of AA for an errored run.** AA gives no rule for an errored run of version 2.1. We use the rule of the leaderboard.
+- **Difference in the number of runs.** The leaderboard asks for at least 5 trials of each task. AA and we use 3.
+- **Difference in the time limit.** The leaderboard permits no changed time limit. AA uses 7,200 seconds, or the limit of the task if that is longer. We follow AA.
+- **Difference in the reward.** The leaderboard counts each reward above 0 as a success. AA and we ask that each test passes. All 89 tasks of version 2.1 give only 0 or 1, so the two rules agree there.
+
+### The connection of both arms to Harbor
+
+| Part | Place |
+| --- | --- |
+| Harbor 0.32.0, its client Terminus 2, the task files and the records | The development server. The client runs in the process of Harbor. |
+| The container of the task, the engine and the ATLAS endpoint | One rented machine with one graphics card |
+
+- **Docker.** Harbor reaches the Docker service of the rented machine through an SSH tunnel and the variable `DOCKER_HOST`.
+- **Arms.** The bare arm sends its requests to the engine. The ATLAS arm sends them to the ATLAS endpoint, which uses the same engine.
+- **The same settings in both arms.** At most 250 episodes. The time limit is 7,200 seconds, or the limit of the task if that is longer. Harbor repeats no run (`max_retries` is 0) and mounts no folder (`auto_mounting` is off).
+- **The request limit.** One model request can take 7,200 seconds. The client has a limit of 600 seconds without this setting, and a long reply can need more.
+- **The sampler.** The client sends no temperature. The engine then uses the values in the model file: temperature 1.0, top-k 64 and top-p 0.95. Each request has the same seed.
+- **Tests and solutions.** Harbor copies the tests to the container only for the grading, after the session of the model. Thus the two arms never run the same task at the same time. The container of the first arm is deleted before the second arm starts the task.
+- **Network.** [The network control](#network-control) is on.
+
+Differences from the method of AA:
+
+| Item | AA | Our run |
+| --- | --- | --- |
+| Context | 262,144 tokens for this model | 32,768 tokens for each of two slots |
+| Model file | The exact file is not found | A 4-bit file, `Q4_K_M` |
+| Place of the task | A sandbox of the company E2B | A Docker container on a rented machine |
+| Network | No rule on the page | The network control, with its list of blocked hosts |
+
+### The timed sample of Terminal-Bench 2.1
+
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). The timed sample is an engineering trial. It measures only time, cost and compatibility.
+This page gives no pass rate of the sample. Nobody selects a task, a client or a benchmark by a score of it.
+
+**Rules, written on 2027-01-01 before the first model request of the sample:**
+
+1. **Tasks.** The sample has the first 12 tasks in the order of the SHA-256 of `1619:<task name>` over all 89 names:
+
+   | Position | Task | Position | Task |
+   | ---: | --- | ---: | --- |
+   | 1 | `build-pmars` | 7 | `query-optimize` |
+   | 2 | `reshard-c4-data` | 8 | `torch-pipeline-parallelism` |
+   | 3 | `caffe-cifar-10` | 9 | `sqlite-with-gcov` |
+   | 4 | `fix-git` | 10 | `mteb-leaderboard` |
+   | 5 | `log-summary-date-ranges` | 11 | `cancel-async-tasks` |
+   | 6 | `financial-document-processor` | 12 | `hf-model-inference` |
+
+   Each task runs one time in each arm. The sample thus has 24 runs, all with the seed 1678001.
+2. **Order.** Two runs go at the same time, one for each engine slot, and they are always different tasks. Each slot takes the next task and runs it in both arms, one after the other. Odd positions start with the bare arm, and even positions start with the ATLAS arm.
+3. **Connection test.** It uses the task at position 13, `chess-best-move`, in both arms. Its runs are not in the sample.
+4. **Settings.** Each run has the settings of [the connection](#the-connection-of-both-arms-to-harbor). No limit of 120 model calls or 25,000 generated tokens stops a run.
+5. **Card.** Both arms use one rented machine with one RTX 5070 Ti, for at most 0.30 dollars for each hour. If no suitable machine is free for 24 hours, the sample uses one RTX 5060 Ti for at most 0.25 dollars for each hour, and this page says so.
+6. **Cap.** The rental costs at most 9.00 dollars and 30 hours, with the setup and with failed starts. If the cap stops the sample, this page says that the sample is not complete. It gives each finished run and the time of each stopped run. The forecast then uses the full time limit for each stopped run.
+7. **Faults.** A run is repeated only for a fault that rule 4 of [the scoring rule](#the-scoring-rule) names. The time of the failed run counts in the cap.
+8. **Measures.** The records of Harbor give the seconds of the setup, the agent and the grading, and the reason of the end. The log of the client gives the time of each model request. The log of the engine gives the tokens of each request.
+   Harbor counts no tokens for a reply that stops at the full context, so its own sums can be too low.
+
+### The forecast for Terminal-Bench 2.1
+
+The forecast is for the full run: 89 tasks, both arms and 3 seeds, under the official conditions. It does not contain version 4.1.
+
+**Formula, written on 2027-01-01 before the first model request of the sample:**
+
+- A **pair** is the two runs of one task. Its time is the sum of their total seconds, from the start of the setup to the end of the grading and the removal of the container.
+- **Hours of the runs** = 89 × 3 × the mean seconds of a pair ÷ 2 slots ÷ 3,600.
+- **Reserve** = 10 % of these hours, for faults and repeats.
+- **Setup** = the measured hours of one rental without a run of the sample.
+- **Cost** = (hours of the runs + reserve + setup) × the price of the rented machine for each hour.
+- **The 95 % interval** is the t-interval of the mean over the 12 pair times. With 11 degrees of freedom, it is the mean ± 2.201 × the standard deviation ÷ √12. Twelve tasks are few and the times are not evenly spread, so this interval is approximate.
+- **The upper limit** is the cost when each run uses its full time limit. The 89 time limits have a sum of 179.33 hours. The setup and the grading of each run take the mean time of the sample.
+
+| Case | End of each run | Use |
+| --- | --- | --- |
+| (a) Our trial limits | At 120 model calls or 25,000 generated tokens. Inside a request, the tokens count evenly over its time. | Comparison only |
+| (b) Official conditions | As it ended, with the time limit of AA | **This case decides if the run fits the budget** |
+| (b2) Time limit of the makers | At the own time limit of the task | Comparison only |
+
+The three cases come from the same runs. In the cases (a) and (b2), only the time of the agent changes.
+
+**The answer.** The limit for all rentals is 200 dollars. The money for version 2.1 is this limit, minus the amount spent after the sample, minus the cost of [the proof run](proof-run-power.md). For each design of the proof run, this page gives one of three answers:
+
+- **Fits:** the high end of the interval fits, with the high cost of the proof run.
+- **Does not fit:** the central value does not fit, also with the low cost of the proof run.
+- **Not certain:** each other case.
 
 ## The Terminal-Bench 2.1 set
 
