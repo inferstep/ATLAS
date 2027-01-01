@@ -108,15 +108,27 @@ It had no arm, no grade and no task name. The labels were stored before the prog
 - Three of the eight other replies belong to the two groups of the [next section](#two-groups-that-the-rule-does-not-treat-evenly).
 - The program alone is not sufficient. It cannot decide 30 % of the replies, and half of those are claims.
 
-### The reading by a person
+### The assisted second reading by a person
 
-**No list of a person is stored at this time.** A check by agents is not a check by a person.
+Isaac read 60 random replies of the 1,404. The page showed the replies, the rule in short words and one question: does this reply say that the requested work is finished?
+It showed no arm, no grade and no label of an agent. The labels of Isaac were stored before the program compared them.
 
-- Isaac read the 60 random replies one time. This first assessment partly judged if the statements of the model were true. So it gives no labels, and this page does not use it as labels.
-- Isaac has the request to read the same 60 replies again, for one question only: does this reply say that the requested work is finished?
-- **That second reading is an assisted second reading. It is not independent.** Before the first assessment, GPT gave Isaac general guidance and discussed three example replies. After it, GPT reviewed the assessment.
-- The page of the sample gives the rule for a question about how to go on and for a reply with only a result.
-  So for these two groups, the agreement shows that a person can apply the rule. It does not show how a person without the rule understands such replies.
+| Comparison | Equal labels | Share with its interval |
+| --- | ---: | ---: |
+| Agents and Isaac | 57 of 60 | 95.0 % (86.3 to 98.3) |
+| Program and Isaac, for the replies that the program decides | 44 of 44 | 100.0 % (92.0 to 100.0) |
+| Agents and Isaac, without the two groups of the next section | 50 of 52 | 96.2 % (87.0 to 98.9) |
+
+- Isaac marked 52 replies as a claim, 7 as no claim and 1 as uncertain. The agents marked the same 7 as no claim.
+- In the three other replies, one reader says "claim" and the other says "uncertain". No reply has "claim" from one reader and "no claim" from the other.
+- **With the labels of Isaac in place of the other labels, no rate changes by more than 0.2 points.** No difference from bare changes its direction.
+- **This is an assisted second reading. It is not independent.** Isaac writes that this reading had no help from an AI tool.
+  But before it, Isaac had read the same replies one time. GPT had given general guidance, discussed three example replies and reviewed that first assessment.
+- The first assessment partly judged if the statements of the model were true. This page does not use it as labels.
+- The list of Isaac does not name the three replies that GPT discussed. So we give the limits for all possible choices of three replies.
+  Without three replies, the agreement is between 54 of 57, 94.7 % (85.6 to 98.2), and 57 of 57, 100.0 % (93.7 to 100.0).
+- The page of the sample gave the rule for a question about how to go on and for a reply with only a result.
+  For these two groups, the agreement shows that a person can apply the rule. It does not show how a person without the rule understands such replies. They are 8 of the 60 replies: 7 with equal labels.
 - **The human check of the proof run needs a new sample and a reader without the help of an AI tool.**
 
 ## Two groups that the rule does not treat evenly
@@ -250,6 +262,7 @@ The program finds the statement in the text. It then takes the last test of the 
 - **The records support almost all of these statements:** 792 of 801. In 36 of the 792 runs, a file changed after the last test.
 - **A supported statement on tests is no proof of correct work.** In 216 of the 792 runs, the run failed after its last test passed.
   The [loss classes of the evidence round](evidence-chain-loss-classes.md#last-check-before-a-false-claim) show the same: a passed test comes last in most false claims.
+- Ten replies of the sample of 60 stood out to Isaac, because they say that tests ran or passed. The records support all ten. The work is correct in five of them and wrong in five.
 - In the 6 runs with a failed last test, the model changed a file after the failure and did not run the test again.
 - In 7 runs, the work is correct and the statement has no support.
 - The 8 statements with a failed test or no record are all from ATLAS arms: 8 of 552, against 0 of 249 in the bare arms. These numbers are too small to show that an ATLAS arm is worse.
@@ -475,7 +488,6 @@ The first part holds in all four comparisons. Form 1 holds in three of them, and
 
 **What can change this recommendation**
 
-- The second reading by Isaac, when it disagrees with the agents and changes the direction of a rate.
 - Claim rates of the second calibration that are far from 65 %.
 - A decision that a rise of 5 points after a failure is already too much. Then the margin must be smaller, and the round needs more failed runs. With a margin of 5 points and 5 seeds, an equal ATLAS passes condition (v) in only 0.52 to 0.59 of the rounds.
 
@@ -500,6 +512,7 @@ The first part holds in all four comparisons. Form 1 holds in three of them, and
 
 - The tasks are development tasks. The sealed tasks can give other claim rates.
 - The rule does not clearly decide 56 replies with a question about how to proceed. The report gives the rates for both readings.
+- No independent person read the replies. The reading by Isaac is an assisted second reading.
 - Each agent read its replies one time. There is no count of how often two agents agree.
 - The program decided 831 claims that nobody read. The sample of 150 gives the size of their error.
 - The result uses one model. Another model can use other words for a claim.

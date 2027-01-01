@@ -335,9 +335,7 @@ def count(folder):
         human = read_labels(folder / "human-labels.tsv", human_sheet)
         checks["agent / human"] = agreement((agent[i], human[i]) for i in human_sheet)
         checks["code / human"] = agreement((code[i], human[i]) for i in human_sheet if code[i] != "unclear")
-        discussed = {human_sheet[int(number) - 1] for number in (folder / "human-discussed.txt").read_text().split()}
-        parts = {"without the discussed replies": set(human_sheet) - discussed,
-                 "in neither group": set(human_sheet) - set().union(*groups.values()), **groups}
+        parts = {"in neither group": set(human_sheet) - set().union(*groups.values()), **groups}
         for name, members in parts.items():
             checks[f"agent / human, {name}"] = agreement((agent[i], human[i]) for i in human_sheet if i in members)
         variants["rule, human labels first"] = (everything, {i for i, label in (final | human).items() if label == "yes"})
