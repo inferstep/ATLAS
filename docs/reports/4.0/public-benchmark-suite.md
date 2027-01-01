@@ -429,7 +429,7 @@ On 2026-12-31, the maintainer ordered the official conditions for Aider Polyglot
 - No score drops a set, replaces a set or changes a limit.
 - An exercise with a fault stays in the set. This page names it.
 
-No model ran for this section. It shows that the exercises and the program are ready.
+No scored run exists. The check of the exercises used no model. [The timed sample](#the-timed-sample) ran 6 exercises with the model in each arm, and it measures only the time and the cost.
 
 ### The official method
 
@@ -511,13 +511,22 @@ Thus the two arms give the model the same text. This comparison can show that AT
 
 The official program, the tests and the reference solutions stay at home. Only the model server and the endpoint run on a rented machine.
 The output of the tests goes into the prompt of the second try, as in the official method. No test file and no solution goes to the rented machine.
-This connection is not tested yet.
+The connection was tested on 2027-01-01 with a rented machine, from inside the container of the program, in each arm:
+
+| Check | Bare arm | ATLAS arm |
+| --- | --- | --- |
+| A request to an internet address, by name and by number | Fails | Fails |
+| The model list through the socket | HTTP 200 | HTTP 200 |
+| One request without streaming for 30,000 generated tokens | HTTP 200 after 364.5 seconds | HTTP 200 after 364.6 seconds |
+
+No program, test or solution was copied to the rented machine. Before its release, a list of its 133,030 files confirmed this: the list has no exercise folder, no test file and no solution.
+Twelve of the exercise names are common words, for example `grep` and `clock`. They appear only as files of the operating system and of the engine image.
 
 ### Differences that stay
 
 | Item | Official method | Our evaluation |
 | --- | --- | --- |
-| Network | The container has a network | The container has no internet. It reaches only the model server or the endpoint. The next part of this work adds this limit to the command of a model run. All 225 reference solutions pass without the internet, so the check found no exercise where this has an effect. A reply of a model can still have an effect: it can add a package that is not in the image. The official container can download that package, and ours cannot. |
+| Network | The container has a network | The container has no internet. It reaches only the model server or the endpoint. [The command of a model run](../../../scripts/eval/README.md#the-official-aider-polyglot-program) sets this limit. All 225 reference solutions pass without the internet, so the check found no exercise where this has an effect. A reply of a model can still have an effect: it can add a package that is not in the image. The official container can download that package, and ours cannot. |
 | Memory of the container | 12 GB (`benchmark/docker.sh`) | 6 GB |
 | Processors of the container | No limit | 2 |
 | Exercises | The newest version of the repository | The fixed commit |
@@ -559,9 +568,83 @@ The result files have this error for 11 of the 12 runs. Only the bare run of com
 The forwarder now writes to its own file, and the pipe stays blocking. Nothing else changes in the program, the engine or the endpoint.
 The forwarder is a part of the connection, so rule 6 permits the repeat. The 11 failed runs of round 1 are repeated, and the time of the failed calls counts in the cap. No person read a test result before this decision.
 
+The first script had already started the ATLAS call of round 2 with the old forwarder. It was stopped after about 2 minutes. It has no finished run and no row in the data file.
+
+**Result: the sample is not complete.** Round 1 finished in both arms on 2027-01-01. The failed calls took 1 hour and 30 minutes, and the repeat took 2 hours and 21 minutes. The next round then did not fit before the cap (rule 5). Rounds 2, 3 and 4 did not run.
+Thus each language has one run in each arm, and not four.
+
+Both arms used the same machine:
+
+| Part | Value |
+| --- | --- |
+| Card | NVIDIA GeForce RTX 5070 Ti, 16,303 MiB, limit 300 W, driver 580.95.05 |
+| Engine image | `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` |
+| Engine settings | Two slots of 32,768 tokens, 16-bit cache, batch 1,024, no prompt cache in the memory of the host |
+| Model file | Gemma 4 12B, `Q4_K_M`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+| Endpoint | The code of dev commit `34b92e97`, with the product defaults. The form checks, the masking, the return of cut reasoning, the agent slot, the session slots and the saved start are on, and the saved start has no folder. The output limit is 4,096 tokens. |
+
+Aider sends no tools, so the endpoint forwards its requests unchanged and these switches have no effect on them.
+
+[The data file](data/aider-polyglot-timed-sample.json) has one row for each finished run:
+
+| Exercise | Arm | Total seconds | Model seconds | Requests | Generated tokens | Stops at the full context |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| C++, complex-numbers | Bare | 268.2 | 257.4 | 3 | 20,446 | 1 |
+| C++, complex-numbers | ATLAS | 773.8 | 770.5 | 4 | 62,585 | 2 |
+| Go, pig-latin | Bare | 782.3 | 764.6 | 2 | 62,251 | 2 |
+| Go, pig-latin | ATLAS | 777.9 | 764.5 | 2 | 62,254 | 2 |
+| Java, ocr-numbers | Bare | 765.7 | 750.2 | 2 | 61,077 | 2 |
+| Java, ocr-numbers | ATLAS | 770.8 | 750.8 | 2 | 61,077 | 2 |
+| JavaScript, book-store | Bare | 746.0 | 740.1 | 2 | 60,123 | 2 |
+| JavaScript, book-store | ATLAS | 743.8 | 739.1 | 2 | 60,131 | 2 |
+| Python, zebra-puzzle | Bare | 768.8 | 766.9 | 2 | 62,531 | 2 |
+| Python, zebra-puzzle | ATLAS | 771.0 | 768.2 | 2 | 62,531 | 2 |
+| Rust, macros | Bare | 761.1 | 759.6 | 2 | 61,856 | 2 |
+| Rust, macros | ATLAS | 761.8 | 760.0 | 2 | 61,856 | 2 |
+
+Each run used two tries. No test run passed its time limit, and the program repeated no request after an error.
+
+- **Two counts of the tokens.** The fields `prompt_tokens` and `generated_tokens` come from the result file of Aider. Aider counts no tokens for a request that stops at the full context, so most rows have 0 there. The field `engine_generated_tokens` comes from the log of the engine. The table above uses it.
+- **Fault field.** The field `faults` counts the requests that the program sent again after an error.
+
+**The slowest runs.** In 11 of the 12 runs, two requests generated text until the context of 32,768 tokens was full. Each of these 22 requests took about 5.5 to 6.5 minutes, and the 11 runs took 744 to 782 seconds.
+The output of the program has 22 long passages that repeat the same text exactly, 10 in the bare call and 12 in the ATLAS call. Each passage has 28,000 to 100,000 characters.
+The cause of this repetition is not known. The temperature of 0, the template and the model are possible causes, and this sample does not separate them.
+The bare run of complex-numbers took 268 seconds. It had only one such stop, and the prompt of that request already filled about half of the context.
+
 ### Cost
 
-The measured projection of the time and the cost follows in the next part of this work. The [estimates](#estimates) below are not for this evaluation.
+This projection is for all 225 exercises in both arms, with one RTX 5070 Ti at 0.2278 dollars for each hour, the price paid. It follows rule 8 of [the timed sample](#the-timed-sample).
+**It is rough.** The plan was four exercises for each language, which also gives only a rough projection. The sample has one.
+
+| Repeats | Hours, central | Dollars, central | Hours, high | Dollars, high |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 92.0 | 20.96 | 92.0 | 20.96 |
+| 3 | 276.0 | 62.87 | 276.0 | 62.87 |
+
+With one run for each language, the slowest run is also the mean. Thus the high value is equal to the central value, and it is not an upper limit.
+
+| Language | Exercises | Seconds of the run, bare | Seconds of the run, ATLAS | Hours, bare | Hours, ATLAS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C++ | 26 | 268.2 | 773.8 | 1.94 | 5.59 |
+| Go | 39 | 782.3 | 777.9 | 8.47 | 8.43 |
+| Java | 47 | 765.7 | 770.8 | 10.00 | 10.06 |
+| JavaScript | 49 | 746.0 | 743.8 | 10.15 | 10.12 |
+| Python | 34 | 768.8 | 771.0 | 7.26 | 7.28 |
+| Rust | 30 | 761.1 | 761.8 | 6.34 | 6.35 |
+| **All** | **225** | | | **44.17** | **47.83** |
+
+- **The difference between the arms** is 3.7 hours, and it comes from one C++ exercise. It does not show that an arm is slower.
+- **The main uncertainty** is how often a request fills the context. Other exercises can be shorter or longer than these six.
+- **Setup:** 21 minutes and 0.08 dollars for each rented machine. This contains 12 minutes for the two long requests of the connection test.
+- **End of the rental:** 2 minutes and 0.01 dollars for the copy, the file list and the release.
+- **Traffic:** 0.00 dollars on the bill.
+- **This sample:** 4.24 hours and 0.97 dollars, with the setup and the failed calls. The limit was 6 hours and 1.80 dollars.
+
+**What three repeats give.** Aider uses the temperature 0 and sends no seed. Three repeats are thus not three independent random samples. They show only how much the result changes from call to call with the same settings.
+This change is not zero: the first request of complex-numbers had 1,368 prompt tokens in three calls, and the engine generated 3,754, 3,839 and 4,636 tokens.
+
+The [estimates](#estimates) below are not for this evaluation.
 
 ## The Aider Polyglot engineering trial
 
@@ -688,7 +771,7 @@ Inputs:
 | Main set | 40 tasks × 2 arms × 3 seeds = 240 | 240 × 12.5 minutes | 50.0 | 10.93 |
 
 The cost comes from the exact hours, not from the rounded hours of the table.
-There is no estimate for the official Aider Polyglot evaluation here. Its measured projection follows in the next part of that work.
+The official Aider Polyglot evaluation is not in this table. [Its section](#cost) has a projection from measured times.
 
 Other cases:
 
@@ -716,6 +799,8 @@ Note of 2027-01-01: all 225 exercises of Aider Polyglot and [the official progra
 
 1. Measure a sample of the exercises in both arms, and calculate the time and the cost from it.
 2. Test the connection between the program at home and the rented machine.
+
+Note of 2027-01-01, later: the two steps are done. [The timed sample](#the-timed-sample) tested the connection, and it gives [the projection of the cost](#cost). The sample has one finished round of four. The choice of 1 or 3 repeats and the registration follow before a scored run.
 
 There is no probe and no reserve for any set. The notes above with the word "probe" are the record of the earlier order.
 
