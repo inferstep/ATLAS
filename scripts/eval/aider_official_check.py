@@ -74,11 +74,12 @@ def check_exercise(exercises: Path, language: str, name: str, logs: Path, run_un
         reference, reference_seconds = run_tests(exercises, language, name, True, logs, run_unit_tests)
         untouched, untouched_seconds = run_tests(exercises, language, name, False, logs, run_unit_tests)
         passed = reference == "passed" and untouched != "passed"
+        row = {"name": f"{language}/{name}", "reference": reference, "untouched": untouched,
+               "reference_seconds": reference_seconds, "untouched_seconds": untouched_seconds,
+               "checks": checks, "status": "passed" if passed else "fault"}
         if passed:
             break
-    return {"name": f"{language}/{name}", "reference": reference, "untouched": untouched,
-            "reference_seconds": reference_seconds, "untouched_seconds": untouched_seconds,
-            "checks": checks, "status": "passed" if passed else "fault"}
+    return row
 
 
 def run_tests(exercises: Path, language: str, name: str, with_reference: bool, logs: Path, run_unit_tests) -> tuple:

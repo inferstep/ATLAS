@@ -32,8 +32,9 @@ def test_a_reference_that_passes_and_untouched_files_that_fail_give_a_passed_row
 
     row = official_check.check_exercise(tmp_path / "set", "python", "double", tmp_path / "logs", run_unit_tests)
 
-    assert row.pop("reference_seconds") >= 0
-    assert row.pop("untouched_seconds") >= 0
+    reference_seconds, untouched_seconds = row.pop("reference_seconds"), row.pop("untouched_seconds")
+    assert reference_seconds >= 0
+    assert untouched_seconds >= 0
     assert row == {"name": "python/double", "reference": "passed", "untouched": "failed", "checks": 1,
                    "status": "passed"}
     assert (exercise / "double.py").read_text() == "empty"

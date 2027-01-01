@@ -31,7 +31,7 @@ RUN cp -r /benchmarks/polyglot-benchmark/java/exercises/practice /tmp/java \
 
 # The official Dockerfile fixes no Jest version and now gets Jest 30. The package.json of each exercise asks for 29.7.0:
 # Jest 30 has no toThrowError, and the tests of two exercises need it.
-RUN cd /npm-install && npm install --no-audit --no-fund jest@29.7.0
+RUN npm install --prefix /npm-install --ignore-scripts --no-audit --no-fund jest@29.7.0
 
 # Without CARGO_NET_OFFLINE, Cargo asks the network for newer packages and stops.
 ENV AIDER_DOCKER=1 AIDER_BENCHMARK_DIR=/benchmarks CARGO_NET_OFFLINE=true

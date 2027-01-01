@@ -459,7 +459,7 @@ It changes no file of Aider and no exercise. [The README of the harness](../../.
 
 | Part | Version |
 | --- | --- |
-| Image | `atlas-aider-official@sha256:aa083b64c1f2296c164f615d769f9949d875addc1b0c556db3f227319c32ad64` |
+| Image | `atlas-aider-official@sha256:e47eaea95181dcc36b13477c3ff1f09b35289ffc6f596b5caccea1c0746ed3ae` |
 | Python | 3.11.18 |
 | Go | 1.21.5 |
 | Java | OpenJDK 21.0.13.1 |
@@ -478,7 +478,7 @@ The official Dockerfile does not fix the version of Rust. A new build can thus h
 The exercise passes the check only when both are true. Six Rust reference solutions use packages that are not in the `Cargo.toml` of the exercise: alphametics, decimal, grep, pig-latin, poker and robot-name.
 The official program does not give `Cargo.toml` to the model as a file to change, but a reply that names its path changes it. For these six, the check shows that the tests are correct. It does not show that a solution without the packages exists.
 
- A fault gets a second check. [The data file](data/aider-polyglot-official-check.json) has one row for each exercise.
+A fault gets a second check. [The data file](data/aider-polyglot-official-check.json) has one row for each exercise.
 
 The check ran on 2027-01-01, in the image above. All 225 reference solutions pass. The untouched files fail in 219 exercises, and they pass in 6 exercises:
 
