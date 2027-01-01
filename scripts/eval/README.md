@@ -972,7 +972,8 @@ python3 scripts/eval/aider_official_check.py merge OUT docs/reports/4.0/data/aid
 ```
 
 Run the official program for one arm. `URL` is the address of the engine for the bare arm, and of the endpoint for the ATLAS arm. Each address ends in `/v1`.
-`RESULTS` is a folder outside the repository. The run uses all 225 exercises. Add `--keywords NAME,NAME` for a smaller trial:
+`RESULTS` is a folder outside the repository. The run uses all 225 exercises. Add `--keywords NAME,NAME` for a smaller trial.
+This command does not limit the network yet: the container has internet. The external evaluation permits only the model server or the endpoint, and the next part of this work adds that limit:
 
 ```sh
 docker run --rm --init --cpus 2 --memory 6g -v RESULTS:/results -e OPENAI_API_BASE=URL -e OPENAI_API_KEY \

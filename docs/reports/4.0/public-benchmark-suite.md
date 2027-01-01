@@ -29,9 +29,9 @@ This page cites the ATLAS 4.0 plan by part and section only. The plan is not in 
 | Term | Meaning |
 | --- | --- |
 | AA | Artificial Analysis, a company that measures models and publishes the results |
-| Bare arm (arm A) | The OpenCode client sends its requests directly to the model server |
+| Bare arm (arm A) | The client sends its requests directly to the model server. OpenCode is the client of the engineering trials. Aider is the client of [its official evaluation](#the-client) |
 | ATLAS arm (arm B) | The same client sends its requests to ATLAS, and ATLAS uses the same model server |
-| Client | The program that gives the model its tools and runs the tool calls. A benchmark source can call it a harness or an agent |
+| Client | The program that sends the requests of a task to the model and applies its replies. OpenCode also gives the model tools and runs the tool calls. Aider gives no tools. A benchmark source can call it a harness or an agent |
 | Run | One task, one arm and one seed |
 | Seed | The start number of the random choices of the model server |
 | Delivered | The hidden tests of the task pass after the run |
@@ -442,12 +442,12 @@ The source is [Aider](https://github.com/Aider-AI/aider) at commit `5dc9490bb35f
 | Edit format | `whole` for a model that Aider does not know: the reply has each complete file | `aider/models.py`, line 131 |
 | Temperature | 0 for a model that Aider does not know | `aider/models.py`, lines 997 to 1004 |
 | Seed | None. The program sends no seed. | `aider/models.py`, lines 985 to 1036 |
-| Time limit of a request | 600 seconds. The program sends a failed request again, for at most 24 hours. | `aider/models.py`, line 28, and `benchmark/benchmark.py`, lines 348 to 351 |
+| Time limit of a request | 600 seconds. After an error that can pass, the program sends the request again. The first wait is 0.25 seconds, and each next wait is two times as long. One wait is at most 24 hours, so all waits together can be about 36 hours. | `aider/models.py`, lines 28, 1045 and 1073 to 1079, `aider/coders/base_coder.py`, lines 1449 and 1470 to 1487, and `benchmark/benchmark.py`, lines 348 to 351 |
 | Summary request | When the earlier messages have more than 1,024 tokens, the program asks the model for a summary of them. The limit is higher for a model with a known context above 16,384 tokens. | `aider/models.py`, lines 339 and 358, and `aider/coders/base_coder.py`, lines 1002 to 1038 |
 | Test commands | C++: `cmake` and `make`. Go: `go test ./...`. Java: `./gradlew test`. JavaScript: `npm run test`. Python: `pytest`. Rust: `cargo test -- --include-ignored`. | `benchmark/benchmark.py`, lines 985 to 992, `benchmark/cpp-test.sh` and `benchmark/npm-test.sh` |
 | Time limit of a test run | 180 seconds. A test run above the limit is a failed try. | `benchmark/benchmark.py`, lines 885 to 887 and 982 |
 | Disabled tests | The program enables `@Disabled("...")` in Java, `xtest` in JavaScript, the ignored tests in Rust and all tests in C++. Other forms stay disabled. | `benchmark/benchmark.py`, lines 1016 to 1023, `benchmark/npm-test.sh` and `benchmark/cpp-test.sh` |
-| Files that the model cannot change | The tests, `Cargo.toml` and `CMakeLists.txt` | `benchmark/benchmark.py`, lines 731 to 748 |
+| Files that the program does not give to the model as files to change | The tests, `Cargo.toml` and `CMakeLists.txt`. A reply that names the path of such a file still changes it. Before each test run, the program copies back only the test files that the exercise lists. | `benchmark/benchmark.py`, lines 731 to 748 and 1007 to 1014, and `aider/coders/base_coder.py`, lines 2191 to 2240 |
 | Score | The exercises that pass after one try, and after two tries, each as a part of the completed exercises | `benchmark/benchmark.py`, lines 503 to 511 and 557 to 560 |
 
 The second try gives no other information from the tests: only the output of the test command, as the official program makes it.
@@ -476,7 +476,7 @@ The official Dockerfile does not fix the version of Rust. A new build can thus h
 - **The untouched files** must fail the tests.
 
 The exercise passes the check only when both are true. Six Rust reference solutions use packages that are not in the `Cargo.toml` of the exercise: alphametics, decimal, grep, pig-latin, poker and robot-name.
-The official program does not let the model change `Cargo.toml`. For these six, the check shows that the tests are correct. It does not show that a solution without the packages exists.
+The official program does not give `Cargo.toml` to the model as a file to change, but a reply that names its path changes it. For these six, the check shows that the tests are correct. It does not show that a solution without the packages exists.
 
  A fault gets a second check. [The data file](data/aider-polyglot-official-check.json) has one row for each exercise.
 
@@ -517,7 +517,7 @@ This connection is not tested yet.
 
 | Item | Official method | Our evaluation |
 | --- | --- | --- |
-| Network | The container has a network | The container has no internet. It reaches only the model server or the endpoint. All 225 reference solutions pass without the internet, so the check found no exercise where this has an effect. |
+| Network | The container has a network | The container has no internet. It reaches only the model server or the endpoint. The next part of this work adds this limit to the command of a model run. All 225 reference solutions pass without the internet, so the check found no exercise where this has an effect. A reply of a model can still have an effect: it can add a package that is not in the image. The official container can download that package, and ours cannot. |
 | Memory of the container | 12 GB (`benchmark/docker.sh`) | 6 GB |
 | Processors of the container | No limit | 2 |
 | Exercises | The newest version of the repository | The fixed commit |
