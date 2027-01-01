@@ -211,7 +211,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [CHANGELOG, Terminal-Bench 2.0, second round](../../CHANGELOG.md#agent-loop-stop-killing-iteration-terminal-bench-20-round-2-2026-07-19) | 3 | Engineering trial |
 | [CHANGELOG, Terminal-Bench 2.0, first round](../../CHANGELOG.md#agent-loop-hardening-from-the-terminal-bench-20-dogfood-round-2026-07-18) | 3 | Engineering trial |
 | [CHANGELOG, V3.0](../../CHANGELOG.md#v30-benchmark-release) | 3 | Comparison, withdrawn |
-| [CHANGELOG, 2.5.1 ablation](../../CHANGELOG.md#confirmation-ablation-embedding-source-hypothesis--strong-confirmation) | 3 | Comparison |
-| [CHANGELOG, 2.5.0 ablation](../../CHANGELOG.md#ablation-study) | 3 | Comparison |
-| [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison |
+| [CHANGELOG, 2.5.1 ablation](../../CHANGELOG.md#confirmation-ablation-embedding-source-hypothesis--strong-confirmation) | 3 | Comparison, withdrawn |
+| [CHANGELOG, 2.5.0 ablation](../../CHANGELOG.md#ablation-study) | 3 | Comparison, withdrawn |
+| [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison, LiveCodeBench part withdrawn |
 | [CHANGELOG, V1 suite, HumanEval and MBPP](../../CHANGELOG.md#100---2026-02-04) | 3 | Scored run without a comparison |
