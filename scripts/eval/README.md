@@ -187,7 +187,7 @@ The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memor
 6. On a computer with a checkout of this repository and of the tasks, make the data file:
 
    ```
-   python3 scripts/eval/terminal_bench_check.py tb21 records docs/reports/4.0/data/terminal-bench-2.1-official-check.json
+   python3 scripts/eval/terminal_bench_check.py check tb21 records docs/reports/4.0/data/terminal-bench-2.1-official-check.json
    ```
 
 The records have text of the benchmark. Keep them out of the repository.
@@ -256,7 +256,7 @@ Each task of this version has a Dockerfile and no finished image. Harbor builds 
 6. On a computer with a checkout of this repository and of the tasks, make the data file:
 
    ```
-   python3 scripts/eval/terminal_bench_check.py tb41 records docs/reports/4.0/data/terminal-bench-4.1-official-check.json
+   python3 scripts/eval/terminal_bench_check.py check tb41 records docs/reports/4.0/data/terminal-bench-4.1-official-check.json
    ```
 
 The records have text of the benchmark. Keep them out of the repository.
