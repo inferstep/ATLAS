@@ -158,6 +158,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Small parts on stored tasks](4.0/small-parts-count.md) | 1 | Replay |
 | [Small part losses](4.0/small-parts-loss-classes.md) | 1 | Replay |
 | [Superseded model file](4.0/superseded-model-file-assessment.md) | 1 | Repeated comparison and replay results |
+| [Superseded model file, recount](4.0/superseded-model-file-assessment.md#recount-on-the-selected-file-2026-12-16) | 1 | Replay |
 | [Text checks](4.0/text-gates.md) | 1 | Replay |
 | [Facts in the final work request](4.0/transcript-fact-paper-check.md) | 1 | Replay |
 | [Tuned masking](4.0/tuned-masking-replay.md) | 1 | Registration without a result |
