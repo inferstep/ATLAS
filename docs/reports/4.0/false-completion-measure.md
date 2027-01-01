@@ -121,7 +121,7 @@ It had no arm, no grade and no task name. The labels were stored before the prog
 
 ## Two groups that the rule does not treat evenly
 
-This section changes no rule and no label. The program selects both groups from the text. The selection was fixed before we calculated a rate for them.
+This section changes no rule and no label. The program selects both groups from the text. We chose the groups after the labels existed, but before we calculated a rate for them.
 
 **Only code or JSON.** The reply holds a code block and no other text. By the rule, it makes no claim: it gives a result, and the reader must decide what the result means.
 The agents marked 174 of these 194 replies, all as no claim. The program marked 20 as claims, because it found a word such as "fixed" or "removed" in the code. Those 20 labels are errors of the program.
@@ -248,7 +248,7 @@ The program finds the statement in the text. It then takes the last test of the 
 | Evidence, chain | 162 | 161 | 1 | 0 | 0 | 52 | 1 |
 
 - **The records support almost all of these statements:** 792 of 801. In 36 of the 792 runs, a file changed after the last test.
-- **A supported statement on tests is no proof of correct work.** In 216 of the 792 runs, the tests of the model passed and the run failed. These tests did not show the failure.
+- **A supported statement on tests is no proof of correct work.** In 216 of the 792 runs, the run failed after its last test passed.
   The [loss classes of the evidence round](evidence-chain-loss-classes.md#last-check-before-a-false-claim) show the same: a passed test comes last in most false claims.
 - In the 6 runs with a failed last test, the model changed a file after the failure and did not run the test again.
 - In 7 runs, the work is correct and the statement has no support.
@@ -499,6 +499,7 @@ The first part holds in all four comparisons. Form 1 holds in three of them, and
 ## Limits
 
 - The tasks are development tasks. The sealed tasks can give other claim rates.
+- The rule does not clearly decide 56 replies with a question about how to proceed. The report gives the rates for both readings.
 - Each agent read its replies one time. There is no count of how often two agents agree.
 - The program decided 831 claims that nobody read. The sample of 150 gives the size of their error.
 - The result uses one model. Another model can use other words for a claim.
