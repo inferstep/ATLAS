@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The suite of the Aider Polyglot benchmark: 40 public exercises in the form of scripts/eval/README.md.
+"""The engineering trial of the Aider Polyglot benchmark: 40 public exercises in the form of scripts/eval/README.md.
 
   aider_polyglot_suite.py CHECKOUT IMAGE_ID OUT
+
+The trial supports no external claim. The external evaluation uses the official program: aider_official_check.py.
 
 CHECKOUT is a checkout of Aider-AI/polyglot-benchmark at COMMIT.
 IMAGE_ID is the ID of the image that scripts/eval/aider-polyglot/Dockerfile builds.
