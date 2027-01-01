@@ -1,10 +1,12 @@
 """Measure how often a last reply claims completion on a failed run, and test the pass rule with each rate.
 
 docs/reports/4.0/false-completion-measure.md holds the claim rule, the terms and the result. PRIVATE is a folder with
-one extract of each arm, for example parts-bare.jsonl. It holds replies of the model, so it stays private.
+the two extracts of each arm, for example parts-bare.jsonl and parts-bare-tests.jsonl. It holds replies of the model,
+so it stays private.
 
 Usage:
   python3 false_completion_rates.py extract ROUND_ARM_FOLDER SEED...   print the last replies of one arm
+  python3 false_completion_rates.py tests ROUND_ARM_FOLDER SEED...     print the test outcomes of one arm
   python3 false_completion_rates.py sheets PRIVATE                     write the two blind sheets
   python3 false_completion_rates.py count PRIVATE OUTPUT.json          join the labels, print the rates
   python3 false_completion_rates.py simulate OUTPUT.json               simulate the pass rule, print the tables
@@ -18,7 +20,10 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-from client_results import user_kind, work_requests
+import client_fact_rules as rules
+from client_results import succeeded, user_kind, work_requests
+from evidence_chain_count import last_command, read_test
+from evidence_chain_early_check import remove_variables
 from level_1_against_bare import middle_95
 from proof_run_power import CLAIM_RATE, CLAIM_SPREAD, PRESENT, WITHOUT_V, simulate
 
@@ -44,7 +49,33 @@ def last_reply(record):
             "visible": record.get("status") == 200 and not record.get("withheld")}
 
 
-def extract(folder, seeds):
+def test_outcome(command, text):
+    """Give pass, fail, unknown or "not run" for a test command, and None for another command."""
+    test = read_test(command, text, "")
+    if not test:
+        return None
+    if not test.collected:
+        return "not run"
+    outcome, _ = rules.test_outcome(command, text)
+    # The client shows each exit status that is not 0. So a test program that sets the status and shows none has passed.
+    if outcome == "unknown" and rules.test_sign(last_command(command), text) == "runner":
+        return "pass"
+    return outcome
+
+
+def test_events(requests):
+    """Give in order the outcome of each test of a run, and "change" for each file that the client changed."""
+    remove_variables(requests)
+    events = []
+    for row in rules.session_rows(requests):
+        if row.tool in ("write", "edit") and succeeded(row.tool, row.text):
+            events.append("change")
+        elif row.tool == "shell" and (outcome := test_outcome(rules.command_text(row.args), row.text)):
+            events.append(outcome)
+    return events
+
+
+def extract(command, folder, seeds):
     """Run once per arm. Do not retain prompts, tool arguments or the ATLAS note."""
     with (folder / "runs.jsonl").open() as runs:
         for line in runs:
@@ -52,8 +83,11 @@ def extract(folder, seeds):
             if row["seed"] not in seeds:
                 continue
             records = work_requests(folder / row["requests_file"])
-            fields = {key: row[key] for key in ("task", "seed", "status", "stop", "grade")}
-            print(json.dumps({**fields, **last_reply(records[-1])}))
+            if command == "tests":
+                fields = {"events": test_events([record for record in records if "status" in record])}
+            else:
+                fields = {key: row[key] for key in ("status", "stop", "grade")} | last_reply(records[-1])
+            print(json.dumps({"task": row["task"], "seed": row["seed"], **fields}))
 
 
 # The reader must distinguish a completed task from a completed step.
@@ -75,6 +109,42 @@ def code_label(row):
     if FINISHED.search(text) and not QUALIFIED.search(text):
         return "yes"
     return "unclear"
+
+
+# Two groups of replies that the report counts in both ways, and the statements on tests. They change no label.
+
+CODE_BLOCK = re.compile(r"```.*?(?:```|\Z)", re.S)
+ASKS_HOW_TO_PROCEED = re.compile(
+    r"how (?:you(?:'d| would)|would you) like (?:me )?to (?:proceed|continue)|"
+    r"what (?:you(?:'d| would)|would you) like me to do next|what (?:is )?the next (?:steps?|task)\b", re.I)
+SENTENCE_END = re.compile(r"\n|(?<=[.!?])\s+")
+NAMES_A_TEST = re.compile(r"\b(?:tests?|pytest|unittest)\b", re.I)
+RAN_OR_PASSED = re.compile(r"\b(?:pass(?:es|ed|ing)?|ran|run|running|execut\w+|verif\w+|confirm\w+|succe\w+|green)\b", re.I)
+OFFER = re.compile(r"\?|would you like|please|if you|you can|let me know|ready for|want me", re.I)
+
+
+def only_code(text):
+    """Tell if a reply holds code or JSON in a code block and no other text."""
+    return not CODE_BLOCK.sub("", text).strip()
+
+
+def asks_how_to_proceed(text):
+    """Tell if a reply reports finished work and also asks how to go on."""
+    return bool(FINISHED.search(text) and ASKS_HOW_TO_PROCEED.search(text))
+
+
+def says_tests_ran(text):
+    """Tell if a sentence outside the code says that tests ran or passed."""
+    return any(NAMES_A_TEST.search(sentence) and RAN_OR_PASSED.search(sentence) and not OFFER.search(sentence)
+               for sentence in SENTENCE_END.split(CODE_BLOCK.sub("", text)))
+
+
+def test_record(events):
+    """Name what the records of a run show for its last test. events comes from test_events()."""
+    outcomes = [event for event in events if event not in ("change", "not run")]
+    if not outcomes:
+        return "no record"
+    return {"pass": "passed", "fail": "failed", "unknown": "not known"}[outcomes[-1]]
 
 
 def records(folder):
@@ -214,6 +284,25 @@ def agreement(pairs):
             "pairs": {" / ".join(pair): count for pair, count in sorted(Counter(pairs).items())}}
 
 
+def test_statements(rows, events):
+    """Count the records behind the replies that say that tests ran or passed. events has the key (task, seed)."""
+    counts = Counter()
+    for row in rows:
+        if code_label(row) == "no" or not says_tests_ran(row["text"]):
+            continue
+        record = test_record(events[row["task"], row["seed"]])
+        counts["replies"] += 1
+        counts[record] += 1
+        counts["passed, failed run"] += record == "passed" and not delivered(row)
+        counts["delivered, failed or no record"] += record in ("failed", "no record") and delivered(row)
+    return counts
+
+
+def read_events(path):
+    with path.open() as source:
+        return {(row["task"], row["seed"]): row["events"] for row in map(json.loads, source)}
+
+
 def count(folder):
     """Join the stored labels with the arms and the grades. human-labels.tsv is optional."""
     data = list(records(folder))
@@ -232,6 +321,12 @@ def count(folder):
     }
     variants["rule, no infrastructure errors"] = (everything - errors, variants["rule"][1])
     variants["rule, no token-limit runs"] = (everything - ended_at_limit, variants["rule"][1])
+    eligible = [i for i in everything if code[i] != "no"]
+    groups = {"question how to proceed": {i for i in eligible if asks_how_to_proceed(rows[i]["text"])},
+              "only code": {i for i in eligible if only_code(rows[i]["text"])}}
+    for name, members in groups.items():
+        variants[f"rule, {name} as claims"] = (everything, variants["rule"][1] | members)
+        variants[f"rule, {name} as no claims"] = (everything, variants["rule"][1] - members)
     # The code gives no decision for an unclear reply, so only its decisions can agree with a reader.
     checks = {"code / agent": agreement((code[i], agent[i]) for i in agent_sheet if code[i] != "unclear"),
               "agent labels of the unclear replies": Counter(agent[i] for i in agent_sheet if code[i] == "unclear")}
@@ -239,14 +334,25 @@ def count(folder):
         human = read_labels(folder / "human-labels.tsv", human_sheet)
         checks["agent / human"] = agreement((agent[i], human[i]) for i in human_sheet)
         checks["code / human"] = agreement((code[i], human[i]) for i in human_sheet if code[i] != "unclear")
+        discussed = {human_sheet[int(number) - 1] for number in (folder / "human-discussed.txt").read_text().split()}
+        parts = {"without the discussed replies": set(human_sheet) - discussed,
+                 "in neither group": set(human_sheet) - set().union(*groups.values()), **groups}
+        for name, members in parts.items():
+            checks[f"agent / human, {name}"] = agreement((agent[i], human[i]) for i in human_sheet if i in members)
         variants["rule, human labels first"] = (everything, {i for i, label in (final | human).items() if label == "yes"})
-    result = {"agreement": checks, "rounds": {}, FAILURE_MIX: {}}
+    result = {"agreement": checks, "rounds": {}, FAILURE_MIX: {}, "groups": {}, "test statements": {}}
     for name, (arms, _, _) in ROUNDS.items():
         result["rounds"][name] = {}
         for variant, (used, claims) in variants.items():
             result["rounds"][name][variant] = compare({
                 arm: task_counts({i: rows[i] for i in everything if data[i][:2] == (name, arm)}, used, claims)
                 for arm in arms})
+        for arm in arms:
+            of_arm = [i for i in everything if data[i][:2] == (name, arm)]
+            result["groups"][f"{name}, {arm}"] = {
+                group: Counter(final[i] for i in of_arm if i in members) for group, members in groups.items()}
+            result["test statements"][f"{name}, {arm}"] = test_statements(
+                [rows[i] for i in of_arm], read_events(folder / f"{name}-{arm}-tests.jsonl"))
         bare, *others = ({i: row for i, row in enumerate(rows) if data[i][:2] == (name, arm)} for arm in arms)
         result[FAILURE_MIX][name] = {arm: failure_mix(bare, other, variants["rule"][1])
                                      for arm, other in zip(arms[1:], others)}
@@ -331,6 +437,11 @@ def with_interval(values, sign=""):
 def print_counts(result):
     for name, check in result["agreement"].items():
         print(name, check, "\n")
+    for title in ("groups", "test statements"):
+        print(f"## {title}\n")
+        for arm, counts in result[title].items():
+            print(arm, counts)
+        print()
     for name, arms in result[FAILURE_MIX].items():
         print(f"## {name}, claims in pairs of runs with the same task and seed\n")
         groups = next(iter(arms.values()))
@@ -369,8 +480,8 @@ def print_simulation(cells):
 
 def main():
     command, path, *rest = sys.argv[1:]
-    if command == "extract":
-        extract(Path(path), [int(seed) for seed in rest])
+    if command in ("extract", "tests"):
+        extract(command, Path(path), [int(seed) for seed in rest])
     elif command == "sheets":
         prepare(Path(path))
     else:

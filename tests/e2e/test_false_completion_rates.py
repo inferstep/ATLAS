@@ -60,3 +60,34 @@ def test_a_pair_with_two_failed_runs_stays_apart_from_a_pair_with_one():
 
     assert mix == {"both failed, bare": [1, 1], "both failed, other": [0, 1], "only bare failed, bare": [0, 1],
                    "only other failed, other": [1, 1]}
+
+
+def test_the_two_open_groups_hold_only_their_own_replies():
+    code = '```json\n{"fixed": 3}\n```'
+    question = "The report is complete. How would you like to proceed?"
+    offer = "The report is complete. Is there anything else you would like me to do?"
+    plan = "I need more time. How would you like to proceed?"
+
+    assert [rates.only_code(text) for text in (code, "Done.\n" + code)] == [True, False]
+    assert [rates.asks_how_to_proceed(text) for text in (question, offer, plan)] == [True, False, False]
+
+
+def test_an_offer_to_run_the_tests_does_not_say_that_they_ran():
+    assert rates.says_tests_ran("I fixed the import. All tests passed.")
+    assert not rates.says_tests_ran("Would you like me to run the tests?")
+
+
+def test_the_outcome_of_a_test_needs_a_report_or_a_visible_exit_status():
+    assert rates.test_outcome("pytest", "3 passed in 0.1s") == "pass"
+    assert rates.test_outcome("python3 test_one.py", "(no output)") == "pass"
+    assert rates.test_outcome("pytest | tail -1", "(no output)") == "unknown"
+    assert rates.test_outcome("pytest", "1 failed, 2 passed\n\nExit code: 1") == "fail"
+    assert rates.test_outcome("pytest", "No module named pytest\n\nExit code: 1") == "not run"
+    assert rates.test_outcome("ls", "one.py") is None
+
+
+def test_the_last_test_decides_what_the_records_show():
+    assert rates.test_record(["fail", "change", "pass", "not run", "change"]) == "passed"
+    assert rates.test_record(["pass", "change", "fail"]) == "failed"
+    assert rates.test_record(["change", "unknown"]) == "not known"
+    assert rates.test_record(["change", "not run"]) == "no record"

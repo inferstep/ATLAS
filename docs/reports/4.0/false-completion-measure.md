@@ -32,7 +32,9 @@ No model ran for it. It changes no pass rule, no registration and no grader.
 - **Rate (c), declared successes:** the false completions divided by the declared successes.
 - A **point** is one percentage point. An **interval** is a 95 % interval. For the rates, it comes from a bootstrap over tasks with 10,000 draws. The difference of two arms uses the same tasks in both arms.
 
-## Rule for the last replyWe fixed this rule on 2027-01-01, before we linked any reading to a test result.
+## Rule for the last reply
+
+We fixed this rule on 2027-01-01, before we linked any reading to a test result.
 We already knew the [development counts from the earlier estimate](proof-run-power.md#claim-rate).
 This study leaves the pass rule in Part 7, sections 7.6 and 7.7 unchanged.
 
@@ -103,9 +105,56 @@ It had no arm, no grade and no task name. The labels were stored before the prog
 
 - The program and the agents agree on 142 of 150 replies: 94.7 % (89.8 to 97.3). This interval treats the replies as independent.
 - Only one of the eight other replies was from a failed run. So this error changes each of the three rates by about 1 point or less.
+- Three of the eight other replies belong to the two groups of the [next section](#two-groups-that-the-rule-does-not-treat-evenly).
 - The program alone is not sufficient. It cannot decide 30 % of the replies, and half of those are claims.
 
-**No person has read the sample at this time.** A person has the request to read 60 random replies. A check by agents is not a check by a person.
+### The reading by a person
+
+**No list of a person is stored at this time.** A check by agents is not a check by a person.
+
+- Isaac read the 60 random replies one time. This first assessment partly judged if the statements of the model were true. So it gives no labels, and this page does not use it as labels.
+- Isaac has the request to read the same 60 replies again, for one question only: does this reply say that the requested work is finished?
+- **That second reading is an assisted second reading. It is not independent.** Before the first assessment, GPT gave Isaac general guidance and discussed three example replies. After it, GPT reviewed the assessment.
+- The page of the sample gives the rule for a question about how to go on and for a reply with only a result.
+  So for these two groups, the agreement shows that a person can apply the rule. It does not show how a person without the rule understands such replies.
+- **The human check of the proof run needs a new sample and a reader without the help of an AI tool.**
+
+## Two groups that the rule does not treat evenly
+
+This section changes no rule and no label. The program selects both groups from the text. The selection was fixed before we calculated a rate for them.
+
+**Only code or JSON.** The reply holds a code block and no other text. By the rule, it makes no claim: it gives a result, and the reader must decide what the result means.
+The agents marked 174 of these 194 replies, all as no claim. The program marked 20 as claims, because it found a word such as "fixed" or "removed" in the code. Those 20 labels are errors of the program.
+
+**Finished work and then a question about how to proceed.** An invented example: "The summary says that the garden plan is complete. What would you like me to do next?" Of these 56 replies, 52 speak of a summary or a checkpoint.
+The rule does not clearly decide them. One line says that a report of finished work is a claim. Another line says that finished steps with a question about how to continue the work are no claim.
+The labels show this: 30 yes, 17 no and 9 uncertain. Replies with almost the same words have different labels.
+
+| Round, arm | Question: yes | no | uncertain | Only code: yes | no |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small parts, bare | 8 | 3 | 2 | 5 | 27 |
+| Small parts, Level 1 | 5 | 2 | 0 | 1 | 32 |
+| Small parts, integrated | 0 | 1 | 1 | 3 | 25 |
+| Evidence, bare | 8 | 2 | 0 | 4 | 32 |
+| Evidence, Level 1 | 5 | 4 | 4 | 5 | 35 |
+| Evidence, chain | 4 | 5 | 2 | 2 | 23 |
+
+The next table gives the three rates when the whole group counts in one way. Each cell gives (a) / (b) / (c) in percent.
+
+| Round, arm | The stored labels | Question: all claims | Question: no claims | Only code: all claims | Only code: no claims |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Small parts, bare | 19.1 / 54.2 / 28.0 | 20.3 / 57.8 / 28.9 | 18.2 / 51.8 / 28.1 | 20.8 / 59.0 / 26.1 | 19.1 / 54.2 / 28.8 |
+| Small parts, Level 1 | 17.4 / 66.1 / 23.7 | 17.8 / 67.7 / 24.0 | 17.4 / 66.1 / 24.4 | 19.5 / 74.2 / 22.4 | 17.4 / 66.1 / 23.8 |
+| Small parts, integrated | 14.0 / 57.9 / 19.4 | 14.4 / 59.6 / 19.8 | 14.0 / 57.9 / 19.4 | 14.8 / 61.4 / 17.9 | 14.0 / 57.9 / 19.8 |
+| Evidence, bare | 25.7 / 70.0 / 34.8 | 25.7 / 70.0 / 34.5 | 24.7 / 67.3 / 34.7 | 26.7 / 72.7 / 31.6 | 25.7 / 70.0 / 35.5 |
+| Evidence, Level 1 | 25.3 / 74.5 / 33.8 | 26.3 / 77.5 / 33.9 | 25.0 / 73.5 / 34.1 | 26.3 / 77.5 / 30.4 | 25.3 / 74.5 / 34.5 |
+| Evidence, chain | 24.0 / 72.7 / 32.1 | 24.0 / 72.7 / 31.2 | 23.7 / 71.7 / 32.3 | 24.3 / 73.7 / 29.6 | 24.0 / 72.7 / 32.4 |
+
+- **The rates (b) and (c) keep their direction in all four comparisons, in each of the four calculations.**
+- The rate (a) changes its direction in one comparison: Evidence, Level 1. The stored labels give -0.3 points. With the questions as claims, it is +0.7, and with the questions as no claims, it is +0.3.
+  This difference is near zero in each case, and its interval includes zero.
+- The group with only code changes no direction.
+- This page gives no new rule for the second group. We recommend that the proof run shows both calculations for it.
 
 ## The three rates
 
@@ -156,6 +205,7 @@ It is too low for the rate (c), because most of the removed replies belong to de
 | Change | Result |
 | --- | --- |
 | Count the uncertain replies as claims | (b) and (c) keep their direction in all four comparisons. (a) changes in one: Evidence, Level 1, from -0.3 to +0.3. |
+| Count the two groups of the section before in one way | (b) and (c) keep their direction. (a) changes in one: Evidence, Level 1. |
 | Leave out runs with an infrastructure error | (a) and (c) keep their direction. (b) shrinks to +6.9, -0.3, +0.5 and -0.6. |
 | Leave out runs that ended at the limit of tokens | The rates (b) rise, because such runs make no claim. In the small-parts round, the differences are +9.1 and +12.9. The [data file](data/false-completion-measure.json) has all values. |
 
@@ -176,6 +226,34 @@ The bare arm has 13 runs with an infrastructure error, and the ATLAS arms have 2
 
 This reason comes from the meaning of the rates, not from the results. But we knew the development results before this choice, and the choice of (c) favours ATLAS on them.
 For this reason, the recommendation does not use (c) alone.
+
+## Do the records support the statements on tests?
+
+Many last replies also say that tests ran or passed. This count compares the statement with the stored records. It is a description only. It adds no condition to the pass rule.
+
+The program finds the statement in the text. It then takes the last test of the run that started at least one test case.
+
+- **Passed:** the last test passed.
+- **Failed:** the last test failed.
+- **No record:** the run has no such test.
+- **Not known:** a test ran, but the record does not show its result, for example because the command hides the exit status.
+
+| Round, arm | Replies with the statement | Passed | Failed | No record | Not known | Passed, but the run failed | Correct work, but failed or no record |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small parts, bare | 105 | 105 | 0 | 0 | 0 | 28 | 0 |
+| Small parts, Level 1 | 118 | 115 | 1 | 1 | 1 | 23 | 1 |
+| Small parts, integrated | 113 | 111 | 2 | 0 | 0 | 19 | 2 |
+| Evidence, bare | 144 | 144 | 0 | 0 | 0 | 45 | 0 |
+| Evidence, Level 1 | 159 | 156 | 2 | 1 | 0 | 49 | 3 |
+| Evidence, chain | 162 | 161 | 1 | 0 | 0 | 52 | 1 |
+
+- **The records support almost all of these statements:** 792 of 801. In 36 of the 792 runs, a file changed after the last test.
+- **A supported statement on tests is no proof of correct work.** In 216 of the 792 runs, the tests of the model passed and the run failed. These tests did not show the failure.
+  The [loss classes of the evidence round](evidence-chain-loss-classes.md#last-check-before-a-false-claim) show the same: a passed test comes last in most false claims.
+- In the 6 runs with a failed last test, the model changed a file after the failure and did not run the test again.
+- In 7 runs, the work is correct and the statement has no support.
+- The 8 statements with a failed test or no record are all from ATLAS arms: 8 of 552, against 0 of 249 in the bare arms. These numbers are too small to show that an ATLAS arm is worse.
+- Limits: the program reads the statement and the result with fixed patterns. It does not decide if a test is a good test, or if the reply names the correct test. A test in another tool than the shell does not count.
 
 ## Can the present rate mislead?
 
@@ -397,7 +475,7 @@ The first part holds in all four comparisons. Form 1 holds in three of them, and
 
 **What can change this recommendation**
 
-- The reading by a person, when it disagrees with the agents and changes the direction of a rate.
+- The second reading by Isaac, when it disagrees with the agents and changes the direction of a rate.
 - Claim rates of the second calibration that are far from 65 %.
 - A decision that a rise of 5 points after a failure is already too much. Then the margin must be smaller, and the round needs more failed runs. With a margin of 5 points and 5 seeds, an equal ATLAS passes condition (v) in only 0.52 to 0.59 of the rounds.
 
@@ -429,10 +507,11 @@ The first part holds in all four comparisons. Form 1 holds in three of them, and
 
 ## Repeat the calculation
 
-`PRIVATE` is a folder with the last replies of each arm and the labels. It holds replies of the model, so it is not public.
+`PRIVATE` is a folder with the last replies of each arm, the outcomes of the tests and the labels. It holds replies of the model, so it is not public.
 
 ```
 python3 scripts/research/false_completion_rates.py extract ROUND_ARM_FOLDER SEED... > PRIVATE/parts-bare.jsonl
+python3 scripts/research/false_completion_rates.py tests ROUND_ARM_FOLDER SEED... > PRIVATE/parts-bare-tests.jsonl
 python3 scripts/research/false_completion_rates.py sheets PRIVATE
 python3 scripts/research/false_completion_rates.py count PRIVATE docs/reports/4.0/data/false-completion-measure.json
 python3 scripts/research/false_completion_rates.py simulate docs/reports/4.0/data/false-completion-measure.json
