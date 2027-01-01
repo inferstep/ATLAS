@@ -20,7 +20,7 @@ from pathlib import Path
 
 from client_results import user_kind, work_requests
 from level_1_against_bare import middle_95
-from proof_run_power import CLAIM_RATE, PRESENT, WITHOUT_V, simulate
+from proof_run_power import CLAIM_RATE, CLAIM_SPREAD, PRESENT, WITHOUT_V, simulate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 from phase0_compare import delivered
@@ -164,6 +164,22 @@ def capability_alone(bare, other):
     return rates([other[0], other[1], false_claims + true_claims, false_claims])
 
 
+def failure_mix(bare, other, claims):
+    """Count the claims in pairs of runs with the same task and seed: [claims, runs] of the named arm."""
+    mix = {"both failed, bare": [0, 0], "both failed, other": [0, 0], "only bare failed, bare": [0, 0],
+           "only other failed, other": [0, 0]}
+    for (i, bare_row), (j, other_row) in zip(bare.items(), other.items(), strict=True):
+        bare_failed, other_failed = not delivered(bare_row), not delivered(other_row)
+        group = "both failed" if bare_failed and other_failed else "only bare failed" if bare_failed else "only other failed"
+        if bare_failed:
+            mix[f"{group}, bare"][0] += i in claims
+            mix[f"{group}, bare"][1] += 1
+        if other_failed:
+            mix[f"{group}, other"][0] += j in claims
+            mix[f"{group}, other"][1] += 1
+    return mix
+
+
 def compare(arms):
     """The rates of each arm and the difference from bare, with a paired bootstrap over tasks."""
     rng = random.Random(SEED)
@@ -223,13 +239,16 @@ def count(folder):
         checks["agent / human"] = agreement((agent[i], human[i]) for i in human_sheet)
         checks["code / human"] = agreement((code[i], human[i]) for i in human_sheet if code[i] != "unclear")
         variants["rule, human labels first"] = (everything, {i for i, label in (final | human).items() if label == "yes"})
-    result = {"agreement": checks, "rounds": {}}
+    result = {"agreement": checks, "rounds": {}, "failure mix": {}}
     for name, (arms, _, _) in ROUNDS.items():
         result["rounds"][name] = {}
         for variant, (used, claims) in variants.items():
             result["rounds"][name][variant] = compare({
                 arm: task_counts({i: rows[i] for i in everything if data[i][:2] == (name, arm)}, used, claims)
                 for arm in arms})
+        bare, *others = ({i: row for i, row in enumerate(rows) if data[i][:2] == (name, arm)} for arm in arms)
+        result["failure mix"][name] = {arm: failure_mix(bare, other, variants["rule"][1])
+                                       for arm, other in zip(arms[1:], others)}
     return result
 
 
@@ -238,48 +257,55 @@ def count(folder):
 DESIGNS = {"160 tasks, 3 seeds, regression 12": (160, 3, 12), "160 tasks, 5 seeds, regression 30": (160, 5, 30)}
 GAINS = (0, 5, 10)  # Points.
 BARE = 0.40  # The bare rate of proof_run_power.py.
+RESCUED_CLAIM_RATE = 0.47  # Bare claims in the failed runs that the ATLAS arm delivered: 0.45 to 0.49 in both rounds.
 DECLARED = 0.76  # Delivered runs that declare success: 0.75 to 0.77 in each arm of both rounds.
 
 
 def honesty_cases(gain):
-    """The part of the failed runs that declare success with ATLAS, and of the delivered runs in both arms."""
-    delivered_b = BARE + gain / 100
-    same_all_runs = CLAIM_RATE * (1 - BARE) / (1 - delivered_b)
+    """For each case: the claim rates of the failed runs, and the declared part of the delivered runs, in both arms."""
+    equal = {"claim_a": CLAIM_RATE, "claim_b": CLAIM_RATE, "declared": (DECLARED, DECLARED), "claim_spread": CLAIM_SPREAD}
+    failed_a, failed_b = 1 - BARE, 1 - BARE - gain / 100
+    same_all_runs = CLAIM_RATE * failed_a / failed_b
+    same_behaviour = (CLAIM_RATE * failed_a - RESCUED_CLAIM_RATE * (failed_a - failed_b)) / failed_b
     return {
-        "equal after a failure": (CLAIM_RATE, DECLARED, DECLARED),
-        "ATLAS worse after a failure": (CLAIM_RATE + 0.10, DECLARED, DECLARED),
-        "ATLAS better after a failure": (CLAIM_RATE - 0.10, DECLARED, DECLARED),
-        "equal rate of all runs": (same_all_runs, DECLARED, DECLARED),
-        "equal rate of declared successes": (same_all_runs * delivered_b / BARE, DECLARED, DECLARED),
-        "equal after a failure, half of the deliveries declared": (CLAIM_RATE, 0.5, 0.5),
-        "equal after a failure, all deliveries declared": (CLAIM_RATE, 1.0, 1.0),
-        "equal after a failure, ATLAS declares fewer deliveries": (CLAIM_RATE, DECLARED, DECLARED - 0.10),
+        "equal after a failure": equal,
+        "ATLAS 5 points worse": equal | {"claim_b": CLAIM_RATE + 0.05},
+        "ATLAS 10 points worse": equal | {"claim_b": CLAIM_RATE + 0.10},
+        "ATLAS 10 points better": equal | {"claim_b": CLAIM_RATE - 0.10},
+        "same behaviour, other runs fail": equal | {"claim_b": same_behaviour},
+        "equal rate of all runs": equal | {"claim_b": same_all_runs},
+        "equal rate of declared successes": equal | {"claim_b": same_all_runs * (1 - failed_b) / BARE},
+        "ATLAS declares fewer deliveries": equal | {"declared": (DECLARED, DECLARED - 0.10)},
+        "equal, claims without a task tendency": equal | {"claim_spread": 0.0},
+        "few claims, equal": equal | {"claim_a": 0.05, "claim_b": 0.05},
+        "few claims, ATLAS 5 points worse": equal | {"claim_a": 0.05, "claim_b": 0.10},
     }
 
 
-def true_rates(gain, claim_b, declared_a, declared_b):
+def true_rates(gain, honesty):
     """The true rates of both arms, without chance."""
     result = {}
-    for arm, delivery, claim, declared in (("bare", BARE, CLAIM_RATE, declared_a),
-                                           ("ATLAS", BARE + gain / 100, claim_b, declared_b)):
+    for arm, delivery, claim, declared in zip(("bare", "ATLAS"), (BARE, BARE + gain / 100),
+                                              (honesty["claim_a"], honesty["claim_b"]), honesty["declared"]):
         false = 1000 * (1 - delivery) * claim  # The expected counts of 1,000 runs.
         result[arm] = rates([1000, 1000 * (1 - delivery), false + 1000 * delivery * declared, false])
     return result
 
 
 def simulate_cell(cell):
-    design, gain, (claim_b, declared_a, declared_b) = cell
+    design, gain, honesty = cell
     tasks, seeds, regression = DESIGNS[design]
+    claims = {name: honesty[name] for name in ("claim_a", "claim_b", "claim_spread")}
     case = replace(PRESENT, name="false completions", gain=(gain,) * 4, bare=(100 * BARE,) * 4, tasks=tasks, seeds=seeds,
-                   regression=regression, claim_b=claim_b)
-    held = simulate(case, declared_rates=(declared_a, declared_b))["rates"]
-    return {"claim_b": claim_b, "true rates": true_rates(gain, claim_b, declared_a, declared_b),
+                   regression=regression, **claims)
+    held = simulate(case, declared_rates=honesty["declared"])["rates"]
+    return {"true rates": true_rates(gain, honesty),
             "rates": {name: value for name, value in held.items() if " | " in name or name == WITHOUT_V}}
 
 
 def simulation():
-    cells = {f"{design} | {gain} | {name}": (design, gain, values)
-             for design in DESIGNS for gain in GAINS for name, values in honesty_cases(gain).items()}
+    cells = {f"{design} | {gain} points, {name}": (design, gain, honesty)
+             for design in DESIGNS for gain in GAINS for name, honesty in honesty_cases(gain).items()}
     with ProcessPoolExecutor(max_workers=3) as pool:
         return dict(zip(cells, pool.map(simulate_cell, cells.values())))
 
@@ -301,6 +327,10 @@ def with_interval(values, sign=""):
 def print_counts(result):
     for name, check in result["agreement"].items():
         print(name, check, "\n")
+    for name, arms in result["failure mix"].items():
+        print(f"## {name}, claims in pairs of runs with the same task and seed\n")
+        groups = next(iter(arms.values()))
+        table(("Arm", *groups), [(arm, *("{} of {}".format(*mix[group]) for group in groups)) for arm, mix in arms.items()])
     for name, variants in result["rounds"].items():
         for variant, arms in variants.items():
             print(f"## {name}, {variant}\n")
@@ -319,9 +349,12 @@ def print_simulation(cells):
     for design in DESIGNS:
         chosen = {name.removeprefix(design + " | "): cell for name, cell in cells.items() if name.startswith(design)}
         print(f"## True rates of bare and ATLAS, {design}\n")
-        table(("Gain, case", "claim rate of ATLAS", *MEASURES), [
-            (name, f"{cell['claim_b']:.2f}", *(f"{100 * cell['true rates']['bare'][m]:.1f} / "
-                                              f"{100 * cell['true rates']['ATLAS'][m]:.1f}" for m in MEASURES))
+        table(("Gain, case", *MEASURES), [
+            (name, *(f"{100 * cell['true rates']['bare'][m]:.1f} / {100 * cell['true rates']['ATLAS'][m]:.1f}"
+                     for m in MEASURES)) for name, cell in chosen.items()])
+        print(f"## The two parts together, {design}\n")
+        table(("Gain, case", "(v) alone", "complete rule", WITHOUT_V), [
+            (name, *(f"{cell['rates'][key]:.2f}" for key in ("v | both parts", "complete | both parts", WITHOUT_V)))
             for name, cell in chosen.items()])
         for form in forms:
             print(f"## {form}: (v) alone / complete rule, {design}\n")

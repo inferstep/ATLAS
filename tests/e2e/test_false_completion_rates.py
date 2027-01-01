@@ -48,3 +48,15 @@ def test_each_rate_divides_by_its_own_runs():
 
     assert rates.rates(bare["one"]) == {"all runs": 2 / 4, "failed runs": 2 / 3, "declared successes": 2 / 3}
     assert rates.rates(atlas["one"]) == {"all runs": 1 / 4, "failed runs": 1 / 1, "declared successes": 1 / 4}
+
+
+def test_a_pair_with_two_failed_runs_stays_apart_from_a_pair_with_one():
+    lost = {"status": "ok", "grade": "fail"}
+    won = {"status": "ok", "grade": "pass"}
+    bare = {0: lost, 1: lost, 2: won}
+    atlas = {3: lost, 4: won, 5: lost}
+
+    mix = rates.failure_mix(bare, atlas, claims={0, 4, 5})
+
+    assert mix == {"both failed, bare": [1, 1], "both failed, other": [0, 1], "only bare failed, bare": [0, 1],
+                   "only other failed, other": [1, 1]}

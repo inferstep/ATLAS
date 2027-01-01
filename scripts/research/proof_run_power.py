@@ -301,6 +301,8 @@ def other_conditions(outcomes, declared, seeds):
             f"{measure} | shown less than 10 points higher": high < 0.10,
             f"{measure} | shown less than 5 points higher": high < 0.05,
         }
+    result["both parts"] = (result["declared successes | not higher"]
+                            and result["failed runs | shown less than 10 points higher"])
     return result
 
 

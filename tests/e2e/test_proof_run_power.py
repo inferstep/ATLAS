@@ -83,6 +83,7 @@ def test_the_denominator_can_change_the_result_of_condition_v():
     assert result["all runs | not higher"]  # 10 of 40 is not higher than 20 of 40.
     assert not result["failed runs | not higher"]  # 10 of 10 is higher than 20 of 30.
     assert result["declared successes | not higher"]  # 10 of 40 is not higher than 20 of 30.
+    assert not result["both parts"]  # The rate of the failed runs is 33 points higher.
 
 
 def test_the_other_rates_do_not_change_the_present_rule():
