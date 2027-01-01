@@ -77,7 +77,8 @@ def write_notes(records, tasks):
     (records / "notes.json").write_text(json.dumps({"machine": "8 processors, 32 GB", "tasks": tasks}))
 
 
-def write_trial(records, agent, hour, reward, error=None, environment=None, grading="shared", agent_options=None):
+def write_trial(records, agent, hour, reward, error=None, environment=None, grading="shared", agent_options=None,
+                checksum="c0ffee"):
     """One trial that starts at the given hour. Its steps need 20, 60 (agent) and 30 (grader) seconds."""
     trial = records / "jobs" / f"{agent}-{hour}"
     trial.mkdir()
@@ -87,7 +88,7 @@ def write_trial(records, agent, hour, reward, error=None, environment=None, grad
         "config": {"timeout_multiplier": 1.0, "agent_timeout_multiplier": None, "environment": environment or {},
                    "agent": agent_options or {}},
         "agent_info": {"name": agent},
-        "task_checksum": "c0ffee",
+        "task_checksum": checksum,
         "verifier_environment_mode": grading,
         "environment_setup": {"started_at": f"2027-01-01T{hour:02}:00:00Z",
                               "finished_at": f"2027-01-01T{hour:02}:00:20Z"},
@@ -252,4 +253,35 @@ def test_a_changed_time_limit_of_the_agent_stops_the_command(checkout, records):
     write_trial(records, "oracle", 1, reward=1.0, agent_options={"override_timeout_sec": 60})
 
     with pytest.raises(SystemExit, match="does not have the official limits: override_timeout_sec"):
+        run_check(checkout, records)
+
+
+def test_a_note_cannot_set_a_measured_field(checkout, records):
+    write_trial(records, "oracle", 1, reward=0.0)
+    write_trial(records, "oracle", 2, reward=0.0)
+    write_trial(records, "nop", 3, reward=0.0)
+    write_notes(records, {"sort-lines": NOTE | {"status": "passed"}})
+
+    with pytest.raises(SystemExit, match="notes.json must not set status for sort-lines"):
+        run_check(checkout, records)
+
+
+def test_an_earlier_try_with_another_grading_mode_stops_the_command(tmp_path, monkeypatch, records):
+    checkout = write_checkout(tmp_path, monkeypatch, {"sort-lines": SEPARATE_GRADER})
+    (records / "images" / "sort-lines.json").write_text(json.dumps([{"Id": "sha256:built", "Config": {}}]))
+    write_trial(records, "oracle", 1, reward=0.0, grading="shared")
+    write_trial(records, "oracle", 2, reward=1.0, grading="separate")
+    write_trial(records, "nop", 3, reward=0.0, grading="separate")
+
+    with pytest.raises(SystemExit, match="sort-lines has a result without the separate grading container"):
+        run_check(checkout, records)
+
+
+def test_an_earlier_try_with_other_task_files_stops_the_command(checkout, records):
+    write_trial(records, "oracle", 1, reward=0.0, checksum="older")
+    write_trial(records, "oracle", 2, reward=1.0)
+    write_trial(records, "nop", 3, reward=0.0)
+    write_notes(records, {"sort-lines": {"cause": "download stopped", "correction": "none, second try"}})
+
+    with pytest.raises(SystemExit, match="the results of sort-lines come from different task files"):
         run_check(checkout, records)
