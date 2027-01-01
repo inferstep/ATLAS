@@ -1,0 +1,71 @@
+"""scripts/research/proof_run_power.py on made-up inputs. No test uses a model or a private record."""
+import random
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts" / "research"))
+
+import proof_run_power as power
+
+
+def test_equal_arms_give_a_difference_near_zero_and_almost_never_pass():
+    equal_arms = replace(power.PRESENT, gain=(0, 0, 0, 0))
+
+    result = power.simulate(equal_arms, runs=500)
+
+    assert result["mean_measured_gain"] == pytest.approx(0, abs=0.5)
+    assert result["rates"]["complete"] < 0.03
+
+
+def test_the_mean_measured_gain_is_the_true_gain():
+    ten_points = replace(power.PRESENT, gain=(10, 10, 10, 10))
+
+    result = power.simulate(ten_points, runs=500)
+
+    assert result["mean_measured_gain"] == pytest.approx(10, abs=0.5)
+
+
+def test_a_gain_of_exactly_five_points_passes():
+    assert power.gain_is_five_points(difference=24, runs=480)
+    assert not power.gain_is_five_points(difference=23, runs=480)
+
+
+def test_a_loss_of_exactly_five_points_in_the_regression_group_passes():
+    assert power.loss_is_at_most_five_points(difference=-9, runs=180)
+    assert not power.loss_is_at_most_five_points(difference=-10, runs=180)
+
+
+def test_an_equal_false_completion_rate_passes():
+    assert power.false_completion_not_higher(claims_a=30, failed_a=60, claims_b=20, failed_b=40)
+    assert not power.false_completion_not_higher(claims_a=30, failed_a=60, claims_b=21, failed_b=40)
+
+
+def test_a_look_stops_for_no_gain_and_never_for_a_large_gain():
+    looks = [{"short": 10}]
+    no_gain = {"short": [1, -1] * 10}
+    large_gain = {"short": [1] * 20}
+
+    assert power.stops(no_gain, looks, tasks=20)
+    assert not power.stops(large_gain, looks, tasks=20)
+
+
+def test_the_fast_interval_is_near_the_bootstrap():
+    differences = [1, 0, 0, -1, 1, 1, 0, 0] * 20
+
+    low, high = power.normal_interval(differences)
+
+    assert power.bootstrap_interval(differences, random.Random(1)) == pytest.approx((low, high), abs=0.02)
+
+
+def test_the_calibration_moves_easy_tasks_out_of_the_main_set():
+    effect = power.selection_effect(candidate_rate=40)
+
+    assert effect["main_set"] < 40 < effect["regression_group"]
+
+
+def test_the_same_random_seed_gives_the_same_result():
+    assert power.simulate(power.PRESENT, runs=50) == power.simulate(power.PRESENT, runs=50)
