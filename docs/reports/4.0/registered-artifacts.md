@@ -192,6 +192,20 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Repository digests: `atlas-aider-polyglot@sha256:a9edf332aaca02df5722d51eab9d16979f14e77621503907d298ff98df85a639`
 - Recovery: No registry copy and no offline archive exist. Rebuild from `scripts/eval/aider-polyglot/` on image `phase0-grader:gf551-pinned`. A rebuild gives a different digest, so build the suite again with the new image ID and check its controls.
 
+### 23. Image of the official Aider Polyglot program
+
+- Full digest: `sha256:aa083b64c1f2296c164f615d769f9949d875addc1b0c556db3f227319c32ad64`
+- Local and registry tags: `atlas-aider-official:gf1680`
+- Repository digests: `atlas-aider-official@sha256:aa083b64c1f2296c164f615d769f9949d875addc1b0c556db3f227319c32ad64`
+- Recovery: No registry copy and no offline archive exist. Rebuild it with the commands of `scripts/eval/README.md`. A rebuild gives a different digest and can have a newer Rust version, so check all 225 exercises again.
+
+### 24. Base image of the official Aider Polyglot program
+
+- Full digest: `sha256:b32f258ad2cf44d614e86c05619e8e282750e30e8adb5c8675a061e4875f7d3b`
+- Local and registry tags: `atlas-aider-official-base:gf1680`
+- Repository digests: `atlas-aider-official-base@sha256:b32f258ad2cf44d614e86c05619e8e282750e30e8adb5c8675a061e4875f7d3b`
+- Recovery: Only the build of image 23 needs this image, and image 23 has all its layers. You can delete its tag. Rebuild it from `benchmark/Dockerfile` of Aider.
+
 ### Rule for the two client images
 
 Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.

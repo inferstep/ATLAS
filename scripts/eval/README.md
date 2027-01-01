@@ -890,7 +890,45 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
 ```
 
-## The Aider Polyglot suite
+## The official Aider Polyglot program
+
+The external evaluation uses the official program of [Aider](https://github.com/Aider-AI/aider) with all 225 exercises, the original prompts and two tries.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the official method, its sources and each difference that stays.
+
+Clone Aider at the commit of that page as `AIDER`. Build the official image, and then the image with the exercises and the packages. The builds need the network:
+
+```sh
+docker build --file AIDER/benchmark/Dockerfile -t atlas-aider-official-base:gf1680 AIDER
+docker build --build-arg AIDER_IMAGE=atlas-aider-official-base:gf1680 -t atlas-aider-official:gf1680 \
+    - < scripts/eval/aider-polyglot/official.Dockerfile
+```
+
+Check the exercises of one language: `cpp`, `go`, `java`, `javascript`, `python` or `rust`. The check needs no network, no model and no graphics card.
+`OUT` is a folder outside the repository, because the logs hold text of the tests. The command skips each exercise that `OUT/LANGUAGE.jsonl` has:
+
+```sh
+docker run --rm --init --network none --cpus 2 --memory 6g -v "$PWD:/atlas:ro" -v OUT:/out atlas-aider-official:gf1680 \
+    python3 /atlas/scripts/eval/aider_official_check.py check LANGUAGE /out
+```
+
+After all six languages, write the data file:
+
+```sh
+python3 scripts/eval/aider_official_check.py merge OUT docs/reports/4.0/data/aider-polyglot-official-check.json
+```
+
+Run the official program for one arm. `URL` is the address of the engine for the bare arm, and of the endpoint for the ATLAS arm. Each address ends in `/v1`.
+`RESULTS` is a folder outside the repository. The run uses all 225 exercises. Add `--keywords NAME,NAME` for a smaller trial:
+
+```sh
+docker run --rm --init --cpus 2 --memory 6g -v RESULTS:/results -e OPENAI_API_BASE=URL -e OPENAI_API_KEY \
+    -e AIDER_BENCHMARK_DIR=/results atlas-aider-official:gf1680 \
+    ./benchmark/benchmark.py ARM --new --model openai/MODEL --threads 1 --exercises-dir /benchmarks/polyglot-benchmark
+```
+
+## The Aider Polyglot suite (engineering trial)
+
+This suite of 40 exercises is an engineering trial. It supports no external claim, because it has its own client, limits and interface texts.
 
 [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
 A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.

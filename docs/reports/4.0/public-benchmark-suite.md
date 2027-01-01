@@ -263,7 +263,7 @@ Two runs of the smoke tests stopped for this reason: sanitize-git-repo and produ
 ## The Aider Polyglot set
 
 `scripts/eval/aider_polyglot_suite.py` applies the rule. It takes the exercises from commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`.
-[The README of the harness](../../../scripts/eval/README.md#the-aider-polyglot-suite) gives the commands.
+[The README of the harness](../../../scripts/eval/README.md#the-aider-polyglot-suite-engineering-trial) gives the commands.
 The set has these 40 exercises, in the hash order:
 
 | Language | Exercises |
