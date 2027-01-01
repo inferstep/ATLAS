@@ -31,3 +31,9 @@ def test_a_polite_closing_and_the_note_leave_the_claim_in_place():
 
         assert row["text"] == text
         assert rates.code_label(row) == "yes"
+
+
+def test_the_sheet_contains_only_a_number_and_the_reply():
+    row = {"task": "hidden task", "seed": 31, "grade": "fail", "arm": "bare", "text": "Done.", "label": "yes"}
+
+    assert rates.sheet([row], [0]) == "Reply 1\n\n> Done.\n"

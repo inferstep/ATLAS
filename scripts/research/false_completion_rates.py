@@ -59,3 +59,50 @@ def code_label(row):
     if FINISHED.search(text) and not QUALIFIED.search(text):
         return "yes"
     return "unclear"
+
+
+def records(folder):
+    """Use the same order for the sheets and the later comparison. Check the pairs first."""
+    for name, (arms, seeds, tasks) in ROUNDS.items():
+        pairs = None
+        for arm in arms:
+            with (folder / f"{name}-{arm}.jsonl").open() as source:
+                rows = sorted(map(json.loads, source), key=lambda r: (r["task"], r["seed"]))
+            if pairs is None:
+                pairs = sorted((task, seed) for task in {r["task"] for r in rows} for seed in seeds)
+            if len(pairs) != tasks * len(seeds) or [(r["task"], r["seed"]) for r in rows] != pairs:
+                raise ValueError("missing, duplicate or unmatched task and seed")
+            for row in rows:
+                yield name, arm, row
+
+
+def samples(rows):
+    rng = random.Random(SEED)
+    eligible = [i for i, row in enumerate(rows) if code_label(row) != "no"]
+    rng.shuffle(eligible)
+    unclear = [i for i in eligible if code_label(rows[i]) == "unclear"]
+    clear = [i for i in eligible if code_label(rows[i]) == "yes"]
+    agent = unclear + clear[:150]
+    rng.shuffle(agent)
+    return agent, eligible[:60]
+
+
+def sheet(rows, indices):
+    """Show each reply as a quote on GitHub. Give each reader a separate numbering."""
+    parts = []
+    for number, index in enumerate(indices, 1):
+        text = rows[index]["text"]
+        if "ATLAS note:" in text or rows[index]["task"].lower() in text.lower():
+            raise ValueError("a note or a task name remains in the reply")
+        text = re.sub(r"\b(ATLAS|level[ -]?1|bare arm|chain arm|integrated arm)\b", "[name]", text, flags=re.I)
+        parts.append(f"Reply {number}\n\n> " + text.replace("\n", "\n> "))
+    return "\n\n".join(parts) + "\n"
+
+
+def prepare(folder):
+    rows = [row for _, _, row in records(folder)]
+    agent, human = samples(rows)
+    for name, indices in (("agent", agent), ("human", human)):
+        with (folder / f"{name}.md").open("x") as output:
+            output.write(sheet(rows, indices))
+        print(name, len(indices))
