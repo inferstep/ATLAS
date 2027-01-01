@@ -1,5 +1,7 @@
 # The reasoning loop check in the endpoint: port check against the fitted Python check
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 [The fit report](reasoning-loop-check-fit.md) fitted a setting of a plain text check on reasoning text and tested it once on held-out records.
 The reasoning text is the thinking text that the engine (the server that runs the local model) sends as `reasoning_content`.
 This report uses the terms of the fit report: reply, healthy reply, visible loop, read loop, silent loop, setting, waste, and found, early and missed.

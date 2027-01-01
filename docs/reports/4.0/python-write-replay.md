@@ -1,5 +1,7 @@
 # Why many recorded Python writes do not parse: replay with two model files
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-12, before any scored call. The results come after the last arm.
 
 Many Python files that the model wrote in Phase 0 do not parse. Phase 0 is the first measured comparison of the ATLAS 4.0 plan.

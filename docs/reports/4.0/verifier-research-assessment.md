@@ -1,5 +1,7 @@
 # The critical path to Gate G2 and the verifier research: an assessment
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes) and [class 3, modified external evaluation](../README.md#evaluation-classes). The class 1 result is not a comparison result and supports no external performance claim. The class 3 result is not a comparison result and is not an official benchmark score.
+
 Date 2026-12-12. Issue #1152. Part 3c, sections 3c.1 to 3c.6. Part 8, sections 8.2 and 8.8.
 The owner sent a directive with recommendations for the order of the work and for the research on the turn verifier.
 This report says which recommendations are accepted, changed or rejected, and why. It used no graphics card and changed no code.

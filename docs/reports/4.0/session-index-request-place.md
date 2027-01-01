@@ -1,5 +1,7 @@
 # The long replies and the place of the current request
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-24. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195). Part 3b, section 3b.4, and Part 8, section 8.2.
 
 The [session index](session-index.md) puts old parts of a session, the **regions**, into the packet of a long request.

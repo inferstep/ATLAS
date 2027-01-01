@@ -1,5 +1,7 @@
 # The verifier bench: the run (experiment L3)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-11. Issue #1150. Part 5, experiment L3. Part 3c, section 3c.6.
 This record gives the inputs, the decisions and the scores of the registered run.
 The registration is [verifier-bench-registration.md](verifier-bench-registration.md). This run changes no registered value.

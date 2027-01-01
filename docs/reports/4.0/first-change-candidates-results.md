@@ -1,5 +1,7 @@
 # Results: more candidates for the first change of a run
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-18 (UTC). Issues [#1192](https://github.com/inferstep/ATLAS/issues/1192) and [#1196](https://github.com/inferstep/ATLAS/issues/1196). Part 3a, section 3a.4, and Part 5, section 5.7 of the 4.0 plan.
 This page gives the result of the registered test. [Registration](first-change-candidates.md)
 

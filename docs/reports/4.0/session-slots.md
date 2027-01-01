@@ -1,5 +1,7 @@
 # One engine slot for each session
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 An engine slot is one of the parallel places where the engine holds a prompt and its cache.
 The endpoint sent the agent calls of all sessions to slot 0.
 [The measurement with long prompts](agent-slot-long-prompts.md) showed the cost: with two slots, two sessions that ask at the same time took a median of 165,021 ms.

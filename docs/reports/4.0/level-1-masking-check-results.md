@@ -1,5 +1,7 @@
 # Result of the masking test on the lost tasks of the Level 1 check
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **The outcome is NOT SHOWN.** Masking stays on.
 
 On the 8 tasks that the ATLAS endpoint lost in the Level 1 check, the endpoint delivered 37 of 72 runs with masking on.

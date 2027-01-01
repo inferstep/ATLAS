@@ -1,5 +1,7 @@
 # Phase 0 silent reply replay
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 A silent reply is a reply with 30 seconds or more between two stream events, while the engine generates tokens.
 The Phase 0 records have 35 silent replies in 2,069 replies. 28 of them are in arm C of the comparison P0-5.
 This experiment sent two recorded requests again to the stock engine, each with the sampler seeds 1 to 5.

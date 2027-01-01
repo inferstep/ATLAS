@@ -1,5 +1,7 @@
 # Phase 0 development split
 
+**Evaluation class:** [Class 1, internal development benchmark](README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 The bare OpenCode client delivered 18 of 48 runs (37.5%) on the frozen development split. The target was 10 through 28 deliveries.
 The split contains eight short, eight medium, and eight long tasks. Four long tasks use three messages in one client session.
 Both seeds produced valid records for every selected task. No selected task was a quick pass. The median run took 3.79 minutes.

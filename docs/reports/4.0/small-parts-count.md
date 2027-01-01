@@ -1,5 +1,7 @@
 # In how many tasks can each small part act
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Rules and count of 2026-12-25. The rules were in a commit before the count.
 [Issue #1199](https://github.com/inferstep/ATLAS/issues/1199) holds the decision that comes after the integrated rounds.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 7, section 7.8).

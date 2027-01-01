@@ -1,5 +1,7 @@
 # Results of the paired replay of the short tool view
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-23. [Issue #1186](https://github.com/inferstep/ATLAS/issues/1186). Part 3, section 3.8 and Part 8, section 8.2.
 This report gives the results of the registered replay. [Registration](short-tool-view-replay.md)
 

@@ -1,5 +1,7 @@
 # The gain of the silent reply check: a paired replay with the check off and on
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-15, before any scored call. The results come after the last booking, in the section [Results](#results).
 
 A **silent reply** is a reply in which the model generates empty thinking parts, and the engine sends no part of them to the client.

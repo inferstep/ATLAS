@@ -1,5 +1,7 @@
 # V3 Ablation Study — Raw Results
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is withdrawn and is not an official benchmark score.
+
 This documents the per-task pass/fail data from the ATLAS V3.0 ablation study on
 LiveCodeBench (599 tasks). They are the raw traces behind the 74.6% result,
 which is **withdrawn**: the runner graded only the examples printed in each

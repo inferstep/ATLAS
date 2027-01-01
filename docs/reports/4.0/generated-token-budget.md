@@ -1,5 +1,7 @@
 # Is the number of generated tokens a fair budget?
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-17. The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 **This page is a count on stored runs, made after the results of the runs were known.**

@@ -1,5 +1,7 @@
 # Drift event replay (experiment R1)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Experiment R1 asks: does a drift event predict a run that is not delivered?
 A drift event is three requests in sequence that touch only targets with no relation to the task and to the session.
 The ATLAS 4.0 plan keeps a corrective line after a drift event behind this experiment (Part 3b, section 3b.8).

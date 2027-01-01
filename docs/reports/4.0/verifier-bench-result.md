@@ -1,5 +1,7 @@
 # The verifier bench: the result (experiment L3)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-11. Issue #1150. Part 5, experiment L3. Part 3c, section 3c.6. Part 9, risk RP19.
 This document gives the result of the registered run of the verifier bench, and the stop that follows from it.
 The registration is [verifier-bench-registration.md](verifier-bench-registration.md). The run is [verifier-bench-run.md](verifier-bench-run.md).

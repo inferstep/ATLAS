@@ -1,5 +1,7 @@
 # The context method round by loss class
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 This page searches for the cause of the result in the
 [integrated round of the context method](integrated-round-context-method-results.md).
 In that round, `layer1` delivered 20 of 54 runs, `off` 25 and `bare` 20.

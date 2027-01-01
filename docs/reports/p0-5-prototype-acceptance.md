@@ -1,5 +1,7 @@
 # P0-5 prototype: acceptance report
 
+**Evaluation class:** [Class 1, internal development benchmark](README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Issue: [#1091](https://github.com/inferstep/ATLAS/issues/1091), row 0.3 of the 4.0 plan, part of
 [#1086](https://github.com/inferstep/ATLAS/issues/1086).
 
