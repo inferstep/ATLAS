@@ -570,7 +570,7 @@ The forwarder is a part of the connection, so rule 6 permits the repeat. The 11 
 
 The first script had already started the ATLAS call of round 2 with the old forwarder. It was stopped after about 2 minutes. It has no finished run and no row in the data file.
 
-**Result: the sample is not complete.** Round 1 finished in both arms on 2027-01-01. The failed calls took 1 hour and 30 minutes, and the repeat took 2 hours and 21 minutes. The next round then did not fit before the cap (rule 5). Rounds 2, 3 and 4 did not run.
+**Result: the sample is not complete.** Round 1 finished in both arms on 2027-01-01. The failed calls took 1 hour and 30 minutes, and the repeat took 2 hours and 21 minutes. Round 2 had started with the old forwarder and was stopped, so it finished no exercise. After the repeat, no further round fitted before the cap (rule 5). Rounds 3 and 4 never started.
 Thus each language has one run in each arm, and not four.
 
 Both arms used the same machine:
@@ -581,9 +581,9 @@ Both arms used the same machine:
 | Engine image | `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` |
 | Engine settings | Two slots of 32,768 tokens, 16-bit cache, batch 1,024, no prompt cache in the memory of the host |
 | Model file | Gemma 4 12B, `Q4_K_M`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
-| Endpoint | The code of dev commit `34b92e97`, with the product defaults. The form checks, the masking, the return of cut reasoning, the agent slot, the session slots and the saved start are on, and the saved start has no folder. The output limit is 4,096 tokens. |
+| Endpoint | The code of dev commit `34b92e97`, with the product defaults. The form checks, the masking, the return of cut reasoning, the agent slot, the session slots and the saved start are on, and the saved start has no folder. When a request gives no output limit, the masking reserves 4,096 tokens of the context for the output. This value does not limit the output. |
 
-Aider sends no tools, so the endpoint forwards its requests unchanged and these switches have no effect on them.
+Aider sends no tools, so the endpoint forwards its requests unchanged and these switches have no effect on them. Thus no request of Aider used the masking. In [the connection test](#where-each-part-runs), the long request generated 30,000 tokens in each arm.
 
 [The data file](data/aider-polyglot-timed-sample.json) has one row for each finished run:
 
