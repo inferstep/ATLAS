@@ -1,0 +1,2163 @@
+{
+ "dataset": "harbor-framework/terminal-bench",
+ "dataset_commit": "4070d6cef56a7d20cb5dc98d5e10ada88a6b9440",
+ "first_check": "2027-01-01T05:45:11.268821Z",
+ "harbor_version": "0.32.0",
+ "last_check": "2027-01-01T13:16:19.497168Z",
+ "machine": "Two Vast.ai machines in three rentals, each a verified host with Ubuntu 22.04 and Docker 29.0.3. Instance 69328352 (machine 23867): 21 processors (Intel Xeon E5-2699 v4 at 2.20 GHz), 50 GB memory, 97 GB disk, for the tries before 2027-01-01T10:30Z and again as instance 69384996 for the tries from 2027-01-01T12:59Z. Instance 69365747 (machine 156805): 15 processors (AMD Ryzen 9 5950X), 25 GB memory, 97 GB disk, for the tries from 2027-01-01T10:33Z to 12:46Z.",
+ "tasks": {
+  "atrx-vep-crispr": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 364,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:79b4fb4909665ed2f1a39e28e3a17def6f21eed2faf81337aa13e4d78db86803",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 3,
+    "grading_seconds": 401,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:06:12.295089Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "eae7a16223b27cc07093efdef2f96bdc328ceb3d9ef23a356fa2508f97e373ca",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 32,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:19:16.418960Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "batched-eval-parity": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 17,
+    "untouched_state": 7
+   },
+   "grader_resources": {
+    "cpus": 1,
+    "disk_mb": 10240,
+    "memory_mb": 4096
+   },
+   "image_id": "sha256:26061297e483b791f265e7fd71d602f6bbd4274882fe76a3dd2658c06059d04a",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 459,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:12:43.971342Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "ee2719c266dda8db5d8096386991fc2d6b1c6cf15edd205505770f9b2adb496a",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 130,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:20:56.469991Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "biped-contact-dynamics": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 114,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:ffcc2d1bd84c47e6f5bfd8ca9a4554154cad2b14c7748742b9aead45751066c9",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 4,
+    "grading_seconds": 190,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T05:55:08.146362Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "ba03f1cabfe8a3c44b7a10817546c6d77029d5f24d06dda9cb87167f1b99de25",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 33,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:00:31.759564Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "bun-sourcemap-leak": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 36,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:fbc9bc57ad33c1a388f80233b64d36d9ceea5511d8cf5783f6efd3149fa52956",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 141,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T05:45:12.887256Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "59573820a0e133cad655dd3b014cfd247a7b1c55e712ef32674131e43db42f5d",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 41,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T05:48:30.909536Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "cad-model": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 5,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:bc124a2ebbad523572c9b19e5cb83d5608f6ed7239061ff0dc25c1a9dc3aefad",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 76,
+    "grading_seconds": 122,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:01:28.714694Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "ca7fb93e6e842d14d965c92d0ccc9cb8a5a408dac2ee2c566a105b63a057c617",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 35,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:05:07.161714Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "cargo-flight-dispatch": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 8,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:55320f9b13327f0a8964f012fdb8749595e412ff650c96a810c26e78a10421e3",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 103,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:20:13.421476Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "4e2d153ded54d1488bfef42b05574e3e2b813a40e04ff3e7bc561385e305ae8e",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 43,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:22:26.670945Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "coq-block-bound": {
+   "cause": "The task shared the slower machine (Xeon E5-2699 v4, 2.20 GHz) with other tasks. The build of the task image went over its official limit of 1,800 seconds.",
+   "correction": "A larger machine: try 2 ran alone on the machine with the Ryzen 9 5950X, and the same build needed 810 seconds.",
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 810,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:c936a3ea6648a5b5fc2fc3004a4c72dfbf1e41f1f4d0ceddddfaa48395db6bd8",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 61,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:01:20.466836Z",
+    "tries": 2
+   },
+   "status": "passed",
+   "task_checksum": "d0ad9f86765043f958b9459b851e0acc52ef3fdc958a22310de7cf749ef564b4",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 22,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:16:04.550622Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "ctr-optimization": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 18,
+    "untouched_state": 17
+   },
+   "grader_resources": null,
+   "image_id": "sha256:9abe9d1427fce1ff440bc8eba4eac469c13f41538ae5206c7f3f1b70db46fac4",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 486,
+    "grading_seconds": 108,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:12:43.927597Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "a8d15bed33a482b70765843cd9df1672ec73ce766c4342665cc4ba05cc82a690",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 38,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:23:14.530937Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "cumulative-layout-shift": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 193,
+    "untouched_state": 15
+   },
+   "grader_resources": null,
+   "image_id": "sha256:2dcaca4ca9e94752cad01eafaebf357aed6f6ba38f3e80200a3fd5ed72c34efb",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 698,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:24:31.338455Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "cbe55a3142751a5d1e4aa54310cbcaef11a6da8254b002312429df75be352de7",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 408,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:39:43.504938Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "data-anonymization": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 118,
+    "untouched_state": 151
+   },
+   "grader_resources": null,
+   "image_id": "sha256:1ad405d49d61eb3b17a2453e2d712d0ef9f49eec48927da7b14692de9b6d2823",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 1996,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:06:03.438071Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "d83abab6ad81db4e5095f370e3d2c9cdc2a1122cae7e6918871a4e08648a1f29",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 136,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:41:34.366489Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "distributed-dedup": {
+   "cause": null,
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 15000,
+   "environment_seconds": {
+    "official_solution": 145,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:00e6923c81a36783d34b026d8f492d72ad5bb7897fdb84c43b82bd0d4a72d113",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 2116,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:51:09.145923Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "4494884643dd9699d3dea888772e9c753ef1371831ad7e882bc1906de6b0ee91",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 1092,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T09:29:07.702162Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "embedding-drift-monitor": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 75,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:1e083c6e823dd95891f07d204564690cee23d9e63ef0c504ce5f0a60c0873b8f",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 337,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:23:34.280191Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "60642180ad999c06dec2d50c0396920684b91dc6ac36038da54c368639644ef2",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 237,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:30:43.120345Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "fin-saccr-rwa": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 12,
+    "untouched_state": 4
+   },
+   "grader_resources": null,
+   "image_id": "sha256:bbb1d70fd3edd9d90f06bdcb36c9eddb7a0bd302baf82b944d318d1b74b90fa1",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 4,
+    "grading_seconds": 72,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:52:52.447386Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "fecdc930afd53798f170a9f385e0fc7dab0be381ffdcc7c25714676ab9812990",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 28,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:54:36.060282Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "foodstuff-beta-activity": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 51,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:43ea68d47b37328f7dae010cc5a57d705aafa04d67316239a798688e7a6125cd",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 8,
+    "grading_seconds": 71,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:19.829991Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "0dac68447e08b2a2199366943231e9f6dda9381edd6d725b6b731383717d1433",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 35,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:09:46.112522Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "formal-crypto": {
+   "cause": null,
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 327,
+    "untouched_state": 3
+   },
+   "grader_resources": null,
+   "image_id": "sha256:605cf2b1618431808317259fec101d6b527a3a6483023807b799996b3c8ba83f",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 0,
+    "grading_seconds": 758,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T12:02:33.629845Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "b1b449e32dcce2a78ad95f3382016fbfbebd3f6292f27ca0ce31e8dc68241345",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 428,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T12:20:50.915215Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "fp8-rmsnorm-gemm": {
+   "cause": "The task file asks for one NVIDIA H100. Our rental rules permit only an RTX 5070 Ti or an RTX 5060 Ti, so nobody ran this task.",
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 30720,
+   "evidence": "task.toml: 4 processors, 16,384 MB of memory, 30,720 MB of disk and 1 H100. The task container and the grading container get the card, and the grader program uses it for the correctness and the speed of the kernel.",
+   "gpu_types": [
+    "H100"
+   ],
+   "gpus": 1,
+   "grader_resources": null,
+   "memory_mb": 16384,
+   "solution": "Run the official solution and the untouched state at Modal, for which Harbor 0.32.0 has an environment. Estimate of 2027-01-01 for the three H100 tasks together: 18.38 dollars for the check, 70.23 dollars for a scored run at our limits and 960.33 dollars at the official limits. A rented H100 machine costs 5.37, 20.96 and 302.65 dollars, but it has no virtual machine for Docker and the network control. This task alone costs 5.24 dollars for each hour at Modal.",
+   "status": "not_run"
+  },
+  "freecad-impeller": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 485,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:660bb1335c05db2f48a6345d453aad2d410f15978384a5d947c01553025af439",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 7,
+    "grading_seconds": 603,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:10:43.451253Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3e4699af3f5b431bdd830a2eab24cde75b01a8c9d158f6fcf8b5f80d470bfd36",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 32,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:29:17.716746Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "freecad-platform-drawing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 147,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:1eeaee67d88876ff29d3e104e898abdc3b637f333a680f8f986c1e4fbe1ba444",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 610,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:22.829382Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "96616ee20b5bb571668bd6fcf7d8e6ecfc90904ff7287f4b393f3213e46e4a0a",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 30,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:43:17.376214Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "freecad-spring-clip": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 147,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:564ed849e51cc1bb3f7ff8ebb5ecd6395b58c9891c9ffe1c0801c14625fa3bf8",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 257,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:22.811775Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "b7eb70595b196e03bad4916aa61d88b1a7c3742d7b4c8a9111f4cf353b8a7649",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 31,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:37:24.704702Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "freight-dispatch-shift": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 148,
+    "untouched_state": 11
+   },
+   "grader_resources": null,
+   "image_id": "sha256:c3e3a6ec5f52f71c52cf3a3ffd64e4986ed9c36ff69a97f7c6e8fba44faf626f",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 237,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:52:52.569273Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "13e7cd814fedd855c45e55d1b37ea9bd4bd437ecaf3dc6926a0eac75ef202616",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 33,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:59:45.651919Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "glycan-ms2-elucidation": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 49,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:9ccbea5ae9a6bc9a8f1adfd04e13d5eb50d207899e937d327b99a746b5e7905f",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 4,
+    "grading_seconds": 127,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:22.840610Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "a9352527eb8c29995e10a26ca7bd988d0ad0f5ebab85363028c1009670e98267",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 36,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:33:39.424367Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "gsea-proteomics": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 107,
+    "untouched_state": 8
+   },
+   "grader_resources": null,
+   "image_id": "sha256:34856a8b809b58a3bd8b4f8a119ed2a7fa30b802ee375e01fbd00d71163cd13d",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 95,
+    "grading_seconds": 72,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:23.533884Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "94406e5cc6ce3dfa611a9afd5de52dd0e0878470c474c73f377a91f9a3f36c2c",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 40,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:35:15.396157Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "heat-pump-warranty": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 81,
+    "untouched_state": 14
+   },
+   "grader_resources": null,
+   "image_id": "sha256:3d89e7567f5970f7e59eea14337d92a89bcc1d385b68b33ea7e590dd79a57c8b",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 21,
+    "grading_seconds": 71,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:20.145135Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "780defee988b46719cdb7f2ea8a8c33918d1ede34d876f45bc6cf647fe5c3764",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 33,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:10:40.214348Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "hof-topology-interpenetration": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 62,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:54379066d00bfbad8d095fd424cf53df51edb9231c67b111d26ab41437e65a8e",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 49,
+    "grading_seconds": 71,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:19.977949Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "72e8ee399a4bf2ac484f6061096b0822390a095e147e9d424883cc530d2773f8",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 34,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:10:36.559318Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "html-js-filter": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 25,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:90fa42e5e9645adb17e138e7dc3279c43148cf88523743293121001c37ad6460",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 758,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:19.959341Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "a7cd50ca28745e1934ed42ec242990dab4808991c446233877edbd2805705846",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 33,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:20:39.891336Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "interleaved-vigenere": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 30,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:c2b78ffe77820e2429f0de3445a236e8e0b3407c611bc65fea4da07d465e8434",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 204,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:23.069299Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3b4ede2adddd8d375dd7de2f6ebfd9c15601fe1c273ba89c4d2866223e651e11",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 44,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:34:34.794755Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "intrastat-meldung": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 81,
+    "untouched_state": 20
+   },
+   "grader_resources": null,
+   "image_id": "sha256:623c8ac1903be46aecedc22f0f6ced1cc23e271c1f6e306f45e0fd1316c45e61",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 15,
+    "grading_seconds": 109,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:47:12.074397Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "6a12efaa9cd08707bcd3518924876904fbe9831f58ab6fd66c808b1dd7c48549",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 34,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:51:16.203386Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "jax-speedrun-gpu": {
+   "cause": "The task file asks for one NVIDIA H100. Our rental rules permit only an RTX 5070 Ti or an RTX 5060 Ti, so nobody ran this task.",
+   "correction": null,
+   "cpus": 16,
+   "disk_mb": 1024000,
+   "evidence": "task.toml: 16 processors, 32,768 MB of memory, 1,024,000 MB of disk and 1 H100. The task container and the grading container get the card, and the grader program repeats the training on it. The files that the image build downloads have 2,200,011,264 bytes.",
+   "gpu_types": [
+    "H100"
+   ],
+   "gpus": 1,
+   "grader_resources": {
+    "cpus": 16,
+    "disk_mb": 1024000,
+    "gpus": 1,
+    "memory_mb": 32768
+   },
+   "memory_mb": 32768,
+   "solution": "Run the official solution and the untouched state at Modal, for which Harbor 0.32.0 has an environment. Estimate of 2027-01-01 for the three H100 tasks together: 18.38 dollars for the check, 70.23 dollars for a scored run at our limits and 960.33 dollars at the official limits. A rented H100 machine costs 5.37, 20.96 and 302.65 dollars, but it has no virtual machine for Docker and the network control. This task alone costs 7.33 dollars for each hour at Modal.",
+   "status": "not_run"
+  },
+  "ks-solver-cpp": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 25,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:a6aa4c9517adb9693dffb7d39954cc668e778597ed784364034c9b4423e20f65",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 0,
+    "grading_seconds": 88,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:41:59.751259Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "b39676e18647663a46a46c932e29c98e6d3bcc5bb92df93be03304d1018b446d",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:44:04.542146Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "kv-live-surgery": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 205,
+    "untouched_state": 32
+   },
+   "grader_resources": null,
+   "image_id": "sha256:5fd1a998e4e33860569462d0504639929be64686806698828e8185c192c5edf1",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 37,
+    "grading_seconds": 68,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:19.861256Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "5550af1921925ebf3026fca97a7110272514c75ae07032aacbb6d016301bccea",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 38,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:12:57.657669Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "lake-temp-glm": {
+   "cause": null,
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 66,
+    "untouched_state": 2
+   },
+   "grader_resources": {
+    "cpus": 2,
+    "disk_mb": 10240,
+    "memory_mb": 4096
+   },
+   "image_id": "sha256:8e49900212cc70c257558d8cb8594c83db288eef7142bf08cd3eb2a01c7d5753",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 121,
+    "grading_seconds": 109,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:25:05.150690Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "f5d5a61602993dcee8f86b0c37c1c4865af0dbbf7233db2b498512c7d2336465",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 24,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:30:13.027439Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "layout-config-recreation": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 525,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:29d8f597eeb50957384c188750d716c97c83b9b6c15fdc942d7318cd41d99b00",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 39,
+    "grading_seconds": 551,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:07:20.437496Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "301258b74b5fbcbdf83f67b1184662e70467c27310b7d871e22472ec94a7a84f",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 38,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:26:11.639855Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "layout-config-recreation2": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 299,
+    "untouched_state": 6
+   },
+   "grader_resources": {
+    "cpus": 2,
+    "disk_mb": 10240,
+    "memory_mb": 4096
+   },
+   "image_id": "sha256:0b87eb5d139dc8823ccd3c8d798f0ee21547db7c44139224764c4a7f740b0f06",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 9,
+    "grading_seconds": 244,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:11:33.606112Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "7960f40cc73c2d9c08f824a759ffabba246e842a9e28a5637b6622241f90b3d7",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 34,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:21:01.645299Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "legacy-utility-triage": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 111,
+    "untouched_state": 17
+   },
+   "grader_resources": null,
+   "image_id": "sha256:57083696dc1f5ed6cba33824c5b2fd2ec70f6aaec0a4f0c20d80e6db2696814e",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 233,
+    "grading_seconds": 88,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:47:12.279094Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "0980e996e410fa888eacb8090297c8a9db587cdbd7565aa5192836eb72e4baf5",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 30,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:54:50.302399Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "live-database-cutover": {
+   "cause": "Requests to the web service of the task went over the 5-second limit of the test client during the database copy. The probable cause is the speed of one processor.",
+   "correction": "None is left. The task needs 16 processors, and no machine that our rental rules permit has 16 faster processors. All three tries are used.",
+   "cpus": 16,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 211,
+    "untouched_state": 25
+   },
+   "evidence": "The test test_stage_a_no_failed_requests failed in all three tries, and the 17 other tests passed. 8,272, 4,192 and 21,355 requests failed, and the test permits 5. Each try ran alone on the machine (Xeon E5-2699 v4, 2.20 GHz). Three diagnostic runs, which are not tries, looked for the cause. In two of them the database files were in memory, and 3,879 and 15,020 requests failed, so the disk is not the cause. In the second of these two, each web server process used 70 to 110 % of one processor, while the machine used about 8 to 10 of its 21 processors. The third run had no failed request, but the latency test failed.",
+   "grader_resources": {
+    "cpus": 16,
+    "disk_mb": 40960,
+    "memory_mb": 16384
+   },
+   "image_id": "sha256:86bcdfa4e90c69fd40505db30cbec1e5d5d272a68bd10619b71bb7f3185b1aff",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 195,
+    "grading_seconds": 188,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T12:59:12.390360Z",
+    "tries": 3
+   },
+   "solution": "Check the task again on a machine with at least 16 faster processors. On 2027-01-01, a verified Vast.ai offer with an AMD EPYC 7B13 cost 0.87 dollars for each hour, and one hour is enough for one check (estimate). Our rental rules do not permit its price and its upload speed. Nobody has tested that the task passes there.",
+   "status": "excluded",
+   "task_checksum": "91ab7d678d87f9210c20d82d42e25223e1724597a47a012c53ffdd44a51519a6",
+   "tries": 3,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 137,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T13:09:57.992978Z",
+    "tries": 3
+   },
+   "user": "root"
+  },
+  "math-eval-grader": {
+   "cause": "The task file asks for one NVIDIA H100. Our rental rules permit only an RTX 5070 Ti or an RTX 5060 Ti, so nobody ran this task.",
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 30720,
+   "evidence": "task.toml: 8 processors, 16,384 MB of memory, 30,720 MB of disk and 1 H100. The task container and the grading container get the card. Only the task container uses it, because the image of the grader has no CUDA.",
+   "gpu_types": [
+    "H100"
+   ],
+   "gpus": 1,
+   "grader_resources": null,
+   "memory_mb": 16384,
+   "solution": "Run the official solution and the untouched state at Modal, for which Harbor 0.32.0 has an environment. Estimate of 2027-01-01 for the three H100 tasks together: 18.38 dollars for the check, 70.23 dollars for a scored run at our limits and 960.33 dollars at the official limits. A rented H100 machine costs 5.37, 20.96 and 302.65 dollars, but it has no virtual machine for Docker and the network control. This task alone costs 5.81 dollars for each hour at Modal.",
+   "status": "not_run"
+  },
+  "medical-claims-processing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 333,
+    "untouched_state": 71
+   },
+   "grader_resources": null,
+   "image_id": "sha256:d06467f7e0a40a384eb55164688c7bf6409f813479eecfed399f095313f3d9e3",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 77,
+    "grading_seconds": 111,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T05:55:09.018349Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "6c0d607fdf3a6c3f9a67f5d649f64e6436a0638d0be23fc60d151a11182c89ae",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 31,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:04:07.663397Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mp-checkpoint-consolidation": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 5120,
+   "environment_seconds": {
+    "official_solution": 162,
+    "untouched_state": 7
+   },
+   "grader_resources": null,
+   "image_id": "sha256:309c4a8e165864be4f3b3cd297105c5ca1fd023965fc627bd97c6b30b84d0514",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 19,
+    "grading_seconds": 216,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:20.964721Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "02a8218e13b9010fecdb4e31a72857073252d6a99b2c3369ae5873b22477918a",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 40,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:51:21.748148Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "music-harmony": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 9,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:371966fa19566a79dd354d5ae7714b2da3731c90fd238dec5554d03e0924d5d4",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 24,
+    "grading_seconds": 109,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T05:45:11.268821Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "4f24d144da2d510b20eeaed91929e2b5c9e4ffa65e62f4240eb84fe53c1557e4",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 32,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T05:47:48.244443Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mvcc-lsm-compaction": {
+   "cause": "The task shared the slower machine (Xeon E5-2699 v4, 2.20 GHz) with other tasks. One compile step of the grader went over its own limit of 600 seconds (14 of 15 tests passed), and the grading of the untouched state went over its official limit of 900 seconds.",
+   "correction": "A larger machine: try 2 ran alone on the machine with the Ryzen 9 5950X, and the gradings needed 236 and 186 seconds.",
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 41,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:57a5f5ba474e10f5ae270ac0d7601b1d945361137cc299db5f8992671dda65ac",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 8,
+    "grading_seconds": 236,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:16:42.452978Z",
+    "tries": 2
+   },
+   "status": "passed",
+   "task_checksum": "b0da784fca527f85cbb50913bd8a7ade26d74bfe81c9a6c2c64e2a1dcf35365b",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 186,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:21:41.244152Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "nextjs-performance": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 15360,
+   "environment_seconds": {
+    "official_solution": 42,
+    "untouched_state": 8
+   },
+   "grader_resources": null,
+   "image_id": "sha256:0864e61fd7ecc51fafca57734ee5cbe5290659415d203d637c24657acd835618",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 198,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:36:27.546194Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "510011f21d3ad2509c82b5c95d1f291438ccb79051c3f46279a6e9cf91fe1729",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 56,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:40:41.776015Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "ontology-kg-querying": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 17,
+    "untouched_state": 8
+   },
+   "grader_resources": null,
+   "image_id": "sha256:878d9776ceec4464573641e54191a24f6505ebbc2e93d4988d547202406d472d",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 4,
+    "grading_seconds": 172,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:21.362871Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3657c88a7172f212edbc537800b74742a998816ad08a957f5815baf5ea974e9a",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 50,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:47:57.315494Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "payments-pipeline-fix": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 85,
+    "untouched_state": 47
+   },
+   "grader_resources": {
+    "cpus": 8,
+    "disk_mb": 10240,
+    "memory_mb": 16384
+   },
+   "image_id": "sha256:4b8ec24def37df01bdf415462766d486aecb5d868974577df1982ec8047a33d3",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 19,
+    "grading_seconds": 162,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:42:16.135252Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "6905b0adf86ecdd3ebc15c1d758655ad17b04442ba86733b0292e46ff4d0fc2e",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 138,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:47:21.069587Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "photonic-waveguide-routing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 12,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:f2ebef4342099ec2aae2898e2d1bb670eb48164da76e239cd717ed0c0878f71b",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 48,
+    "grading_seconds": 134,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:58:32.498394Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3e80509eedf2095c3da454f0c31c19ce3e22b7c86519ed9502f9e7200ddcd2e2",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T12:01:58.935982Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "pretrain-shard-corruption": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 4096,
+   "environment_seconds": {
+    "official_solution": 273,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:7c566a08e91d4d406070eda3693c4e3ed8f735437e65012925c5ae94ed3d0de6",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 268,
+    "grading_seconds": 321,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:12:00.875858Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "d7b2a584bd5cf9e06de6642b0675f5f3ef5b7002d34d021d2df78c2c69cbc255",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 55,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:26:52.145324Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "production-planning": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 34,
+    "untouched_state": 14
+   },
+   "grader_resources": null,
+   "image_id": "sha256:b16c48abdab4450a4cf94c6dcf74ffecbfe57eec330554c2dfae2541d9ca79f0",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 19,
+    "grading_seconds": 134,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:20.993719Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "f11c4aa9a0409d433b5e53100af3dfae0511ed97a38eda168885c023f6d74240",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 38,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:47:44.820392Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "protein-autointerp-disulfide": {
+   "cause": "The official solution searches the live public protein database (RCSB) and downloads each hit as a .pdb file. The search now returns the entry 12GC of 2026-11-25. This entry has no .pdb file, so its download gives the HTTP status 404.",
+   "correction": "None. A larger machine and a changed network rule do not change the answer of the database. No package is missing, and nobody changes the official solution.",
+   "cpus": 4,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 54,
+    "untouched_state": 5
+   },
+   "evidence": "The official solution ended with the exit code 1 and wrote no output file in both tries. Try 2 ran alone on the machine. The record of the entry says pdb_format_compatible: N. A diagnostic run, which is not a try, used a copy of the solution that skips entries with no .pdb file, and it got the reward 1.",
+   "grader_resources": null,
+   "image_id": "sha256:dafa62f1fdcb916cb9be4b0f2002d2457a9f4ef9c98f80a56b1c187ba680aede",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 18,
+    "grading_seconds": 89,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 0.0,
+    "started_at": "2027-01-01T13:13:22.409592Z",
+    "tries": 2
+   },
+   "solution": "Update the official solution in a later Terminal-Bench release, so that it skips entries with no .pdb file (0 dollars in our budget).",
+   "status": "excluded",
+   "task_checksum": "9708308077dd404af5190cdf258914ffdb7a257d0ad988a1acdb46ef3eafd398",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 31,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T13:16:19.497168Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "react-lead-form": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 52,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:79a610e4f0e0097ac53bd8a9d7f4bf16316303e088dbf5dca2fe0d98b55cdaf2",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 480,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:21.017531Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "0e99e296cc9a46ef9cdf83ff0df132278328ea044fb21a2e6f19fbbc8e9ce520",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 311,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:53:33.582454Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "retro-console-soc": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 289,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:a88e43af0d8422073ba17e8e53008dcf85fa3f183750ac582d669f1a2e03e520",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 704,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:21.041578Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "8ca2ee4e7dcc8f0dc7371194ef8578af53e0c1d5245ad0c7aaafd13c6bb192a0",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 33,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:01:13.816260Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "risk-scorer-replay": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 33,
+    "untouched_state": 7
+   },
+   "grader_resources": null,
+   "image_id": "sha256:ba802b60b43877d823dc1ee088bf82461182a9e893f447a1f41871e71bd70fe4",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 208,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:44:20.943217Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "fe01f627eb8da6201f5b4e169b1cf53dd6ed3a50ff8b9564d43512513b513eaf",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 43,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:48:37.130852Z",
+    "tries": 1
+   },
+   "user": "nobody"
+  },
+  "roy-polymorph-cn": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 131,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:21fbbec1faeacca52bcd0e76443ac4eb334e1bdabab48aab7c289d9b26b17a2b",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 8,
+    "grading_seconds": 111,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:21:30.738065Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "004c2187ae07981840fd9c804f1d84a468bc943c8f08ed53d7c027abcd8a6db2",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 38,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:25:55.978342Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "rs-archive-clone": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 50,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:0dafd4dd97cd517808e3c7129c628c9f211b538b56e807d3f73205114789d6e0",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 32,
+    "grading_seconds": 263,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:21:32.731312Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "0046f0a9e26d03acd703deb5aafeb1aaba49bcf9236055dff11ef43f5afa60f7",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 46,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:27:34.159354Z",
+    "tries": 1
+   },
+   "user": "agent"
+  },
+  "satb-audio-transcription": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 196,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:e610524b227eb26152e3d8999697e6037cb7aa9c67eb691eadc2d0b9c88b30eb",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 287,
+    "grading_seconds": 92,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:18:28.206512Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "d3718474b7f317d55e6121fccbfb544619bc2a4fd43eb8072e9703c10f2fe0b3",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 30,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:28:17.687366Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "session-window-debug": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 57,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:503bafda6e12310bec7ad27aef1b874b1cbf455869fd98f33f3d0ae304772a48",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 193,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:21:30.720914Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "98ae79de31ff3d3b5bf03126db3c979098040366323184c117d7e506f8601af8",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 41,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:25:56.713107Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sglang-qwen-burst": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 18000,
+   "environment_seconds": {
+    "official_solution": 73,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:4924ceebf702b1bac70646f44b899127a153df5cd64064beb9c415f864fdfa5a",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 54,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:44:38.703666Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "eb1f6ec5dfbc7869f8b8b02ab97a41900669db76907e4d7d62394956583437d4",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 39,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:46:58.664899Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "shadow-relay": {
+   "cause": null,
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 22,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:deea85fec7a718afca6e954645cf8860e286280b1f973682c4b48e14c8e2e392",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 0,
+    "grading_seconds": 48,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:48:14.331694Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "0dc1aaad484f1096d27540ad10f436f5ac68e4b9ab0be25b3d21924e41ed64ee",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 18,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:49:37.249149Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sound-change-cascade": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 89,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:7fa177d85ca02e6bd1822562bdefcc9b953782cb1fea694940f3948efe11079b",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 143,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:21:30.739984Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "4816de1a6ba9c58085bc79b0659c91b1474c69153f646c4eb5a67e2a637307ab",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 36,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:25:39.901570Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "takens-embedding-lean": {
+   "cause": "The task shared the slower machine (Xeon E5-2699 v4, 2.20 GHz) with other tasks. The build of the grading image went over its official limit of 1,800 seconds.",
+   "correction": "A larger machine: try 2 ran alone on the machine with the Ryzen 9 5950X, and the grading with the same build needed 802 seconds.",
+   "cpus": 4,
+   "disk_mb": 51200,
+   "environment_seconds": {
+    "official_solution": 639,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:eef2e8075610cbb13a85b208f87e5308a938c1372263e23d81ace0f4d47e2351",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 96,
+    "grading_seconds": 802,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T10:33:49.642765Z",
+    "tries": 2
+   },
+   "status": "passed",
+   "task_checksum": "5f77447da93fa83bbfab09b374ed27846fca29799e9fcf58a19ee0368c848f99",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 79,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T10:59:39.271790Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "telecom-entity-resolution": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 94,
+    "untouched_state": 7
+   },
+   "grader_resources": null,
+   "image_id": "sha256:b41e7424dca32c17e4e76dc86a4b55fc2c0dc9e13a3464482615d23e7cf7a41a",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 83,
+    "grading_seconds": 97,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:23.088146Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "8c2291e186fedcb1d6de626b9bc9a30dbd8ea397ebd6bf4fb5d9176b0ce6073c",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 42,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:35:13.530372Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "uefi-bootkit": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 70,
+    "untouched_state": 9
+   },
+   "grader_resources": null,
+   "image_id": "sha256:15d8e17a0c36eefa65963232bb61dd27825d0e28fbb43b961209cb211b7cbbfd",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 4,
+    "grading_seconds": 186,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T06:06:11.379525Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "ac85671705eec0fbcc0c51fbbaa900e2f613749e89bfca56ea104e021302bc6b",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 89,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T06:10:48.080374Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "vba-userform-port": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 20480,
+   "environment_seconds": {
+    "official_solution": 207,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:eafaabe9c0d6156849a20fa5ae5a44ee2269a603b45b5ecb6891b3ef6a47056c",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 450,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:23.714848Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "33317b90feb86d3dd1c823751b18df5d469f1816a949249c5df112bf0d112716",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 34,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:41:38.253556Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "vf2-speedup-networkx": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 84,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:5b498fb810d469b201983b2e183b6aec27e01321de43836f326c904a01c2e6e7",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 198,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T11:30:52.670949Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "2c2dbe52a84428a6dce9ce9e5270e473239dc9667b3613859954fd194b788885",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T11:35:48.690184Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "vllm-deepseek-streaming": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 151,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:baab44eb057aa7f525823f5e0ba2956c3daf96fbedd487d2cbbd3898df14e292",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 42,
+    "grading_seconds": 147,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T08:21:30.759133Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "8b0f12c4285671a6e44d7ef2b200b50ba10068020ba1feae5040a0efdaf1090f",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 57,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T08:27:26.506032Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "vpp-loss-divergence": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 15360,
+   "environment_seconds": {
+    "official_solution": 399,
+    "untouched_state": 6
+   },
+   "grader_resources": null,
+   "image_id": "sha256:12f6f377bfcfb31a25d9c0410ea676f1cde7a365e4197d4e88e641044aa97931",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 53,
+    "grading_seconds": 450,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T07:30:22.785020Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3760febfc99d1e526f1cf92f6bdb03d9d402f525d79402add2d52f5050c8d5c0",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 194,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T07:45:43.709835Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "wal-recovery-ordering": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 2,
+    "untouched_state": 2
+   },
+   "grader_resources": null,
+   "image_id": "sha256:5c1a45cdb662de93ebbac72f900c1204dbf23086fc3632062027750ab286f9fd",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 0,
+    "grading_seconds": 451,
+    "harbor_error": null,
+    "reward": 1,
+    "started_at": "2027-01-01T11:50:09.442182Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "addaa8001fc53d00e20fca031851ce156dd1da349bf78f361af1a9980993667f",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 24,
+    "harbor_error": null,
+    "reward": 0,
+    "started_at": "2027-01-01T11:57:54.385511Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "wdm-design": {
+   "cause": null,
+   "correction": null,
+   "cpus": 8,
+   "disk_mb": 10240,
+   "environment_seconds": {
+    "official_solution": 238,
+    "untouched_state": 5
+   },
+   "grader_resources": null,
+   "image_id": "sha256:d3d2df337b105d06b544ce6a1ade2b87d8eeb61be0e5e29fb066a8a34acd3187",
+   "memory_mb": 16384,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 163,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T09:57:19.799280Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "task_checksum": "3befe2c52bdb580da4c3fe0487b12883e788402a1a8e99f43fee14b07964aa70",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T10:04:08.367598Z",
+    "tries": 1
+   },
+   "user": "root"
+  }
+ }
+}
