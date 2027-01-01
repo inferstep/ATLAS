@@ -525,6 +525,34 @@ This connection is not tested yet.
 | Packages for Rust and Java | The tests download them | They are in the image |
 | Jest, the JavaScript test program | The newest version at the build, which is now Jest 30 | Jest 29.7.0. The `package.json` of each exercise asks for it, and the tests of affine-cipher and resistor-color-trio use a function that Jest 30 does not have. |
 
+### The timed sample
+
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). The timed sample is an engineering trial. It measures only time, tokens and faults.
+This page gives no pass rate of the sample and no comparison of quality. Four exercises for each language give only a rough projection.
+
+**Rules, written on 2027-01-01 before the first model request of the sample:**
+
+1. **Exercises.** The sample has the first four exercises of each language, in the order of the SHA-256 of `1619:<language>/<exercise>`. Each round has one exercise of each language:
+
+   | Round | C++ | Go | Java | JavaScript | Python | Rust |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 1 | complex-numbers | pig-latin | ocr-numbers | book-store | zebra-puzzle | macros |
+   | 2 | perfect-numbers | dominoes | wordy | ledger | food-chain | say |
+   | 3 | gigasecond | forth | protein-translation | go-counting | phone-number | scale-generator |
+   | 4 | binary-search-tree | transpose | phone-number | killer-sudoku-helper | grep | bowling |
+
+2. **Order.** A round is one call of the official program for each arm. Rounds 1 and 3 run the bare arm first. Rounds 2 and 4 run the ATLAS arm first. The official program puts the six exercises of a call in a random order, and it has no setting for this order.
+3. **Settings.** Each call uses the official program, its image, two tries and one thread. Before each call, the two engine slots are erased.
+4. **Card.** Both arms use one rented machine with one RTX 5070 Ti, for at most 0.30 dollars for each hour. If no suitable machine is free for 24 hours, the sample uses one RTX 5060 Ti for at most 0.25 dollars for each hour.
+   The RTX 5060 Ti is slower. Only with this card, the time limit of a request is 1,200 seconds in place of 600 seconds, in both arms.
+5. **Cap.** The rental costs at most 1.80 dollars and 6 hours, with the setup and with failed starts. Round 1 starts after the setup. A later round starts only when the time to the cap is at least the time of the longest finished round and 20 minutes more.
+   If the cap stops the sample, this page gives the finished rounds and says that the sample is not complete. A language with no finished run in an arm gets no projection.
+6. **Faults.** A run is repeated only when the connection, the machine, the engine process or the endpoint process fails during the run. This page gives the reason of each repeat. The repeat takes the place of the failed run in the projection, and the time of the failed run counts in the cap.
+   No test result causes a repeat. A request above its time limit, a full context and a test run above 180 seconds are not faults: they are a part of the measured time.
+7. **Measures.** The total seconds of a run start at the start time in the Aider history file of the exercise. They end when the program writes the result file of the exercise, so they contain the test runs. The model seconds are the field `duration` of the result file: the time in which Aider waits for the model and applies the replies.
+8. **Projection.** For each arm, the central value is the sum over the six languages of the number of exercises of the language × the mean total seconds of its runs. The numbers are 26, 39, 47, 49, 34 and 30.
+   The high value uses the slowest run of each language in place of the mean. The result for all 225 exercises is the sum of the two arms. Three repeats take three times as long as one repeat. The dollars are the hours × the price of the rented machine for each hour. The setup, the end of the rental and the traffic have their own lines.
+
 ### Cost
 
 The measured projection of the time and the cost follows in the next part of this work. The [estimates](#estimates) below are not for this evaluation.
