@@ -192,6 +192,75 @@ The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memor
 
 The records have text of the benchmark. Keep them out of the repository.
 
+### The official check of Terminal-Bench 4.1
+
+This check runs 63 of the 66 tasks under their official conditions. The 3 other tasks need an NVIDIA H100 and get the status `not_run`.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#check-of-the-66-tasks-of-terminal-bench-41)
+gives the results.
+
+The rules of [the check of Terminal-Bench 2.1](#the-official-check-of-terminal-bench-21) apply: **an isolated machine, and never the development server.**
+The machine needs Ubuntu, Docker, git, uv, at least 16 processors, 32 GB of memory and 100 GB of disk.
+
+Each task of this version has a Dockerfile and no finished image. Harbor builds one image for the task and one for its separate grading container.
+
+1. As a user of the group `docker`, get Harbor as in step 2 of version 2.1. Then get the tasks:
+
+   ```
+   git clone https://github.com/harbor-framework/terminal-bench tb41
+   git -C tb41 checkout 4070d6cef56a7d20cb5dc98d5e10ada88a6b9440
+   ```
+
+2. As root, set the network rules. Build the image of one task behind them, and prove the rules from its container. The last line must be `PASS`.
+   Run `setup` again after a restart of the machine.
+
+   ```
+   scripts/eval/rented_network.sh setup
+   docker build --no-cache -t task-image tb41/tasks/foodstuff-beta-activity/environment
+   scripts/eval/rented_network.sh test task-image
+   docker image rm task-image
+   ```
+
+3. Run the two agents on each task. `--no-delete` keeps the images, so that the loop can record the image of the task.
+   The loop runs one task at a time. It removes all images, volumes and the build cache of the machine after each task, so start nothing else there.
+   `attempt` is the number of the try, for both agents and for the image record:
+
+   ```
+   export HARBOR_TELEMETRY=off
+   attempt=1
+   mkdir -p records/images
+   for folder in tb41/tasks/*/; do
+     task=$(basename "$folder")
+     grep -q '^gpus = 1' "$folder/task.toml" && continue
+     for agent in oracle nop; do
+       harbor-env/bin/harbor run --yes -p "tb41/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-$attempt" --no-delete
+     done
+     trial=$(basename "$(ls -d "records/jobs/$task-oracle-$attempt"/*__*)" | tr '[:upper:]' '[:lower:]')
+     docker image inspect "${trial}__env-main" > "records/images/$task.json" || continue
+     docker system prune --all --force --volumes
+     docker volume prune --all --force
+   done
+   ```
+
+   When the image record fails, the loop does no cleanup and goes to the next task. The usual cause is a failed image build: its log is in `records/jobs`. Repeat that task as a second try.
+   For a second try, set `attempt=2` and name only the tasks to repeat in the `for folder in` line, for example `tb41/tasks/coq-block-bound/`.
+   Both agents run again, and the image record then belongs to the second try.
+
+   This loop runs each task alone, which is always correct. To save time, small tasks can share the machine while the sum of their processors and memory fits.
+   Do not use the cleanup of this loop then, because it removes the images of the other tasks. These tasks must always run alone:
+   - each task with 8 or more processors in the task or in its grader
+   - each task whose grader measures speed, for example `kv-live-surgery`
+   - each repeat of a failure
+4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
+5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
+   Each of the 3 tasks with the status `not_run` needs an entry with its cause, evidence and proposed solution.
+6. On a computer with a checkout of this repository and of the tasks, make the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_check.py tb41 records docs/reports/4.0/data/terminal-bench-4.1-official-check.json
+   ```
+
+The records have text of the benchmark. Keep them out of the repository.
+
 ## The runs
 
 - **The command.** `phase0.py` makes the runs: see [Phase 0 runs](#phase-0-runs).
@@ -944,7 +1013,59 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
 ```
 
-## The Aider Polyglot suite
+## The official Aider Polyglot program
+
+The external evaluation uses the official program of [Aider](https://github.com/Aider-AI/aider) with all 225 exercises, the original prompts and two tries.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the official method, its sources and each difference that stays.
+
+Clone Aider at the commit of that page as `AIDER`. Build the official image, and then the image with the exercises and the packages. The builds need the network:
+
+```sh
+docker build --file AIDER/benchmark/Dockerfile -t atlas-aider-official-base:gf1680 AIDER
+docker build --build-arg AIDER_IMAGE=atlas-aider-official-base:gf1680 -t atlas-aider-official:gf1680 \
+    - < scripts/eval/aider-polyglot/Dockerfile.official
+```
+
+Check the exercises of one language: `cpp`, `go`, `java`, `javascript`, `python` or `rust`. The check needs no network, no model and no graphics card.
+`OUT` is a folder outside the repository, because the logs hold text of the tests. The command skips each exercise that `OUT/LANGUAGE.jsonl` has:
+
+```sh
+docker run --rm --init --network none --cpus 2 --memory 6g -v "$PWD:/atlas:ro" -v OUT:/out atlas-aider-official:gf1680 \
+    python3 /atlas/scripts/eval/aider_official_check.py check LANGUAGE /out
+```
+
+After all six languages, write the data file:
+
+```sh
+python3 scripts/eval/aider_official_check.py merge OUT docs/reports/4.0/data/aider-polyglot-official-check.json
+```
+
+The program runs with no network: its container reaches one Unix socket, and behind the socket is the engine for the bare arm or the endpoint for the ATLAS arm.
+`SOCKETS` is an empty folder of the server that runs the program. `PORT` is the port of the engine or of the endpoint on the machine where you give this command.
+The command makes the socket and holds it. Use one folder for each arm, and remove an old `SOCKETS/sock` first:
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R SOCKETS/sock:127.0.0.1:PORT SERVER
+```
+
+Run the official program for one arm. `ARM` is a name for the run, and `OPENAI_API_KEY` holds the key of the endpoint, or any text for the engine.
+`RESULTS` is a folder outside the repository. `KEYWORDS` selects exercises by a part of their path, for example `go/exercises/practice/forth,rust/exercises/practice/say`.
+Remove `--keywords "$1"` and `KEYWORDS` for all 225 exercises. `phase0-client/forward.js` connects port 8080 of the container with the socket.
+It needs its own output file: it makes its output non-blocking, and the official program stops at a long reply when both share one output:
+
+```sh
+docker run --rm --init --network none --cpus 2 --memory 6g \
+    -v RESULTS:/results -v SOCKETS:/relay:ro -v "$PWD/scripts/eval/phase0-client/forward.js:/forward.js:ro" \
+    -e OPENAI_API_BASE=http://127.0.0.1:8080/v1 -e OPENAI_API_KEY -e AIDER_BENCHMARK_DIR=/results \
+    atlas-aider-official:gf1680 sh -c 'node /forward.js > /results/forward.log 2>&1 & sleep 1
+        exec ./benchmark/benchmark.py "$0" --new --model openai/default --threads 1 \
+            --exercises-dir /benchmarks/polyglot-benchmark --keywords "$1"' \
+    ARM KEYWORDS
+```
+
+## The Aider Polyglot suite (engineering trial)
+
+This suite of 40 exercises is an engineering trial. It supports no external claim, because it has its own client, limits and interface texts.
 
 [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
 A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.
