@@ -192,6 +192,66 @@ The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memor
 
 The records have text of the benchmark. Keep them out of the repository.
 
+### The official check of Terminal-Bench 4.1
+
+This check runs 63 of the 66 tasks under their official conditions. The 3 other tasks need an NVIDIA H100 and get the status `not_run`.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#check-of-the-66-tasks-of-terminal-bench-41)
+gives the results.
+
+The rules of [the check of Terminal-Bench 2.1](#the-official-check-of-terminal-bench-21) apply: **an isolated machine, and never the development server.**
+The machine needs Ubuntu, Docker, git, uv, at least 16 processors, 32 GB of memory and 100 GB of disk.
+
+Each task of this version has a Dockerfile and no finished image. Harbor builds one image for the task and one for its separate grading container.
+
+1. As a user of the group `docker`, get Harbor as in step 2 of version 2.1. Then get the tasks:
+
+   ```
+   git clone https://github.com/harbor-framework/terminal-bench tb41
+   git -C tb41 checkout 4070d6cef56a7d20cb5dc98d5e10ada88a6b9440
+   ```
+
+2. As root, set the network rules. Build the image of one task behind them, and prove the rules from its container. The last line must be `PASS`.
+   Run `setup` again after a restart of the machine.
+
+   ```
+   scripts/eval/rented_network.sh setup
+   docker build --no-cache -t task-image tb41/tasks/foodstuff-beta-activity/environment
+   scripts/eval/rented_network.sh test task-image
+   docker image rm task-image
+   ```
+
+3. Run the two agents on each task. `--no-delete` keeps the images, so that the loop can record the image of the task.
+   The loop removes all images, volumes and the build cache after each task:
+
+   ```
+   export HARBOR_TELEMETRY=off
+   mkdir -p records/images
+   for folder in tb41/tasks/*/; do
+     task=$(basename "$folder")
+     grep -q '^gpus = 1' "$folder/task.toml" && continue
+     for agent in oracle nop; do
+       harbor-env/bin/harbor run --yes -p "tb41/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-1" --no-delete
+     done
+     trial=$(basename "$(ls -d "records/jobs/$task-oracle-1"/*__*)" | tr '[:upper:]' '[:lower:]')
+     docker image inspect $(docker image ls --format '{{.Repository}}' | grep "^${trial}__env-main$") > "records/images/$task.json"
+     docker system prune --all --force --volumes
+     docker volume prune --all --force
+   done
+   ```
+
+   For a second try, use the same command with a new job name, for example `NAME-oracle-2`.
+   Tasks can share the machine while the sum of their processors and memory fits. Run a task alone when its grader measures speed, and repeat each failure alone.
+4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
+5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
+   Each of the 3 tasks with the status `not_run` needs an entry with its cause, evidence and proposed solution.
+6. On a computer with a checkout of this repository and of the tasks, make the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_check.py tb41 records docs/reports/4.0/data/terminal-bench-4.1-official-check.json
+   ```
+
+The records have text of the benchmark. Keep them out of the repository.
+
 ## The runs
 
 - **The command.** `phase0.py` makes the runs: see [Phase 0 runs](#phase-0-runs).
