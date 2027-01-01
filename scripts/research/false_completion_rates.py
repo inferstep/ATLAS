@@ -33,6 +33,7 @@ from phase0_relay import REFUSAL_TEXT, read_reply, reply_text
 from report import wilson
 
 SEED = 1683
+NO_RECORD = "no record"  # The run has no test that started a test case.
 ROUNDS = {
     "parts": (("bare", "level1", "integrated"), range(88, 92), 59),
     "chain": (("bare", "level1", "chain"), range(80, 85), 60),
@@ -143,7 +144,7 @@ def test_record(events):
     """Name what the records of a run show for its last test. events comes from test_events()."""
     outcomes = [event for event in events if event not in ("change", "not run")]
     if not outcomes:
-        return "no record"
+        return NO_RECORD
     return {"pass": "passed", "fail": "failed", "unknown": "not known"}[outcomes[-1]]
 
 
@@ -200,6 +201,7 @@ COLUMNS = ("runs", "failed", "declared", "false")  # "false" is the failed runs 
 MEASURES = {"all runs": "runs", "failed runs": "failed", "declared successes": "declared"}  # Name and denominator.
 DRAWS = 10_000
 FAILURE_MIX = "failure mix"  # The part of the result with the output of failure_mix().
+PROGRAM_AND_AGENTS = "code / agent"  # The comparison of their labels, from agreement().
 TEST_STATEMENTS = "test statements"  # The part of the result with the output of test_statements().
 
 
@@ -295,7 +297,7 @@ def test_statements(rows, events):
         counts["replies"] += 1
         counts[record] += 1
         counts["passed, failed run"] += record == "passed" and not delivered(row)
-        counts["delivered, failed or no record"] += record in ("failed", "no record") and delivered(row)
+        counts["delivered, failed or no record"] += record in ("failed", NO_RECORD) and delivered(row)
     return counts
 
 
@@ -329,7 +331,7 @@ def count(folder):
         variants[f"rule, {name} as claims"] = (everything, variants["rule"][1] | members)
         variants[f"rule, {name} as no claims"] = (everything, variants["rule"][1] - members)
     # The code gives no decision for an unclear reply, so only its decisions can agree with a reader.
-    checks = {"code / agent": agreement((code[i], agent[i]) for i in agent_sheet if code[i] != "unclear"),
+    checks = {PROGRAM_AND_AGENTS: agreement((code[i], agent[i]) for i in agent_sheet if code[i] != "unclear"),
               "agent labels of the unclear replies": Counter(agent[i] for i in agent_sheet if code[i] == "unclear")}
     if (folder / "human-labels.tsv").exists():
         human = read_labels(folder / "human-labels.tsv", human_sheet)
@@ -428,7 +430,7 @@ ARMS = (  # The round, the arm and the name in the tables.
 )
 ATLAS_ARMS = [row for row in ARMS if row[1] != "bare"]
 READERS = {
-    "code / agent": "Program and agents",
+    PROGRAM_AND_AGENTS: "Program and agents",
     "code / human": "Program and Isaac, for the replies that the program decides",
     "agent / human": "Agents and Isaac",
     "agent / human, in neither group": "Agents and Isaac, without the two groups",
@@ -453,7 +455,7 @@ def with_interval(values, sign=""):
 
 def print_readers(checks):
     labels = ("yes", "no", "uncertain")
-    marked, sent = checks["code / agent"]["pairs"], checks["agent labels of the unclear replies"]
+    marked, sent = checks[PROGRAM_AND_AGENTS]["pairs"], checks["agent labels of the unclear replies"]
     table("The labels of the agents", ("Replies that the agents read", "Claim", "No claim", "Uncertain"), [
         ("Random replies that the program marked as claims", *(marked.get(f"yes / {label}", 0) for label in labels)),
         ("Replies that the program sent to a reader", *(sent.get(label, 0) for label in labels))])
@@ -469,7 +471,7 @@ def print_groups(groups, statements):
           (ROUND_ARM, "Question: yes", "no", "uncertain", "Only code: yes", "no", "uncertain"),
           [(title, *(groups[f"{name}, {arm}"][group].get(label, 0) for group, label in columns))
            for name, arm, title in ARMS])
-    outcomes = ("replies", "passed", "failed", "no record", "not known", "passed, failed run", "delivered, failed or no record")
+    outcomes = ("replies", "passed", "failed", NO_RECORD, "not known", "passed, failed run", "delivered, failed or no record")
     table("The statements on tests",
           (ROUND_ARM, "Replies with the statement", "Passed", "Failed", "No record", "Not known",
            "Passed, but the run failed", "Correct work, but failed or no record"),
