@@ -1,5 +1,7 @@
 # Model checks: Gemma precision replay and bare-engine delivery with Qwen
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-20, before any new model request (including setup, readiness, proof and smoke calls) and before any new classification of stored replies.
 Results are appended to this page after the measurements end.
 This work follows Isaac's approval of 2026-12-20 for baseline investigations and cites the private 4.0 plan by part and section only (Part 5, sections 5.5 and 5.8; Part 7, sections 7.4 and 7.8; Part 8, sections 8.2 and 8.9).

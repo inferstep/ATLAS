@@ -1,5 +1,7 @@
 # Context replay test (experiment C1, step 1)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 The context replay tests the context method on recorded sessions, with no model and no graphics processing unit (GPU).
 For each output of the model with a need, each arm builds the packet that ATLAS would send before that output.
 A need is a name in a tool call that occurs earlier in the same session.

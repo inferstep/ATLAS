@@ -1,5 +1,7 @@
 # Collaborative reasoning at the second file change: the integrated round
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Registered on 2026-12-25 (UTC). Board item GF-1389, stage 1A. Part 3a, section 3a.4, Part 5, section 5.7 and Part 8, section 8.9 of the 4.0 plan.
 
 **The registration below holds no count.** It fixes the rules before the first count. The counts, the power and the decisions come later as a dated addition.

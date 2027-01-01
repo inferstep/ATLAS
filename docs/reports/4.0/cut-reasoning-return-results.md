@@ -1,5 +1,7 @@
 # Result of the test of returning cut reasoning to the model
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not an official benchmark score.
+
 This page is the result of the [registration](cut-reasoning-return.md). [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 4, section 4.5 and Part 5, section 5.5).
 

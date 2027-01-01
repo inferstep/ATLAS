@@ -1,5 +1,7 @@
 # The saved start of an engine slot
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188). This page cites the 4.0 plan by part and section only: Part 3b, section 3b.7.
 
 An engine slot is one of the parallel places where the engine holds a prompt and its cache.

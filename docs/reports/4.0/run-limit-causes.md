@@ -1,5 +1,7 @@
 # Why the claim trial runs end at a limit
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes) and [class 3, modified external evaluation](../README.md#evaluation-classes). The class 1 result is not a comparison result and supports no external performance claim. The class 3 result is not an official benchmark score.
+
 Date 2026-12-17. [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 3c, section 3c.6).
 

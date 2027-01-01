@@ -1,5 +1,7 @@
 # Registration of calibration for development split v4
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Registered on 2026-12-21, before the first calibration run.
 Part 5, section 5.5, Part 7, sections 7.4 and 7.5, and Part 8, section 8.2 of the 4.0 plan.
 The plan files are not in this repository. This page cites the 4.0 plan by part and section only.

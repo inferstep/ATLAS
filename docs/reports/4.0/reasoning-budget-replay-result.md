@@ -1,5 +1,7 @@
 # Result of the reasoning budget replay
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 This page gives the result of the [registration of the reasoning budget replay](reasoning-budget-replay.md).
 The registration has each definition, the rule and the two code blocks. This page changes no rule.
 

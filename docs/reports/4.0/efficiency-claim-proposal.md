@@ -1,5 +1,7 @@
 # Proposal: a separate efficiency claim for the proof run
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 This page answers one research question: is a separate, registered efficiency claim of the proof run justified?
 The claim is: ATLAS needs less GPU time than the bare engine, and it does not deliver clearly less.
 The page fixes the rule of such a claim before any result of the proof run exists. The project owner decides.

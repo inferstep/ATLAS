@@ -1,5 +1,7 @@
 # A rented RTX 5070 Ti against the RTX 5060 Ti: speed and cost of valid runs
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-30, before the rental. The results come in a later commit.
 The [results](#results) came on the same day.
 A changed rule gets a dated amendment on this page. Its commit comes before the first call that it affects.
