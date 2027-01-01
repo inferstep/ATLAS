@@ -7,7 +7,7 @@ Date 2027-01-01. The plan files are not in the repository. This page cites the 4
 A model can say "done" when the work is not done. The proof run compares ATLAS with the bare model on sealed tasks.
 One condition of its pass rule, condition (v), limits these false completions.
 This page asks which rate shows the real risk to a user, and if condition (v) uses the correct one.
-No model ran for it. It changes no pass rule, no registration and no grader.
+It needed no new run on a GPU. It changes no pass rule, no registration and no grader.
 
 ## The answer in short
 
