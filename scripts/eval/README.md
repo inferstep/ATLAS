@@ -221,26 +221,35 @@ Each task of this version has a Dockerfile and no finished image. Harbor builds 
    ```
 
 3. Run the two agents on each task. `--no-delete` keeps the images, so that the loop can record the image of the task.
-   The loop removes all images, volumes and the build cache after each task:
+   The loop runs one task at a time. It removes all images, volumes and the build cache of the machine after each task, so start nothing else there.
+   `attempt` is the number of the try, for both agents and for the image record:
 
    ```
    export HARBOR_TELEMETRY=off
+   attempt=1
    mkdir -p records/images
    for folder in tb41/tasks/*/; do
      task=$(basename "$folder")
      grep -q '^gpus = 1' "$folder/task.toml" && continue
      for agent in oracle nop; do
-       harbor-env/bin/harbor run --yes -p "tb41/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-1" --no-delete
+       harbor-env/bin/harbor run --yes -p "tb41/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-$attempt" --no-delete
      done
-     trial=$(basename "$(ls -d "records/jobs/$task-oracle-1"/*__*)" | tr '[:upper:]' '[:lower:]')
-     docker image inspect $(docker image ls --format '{{.Repository}}' | grep "^${trial}__env-main$") > "records/images/$task.json"
+     trial=$(basename "$(ls -d "records/jobs/$task-oracle-$attempt"/*__*)" | tr '[:upper:]' '[:lower:]')
+     docker image inspect "${trial}__env-main" > "records/images/$task.json" || continue
      docker system prune --all --force --volumes
      docker volume prune --all --force
    done
    ```
 
-   For a second try, use the same command with a new job name, for example `NAME-oracle-2`.
-   Tasks can share the machine while the sum of their processors and memory fits. Run a task alone when its grader measures speed, and repeat each failure alone.
+   When the image record fails, the loop does no cleanup and goes to the next task. The usual cause is a failed image build: its log is in `records/jobs`. Repeat that task as a second try.
+   For a second try, set `attempt=2` and name only the tasks to repeat in the `for folder in` line, for example `tb41/tasks/coq-block-bound/`.
+   Both agents run again, and the image record then belongs to the second try.
+
+   This loop runs each task alone, which is always correct. To save time, small tasks can share the machine while the sum of their processors and memory fits.
+   Do not use the cleanup of this loop then, because it removes the images of the other tasks. These tasks must always run alone:
+   - each task with 8 or more processors in the task or in its grader
+   - each task whose grader measures speed, for example `kv-live-surgery`
+   - each repeat of a failure
 4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
 5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
    Each of the 3 tasks with the status `not_run` needs an entry with its cause, evidence and proposed solution.
