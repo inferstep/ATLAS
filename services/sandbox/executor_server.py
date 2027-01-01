@@ -174,7 +174,7 @@ app.add_middleware(_CorrelationIDMiddleware)
 
 from resource_contract import (
     OUTCOME_TIMED_OUT, OUTCOME_UNCLASSIFIED,
-    contract_from_env, outcome_is_complete, run_bounded, stopped_words, why_it_failed,
+    contract_from_env, exec_binary_path, outcome_is_complete, run_bounded, stopped_words, why_it_failed,
     EXEC_TOKEN_VAR, _apply_child_limits, check_process_supervision)
 
 # The parts of the executor that live in modules beside it (services/sandbox/Dockerfile copies each one).
@@ -1737,31 +1737,12 @@ def execute_typescript(code, test_code, workspace, timeout, stdin=None, **_):
 # --- Go ---
 
 def execute_go(code, test_code, workspace, timeout, stdin=None, **_):
-    start = time.time()
-    main_file = workspace / "main.go"
-    main_file.write_text(code)
-
-    # Init module
+    source, program = workspace / "main.go", exec_binary_path(workspace)
     _run_cmd(["go", "mod", "init", "sandbox"], 5, cwd=workspace)
-
-    # Build (compile check)
-    r = _run_cmd(["go", "build", "-o", str(workspace / "program"), str(main_file)], 30, cwd=workspace)
-    if not r["success"]:
-        return ExecuteResponse(
-            success=False, compile_success=False,
-            tests_run=0, tests_passed=0,
-            stdout="", **why_it_failed(r, "CompileError", _classify_error),
-            execution_time_ms=int((time.time() - start) * 1000),
-        )
-
-    # Run
-    r = _run_cmd([str(workspace / "program")], timeout, cwd=workspace, stdin=stdin)
-
-    return ExecuteResponse(
-        success=r["success"], compile_success=True,
-        tests_run=1, tests_passed=1 if r["success"] else 0,
-        stdout=r["stdout"], **why_it_failed(r, None, _classify_error),
-        execution_time_ms=int((time.time() - start) * 1000),
+    return _compile_and_run(
+        code, workspace, source, program,
+        ["go", "build", "-o", str(program), str(source)], 30, timeout, stdin,
+        compile_cwd=workspace,
     )
 
 
@@ -1835,46 +1816,51 @@ def execute_kotlin(code, test_code, workspace, timeout, stdin=None, **_):
 
 # --- Rust, C and C++: compiled to `program`, then run once ---
 
-def _compile_and_run(code, workspace, source, program, compile_command, compile_timeout, timeout, stdin):
+def _compile_and_run(code, workspace, source, program, compile_command, compile_timeout,
+                     timeout, stdin, compile_cwd=None):
     """Write `code` to `source`, compile it into `program` with
     `compile_command`, and run the program once. A failed compile is a
     CompileError, and the program does not run."""
     start = time.time()
     source.write_text(code)
 
-    r = _run_cmd(compile_command, compile_timeout)
-    if not r["success"]:
+    try:
+        r = _run_cmd(compile_command, compile_timeout, cwd=compile_cwd)
+        if not r["success"]:
+            return ExecuteResponse(
+                success=False, compile_success=False,
+                tests_run=0, tests_passed=0,
+                stdout="", **why_it_failed(r, "CompileError", _classify_error),
+                execution_time_ms=int((time.time() - start) * 1000),
+            )
+
+        r = _run_cmd([str(program)], timeout, cwd=workspace, stdin=stdin)
+
         return ExecuteResponse(
-            success=False, compile_success=False,
-            tests_run=0, tests_passed=0,
-            stdout="", **why_it_failed(r, "CompileError", _classify_error),
+            success=r["success"], compile_success=True,
+            tests_run=1, tests_passed=1 if r["success"] else 0,
+            stdout=r["stdout"], **why_it_failed(r, None, _classify_error),
             execution_time_ms=int((time.time() - start) * 1000),
         )
-
-    r = _run_cmd([str(program)], timeout, cwd=workspace, stdin=stdin)
-
-    return ExecuteResponse(
-        success=r["success"], compile_success=True,
-        tests_run=1, tests_passed=1 if r["success"] else 0,
-        stdout=r["stdout"], **why_it_failed(r, None, _classify_error),
-        execution_time_ms=int((time.time() - start) * 1000),
-    )
+    finally:
+        if program.parent != workspace:
+            program.unlink(missing_ok=True)
 
 
 def execute_rust(code, test_code, workspace, timeout, stdin=None, **_):
-    source, program = workspace / "main.rs", workspace / "program"
+    source, program = workspace / "main.rs", exec_binary_path(workspace)
     return _compile_and_run(code, workspace, source, program,
                             ["rustc", str(source), "-o", str(program)], 30, timeout, stdin)
 
 
 def execute_c(code, test_code, workspace, timeout, stdin=None, **_):
-    source, program = workspace / "solution.c", workspace / "program"
+    source, program = workspace / "solution.c", exec_binary_path(workspace)
     return _compile_and_run(code, workspace, source, program,
                             ["gcc", "-o", str(program), str(source), "-lm", "-Wall"], 15, timeout, stdin)
 
 
 def execute_cpp(code, test_code, workspace, timeout, stdin=None, **_):
-    source, program = workspace / "solution.cpp", workspace / "program"
+    source, program = workspace / "solution.cpp", exec_binary_path(workspace)
     return _compile_and_run(code, workspace, source, program,
                             ["g++", "-o", str(program), str(source), "-std=c++17", "-Wall"], 15, timeout, stdin)
 

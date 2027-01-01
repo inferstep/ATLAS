@@ -701,6 +701,31 @@ def _refused_limits_reason(exc: Exception, contract: ResourceContract) -> str:
     return why
 
 
+def exec_binary_path(workspace: Path) -> Path:
+    """Return an executable output path for compiled one-file runs.
+
+    `/tmp` is mounted `noexec` in the sandbox container, whereas `$GOTMPDIR`
+    (e.g. `/home/sandbox/gobuild`) is mounted `exec`. Use it when available
+    and writable so Go, Rust, C, and C++ binaries can be executed.
+    """
+    exec_dir = os.getenv("GOTMPDIR")
+    if exec_dir:
+        candidate = Path(exec_dir)
+        if candidate.is_dir() and os.access(candidate, os.W_OK | os.X_OK):
+            return candidate / f"program-{workspace.name}"
+    return workspace / "program"
+
+
+def _permission_denied_reason(cmd: List[str], exc: PermissionError) -> str:
+    """Why a command that failed with EACCES/EPERM did not start, and how to fix it."""
+    target = cmd[0] if cmd else "<command>"
+    return (
+        f"the command was not started: permission denied executing '{target}' ({exc}). "
+        "If this binary is on a noexec mount (such as /tmp), compile or move it to an "
+        "executable path such as the project workspace or $GOTMPDIR"
+    )
+
+
 def run_bounded(cmd: List[str], contract: ResourceContract,
                 cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None,
                 stdin: Optional[str] = None,
@@ -728,6 +753,8 @@ def run_bounded(cmd: List[str], contract: ResourceContract,
             env=run_env,
             preexec_fn=_apply_child_limits(contract),
         )
+    except PermissionError as exc:
+        return _spawn_failed(_permission_denied_reason(cmd, exc), started)
     except (OSError, ValueError) as exc:
         return _spawn_failed(str(exc), started)
     except subprocess.SubprocessError as exc:
