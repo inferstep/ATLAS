@@ -981,13 +981,14 @@ ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R SOCKETS/sock:127
 
 Run the official program for one arm. `ARM` is a name for the run, and `OPENAI_API_KEY` holds the key of the endpoint, or any text for the engine.
 `RESULTS` is a folder outside the repository. `KEYWORDS` selects exercises by a part of their path, for example `go/exercises/practice/forth,rust/exercises/practice/say`.
-Remove `--keywords "$1"` and `KEYWORDS` for all 225 exercises. `phase0-client/forward.js` connects port 8080 of the container with the socket:
+Remove `--keywords "$1"` and `KEYWORDS` for all 225 exercises. `phase0-client/forward.js` connects port 8080 of the container with the socket.
+It needs its own output file: it makes its output non-blocking, and the official program stops at a long reply when both share one output:
 
 ```sh
 docker run --rm --init --network none --cpus 2 --memory 6g \
     -v RESULTS:/results -v SOCKETS:/relay:ro -v "$PWD/scripts/eval/phase0-client/forward.js:/forward.js:ro" \
     -e OPENAI_API_BASE=http://127.0.0.1:8080/v1 -e OPENAI_API_KEY -e AIDER_BENCHMARK_DIR=/results \
-    atlas-aider-official:gf1680 sh -c 'node /forward.js & sleep 1
+    atlas-aider-official:gf1680 sh -c 'node /forward.js > /results/forward.log 2>&1 & sleep 1
         exec ./benchmark/benchmark.py "$0" --new --model openai/default --threads 1 \
             --exercises-dir /benchmarks/polyglot-benchmark --keywords "$1"' \
     ARM KEYWORDS

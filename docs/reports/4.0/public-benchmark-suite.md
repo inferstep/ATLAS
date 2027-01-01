@@ -553,6 +553,12 @@ This page gives no pass rate of the sample and no comparison of quality. Four ex
 8. **Projection.** For each arm, the central value is the sum over the six languages of the number of exercises of the language × the mean total seconds of its runs. The numbers are 26, 39, 47, 49, 34 and 30.
    The high value uses the slowest run of each language in place of the mean. The result for all 225 exercises is the sum of the two arms. Three repeats take three times as long as one repeat. The dollars are the hours × the price of the rented machine for each hour. The setup, the end of the rental and the traffic have their own lines.
 
+**Note of 2027-01-01, written before the repeat of round 1.** The first call of round 1 in each arm had a fault of our connection, and it is not a fault of a model or of the official program.
+The forwarder of the container shared the output pipe of the official program. After its first connection, it set this pipe to non-blocking. A long reply then filled the pipe, and the program stopped the run with `BlockingIOError`.
+The result files have this error for 11 of the 12 runs. Only the bare run of complex-numbers is complete. The dry run before the rental did not show the fault, because its replies were short.
+The forwarder now writes to its own file, and the pipe stays blocking. Nothing else changes in the program, the engine or the endpoint.
+The forwarder is a part of the connection, so rule 6 permits the repeat. The 11 failed runs of round 1 are repeated, and the time of the failed calls counts in the cap. No person read a test result before this decision.
+
 ### Cost
 
 The measured projection of the time and the cost follows in the next part of this work. The [estimates](#estimates) below are not for this evaluation.
