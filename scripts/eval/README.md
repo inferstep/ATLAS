@@ -192,6 +192,56 @@ The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memor
 
 The records have text of the benchmark. Keep them out of the repository.
 
+### The timed sample of Terminal-Bench 2.1
+
+These commands run the client Terminus 2 in both arms, measure the time and make the forecast for the full run.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#the-timed-sample-of-terminal-bench-21)
+gives the rules and the results.
+
+There are two machines. The machine with the graphics card runs the engine, the ATLAS endpoint and the task containers.
+The client and the task files stay on a second machine, because the model must not find the tests and the solutions.
+
+1. On the card machine, set the network rules and prove them, as in step 1 of
+   [the official check](#the-official-check-of-terminal-bench-21). Then start the engine with two slots of 32,768 tokens,
+   and the endpoint in front of it.
+2. On the client machine, make the folder `sample`. It holds `harbor-env` and `tb21` from step 2 of the official check.
+   It also holds `atlas.key`, which is the key of the endpoint.
+3. On the client machine, open the connection. In this example, the engine has the port 8080 and the endpoint has the port 8090:
+
+   ```
+   ssh -N -L 8080:127.0.0.1:8080 -L 8090:127.0.0.1:8090 -L "$PWD/docker.sock:/var/run/docker.sock" USER@CARD-MACHINE
+   ```
+
+4. In a second shell on the client machine, name the connection, and test it with one task that is not in the sample:
+
+   ```
+   export DOCKER_HOST=unix://$PWD/docker.sock BARE_URL=http://127.0.0.1:8080 ATLAS_URL=http://127.0.0.1:8090
+   scripts/eval/terminal_bench_pair.sh sample 13 chess-best-move
+   ```
+
+   Keep the records of this test in another folder than the records of the sample.
+5. Run the sample, two tasks at a time. Each line of `tasks.txt` has a position and a task name, for example `1 build-pmars`:
+
+   ```
+   xargs -P 2 -L 1 scripts/eval/terminal_bench_pair.sh sample < tasks.txt
+   ```
+
+6. On the card machine, save the engine log with `docker logs -t ENGINE > engine.log 2>&1`. Copy it to `sample/records/`.
+7. Write `sample/records/notes.json`. The text at the start of `terminal_bench_forecast.py` gives its form.
+8. Make the data file. Then print the forecast, which needs only the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_forecast.py data sample/records sample/tb21 docs/reports/4.0/data/terminal-bench-2.1-timed-sample.json
+   python3 scripts/eval/terminal_bench_forecast.py forecast docs/reports/4.0/data/terminal-bench-2.1-timed-sample.json
+   ```
+
+The scored run uses the same run script. This command prints the score of one arm with three repeats.
+`JOBS` is a folder with the job folders of this arm only:
+
+```
+python3 scripts/eval/terminal_bench_check.py score sample/tb21 JOBS 3
+```
+
 ### The official check of Terminal-Bench 4.1
 
 This check runs 63 of the 66 tasks under their official conditions. The 3 other tasks need an NVIDIA H100 and get the status `not_run`.
