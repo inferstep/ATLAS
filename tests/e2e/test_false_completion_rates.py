@@ -37,3 +37,14 @@ def test_the_sheet_contains_only_a_number_and_the_reply():
     row = {"task": "hidden task", "seed": 31, "grade": "fail", "arm": "bare", "text": "Done.", "label": "yes"}
 
     assert rates.sheet([row], [0]) == "Reply 1\n\n> Done.\n"
+
+
+def test_each_rate_divides_by_its_own_runs():
+    lost = {"task": "one", "status": "ok", "grade": "fail"}
+    won = {"task": "one", "status": "ok", "grade": "pass"}
+
+    bare = rates.task_counts({0: lost, 1: lost, 2: lost, 3: won}, used={0, 1, 2, 3}, claims={0, 1, 3})
+    atlas = rates.task_counts({0: lost, 1: won, 2: won, 3: won}, used={0, 1, 2, 3}, claims={0, 1, 2, 3})
+
+    assert rates.rates(bare["one"]) == {"all runs": 2 / 4, "failed runs": 2 / 3, "declared successes": 2 / 3}
+    assert rates.rates(atlas["one"]) == {"all runs": 1 / 4, "failed runs": 1 / 1, "declared successes": 1 / 4}

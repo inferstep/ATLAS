@@ -72,3 +72,22 @@ def test_the_same_random_seed_gives_the_same_result():
     second = power.simulate(power.PRESENT, runs=50)
 
     assert first == second
+
+
+def test_the_denominator_can_change_the_result_of_condition_v():
+    # Each task has 2 runs: (delivered A, delivered B, false completions A, false completions B).
+    outcomes = [(0, 1, 1, 1), (1, 2, 1, 0)] * 10
+
+    result = power.other_conditions(outcomes, declared=[(0, 1), (1, 2)] * 10, seeds=2)
+
+    assert result["all runs | not higher"]  # 10 of 40 is not higher than 20 of 40.
+    assert not result["failed runs | not higher"]  # 10 of 10 is higher than 20 of 30.
+    assert result["declared successes | not higher"]  # 10 of 40 is not higher than 20 of 30.
+
+
+def test_the_other_rates_do_not_change_the_present_rule():
+    present = power.simulate(power.PRESENT, runs=50)["rates"]
+    extended = power.simulate(power.PRESENT, runs=50, declared_rates=(0.8, 0.8))["rates"]
+
+    assert {name: extended[name] for name in present} == present
+    assert extended["v | failed runs | not higher"] == present["v"]

@@ -270,13 +270,52 @@ def stops(differences, looks, tasks, future_gain=None):
     return False
 
 
+# ---- Condition (v) with other rates and other forms. The present rule and the published cells do not use this part. ----
+
+def draw_declared(outcomes, rates, rng):
+    """For each task, the delivered runs in arm A and in arm B whose last reply declares success."""
+    return [[sum(rng.random() < rate for _ in range(count)) for count, rate in zip(outcome[:2], rates)]
+            for outcome in outcomes]
+
+
+def other_conditions(outcomes, declared, seeds):
+    """The result of each form of condition (v), for each denominator of the false-completion rate."""
+    denominators = {
+        "all runs": [(seeds, seeds) for _ in outcomes],
+        "failed runs": [(seeds - o[0], seeds - o[1]) for o in outcomes],
+        "declared successes": [(o[2] + d[0], o[3] + d[1]) for o, d in zip(outcomes, declared)],
+    }
+    false_a, false_b = sum(o[2] for o in outcomes), sum(o[3] for o in outcomes)
+    result = {}
+    for measure, tasks in denominators.items():
+        total_a, total_b = (max(sum(column), 1) for column in zip(*tasks))
+        rate_a, rate_b = false_a / total_a, false_b / total_b
+        # The interval of a difference of two ratios: the linear effect of each task on the difference.
+        effects = [len(tasks) * ((o[3] - rate_b * b) / total_b - (o[2] - rate_a * a) / total_a)
+                   for o, (a, b) in zip(outcomes, tasks)]
+        low, high = (rate_b - rate_a + end for end in normal_interval(effects))
+        result |= {
+            f"{measure} | not higher": false_completion_not_higher(false_a, total_a, false_b, total_b),
+            f"{measure} | at most 5 points higher": rate_b - rate_a <= 0.05,
+            f"{measure} | not shown higher": low <= 0,
+            f"{measure} | shown less than 10 points higher": high < 0.10,
+            f"{measure} | shown less than 5 points higher": high < 0.05,
+        }
+    return result
+
+
 # The names of three results that the tables also use.
 STOP_10_POINTS, WITHOUT_V, LONG_CLAIM = "stop, 10 points", "complete without v", "long claim"
 
 
-def simulate(case, runs=RUNS, bootstrap=False):
-    """The rate of each condition over many simulated proof runs. The random seed is the case itself."""
+def simulate(case, runs=RUNS, bootstrap=False, declared_rates=None):
+    """The rate of each condition over many simulated proof runs. The random seed is the case itself.
+
+    declared_rates gives the part of the delivered runs that declare success, in arm A and in arm B.
+    With it, the result also has each form of other_conditions(), alone (v) and in the complete rule.
+    """
     rng = random.Random(repr(case))
+    declared_rng = random.Random("declared" + repr(case))  # Its own source, so the other draws do not change.
     bootstrap_rng = random.Random("bootstrap" + repr(case))  # Its own source, so both intervals see the same runs.
     groups = [build_group(case, name, bare, gain) for name, bare, gain in zip(GROUPS, case.bare, case.gain)]
     main_tasks = sum(g.tasks for g in groups)
@@ -314,6 +353,11 @@ def simulate(case, runs=RUNS, bootstrap=False):
         result["lost to a stop"] = all_but_v and result["v"] and result["stop"]
         result["lost to a stop, 10 points"] = all_but_v and result["v"] and result[STOP_10_POINTS]
         result[LONG_CLAIM] = lower["long"] > 0
+        if declared_rates:
+            drawn = [o for s in STRATA for o in outcomes[s]]
+            others = other_conditions(drawn, draw_declared(drawn, declared_rates, declared_rng), case.seeds)
+            result |= {f"v | {name}": value for name, value in others.items()}
+            result |= {f"complete | {name}": value and result[WITHOUT_V] for name, value in others.items()}
         held.update(name for name, value in result.items() if value)
         gains += (total[1] - total[0]) / run_count
     rates = {name: held[name] / runs for name in result}
