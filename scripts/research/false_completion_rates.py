@@ -129,6 +129,7 @@ def prepare(folder):
 COLUMNS = ("runs", "failed", "declared", "false")  # "false" is the failed runs that declare success.
 MEASURES = {"all runs": "runs", "failed runs": "failed", "declared successes": "declared"}  # Name and denominator.
 DRAWS = 10_000
+FAILURE_MIX = "failure mix"  # The part of the result with the output of failure_mix().
 
 
 def read_labels(path, indices):
@@ -239,7 +240,7 @@ def count(folder):
         checks["agent / human"] = agreement((agent[i], human[i]) for i in human_sheet)
         checks["code / human"] = agreement((code[i], human[i]) for i in human_sheet if code[i] != "unclear")
         variants["rule, human labels first"] = (everything, {i for i, label in (final | human).items() if label == "yes"})
-    result = {"agreement": checks, "rounds": {}, "failure mix": {}}
+    result = {"agreement": checks, "rounds": {}, FAILURE_MIX: {}}
     for name, (arms, _, _) in ROUNDS.items():
         result["rounds"][name] = {}
         for variant, (used, claims) in variants.items():
@@ -247,8 +248,8 @@ def count(folder):
                 arm: task_counts({i: rows[i] for i in everything if data[i][:2] == (name, arm)}, used, claims)
                 for arm in arms})
         bare, *others = ({i: row for i, row in enumerate(rows) if data[i][:2] == (name, arm)} for arm in arms)
-        result["failure mix"][name] = {arm: failure_mix(bare, other, variants["rule"][1])
-                                       for arm, other in zip(arms[1:], others)}
+        result[FAILURE_MIX][name] = {arm: failure_mix(bare, other, variants["rule"][1])
+                                     for arm, other in zip(arms[1:], others)}
     return result
 
 
@@ -312,6 +313,9 @@ def simulation():
 
 # ---- The tables and the commands. ----
 
+CASE_COLUMN = "Gain, case"
+
+
 def table(header, lines):
     print("| " + " | ".join(header) + " |\n| --- |" + " ---: |" * (len(header) - 1))
     for line in lines:
@@ -327,7 +331,7 @@ def with_interval(values, sign=""):
 def print_counts(result):
     for name, check in result["agreement"].items():
         print(name, check, "\n")
-    for name, arms in result["failure mix"].items():
+    for name, arms in result[FAILURE_MIX].items():
         print(f"## {name}, claims in pairs of runs with the same task and seed\n")
         groups = next(iter(arms.values()))
         table(("Arm", *groups), [(arm, *("{} of {}".format(*mix[group]) for group in groups)) for arm, mix in arms.items()])
@@ -349,16 +353,16 @@ def print_simulation(cells):
     for design in DESIGNS:
         chosen = {name.removeprefix(design + " | "): cell for name, cell in cells.items() if name.startswith(design)}
         print(f"## True rates of bare and ATLAS, {design}\n")
-        table(("Gain, case", *MEASURES), [
+        table((CASE_COLUMN, *MEASURES), [
             (name, *(f"{100 * cell['true rates']['bare'][m]:.1f} / {100 * cell['true rates']['ATLAS'][m]:.1f}"
                      for m in MEASURES)) for name, cell in chosen.items()])
         print(f"## The two parts together, {design}\n")
-        table(("Gain, case", "(v) alone", "complete rule", WITHOUT_V), [
+        table((CASE_COLUMN, "(v) alone", "complete rule", WITHOUT_V), [
             (name, *(f"{cell['rates'][key]:.2f}" for key in ("v | both parts", "complete | both parts", WITHOUT_V)))
             for name, cell in chosen.items()])
         for form in forms:
             print(f"## {form}: (v) alone / complete rule, {design}\n")
-            table(("Gain, case", *MEASURES, WITHOUT_V), [
+            table((CASE_COLUMN, *MEASURES, WITHOUT_V), [
                 (name, *(f"{cell['rates'][f'v | {m} | {form}']:.2f} / {cell['rates'][f'complete | {m} | {form}']:.2f}"
                          for m in MEASURES), f"{cell['rates'][WITHOUT_V]:.2f}") for name, cell in chosen.items()])
 
