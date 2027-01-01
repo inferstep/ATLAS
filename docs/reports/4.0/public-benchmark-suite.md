@@ -271,18 +271,78 @@ The official method permits the network and has none of these blocks. Thus each 
 | Block | Reason |
 | --- | --- |
 | Private addresses: `10.0.0.0/8`, `172.16.0.0/12` outside the Docker network of the task, `192.168.0.0/16`, `169.254.0.0/16` and `100.64.0.0/10` | A task cannot reach a private network of the machine or its operator |
-| The rented machine itself, apart from its name server | A task cannot reach the services of the machine |
+| The rented machine itself, apart from its name server and the plain HTTP Debian package source | A task cannot reach the services of the machine |
 | Each other name server, on the ports 53 and 853 | Each normal name request goes into the log and through the list of blocked hosts |
 | `tbench.ai` and all its subdomains | The website of the benchmark, with its task pages and leaderboard |
 | `harborframework.com` and all its subdomains | The website and the dataset server of Harbor, with the tasks |
 | `artificialanalysis.ai` and all its subdomains | The pages of AA about the benchmark |
 
 - **Shared hosts stay open.** Hosts such as github.com and huggingface.co also have copies of the tasks. They stay open, because official solutions and tests use them.
+- **The replacement source for Debian packages (added on 2027-01-01, during the first check).** Debian moves the packages of an old release from `deb.debian.org` to `archive.debian.org`. The images of two tasks still ask the old server. A small web server on the rented machine now answers for `deb.debian.org`, for plain HTTP only. The name server keeps all queries for `deb.debian.org` local, so `apt` does not bypass it through SRV records. It gives each answer of the old server. Only when a file is missing there, it gives the file of the archive.
 - **The log.** It gives each name request and each new connection, with the time, the host name or the address, and the port. It does not give the content, because nobody opens the encrypted traffic. Thus the log cannot show the page that a run reads on a shared host.
 - **Limit of the block.** The list works on host names. A program that knows the address of a blocked host, or that asks a name server through HTTPS, can pass it. The log then has the connection to that address.
 
 **Rule for a model run that reaches a solution or a page of the benchmark.** The run counts as not delivered. It is not repeated, and the result page names it. The rule is the same in both arms.
 The evidence for the decision is the traffic log, the recorded tool calls, and a search of the recorded replies for the public marker text that the makers put in each task file.
+
+### Check of all 89 tasks of Terminal-Bench 2.1
+
+On 2027-01-01, Harbor 0.32.0 checked all 89 tasks of commit `12b7565679ce5006230b820666353673a133db93` under their official conditions.
+The check ran on one rented machine (9 processors, 50 GB of memory, 100 GB of disk) behind [`scripts/eval/rented_network.sh`](../../../scripts/eval/rented_network.sh).
+[The data file](data/terminal-bench-2.1-official-check.json) gives the row for each of the 89 tasks, with its image digest, resources, rewards, times, tries, cause and correction.
+[The README of the harness](../../../scripts/eval/README.md#the-official-check-of-terminal-bench-21) gives the commands to repeat this check.
+
+All 89 tasks ran with their official user (`root`), processors (83 with 1, 3 with 2, 3 with 4) and memory (68 with 2,048 MB, 13 with 4,096 MB, 8 with 8,192 MB).
+The Harbor result files record no resource or time override.
+Both `qemu-startup` and `mteb-retrieve` got fresh checks and passed.
+
+| Status and cause | Tasks | Names |
+| --- | ---: | --- |
+| Passed on try 1 | 83 | All other tasks in [the data file](data/terminal-bench-2.1-official-check.json) |
+| Passed on try 2 (first try timed out while sharing the machine) | 1 | `compile-compcert` |
+| Passed on try 3 (Debian archive replacement source and local DNS rule) | 2 | `qemu-alpine-ssh`, `qemu-startup` |
+| Excluded: unpinned PyPI package (`planarity` 1.1.0 breaks one upstream test) | 1 | `build-cython-ext` |
+| Excluded: unpinned CRAN package (`RcppParallel` 6.2.2 requires missing `cmake`) | 1 | `mcmc-sampling-stan` |
+| Excluded: live API schema change on `data.rcsb.org` (`non_standard_monomer`) | 1 | `protein-assembly` |
+| **Passed (all)** | **86** | |
+| **Excluded (all)** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+| **All** | **89** | |
+
+- **Tasks that passed after a retry or correction (3):**
+  - `compile-compcert` timed out at the official 2,400-second limit on try 1 while another multi-processor task shared the machine. Try 2 ran alone on the same machine, finished in 2,399 seconds and passed.
+  - `qemu-startup` and `qemu-alpine-ssh` failed try 1 because Debian moved three Debian 11 security packages from `deb.debian.org` to `archive.debian.org`. Try 2 still bypassed the local HTTP fallback because `apt` queried the SRV record `_http._tcp.deb.debian.org`. Adding `local=/deb.debian.org/` kept those queries local, and both tasks passed try 3.
+- **Excluded tasks (3).** Each excluded task failed in two tries, and no permitted correction repairs it without changing the official solution, tests or image. All three stay in the dataset total of 89 as reported limitations:
+  - `build-cython-ext`: the official verifier failed `test_pyknotid_repository_tests` (1 failed, 17 passed) in both tries with reward 0. The official solution installs `planarity` with no pinned version, and PyPI now serves version 1.1.0 over HTTPS. A separate diagnostic build with `planarity` 0.6 passed all 18 tests. Proposed solution: pin `planarity` to 0.6 in an upstream Terminal-Bench 2.1 release (0 dollars in our budget).
+  - `mcmc-sampling-stan`: the official solution failed with a nonzero exit code and reward 0 in both tries. It installs `StanHeaders` 2.32.10 from CRAN over HTTPS without pinning `RcppParallel`, and CRAN now serves `RcppParallel` 6.2.2, which requires `cmake` (`>= 3.5`). The official image does not include `cmake`. Proposed solution: install `cmake` in the official image or pin an older `RcppParallel` in an upstream Terminal-Bench 2.1 release (0 dollars in our budget).
+  - `protein-assembly`: the official solution failed with a nonzero exit code and reward 0 in both tries. It queries `data.rcsb.org` over HTTPS for features with type `modified_monomer`, which the live API now returns as `non_standard_monomer`. Unresolved residues then cause the constraint solver to fail before it writes the output file. Proposed solution: update the official solution in an upstream Terminal-Bench 2.1 release to accept `non_standard_monomer` (0 dollars in our budget).
+
+#### Comparison with the 49 tasks outside the first set
+
+In [the 40-task engineering trial](#the-terminal-bench-21-set), 49 of the 89 tasks did not enter the set.
+Under the official conditions, **46 of those 49 tasks now pass** and **3 are excluded**.
+All 40 tasks of the first set also pass, which gives 86 passed tasks in total.
+
+| Earlier status in the 40-task trial | Earlier tasks | Now passed | Now excluded | Excluded tasks |
+| --- | ---: | ---: | ---: | --- |
+| Selected (first set) | 40 | 40 | 0 | None |
+| Removed by the machine limits | 11 | 10 | 1 | `mcmc-sampling-stan` |
+| Removed by the reference check, cause `network` | 23 | 22 | 1 | `protein-assembly` |
+| Removed by the reference check, cause `user` | 1 | 1 | 0 | None |
+| Removed by the reference check, cause `other` | 5 | 5 | 0 | None |
+| No result (`qemu-startup`, `mteb-retrieve`) | 2 | 2 | 0 | None |
+| Not reached | 7 | 6 | 1 | `build-cython-ext` |
+| **Outside the first set (subtotal)** | **49** | **46** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+| **All** | **89** | **86** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+
+#### Measured times of the check
+
+These times cover the last try of each of the 89 tasks on the rented machine and serve as input to the cost estimate in part 3:
+
+| Step | Tasks | Minimum | Median | Mean | 90th percentile | Maximum | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Official solution (`oracle` agent) | 89 | 1 s | 2 s | 103.8 s | 180 s | 2,399 s | 2.57 h |
+| Grading after official solution | 89 | 6 s | 18 s | 70.6 s | 179 s | 1,157 s | 1.74 h |
+| Grading of untouched state | 89 | 6 s | 16 s | 39.2 s | 77 s | 958 s | 0.97 h |
 
 ## The Terminal-Bench 2.1 set
 

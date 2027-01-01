@@ -90,7 +90,7 @@ def build_row(task: str, checkout: Path, records: Path, trials: dict, note: dict
         "image_digest": image["RepoDigests"][0].split("@")[1],
         "cpus": environment["cpus"],
         "memory_mb": environment["memory_mb"],
-        "user": image["Config"]["User"] or "root",
+        "user": image["Config"].get("User") or "root",
     }
     for agent, name in AGENTS.items():
         if (task, agent) not in trials:

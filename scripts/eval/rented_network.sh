@@ -2,7 +2,7 @@
 # Control the network of the task containers on a rented machine.
 # docs/reports/4.0/public-benchmark-suite.md gives the rules and the reasons.
 #
-#   rented_network.sh setup        install the name server and the firewall rules
+#   rented_network.sh setup        install the name server, the Debian source and the firewall rules
 #   rented_network.sh test IMAGE   prove the rules from a container of a task image
 #   rented_network.sh log FOLDER   copy the traffic log to FOLDER
 #
@@ -42,10 +42,33 @@ setup_name_server() {
         for host in "${BLOCKED_HOSTS[@]}"; do
             echo "address=/$host/"
         done
+        # Keep AAAA and SRV queries (such as apt's _http._tcp.deb.debian.org) from going upstream.
+        echo "local=/deb.debian.org/"
+        echo "address=/deb.debian.org/$(gateway)"
     } >/etc/dnsmasq.d/task-containers.conf
     apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y dnsmasq jq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y dnsmasq jq nginx
     systemctl restart dnsmasq
+}
+
+# Debian moves the packages of an old release to its archive, and some task images still ask the old server.
+# This server gives each answer of the old server. Only for a missing file, it asks the archive.
+setup_debian_source() {
+    cat >/etc/nginx/conf.d/debian-source.conf <<NGINX
+server {
+    listen $(gateway):80;
+    location / {
+        proxy_pass http://deb.debian.org;
+        proxy_intercept_errors on;
+        error_page 404 = @archive;
+    }
+    location @archive {
+        proxy_pass http://archive.debian.org;
+    }
+}
+NGINX
+    rm -f /etc/nginx/sites-enabled/default
+    systemctl restart nginx
 }
 
 # Each container then asks our name server, also through the name server of Docker.
@@ -86,6 +109,8 @@ setup_firewall() {
     for protocol in udp tcp; do
         iptables -A TASK-INPUT -d "$(gateway)" -p "$protocol" --dport 53 -j ACCEPT
     done
+    iptables -A TASK-INPUT -d "$(gateway)" -p tcp --dport 80 -j LOG --log-prefix 'task-net open '
+    iptables -A TASK-INPUT -d "$(gateway)" -p tcp --dport 80 -j ACCEPT
     refuse TASK-INPUT
 }
 
@@ -112,6 +137,9 @@ name_server_answers() {
 export -f connects name_server_answers
 
 fact yes "the package server deb.debian.org answers" bash -c 'connects deb.debian.org 80'
+fact yes "a package that Debian moved to its archive answers" bash -c 'exec 3<>/dev/tcp/deb.debian.org/80 &&
+    printf "HEAD /debian-security/pool/updates/main/c/curl/curl_7.74.0-1.3+deb11u16_amd64.deb HTTP/1.0\r\nHost: deb.debian.org\r\n\r\n" >&3 &&
+    head -n 1 <&3 | grep -q " 200 "'
 for address in 10.0.0.1 172.31.255.1 192.168.255.1 169.254.169.254 100.64.0.1; do
     fact no "the private address $address answers" bash -c "connects $address 80"
 done
@@ -152,6 +180,7 @@ test_rules() {
 case "${1:-}" in
 setup)
     setup_name_server
+    setup_debian_source
     setup_docker
     setup_firewall
     ;;

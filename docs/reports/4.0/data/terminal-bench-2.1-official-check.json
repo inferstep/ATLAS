@@ -1,0 +1,2330 @@
+{
+ "dataset": "harbor-framework/terminal-bench-2-1",
+ "dataset_commit": "12b7565679ce5006230b820666353673a133db93",
+ "first_check": "2027-01-01T01:00:14.711160Z",
+ "harbor_version": "0.32.0",
+ "last_check": "2027-01-01T04:33:37.823523Z",
+ "machine": "Vast.ai verified host 70221 (machine 45428, instance 69289828): 9 CPUs (Intel Xeon E5-2673 v4 at 2.30 GHz), 50 GB memory, 100 GB disk, Ubuntu 22.04, Docker 29.0.3",
+ "tasks": {
+  "adaptive-rejection-sampler": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:985bed39e8448bc95f138b5f766b59003a95c4be171c96af8e76448338f3dd8f",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 40,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:01:58.034123Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:03:14.289794Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "bn-fit-modify": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:5aeb11ca6e802b83816c9a31f055ac9d028309a853509400c2e3139ac2d8380d",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 55,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:01:58.006460Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 25,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:03:47.236751Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "break-filter-js-from-html": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:d7bfb45e47cf10d2e21dc520239215498f4eba9c1ab2d0cd7d647985dddb4fa8",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:01:58.023950Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 10,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:02:48.048301Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "build-cython-ext": {
+   "cause": "Unpinned Python dependency drift: the official solution installs the latest planarity (1.1.0) from PyPI, which breaks one test in the upstream repository test suite.",
+   "correction": "None permitted: the package comes over HTTPS and is not a missing package, and changing the official solution, tests or image is not permitted.",
+   "cpus": 1,
+   "evidence": "Failed step: official verifier (test_pyknotid_repository_tests, 1 failed and 17 passed, test_reconstructed_space_curve) in both try 1 and try 2 (reward 0 both times). A separate diagnostic build with planarity 0.6 passed all 18 tests.",
+   "image_digest": "sha256:3612a38fadb89a96f74a1a951fb0b0af734198fd160571eeaba6401593234594",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 134,
+    "grading_seconds": 10,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:50:16.646562Z",
+    "tries": 2
+   },
+   "solution": "Pin planarity to 0.6 in an upstream Terminal-Bench 2.1 release, or wait for an upstream fix (0 dollars in our budget).",
+   "status": "excluded",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 6,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:52:56.466910Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "build-pmars": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:57a82706f7491e0b2d1ff7e927e97ae5339892dd09c47ac43290b4ba1f5abc6f",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 59,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:01:58.031255Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:03:28.607283Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "build-pov-ray": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:874baf49341e2853a15a9184e308c7eb632e97f434359fcff2891c6e5ca1b39b",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 43,
+    "grading_seconds": 33,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:03:15.291369Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:04:54.094964Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "caffe-cifar-10": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "image_digest": "sha256:929a6d631b592c82e0d0f5d4a65cf03c946dc554cfc9bb09916e82076e7d3215",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 790,
+    "grading_seconds": 43,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:08:28.252581Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:22:50.134349Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "cancel-async-tasks": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:84c7fae6b256dcc56a350790e2a9715eefc7dad662a9d8e8a472363aa71ef18d",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 26,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:03:53.167123Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:04:36.430585Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "chess-best-move": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:bb447f94d9e2a8ed879f85c85a514b213b7418f9fe11fd7b2428a0b0e436e647",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 13,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:03:59.108991Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:04:51.051119Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "circuit-fibsqrt": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:29783439f529eaed2145592f15af7a2281161528860392a382c825489030ae3a",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 92,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:04:28.682983Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:06:23.217314Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "cobol-modernization": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:593ab9df3d83f771e927888b2d9436b380cdf7ec4d0af2a9f0802d541edebba0",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 6,
+    "grading_seconds": 9,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:05:06.614209Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:05:42.908828Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "code-from-image": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:2be9cdb746ed18c1b2b1404032efae0b2235a1b8fc479ef17730c95409d89f76",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:05:12.680472Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:05:41.578161Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "compile-compcert": {
+   "cause": "Try 1 timed out at the official 2,400-second agent limit (AgentTimeoutError) during compilation while sharing the machine with another multi-CPU task.",
+   "correction": "Ran try 2 alone on the same machine without changing any task limit; the official solution finished in 2,399 seconds and passed.",
+   "cpus": 2,
+   "image_digest": "sha256:f60236a4fe55bbb3c573210fe0fcd91551f4ee97c417453cd4985be074b35411",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 2399,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T03:53:07.230972Z",
+    "tries": 2
+   },
+   "status": "passed",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T04:33:37.823523Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "configure-git-webserver": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:9e48389b917fd4650dda1f64406bd7198bbf20dc1c6b0e5c4d81a3c16369f88c",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 48,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:05:21.706332Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:06:41.673832Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "constraints-scheduling": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:567ce5a189f8d11ac461790876e934cc7af38391baf89a78f95f4dafc1fec3b0",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:05:29.438733Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:06:08.008279Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "count-dataset-tokens": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:9c513c4ba342bd95be501f6f5eadd4806a2b18749c87c251615825100130232d",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 52,
+    "grading_seconds": 41,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:06:09.869325Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:07:59.208074Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "crack-7z-hash": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:0f4453abd774c5a3d3d7e66ba28fae88ec2e49ada3a993b324ebc16c348666d3",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 1336,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:06:11.425447Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:29:07.282222Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "custom-memory-heap-crash": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:1895d7d6240d5fb2ec774d6bfdd1057d170f8d199c15c582e4585d3c63802557",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 7,
+    "grading_seconds": 29,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:06:42.895194Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 25,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:08:55.714620Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "db-wal-recovery": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:0e33ea5ec823975d1bd6c3778395c9f94251dd88f571146057bff6adb7e4594e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:06:50.928337Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:07:34.180900Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "distribution-search": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:1448f7aa1c6080488251d00350e8e90477858989b1bec0accc866d7b3220738a",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:07:15.482501Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:07:52.259854Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "dna-assembly": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:d1adf6835f1dd91205ba70e452c699d0aea601010038e5617f370716efb50569",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 35,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:08:07.797653Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:09:15.783193Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "dna-insert": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:4dd8760694e355de85ecf03605cb487ccdb33322f6afad513d2920829baa33b2",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 33,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:08:20.822989Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 22,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:09:25.593455Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "extract-elf": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:6932e4cb318464307eacd497ef8dc617eaf551b6a90231f815ec0b911895cfed",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:08:27.379616Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:09:26.921853Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "extract-moves-from-video": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:74ef87375ce2b6332ca9fe0180eb541b64cf4ef4188edd5b1be22c272e5a5b4b",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:09:42.688172Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:10:23.613679Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "feal-differential-cryptanalysis": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:bea93bafe9eab601ca58729f5735a13f8339f52055322d1cf840e3742b54a287",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 37,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:09:53.767267Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 35,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:10:53.009571Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "feal-linear-cryptanalysis": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:ea78749a8422c6228d26c8753f45906a6a2df089906764b7e3c3e27e8f718ee7",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:10:00.277046Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 10,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:10:35.312430Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "filter-js-from-html": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:92acda0f124b988036a6f426ce0bc47fac19f5efe9fc5e6ea3ea52ccb075d0a4",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 362,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:23:19.284510Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:30:01.275248Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "financial-document-processor": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:ef6c9cfaaf14cdd200163008a188d5baa9f626f3bfb8d3e7d6f30c08518e6251",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 101,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:10:03.280719Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 25,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:12:15.051249Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "fix-code-vulnerability": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:cac325252991f823713b2d0441502972901dd782bd67f66c03d9b1e410dac5c0",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 6,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:11:01.198075Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 6,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:11:37.054327Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "fix-git": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:389b9c8247610c2c5be080b1ac00429007c2c69bf57f7f26c79f0f75ba2d5c74",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 10,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:11:01.742314Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:11:37.586844Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "fix-ocaml-gc": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:66a1e2293076c9ef27a118611b3089a6284fdf467fd4675592d0cce7d11e5b0b",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 1157,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:11:44.652894Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 226,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:31:36.338139Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "gcode-to-text": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:0979ef40c6a3e8c4e7ab5b6c2524c74625a84799e15cd45dd98dcf83b11efd4d",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 180,
+    "grading_seconds": 7,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:11:59.734292Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:15:27.190916Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "git-leak-recovery": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:62160e522a4238b8bcd522411ea97b5b200f811e5899d34947e66809bef7e586",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:12:04.918205Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:12:40.680349Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "git-multibranch": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:5bc449921c138295f6ddd8dca2977319fee2ce523811dbe56cec4ca663385fb5",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 32,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:12:55.820493Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 25,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:13:58.685298Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "gpt2-codegolf": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:537e7bd26b02db5c761230515fa09dc05f89403c6737fbdae4b5793ebc2c7066",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:30:29.126386Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:31:21.651171Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "headless-terminal": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:eb7e209672bf6cef2785fafd9e13509b10626c327bcc2b37f5bf40ca83eaf3aa",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 31,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:13:11.793149Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:14:00.178289Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "hf-model-inference": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:0ef475aebda8abb8cbf3a1d97aee8ac4b09ca9720550e25a4a46a47930cd3bad",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 25,
+    "grading_seconds": 25,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:14:33.348982Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:16:01.678814Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "install-windows-3.11": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "image_digest": "sha256:c6695097316ef8810abce0545e347e65354aef9d51d4f7f662c3242e742f6a3e",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 773,
+    "grading_seconds": 46,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:31:52.132781Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 43,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:46:19.718352Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "kv-store-grpc": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:3399400800dcb207634daa42bc1b052e831e285cc9d221eea66c47bc0fc79791",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 9,
+    "grading_seconds": 7,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:14:39.988376Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 9,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:15:11.021462Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "large-scale-text-editing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:719adca3f1388220546ce6a155eee56eff3c4fe318183100320606a210f6b59c",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 179,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:15:35.531517Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:18:54.377763Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "largest-eigenval": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:cb9e3e3b09d0783f3bbcfeec8d77bc32d3791204fb2be6650b19be4fbc082b2e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 10,
+    "grading_seconds": 6,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:15:55.658891Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 6,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:16:30.701538Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "llm-inference-batching-scheduler": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:19e79aa49be4e55dccca1dde966515ebe6852314b6010bcb9230afb48b996774",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 5,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:16:32.545391Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:17:05.742480Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "log-summary-date-ranges": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:cbeb6ba905c2fec294f16cd5e16e3ea7f2e04d38ac2484d51a11de262aa7dc51",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 29,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:00:14.711160Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:01:14.513469Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mailman": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:04fac73db7e2b4f49d43f09fbc2266a94d70131f07efa1393d370abc059f4094",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 48,
+    "grading_seconds": 51,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:16:52.373724Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 29,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:18:57.849552Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "make-doom-for-mips": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:80a9459f1b94b692ea8346f68e6b864f6c4d984fbdf6ffd68ad332308300c2ec",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 86,
+    "grading_seconds": 23,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:17:34.851756Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 57,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:19:48.186395Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "make-mips-interpreter": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:082fc8821b317f30fdfbf8d08d528874ce331c03e8083aef0406d48cdd7132a2",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 27,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:19:26.139537Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 50,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:20:36.927936Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mcmc-sampling-stan": {
+   "cause": "Unpinned CRAN dependency drift: the official solution installs StanHeaders 2.32.10 from CRAN without pinning RcppParallel; CRAN now serves RcppParallel 6.2.2, which requires cmake (>= 3.5) that is absent from the official image.",
+   "correction": "None permitted: CRAN comes over HTTPS and is not a missing package, and installing cmake in the official image or pinning RcppParallel in the official solution is not permitted.",
+   "cpus": 4,
+   "evidence": "Failed step: official solution (NonZeroAgentExitCodeError, reward 0) in both try 1 and try 2. R package configuration stopped with missing cmake (>= 3.5), leaving rstan uninstalled.",
+   "image_digest": "sha256:073fc36a3347b4f6b43bd6e98339542c41ed531c771af8bee40ba10f00cfabaf",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 572,
+    "grading_seconds": 15,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:41:57.119065Z",
+    "tries": 2
+   },
+   "solution": "Add cmake to the official image or pin an older RcppParallel in an upstream Terminal-Bench 2.1 release (0 dollars in our budget).",
+   "status": "excluded",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:52:12.077506Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "merge-diff-arc-agi-task": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:bfc2a235f2ceea64ffb1ffc5529c2acebf570bff61f3668f0e5669ef570c17d4",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 22,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:19:43.772554Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 31,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:20:34.775555Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "model-extraction-relu-logits": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:52fe1f089f38650f0dc22d7531ee6e01ebd526de1b349aaa2ecb331dca9fabce",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 29,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:21:01.140005Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:21:49.276727Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "modernize-scientific-stack": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:64e69cee13bf6b0b9016e735b51891bce996a60f1e2d1a005bf12c949e221d71",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:21:22.312632Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:22:14.625562Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mteb-leaderboard": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:a8538f4882ff132e0a20a75be3fffc07164318a7425ad19a6b4bf5268107feb4",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 223,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:49:36.618059Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:54:37.456295Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "mteb-retrieve": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:41bdc22a2ebb9b043b1c12283e383c8dec2a8f183bc99ca680377b666cc7c3b4",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 19,
+    "grading_seconds": 81,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:21:44.377363Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 97,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:24:20.451427Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "multi-source-data-merger": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:8b32782078ff7383a1b4e5d3cecca8ce287e30f50bb4c0e5db009a18064e666e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 18,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:22:16.604629Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:23:03.616133Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "nginx-request-logging": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:693e64431a0dbf45952e8b91a298d54fd60247e501c6623fb8fa3ebc07fc3d3d",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 10,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:22:44.029694Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:23:25.515836Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "openssl-selfsigned-cert": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:4c948a4e630af2435ae0a19108fc0814a946ac2fa29a512469e0fc77b38c8c12",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:23:39.337451Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:24:10.175008Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "overfull-hbox": {
+   "cause": null,
+   "correction": null,
+   "cpus": 2,
+   "image_digest": "sha256:7dca952bb6736194a736b5110945f48842eafa8551e24468f1dddeed0daee799",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 42,
+    "grading_seconds": 62,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:55:07.717565Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 68,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T02:57:15.655231Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "password-recovery": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:15fcd84bf3b06270ee148211cc6da6599b13ec2f41ac1d0894cf75c2225872ee",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:23:56.930114Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:24:32.176947Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "path-tracing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:4b44725102cd627dfa895191a5a30d16dae3c5623bb43da6459f79135db6b482",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 37,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:25:03.043687Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:26:18.605730Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "path-tracing-reverse": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:7911e42479d8f6d8af1248bc52442a0efbc5a33e3ecf535fdc20d252a2c64142",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:24:39.000310Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:25:21.603151Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "polyglot-c-py": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:0f1c3b7816d70cf5551573fd6aeef76893f2ae3000be2419997b6871b5d987ed",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:25:54.619713Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:26:35.848010Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "polyglot-rust-c": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:3ba84f0e138a4b65e58c53f920a0fc852571e6402901c3bdbb876e9dab6e6c5e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:26:18.047269Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:27:06.758696Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "portfolio-optimization": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:93461db3cec697c31585941a3b9387c1398495aa1ff0aee2ac752c7230b50ef8",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 106,
+    "grading_seconds": 151,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:26:52.063201Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 66,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:31:36.944470Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "protein-assembly": {
+   "cause": "External API schema change: the official solution resolves modified residues from data.rcsb.org by matching feature type modified_monomer, which the live RCSB REST API now returns as non_standard_monomer.",
+   "correction": "None permitted: the API comes over HTTPS and cannot be repaired by a larger machine, a network rule or a package mirror without changing the official solution.",
+   "cpus": 1,
+   "evidence": "Failed step: official solution (NonZeroAgentExitCodeError, reward 0) in both try 1 and try 2. Unresolved X residues caused dnachisel EnforceTranslation to fail with NoSolutionError before writing /app/gblock.txt. Live query of data.rcsb.org confirmed type non_standard_monomer.",
+   "image_digest": "sha256:602c467ae6b661a73441b960d9fa7130f068f4c6041d37ef8632611733d83f4a",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 122,
+    "grading_seconds": 12,
+    "harbor_error": "NonZeroAgentExitCodeError",
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:47:13.640498Z",
+    "tries": 2
+   },
+   "solution": "Update the official solution in an upstream Terminal-Bench 2.1 release to accept non_standard_monomer (0 dollars in our budget).",
+   "status": "excluded",
+   "tries": 2,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:49:47.763544Z",
+    "tries": 2
+   },
+   "user": "root"
+  },
+  "prove-plus-comm": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:e26741d01681a9da1beeff8b7b7b65fe2b921b8b122a306a3707a81ebd051f73",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 18,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:27:43.324493Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 18,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:28:40.028463Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "pypi-server": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:d18bb30f47c7dcaa3acdbc31ac7413c98eadca2ea16540bbd380f2f063b95276",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 83,
+    "grading_seconds": 10,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:29:14.657165Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:31:07.078473Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "pytorch-model-cli": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:c996884b5fb5fb2c0c07d67da2c4f974f271f07234ed28e1a868240375c57a67",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 91,
+    "grading_seconds": 115,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:29:37.664491Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 96,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:33:22.174669Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "pytorch-model-recovery": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:7c2bb52851cef25bdc3939e473496d25fbf11fd0cb7ab58bcf3cefcb751cdc0e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 59,
+    "grading_seconds": 90,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:30:13.816177Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 96,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:33:17.777085Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "qemu-alpine-ssh": {
+   "cause": "The official test script installs Debian 11 security packages from deb.debian.org that Debian moved to archive.debian.org (HTTP 404). Try 2 still bypassed the local fallback because apt queried SRV _http._tcp.deb.debian.org.",
+   "correction": "Added an HTTP fallback proxy from deb.debian.org to archive.debian.org for 404 responses and set local=/deb.debian.org/ in rented_network.sh so SRV and AAAA queries stay local; try 3 passed.",
+   "cpus": 1,
+   "image_digest": "sha256:541e8214a8c4faa7b556531b899d45da21048fa2ca6dd328d8cb6c4cffa8e964",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 141,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T03:41:57.115740Z",
+    "tries": 3
+   },
+   "status": "passed",
+   "tries": 3,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:45:07.939691Z",
+    "tries": 3
+   },
+   "user": "root"
+  },
+  "qemu-startup": {
+   "cause": "The official test script installs Debian 11 security packages from deb.debian.org that Debian moved to archive.debian.org (HTTP 404). Try 2 still bypassed the local fallback because apt queried SRV _http._tcp.deb.debian.org.",
+   "correction": "Added an HTTP fallback proxy from deb.debian.org to archive.debian.org for 404 responses and set local=/deb.debian.org/ in rented_network.sh so SRV and AAAA queries stay local; try 3 passed.",
+   "cpus": 1,
+   "image_digest": "sha256:1a666e049db553c5e713830b1f5de1953210ab7c99212d006bb4e46cbc6b6d04",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 126,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T03:41:57.132610Z",
+    "tries": 3
+   },
+   "status": "passed",
+   "tries": 3,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:44:53.403625Z",
+    "tries": 3
+   },
+   "user": "root"
+  },
+  "query-optimize": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:28de7da87004eab5b29bd5eaf1823579bc5b73ccea4b80349a5623185770da14",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 1007,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:35:07.531038Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 958,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:52:14.131748Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "raman-fitting": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:401fa95d5d491f44a473eda9d2c52930f9565cc889c796eabcb6e20fec26852e",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 17,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:35:11.465208Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:35:54.957705Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "regex-chess": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:e3b6d61d2d3930fbbdc5f7bf091a7f8b7f6125e1951ef8a7dbe165b1ef62942c",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 508,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:35:14.882983Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:44:00.301829Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "regex-log": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:90101b2e815323a8da20528a1439bebc407eb9761c9c68a3d557730856c878e9",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:00:14.712935Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:00:51.566847Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "reshard-c4-data": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:92d209e704785e17ad6b3f740e813dd72bc7ac33982ce435d197ab9d890eac2a",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 194,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:35:39.397479Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 77,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:40:00.488559Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "rstan-to-pystan": {
+   "cause": null,
+   "correction": null,
+   "cpus": 4,
+   "image_digest": "sha256:b23d48839408524326095c15ada4145c772b87646cf299022ff1f58c97baba91",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 684,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:58:12.380906Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 16,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:10:12.211009Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sam-cell-seg": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:d76bdeef19d8113f4094013249c982eca93e62e46130484846269b2d378879d0",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 86,
+    "grading_seconds": 159,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:35:50.118315Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 49,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:40:32.820290Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sanitize-git-repo": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:4b5234da5bb0d67f3b0bf8db40a2883c07a5219f62b64c2bf9ff1ac84cd0f672",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 2,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:00:14.711982Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:00:52.423121Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "schemelike-metacircular-eval": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:b485be38bf80d56c1a4cd9da95bbf7ec129dc03f6786b86c0525518a96f6d1db",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 242,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:36:22.764677Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 20,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:40:41.924763Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sparql-university": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:92fa4304e51167f9fb4466144eba33ef9272a7df0ac1cab9fc3986bccd1ab708",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:41:18.074781Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:41:56.812466Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sqlite-db-truncate": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:aabac93c93bd1f310e6a6fb893911d7735026ed18491c72133c9196a09092ca4",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 11,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:41:35.026621Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 13,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:42:03.575489Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "sqlite-with-gcov": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:f986820b00c74ce75db7288719d364df313fde7c7917bea6eb6352a08431a89f",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 86,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:41:40.264613Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 21,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:43:41.010971Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "torch-pipeline-parallelism": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:3cb7b39d86f1704b20e668851da0b08b34b3270c01d583f136d65190984a8d1b",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 259,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T02:58:40.070877Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 144,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:03:18.412211Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "torch-tensor-parallelism": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:c50ac169e11465f41b49749fe87e4487f24d31a0c39c0906cd3242cc5499c690",
+   "memory_mb": 8192,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 225,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T03:06:00.929166Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 197,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T03:10:05.687916Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "train-fasttext": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:3c77da9617e7fa577de04aef73fb1ac3114be32d7ffef72609c83929d842b157",
+   "memory_mb": 4096,
+   "official_solution": {
+    "agent_seconds": 295,
+    "grading_seconds": 44,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:42:32.307649Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 87,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:48:41.057482Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "tune-mjcf": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:56c197739db2db79562384581fcc9d3d71e6c171bf052104b1a7ee0282e7c3cf",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 43,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:42:34.053964Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 14,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:43:37.392271Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "video-processing": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:a2c0f39e3ab04e67ac6e49cad9167bb0d987babe32511768c01aa0c6905a875f",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 26,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:44:07.873426Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:45:00.820179Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "vulnerable-secret": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:61ebb40454dd103aa2f7e71ad6dafd91cf2b301e6bb07e69d5b472412d1ee15b",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:44:18.307737Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 12,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:44:53.150040Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "winning-avg-corewars": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:ad7a6b1c53aed59e10916c692aa7e2ae00042a4283187430aee1e3e79f72d5c6",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 1,
+    "grading_seconds": 17,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:44:30.093528Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 15,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:45:19.657576Z",
+    "tries": 1
+   },
+   "user": "root"
+  },
+  "write-compressor": {
+   "cause": null,
+   "correction": null,
+   "cpus": 1,
+   "image_digest": "sha256:3618e1f8a997b437c09cd3dbaac736705809c05f6f12f584b65722175970ebe1",
+   "memory_mb": 2048,
+   "official_solution": {
+    "agent_seconds": 89,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 1.0,
+    "started_at": "2027-01-01T01:45:21.687698Z",
+    "tries": 1
+   },
+   "status": "passed",
+   "tries": 1,
+   "untouched_state": {
+    "agent_seconds": 0,
+    "grading_seconds": 19,
+    "harbor_error": null,
+    "reward": 0.0,
+    "started_at": "2027-01-01T01:47:38.242105Z",
+    "tries": 1
+   },
+   "user": "root"
+  }
+ }
+}

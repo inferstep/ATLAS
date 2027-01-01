@@ -41,7 +41,7 @@ def records(tmp_path):
     (root / "jobs" / "lock.json").write_text(json.dumps({"harbor": {"version": "0.32.0"}}))
     (root / "jobs" / "result.json").write_text(json.dumps({"n_total_trials": 2}))
     (root / "images" / "sort-lines.json").write_text(json.dumps(
-        [{"RepoDigests": ["example/sort-lines@sha256:abc"], "Config": {"User": ""}}]))
+        [{"RepoDigests": ["example/sort-lines@sha256:abc"], "Config": {}}]))
     write_notes(root, {})
     return root
 
