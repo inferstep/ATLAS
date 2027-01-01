@@ -4,7 +4,7 @@
   aider_official_check.py check LANGUAGE OUT [EXERCISE...]
   aider_official_check.py merge OUT DATA_FILE
 
-`check` runs in the container of scripts/eval/aider-polyglot/official.Dockerfile. It tests each exercise two times:
+`check` runs in the container of scripts/eval/aider-polyglot/Dockerfile.official. It tests each exercise two times:
 with its reference solution and with its untouched files. It adds one row for each exercise to OUT/LANGUAGE.jsonl and
 skips the exercises that have a row. OUT/logs gets the test output. It has text of the tests, so keep it private.
 `merge` writes the rows of all languages to DATA_FILE, with the cause of each fault. It stops if an exercise has no row

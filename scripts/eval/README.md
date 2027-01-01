@@ -954,7 +954,7 @@ Clone Aider at the commit of that page as `AIDER`. Build the official image, and
 ```sh
 docker build --file AIDER/benchmark/Dockerfile -t atlas-aider-official-base:gf1680 AIDER
 docker build --build-arg AIDER_IMAGE=atlas-aider-official-base:gf1680 -t atlas-aider-official:gf1680 \
-    - < scripts/eval/aider-polyglot/official.Dockerfile
+    - < scripts/eval/aider-polyglot/Dockerfile.official
 ```
 
 Check the exercises of one language: `cpp`, `go`, `java`, `javascript`, `python` or `rust`. The check needs no network, no model and no graphics card.

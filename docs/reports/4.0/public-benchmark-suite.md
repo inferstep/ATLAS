@@ -454,7 +454,7 @@ The second try gives no other information from the tests: only the output of the
 
 ### The image and the exercises
 
-The image comes from `benchmark/Dockerfile` of Aider at that commit. [`official.Dockerfile`](../../../scripts/eval/aider-polyglot/official.Dockerfile) adds the exercises at commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`, and the packages that the tests need.
+The image comes from `benchmark/Dockerfile` of Aider at that commit. [`Dockerfile.official`](../../../scripts/eval/aider-polyglot/Dockerfile.official) adds the exercises at commit `7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f`, and the packages that the tests need.
 It changes no file of Aider and no exercise. [The README of the harness](../../../scripts/eval/README.md#the-official-aider-polyglot-program) gives the commands.
 
 | Part | Version |
