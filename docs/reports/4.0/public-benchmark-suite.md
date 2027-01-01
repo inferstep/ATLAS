@@ -4,15 +4,19 @@
 
 Written on 2026-12-30. Each source on this page was read on that day. No scored benchmark run exists, and this page holds no result of ATLAS.
 
-**The choice:**
+**Order of 2026-12-31:** the maintainer ordered the preparation of all 89 tasks of Terminal-Bench 2.1 and all 66 tasks of Terminal-Bench 4.1, under the official conditions of the tasks.
+[The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench) gives the new rules. They replace five earlier rules of this page, for Terminal-Bench only. A note stands at each place of an earlier rule.
+The rules for Aider Polyglot stay the same.
 
-1. **Main set:** 40 tasks of Terminal-Bench 2.1.
+**The first choice, of 2026-12-30.** Points 1 and 3 no longer apply:
+
+1. **Main set:** 40 tasks of Terminal-Bench 2.1. This set is now an engineering trial, and it supports no external claim.
 2. **Second set:** 40 exercises of Aider Polyglot.
 3. **Smoke test only:** Terminal-Bench 4.1. The client runs in both arms, but there is no scored round for the present model.
 4. **Reserve:** SWE-bench Verified Mini. It replaces a set when the bare model is outside the target range in the probe.
 
-The full round has 480 runs. It needs about 72 hours of one graphics card, and the probe before it needs about 12 hours.
-The sets run only after a probe of the bare model shows that they can measure a gain.
+With this first choice, the full round has 480 runs. It needs about 72 hours of one graphics card, and the probe before it needs about 12 hours.
+The Aider Polyglot set runs only after a probe of the bare model shows that it can measure a gain. This condition no longer applies to Terminal-Bench.
 
 This page cites the ATLAS 4.0 plan by part and section only. The plan is not in the repository.
 
@@ -143,6 +147,9 @@ The probe measures it.
 
 ## Final suite
 
+Note of 2026-12-31: the sample of 40 tasks and "smoke test only" no longer apply to Terminal-Bench. All 89 tasks of version 2.1 and all 66 tasks of version 4.1 are in preparation.
+See [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench).
+
 | Role | Set | Reason |
 | --- | --- | --- |
 | Main | 40 tasks of Terminal-Bench 2.1 | It is the hardest public terminal benchmark here with a published score of our model that is not near zero. |
@@ -160,9 +167,13 @@ Candidates that are left out:
 | LiveCodeBench | Aider Polyglot asks the same question about small programs, with files and tests in a workspace. LiveCodeBench asks for one program and needs no tools. AA also retired it. |
 | DeepSWE and SWE-Bench-Pro-Hard-AA | The reserve asks the same question about changes to repositories. AA removed both from its Coding Agent Index. We did not examine their tasks. |
 
-A later model with a published Terminal-Bench 4.1 score above zero can use that set in a scored round. That needs a new decision.
+The first choice kept Terminal-Bench 4.1 out of the scored round until a model had a published score above zero. The order of 2026-12-31 is the new decision, so this condition no longer applies.
 
 ## Rule that selects the tasks
+
+Note of 2026-12-31: this rule no longer applies to Terminal-Bench. All 89 tasks of version 2.1 and all 66 tasks of version 4.1 are in preparation.
+The limit of 1 processor and 4,096 MB (step 2), the reference check with no network (step 3) and the sample of 40 tasks (step 5) are not used for them.
+See [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench). The rule stays the same for Aider Polyglot.
 
 This rule selects the 40 tasks of a set before any run. It uses no result of a model and no result of ATLAS.
 The later adapter parts apply it, and they record the exact dataset version and the list of the selected task names.
@@ -197,7 +208,147 @@ Note of 2026-12-30: step 3 also applies to Aider Polyglot, before any model run.
 
 The next exercise of the same language in the hash order takes the place of a removed exercise. Thus each language keeps the number in the table.
 
+## The official conditions of Terminal-Bench
+
+On 2026-12-31, the maintainer ordered this preparation: all 89 tasks of version 2.1 and all 66 tasks of version 4.1, as near as possible to the official conditions of the tasks and the method of AA.
+The preparation makes no scored run. It has three parts:
+
+1. The rules, the network control and the check of the 89 tasks of version 2.1.
+2. The check of the 66 tasks of version 4.1. It gives the feasibility and the cost of the three tasks that need a graphics card and of the task that needs 1,024 GB of disk.
+3. The connection of both arms to Harbor, a small sample with measured times, one table with all 155 names, and the estimate for two cases: our present limits, and the official limits. This part first tests the clients of AA in both arms: Terminus 2 for version 2.1 and mini-swe-agent 3.1.0 for version 4.1.
+   OpenCode replaces a client only when the test shows that this client does not work. The page then reports it as a difference.
+
+These rules of the maintainer, also of 2026-12-31, apply to the final evaluation:
+
+- It uses the complete official dataset, the original prompts, the official grading and the official limits. Where the benchmark leaves a choice open, it follows the published method of AA.
+- The frozen release candidate of ATLAS and the bare model get the identical evaluation.
+- This page publishes all results, also failures and scores of zero, and each difference that we cannot prevent.
+- A subset, or our limits of 120 model calls and 25,000 generated tokens, is permitted only in an **engineering trial**. A trial finds compatibility, needs and cost. It has this label, and it supports no external claim.
+- If the complete benchmark does not fit the budget or the technical limits, this page reports the limitation, the cost and a proposed solution. Nobody uses a smaller set without a report.
+
+[Harbor](https://github.com/harbor-framework/harbor) is the official program that runs these tasks.
+
+### Rules that no longer apply to Terminal-Bench
+
+| Earlier rule | Rule now |
+| --- | --- |
+| A task needs 1 processor and at most 4,096 MB of memory | Each task gets its official processors, memory and user |
+| The reference check runs with no network | The check has a network, as in the official method, with the control below |
+| A sample of 40 tasks | All 89 tasks of version 2.1 and all 66 tasks of version 4.1 |
+| Terminal-Bench 4.1 is a smoke test only | Version 4.1 gets the same preparation as version 2.1 |
+| The probe drops a set outside 20 % to 60 % | No rate of the bare arm drops a task or a set |
+
+No task is excluded because of its difficulty, its expected result or an earlier failure.
+
+### Rule for the check of a task
+
+Harbor runs each task two times, each time in a new container of the official image:
+
+- **The official solution** (the Harbor agent `oracle`) must get the reward 1.
+- **The untouched state** (the Harbor agent `nop`, which does nothing) must get the reward 0.
+
+The task passes the check only when both are true.
+
+- The reward comes from the reward file that the official tests write. The exit code of a program does not count.
+- A grader that passes its time limit is a failure. A missing reward file is a failure.
+- A failed check can run again at most two times. The data file gives the number of tries.
+
+Only these corrections are permitted:
+
+- a larger machine
+- a changed network rule
+- a replacement source for a package that its official source no longer has.
+
+Nobody changes the tests, the solutions, the instructions or the official images.
+A task gets the status `excluded` only when no permitted correction repairs it. Its row then gives the failed step, at least two tries, the reason, and a proposed solution with its cost. "Not enough resources on our server" is not a reason.
+Such a task stays in the total of 89 or 66, and this page reports it as a limitation. Nobody removes it from the dataset.
+
+### Network control
+
+The tasks run on a rented machine that has no secret and no other work. [`scripts/eval/rented_network.sh`](../../../scripts/eval/rented_network.sh) controls the network of all task containers.
+The official method permits the network and has none of these blocks. Thus each block is a difference from the official method:
+
+| Block | Reason |
+| --- | --- |
+| Private addresses: `10.0.0.0/8`, `172.16.0.0/12` outside the Docker network of the task, `192.168.0.0/16`, `169.254.0.0/16` and `100.64.0.0/10` | A task cannot reach a private network of the machine or its operator |
+| The rented machine itself, apart from its name server and the plain HTTP Debian package source | A task cannot reach the services of the machine |
+| Each other name server, on the ports 53 and 853 | Each normal name request goes into the log and through the list of blocked hosts |
+| `tbench.ai` and all its subdomains | The website of the benchmark, with its task pages and leaderboard |
+| `harborframework.com` and all its subdomains | The website and the dataset server of Harbor, with the tasks |
+| `artificialanalysis.ai` and all its subdomains | The pages of AA about the benchmark |
+
+- **Shared hosts stay open.** Hosts such as github.com and huggingface.co also have copies of the tasks. They stay open, because official solutions and tests use them.
+- **The replacement source for Debian packages (added on 2027-01-01, during the first check).** Debian moves the packages of an old release from `deb.debian.org` to `archive.debian.org`. The images of two tasks still ask the old server. A small web server on the rented machine now answers for `deb.debian.org`, for plain HTTP only. The name server keeps all queries for `deb.debian.org` local, so `apt` does not bypass it through SRV records. It gives each answer of the old server. Only when a file is missing there, it gives the file of the archive.
+- **The log.** It gives each name request and each new connection, with the time, the host name or the address, and the port. It does not give the content, because nobody opens the encrypted traffic. Thus the log cannot show the page that a run reads on a shared host.
+- **Limit of the block.** The list works on host names. A program that knows the address of a blocked host, or that asks a name server through HTTPS, can pass it. The log then has the connection to that address.
+
+**Rule for a model run that reaches a solution or a page of the benchmark.** The run counts as not delivered. It is not repeated, and the result page names it. The rule is the same in both arms.
+The evidence for the decision is the traffic log, the recorded tool calls, and a search of the recorded replies for the public marker text that the makers put in each task file.
+
+### Check of all 89 tasks of Terminal-Bench 2.1
+
+On 2027-01-01, Harbor 0.32.0 checked all 89 tasks of commit `12b7565679ce5006230b820666353673a133db93` under their official conditions.
+The check ran on one rented machine (9 processors, 50 GB of memory, 100 GB of disk) behind [`scripts/eval/rented_network.sh`](../../../scripts/eval/rented_network.sh).
+[The data file](data/terminal-bench-2.1-official-check.json) gives the row for each of the 89 tasks, with its image digest, resources, rewards, times, tries, cause and correction.
+[The README of the harness](../../../scripts/eval/README.md#the-official-check-of-terminal-bench-21) gives the commands to repeat this check.
+
+All 89 tasks ran with their official user (`root`), processors (83 with 1, 3 with 2, 3 with 4) and memory (68 with 2,048 MB, 13 with 4,096 MB, 8 with 8,192 MB).
+The Harbor result files record no resource or time override.
+Both `qemu-startup` and `mteb-retrieve` got fresh checks and passed.
+
+| Status and cause | Tasks | Names |
+| --- | ---: | --- |
+| Passed on try 1 | 83 | All other tasks in [the data file](data/terminal-bench-2.1-official-check.json) |
+| Passed on try 2 (first try timed out while sharing the machine) | 1 | `compile-compcert` |
+| Passed on try 3 (Debian archive replacement source and local DNS rule) | 2 | `qemu-alpine-ssh`, `qemu-startup` |
+| Excluded: unpinned PyPI package (`planarity` 1.1.0 breaks one upstream test) | 1 | `build-cython-ext` |
+| Excluded: unpinned CRAN package (`RcppParallel` 6.2.2 requires missing `cmake`) | 1 | `mcmc-sampling-stan` |
+| Excluded: live API schema change on `data.rcsb.org` (`non_standard_monomer`) | 1 | `protein-assembly` |
+| **Passed (all)** | **86** | |
+| **Excluded (all)** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+| **All** | **89** | |
+
+- **Tasks that passed after a retry or correction (3):**
+  - `compile-compcert` timed out at the official 2,400-second limit on try 1 while another multi-processor task shared the machine. Try 2 ran alone on the same machine, finished in 2,399 seconds and passed.
+  - `qemu-startup` and `qemu-alpine-ssh` failed try 1 because Debian moved three Debian 11 security packages from `deb.debian.org` to `archive.debian.org`. Try 2 still bypassed the local HTTP fallback because `apt` queried the SRV record `_http._tcp.deb.debian.org`. Adding `local=/deb.debian.org/` kept those queries local, and both tasks passed try 3.
+- **Excluded tasks (3).** Each excluded task failed in two tries, and no permitted correction repairs it without changing the official solution, tests or image. All three stay in the dataset total of 89 as reported limitations:
+  - `build-cython-ext`: the official verifier failed `test_pyknotid_repository_tests` (1 failed, 17 passed) in both tries with reward 0. The official solution installs `planarity` with no pinned version, and PyPI now serves version 1.1.0 over HTTPS. A separate diagnostic build with `planarity` 0.6 passed all 18 tests. Proposed solution: pin `planarity` to 0.6 in an upstream Terminal-Bench 2.1 release (0 dollars in our budget).
+  - `mcmc-sampling-stan`: the official solution failed with a nonzero exit code and reward 0 in both tries. It installs `StanHeaders` 2.32.10 from CRAN over HTTPS without pinning `RcppParallel`, and CRAN now serves `RcppParallel` 6.2.2, which requires `cmake` (`>= 3.5`). The official image does not include `cmake`. Proposed solution: install `cmake` in the official image or pin an older `RcppParallel` in an upstream Terminal-Bench 2.1 release (0 dollars in our budget).
+  - `protein-assembly`: the official solution failed with a nonzero exit code and reward 0 in both tries. It queries `data.rcsb.org` over HTTPS for features with type `modified_monomer`, which the live API now returns as `non_standard_monomer`. Unresolved residues then cause the constraint solver to fail before it writes the output file. Proposed solution: update the official solution in an upstream Terminal-Bench 2.1 release to accept `non_standard_monomer` (0 dollars in our budget).
+
+#### Comparison with the 49 tasks outside the first set
+
+In [the 40-task engineering trial](#the-terminal-bench-21-set), 49 of the 89 tasks did not enter the set.
+Under the official conditions, **46 of those 49 tasks now pass** and **3 are excluded**.
+All 40 tasks of the first set also pass, which gives 86 passed tasks in total.
+
+| Earlier status in the 40-task trial | Earlier tasks | Now passed | Now excluded | Excluded tasks |
+| --- | ---: | ---: | ---: | --- |
+| Selected (first set) | 40 | 40 | 0 | None |
+| Removed by the machine limits | 11 | 10 | 1 | `mcmc-sampling-stan` |
+| Removed by the reference check, cause `network` | 23 | 22 | 1 | `protein-assembly` |
+| Removed by the reference check, cause `user` | 1 | 1 | 0 | None |
+| Removed by the reference check, cause `other` | 5 | 5 | 0 | None |
+| No result (`qemu-startup`, `mteb-retrieve`) | 2 | 2 | 0 | None |
+| Not reached | 7 | 6 | 1 | `build-cython-ext` |
+| **Outside the first set (subtotal)** | **49** | **46** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+| **All** | **89** | **86** | **3** | `build-cython-ext`, `mcmc-sampling-stan`, `protein-assembly` |
+
+#### Measured times of the check
+
+These times cover the last try of each of the 89 tasks on the rented machine and serve as input to the cost estimate in part 3:
+
+| Step | Tasks | Minimum | Median | Mean | 90th percentile | Maximum | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Official solution (`oracle` agent) | 89 | 1 s | 2 s | 103.8 s | 180 s | 2,399 s | 2.57 h |
+| Grading after official solution | 89 | 6 s | 18 s | 70.6 s | 179 s | 1,157 s | 1.74 h |
+| Grading of untouched state | 89 | 6 s | 16 s | 39.2 s | 77 s | 958 s | 0.97 h |
+
 ## The Terminal-Bench 2.1 set
+
+Note of 2026-12-31: **this set of 40 tasks is an engineering trial. It supports no external claim.** This section is its record.
+The set has 40 tasks because of the limits of our server, and these limits no longer apply.
+[The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench) gives the rules for all 89 tasks.
 
 `scripts/eval/terminal_bench_suite.py` applies the rule. It takes the tasks from commit `12b7565679ce5006230b820666353673a133db93`.
 [The README of the harness](../../../scripts/eval/README.md#the-tasks-of-terminal-bench-21) gives the commands.
@@ -240,7 +391,8 @@ The endpoint was built from commit `3ca7f60c`. These 6 runs show only that the p
 
 ## The smoke test of Terminal-Bench 4.1
 
-The smoke test ran on 2026-12-31 with the task production-planning, in both arms, with the seed 1640 and the same endpoint. No scored round uses Terminal-Bench 4.1.
+The smoke test ran on 2026-12-31 with the task production-planning, in both arms, with the seed 1640 and the same endpoint.
+Note of 2026-12-31: "smoke test only" no longer applies. All 66 tasks are in preparation. See [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench).
 The task comes from commit `4070d6cef56a7d20cb5dc98d5e10ada88a6b9440` of the [official repository](https://github.com/harbor-framework/terminal-bench), version 4.1.0. The task image and the grading image come from the Dockerfiles of the task.
 These 2 runs also show only that the parts work. They measure no quality, and nobody changes ATLAS or a limit because of them.
 
@@ -323,6 +475,9 @@ The other 11 exercises need no such text.
 
 ## Rule for the probe
 
+Note of 2026-12-31: the rule that drops or replaces a set outside 20 % to 60 % no longer applies to Terminal-Bench. A low or a high rate removes no Terminal-Bench task and no Terminal-Bench set.
+The rule stays the same for Aider Polyglot. See [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench).
+
 The full round starts with a probe. The bare arm runs the 40 tasks of each set one time, with a seed that the full round does not use.
 The first limits are those of the [calibration of the confirmation split](../confirmation-split.md):
 
@@ -345,6 +500,9 @@ Those tasks are different, so this does not predict the result here.
 
 ## Differences from the official method and from the plan
 
+Note of 2026-12-31: for Terminal-Bench, the rows "Network", "Time limit", "Turns", "Tokens", "Grading container" and "Tasks" show the first choice of 2026-12-30.
+[The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench) gives the new network rule and its differences. The final evaluation uses the official limits. Our limits of 120 model calls and 25,000 generated tokens are for engineering trials only.
+
 | Item | Official method | Part 7, section 7.3 of the plan | Our round |
 | --- | --- | --- | --- |
 | Client | AA: Terminus 2 for Terminal-Bench 2.1 and mini-swe-agent 3.1.0 for 4.1. Aider Polyglot: Aider. | OpenCode, pinned version | OpenCode, the same version in both arms |
@@ -360,7 +518,8 @@ Those tasks are different, so this does not predict the result here.
 | Grading container | Terminal-Bench 2.1: the task container, after the run. Terminal-Bench 4.1: a separate container. | Not in section 7.3. Section 7.8 keeps hidden tests off a rented card. | A separate step at home with no network, on the workspace after the run |
 | Tasks | The full set | Section 7.4: one public set | Two sets of 40 tasks |
 
-**A problem that the adapter must solve.** The test scripts of 89 of the 90 tasks in the `legacy` folder install packages from the network. In the official 2.1 repository, all 89 test scripts do this.
+**A problem of the first choice.** This paragraph applies to the set of 40 tasks only. Under the official conditions, the grader has a network.
+The test scripts of 89 of the 90 tasks in the `legacy` folder install packages from the network. In the official 2.1 repository, all 89 test scripts do this.
 Our grader has no network. The adapter must thus put these packages in the grading container before the round. It must not change what a test checks.
 Step 3 of the [selection rule](#rule-that-selects-the-tasks) finds each task where this does not work.
 
@@ -378,9 +537,11 @@ The two arms of one task and one seed run on the same card, one after the other.
 - No result is directly comparable with a score of AA, Terminal-Bench, SWE-bench or Aider.
 - The model can know public tasks from its training. Thus the absolute pass rate is not a claim. Both arms use the same model, so the paired difference stays valid.
 - Nobody uses these tasks to tune ATLAS.
-- A set of 40 tasks can show only a large difference. The proof run of the plan has 160 tasks for the main claim. The registration of the round gives the statistical test.
+- A set of 40 tasks can show only a large difference. This applies to Aider Polyglot, and it was a limit of the first Terminal-Bench set. The proof run of the plan has 160 tasks for the main claim. The registration of the round gives the statistical test.
 
 ## Estimates
+
+Note of 2026-12-31: the rows of the main set are for the first set of 40 tasks. New estimates for all 89 and all 66 tasks follow, for two cases: our present limits, and the official limits.
 
 Inputs:
 
@@ -424,6 +585,8 @@ Before the probe, we must decide if the harness gives the client the error for [
 
 Note of 2026-12-31, decision: the harness gives the client this error. The probe uses [the new rule](#a-request-that-is-too-long-for-the-context).
 
+Note of 2026-12-31, new order: the probe of Terminal-Bench does not follow now. The preparation of all 89 and all 66 tasks comes first. See [The official conditions of Terminal-Bench](#the-official-conditions-of-terminal-bench).
+
 When this page was written, the benchmarks did not run with our client. Three changes of the test harness came first:
 
 - [#269](https://github.com/inferstep/ATLAS/issues/269): run the client and the grader in the container that the task supplies.
@@ -433,7 +596,7 @@ When this page was written, the benchmarks did not run with our client. Three ch
 Then an adapter and a smoke test follow, first for Terminal-Bench and then for Aider Polyglot. SWE-bench Verified Mini gets its adapter only when the probe needs the reserve.
 A smoke test uses a small number of public tasks. No change of ATLAS comes from these tasks.
 
-The smoke test of each set must show these facts:
+The smoke test of each set must show these facts. For Terminal-Bench, "with no network" no longer applies (note of 2026-12-31):
 
 | Set | The client starts | The grader works | The record |
 | --- | --- | --- | --- |
