@@ -68,4 +68,7 @@ def test_the_calibration_moves_easy_tasks_out_of_the_main_set():
 
 
 def test_the_same_random_seed_gives_the_same_result():
-    assert power.simulate(power.PRESENT, runs=50) == power.simulate(power.PRESENT, runs=50)
+    first = power.simulate(power.PRESENT, runs=50)
+    second = power.simulate(power.PRESENT, runs=50)
+
+    assert first == second
