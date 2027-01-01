@@ -13,6 +13,9 @@ CHECKOUT is a checkout of one of the DATASETS at its commit. RECORDS holds:
   for each task that is excluded or that needed a second try. An excluded task also has "evidence" and "solution".
   A task that needs a graphics card has "cause", "evidence" and "solution".
 
+A note can have only the fields cause, correction, evidence and solution. Each try of a task must have the grading
+mode of the task and the same task files.
+
 A task has the status `passed` only when the official solution got reward 1 and the untouched state got reward 0. The
 last try of each agent counts. A task that needs a graphics card is `not_run` and has no reward. Each other task is
 `excluded`. All tasks stay in the file and in the total.
@@ -34,6 +37,7 @@ DATASETS = {
     "4070d6cef56a7d20cb5dc98d5e10ada88a6b9440": "harbor-framework/terminal-bench",
 }
 AGENTS = {"oracle": "official_solution", "nop": "untouched_state"}
+NOTE_FIELDS = {"cause", "correction", "evidence", "solution"}
 
 
 def seconds(timing: dict | None) -> int | None:
@@ -94,17 +98,21 @@ def resources(environment: dict) -> dict:
     return {"cpus": environment["cpus"], "memory_mb": environment["memory_mb"], "disk_mb": environment["storage_mb"]}
 
 
+def check_same_conditions(task: str, config: dict, results: list) -> None:
+    """Stop when a try, also one that does not decide the status, had another grading mode or other task files."""
+    mode = config.get("verifier", {}).get("environment_mode", "shared")
+    if any(result["verifier_environment_mode"] != mode for result in results):
+        raise SystemExit(f"{task} has a result without the {mode} grading container")
+    if len({result["task_checksum"] for result in results}) != 1:
+        raise SystemExit(f"the results of {task} come from different task files")
+
+
 def separate_grading_facts(task: str, config: dict, image: dict, results: list) -> dict:
     """The facts of a task that Harbor builds from its files and grades in a second container (version 4.1)."""
-    if any(result["verifier_environment_mode"] != "separate" for result in results):
-        raise SystemExit(f"{task} has a result without the separate grading container")
-    checksums = {result["task_checksum"] for result in results}
-    if len(checksums) != 1:
-        raise SystemExit(f"the results of {task} come from different task files")
     grader = config["verifier"].get("environment")
     return {
         "image_id": image["Id"],
-        "task_checksum": checksums.pop(),
+        "task_checksum": results[0]["task_checksum"],
         "disk_mb": config["environment"]["storage_mb"],
         "grader_resources": grader and resources(grader),
         "environment_seconds": {name: seconds(result["environment_setup"])
@@ -114,6 +122,8 @@ def separate_grading_facts(task: str, config: dict, image: dict, results: list) 
 
 def with_note(task: str, row: dict, note: dict, needed: list) -> dict:
     """The row with the text that a person wrote for it in notes.json."""
+    if unknown := sorted(set(note) - NOTE_FIELDS):
+        raise SystemExit(f"notes.json must not set {', '.join(unknown)} for {task}")
     missing = [name for name in needed if name not in note]
     if missing:
         raise SystemExit(f"notes.json needs {', '.join(missing)} for {task}")
@@ -151,6 +161,7 @@ def build_row(task: str, checkout: Path, records: Path, trials: dict, note: dict
         if (task, agent) not in trials:
             raise SystemExit(f"{task} has no result of the agent {agent}")
         row[name] = condition(trials[task, agent])
+    check_same_conditions(task, config, [result for agent in AGENTS for result in trials[task, agent]])
     if config.get("verifier", {}).get("environment_mode") == "separate":
         row |= separate_grading_facts(task, config, image, [trials[task, agent][-1] for agent in AGENTS])
     else:
