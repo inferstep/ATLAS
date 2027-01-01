@@ -1,5 +1,7 @@
 # Results of the harm and time replay of the compiled prompt
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-24. [Issue #1184](https://github.com/inferstep/ATLAS/issues/1184). Part 3, section 3.7, Part 5, section 5.4 and Part 8, section 8.2.
 This report gives the results of the registered replays. [Registration](compiled-prompt-replay.md)
 

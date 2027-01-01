@@ -1,5 +1,7 @@
 # Why the turn verifier failed: the analysis of experiment L3
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-12. Issue #1152. Part 3c, section 3c.6. Part 9, risks RP19 and RP23.
 Experiment L3 tested the turn verifier, and the verifier did not pass ([verifier-bench-result.md](verifier-bench-result.md)).
 The owner asked for the causes before the stop is final. This report gives the causes that the stored data can show.

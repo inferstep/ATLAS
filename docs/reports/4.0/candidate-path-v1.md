@@ -1,5 +1,7 @@
 # Registration of experiment V1: the V3 candidate path with client evidence
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-16:** the [stop rule before a rental](#stop-rule-before-a-rental) gives a no. V1 does not start now.
 **State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks.

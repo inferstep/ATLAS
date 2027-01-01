@@ -1,5 +1,7 @@
 # Replay of an ask that names the rules of the request
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-25, before the first reply. [Issue #1771](https://github.com/inferstep/ATLAS/issues/1771).
 
 **Outcome of 2026-12-26: Not passed.** The ask stays as it is, and no further wording is tried. See the [results](#results).

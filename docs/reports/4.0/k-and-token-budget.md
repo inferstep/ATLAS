@@ -1,5 +1,7 @@
 # K and the token budget of the compiled prompt (experiment P0-4)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-09. Issue #1093. Part 8, section 8.8, row 0.5.
 The development server ran each run on its graphics processing unit (GPU), an NVIDIA GeForce RTX 5060 Ti.
 The GPU hours were at least 25.32 (91,166 seconds), in 18 bookings. The plan estimates about 20 GPU hours (Part 5, section 5.4).

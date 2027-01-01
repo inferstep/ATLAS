@@ -1,5 +1,7 @@
 # Memory of the host prompt cache
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 The host prompt cache is a store of the engine (llama-server) in host memory.
 When a slot changes to another prompt, the engine copies the old prompt state and its checkpoints into this store.
 A session that returns can then load its state and does not process its prompt again.

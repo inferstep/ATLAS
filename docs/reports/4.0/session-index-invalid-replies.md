@@ -1,5 +1,7 @@
 # The invalid replies with the session index: count and registration of a test
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Registered on 2026-12-24, before any scored call of the test. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195). Part 3b, sections 3b.4 and 3b.6, and Part 8, section 8.2.
 Changed on 2026-12-24 at 12:11 UTC, before the first scored call: [the amendment](#amendment-before-the-first-scored-call) names the machine.
 The test ran on 2026-12-24. [The results page](session-index-region-text-results.md) gives its outcome.

@@ -1,5 +1,7 @@
 # Phase 0 prompt cache replay (P0-6)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 All runs of the original replay used a GeForce RTX 5060 Ti with context checkpoints off (`--ctx-checkpoints 0`).
 The [engine conformance report](engine-conformance.md) records an open Gate G1 defect with this setting. Stock attention can discard a shared prompt start.
 The title request displaced the work prompt with one slot. With two stock slots, a separate title slot preserved all 5,094 reusable work tokens.

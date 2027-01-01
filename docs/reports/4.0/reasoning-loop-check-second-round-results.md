@@ -1,5 +1,7 @@
 # Results of the second round of the reasoning loop check
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-17. [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 8, section 8.8, row 2.5c of the 4.0 plan.
 This report gives the results of the registered round. [Registration](reasoning-loop-check-second-round.md)
 

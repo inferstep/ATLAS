@@ -1,5 +1,7 @@
 # Results of the harm replay of the plan element
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-25. [Issue #1185](https://github.com/inferstep/ATLAS/issues/1185). Part 3, sections 3.6 and 3.7, and Part 8, section 8.2.
 This report gives the result of the registered replay. [Registration](plan-element-replay.md)
 

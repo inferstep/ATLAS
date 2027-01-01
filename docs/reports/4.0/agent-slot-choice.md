@@ -1,5 +1,7 @@
 # Agent slot choice
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 An engine slot is one of the parallel places where the engine holds a prompt and its cache.
 The endpoint sends a recognized title request to slot 1 when the engine has a second slot.
 It sends an agent turn with no slot, so the engine selects the slot.

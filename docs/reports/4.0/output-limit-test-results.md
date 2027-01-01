@@ -1,5 +1,7 @@
 # Result of the test of a higher output limit for the client
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **The outcome is No result.** Two validity checks of the registration failed. One work request of arm 12,288 asked for another output limit.
 In both arms, a few lines of the endpoint log also have a masking budget other than the registered one.
 

@@ -1,5 +1,7 @@
 # How often does the proof run pass?
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes) and [class 2, internal confirmation study](../README.md#evaluation-classes). The class 1 result supports no external performance claim. The class 2 result is not a comparison result and is not a result of a confirmation study.
+
 Date 2026-12-31. The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
 The proof run compares the bare model with ATLAS on sealed tasks, one time. Its result decides the release.

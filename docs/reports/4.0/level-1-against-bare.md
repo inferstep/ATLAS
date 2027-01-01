@@ -1,5 +1,7 @@
 # Level 1 against the bare engine on the stored runs
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 This page is an exploratory analysis of the 900 stored runs of the
 [integrated round of the evidence chain](integrated-round-evidence-chain.md).
 The registered outcome of that round stays "No difference", and the evidence chain stays off.
