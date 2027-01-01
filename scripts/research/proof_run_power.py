@@ -296,7 +296,9 @@ def other_conditions(outcomes, declared, seeds):
         low, high = (rate_b - rate_a + end for end in normal_interval(effects))
         result |= {
             f"{measure} | not higher": false_completion_not_higher(false_a, total_a, false_b, total_b),
-            f"{measure} | at most 5 points higher": rate_b - rate_a <= 0.05,
+            # In whole numbers, because a rounding error would reject a difference of exactly 5 points.
+            f"{measure} | at most 5 points higher":
+                20 * (false_b * total_a - false_a * total_b) <= total_a * total_b,
             f"{measure} | not shown higher": low <= 0,
             f"{measure} | shown less than 10 points higher": high < 0.10,
             f"{measure} | shown less than 5 points higher": high < 0.05,

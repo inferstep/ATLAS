@@ -91,3 +91,19 @@ def test_the_last_test_decides_what_the_records_show():
     assert rates.test_record(["pass", "change", "fail"]) == "failed"
     assert rates.test_record(["change", "unknown"]) == "not known"
     assert rates.test_record(["change", "not run"]) == "no record"
+
+
+def test_the_report_holds_the_tables_that_the_commands_print(capsys):
+    folder = Path(__file__).resolve().parents[2] / "docs" / "reports" / "4.0"
+    report = (folder / "false-completion-measure.md").read_text()
+    data = json.loads((folder / "data" / "false-completion-measure.json").read_text())
+
+    rates.print_counts(data["counts"])
+    rates.print_simulation(data["simulation"])
+
+    sections = capsys.readouterr().out.strip().removeprefix("## ").split("\n\n## ")
+    printed = dict(section.split("\n\n") for section in sections)
+    missing = [title for title, table in printed.items() if table not in report]
+    # The report gives the rates of the other ways to count only in words.
+    assert all(title.startswith(("The rates: ", "The difference from bare: ")) for title in missing)
+    assert not {"The rates: rule", "The difference from bare: rule"} & set(missing)

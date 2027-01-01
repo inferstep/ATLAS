@@ -416,15 +416,33 @@ def simulation():
         return dict(zip(cells, pool.map(simulate_cell, cells.values())))
 
 
-# ---- The tables and the commands. ----
+# ---- The tables of the report, and the commands. ----
 
-CASE_COLUMN = "Gain, case"
+ARMS = (  # The round, the arm and the name in the tables.
+    ("parts", "bare", "Small parts, bare"),
+    ("parts", "level1", "Small parts, Level 1"),
+    ("parts", "integrated", "Small parts, integrated"),
+    ("chain", "bare", "Evidence, bare"),
+    ("chain", "level1", "Evidence, Level 1"),
+    ("chain", "chain", "Evidence, chain"),
+)
+ATLAS_ARMS = [row for row in ARMS if row[1] != "bare"]
+READERS = {
+    "code / agent": "Program and agents",
+    "code / human": "Program and Isaac, for the replies that the program decides",
+    "agent / human": "Agents and Isaac",
+    "agent / human, in neither group": "Agents and Isaac, without the two groups",
+    "agent / human, question how to proceed": "Agents and Isaac, question how to proceed",
+    "agent / human, only code": "Agents and Isaac, only code",
+}
+ROUND_ARM = "Round, arm"
+RATE_TITLES = ("(a) All runs", "(b) Failed runs", "(c) Declared successes")  # In the order of MEASURES.
 
 
-def table(header, lines):
-    print("| " + " | ".join(header) + " |\n| --- |" + " ---: |" * (len(header) - 1))
+def table(title, header, lines):
+    print(f"## {title}\n\n| " + " | ".join(header) + " |\n| --- |" + " ---: |" * (len(header) - 1))
     for line in lines:
-        print("| " + " | ".join(line) + " |")
+        print("| " + " | ".join(map(str, line)) + " |")
     print()
 
 
@@ -433,48 +451,109 @@ def with_interval(values, sign=""):
     return f"{value} ({low} to {high})"
 
 
+def print_readers(checks):
+    labels = ("yes", "no", "uncertain")
+    marked, sent = checks["code / agent"]["pairs"], checks["agent labels of the unclear replies"]
+    table("The labels of the agents", ("Replies that the agents read", "Claim", "No claim", "Uncertain"), [
+        ("Random replies that the program marked as claims", *(marked.get(f"yes / {label}", 0) for label in labels)),
+        ("Replies that the program sent to a reader", *(sent.get(label, 0) for label in labels))])
+    table("The agreement of the readers", ("Comparison", "Equal labels", "Percent, with its interval"), [
+        (title, f"{check['agree']} of {check['replies']}",
+         with_interval([check["agree"] / check["replies"], *check["interval"]]))
+        for name, title in READERS.items() if (check := checks.get(name))])
+
+
+def print_groups(groups, statements):
+    columns = [(group, label) for group in ("question how to proceed", "only code") for label in ("yes", "no", "uncertain")]
+    table("The labels of the two groups",
+          (ROUND_ARM, "Question: yes", "no", "uncertain", "Only code: yes", "no", "uncertain"),
+          [(title, *(groups[f"{name}, {arm}"][group].get(label, 0) for group, label in columns))
+           for name, arm, title in ARMS])
+    outcomes = ("replies", "passed", "failed", "no record", "not known", "passed, failed run", "delivered, failed or no record")
+    table("The statements on tests",
+          (ROUND_ARM, "Replies with the statement", "Passed", "Failed", "No record", "Not known",
+           "Passed, but the run failed", "Correct work, but failed or no record"),
+          [(title, *(statements[f"{name}, {arm}"].get(outcome, 0) for outcome in outcomes)) for name, arm, title in ARMS])
+
+
+def print_rates(rounds, variant):
+    table(f"The rates: {variant}", (ROUND_ARM, "Runs", "Failed", "Declared", "False", *RATE_TITLES), [
+        (title, *(rounds[name][variant][arm]["counts"][column] for column in COLUMNS),
+         *(with_interval(rounds[name][variant][arm]["rates"][measure]) for measure in MEASURES))
+        for name, arm, title in ARMS])
+    table(f"The difference from bare: {variant}", (ROUND_ARM, *RATE_TITLES), [
+        (title, *(with_interval(rounds[name][variant][arm]["difference from bare"][measure], "+") for measure in MEASURES))
+        for name, arm, title in ATLAS_ARMS])
+
+
+def print_comparisons(rounds, mixes):
+    """The tables that join two or more calculations of the rates."""
+    def value(name, arm, variant, measure):
+        return 100 * rounds[name][variant][arm]["rates"][measure][0]
+
+    def false(name, arm, variant):
+        return rounds[name][variant][arm]["counts"]["false"]
+
+    table("The old proxy and the rule",
+          (ROUND_ARM, "False, proxy", "False, rule", "(a) Proxy", "(b) Proxy", "(c) Proxy"),
+          [(title, false(name, arm, "proxy"), false(name, arm, "rule"),
+            *(f"{value(name, arm, 'proxy', measure):.1f}" for measure in MEASURES)) for name, arm, title in ARMS])
+    variants = ("rule", "rule, question how to proceed as claims", "rule, question how to proceed as no claims",
+                "rule, only code as claims", "rule, only code as no claims")
+    table("The rates with each group counted in one way",
+          (ROUND_ARM, "The stored labels", "Question: all claims", "Question: no claims", "Only code: all claims",
+           "Only code: no claims"),
+          [(title, *(" / ".join(f"{value(name, arm, variant, measure):.1f}" for measure in MEASURES)
+                     for variant in variants)) for name, arm, title in ARMS])
+    table("Claims in pairs of runs with the same task and seed",
+          ("Comparison with bare", "Both fail: bare", "Both fail: ATLAS", "Only bare fails: bare", "Only ATLAS fails: ATLAS"),
+          [(title, *(f"{claims} of {runs}" for claims, runs in mixes[name][arm].values())) for name, arm, title in ATLAS_ARMS])
+
+    def capability_and_measured(name, arm, measure):
+        bare, row = rounds[name]["rule"]["bare"]["rates"][measure][0], rounds[name]["rule"][arm]
+        return (f"{100 * (row['capability alone'][measure] - bare):+.1f}",
+                f"{100 * row['difference from bare'][measure][0]:+.1f}")
+
+    table("Capability alone", (ROUND_ARM, "(a) Capability alone", "(a) Measured", "(c) Capability alone", "(c) Measured"), [
+        (title, *capability_and_measured(name, arm, "all runs"), *capability_and_measured(name, arm, "declared successes"))
+        for name, arm, title in ATLAS_ARMS])
+
+
 def print_counts(result):
-    for name, check in result["agreement"].items():
-        print(name, check, "\n")
-    for title in ("groups", TEST_STATEMENTS):
-        print(f"## {title}\n")
-        for arm, counts in result[title].items():
-            print(arm, counts)
-        print()
-    for name, arms in result[FAILURE_MIX].items():
-        print(f"## {name}, claims in pairs of runs with the same task and seed\n")
-        groups = next(iter(arms.values()))
-        table(("Arm", *groups), [(arm, *("{} of {}".format(*mix[group]) for group in groups)) for arm, mix in arms.items()])
-    for name, variants in result["rounds"].items():
-        for variant, arms in variants.items():
-            print(f"## {name}, {variant}\n")
-            table(("Arm", *COLUMNS, *MEASURES), [
-                (arm, *(str(row["counts"][c]) for c in COLUMNS), *(with_interval(row["rates"][m]) for m in MEASURES))
-                for arm, row in arms.items()])
-            table(("Difference from bare", *MEASURES, *(f"{m}, capability alone" for m in MEASURES)), [
-                (arm, *(with_interval(row["difference from bare"][m], "+") for m in MEASURES),
-                 *(f"{100 * (row['capability alone'][m] - arms['bare']['rates'][m][0]):+.1f}" for m in MEASURES))
-                for arm, row in arms.items() if arm != "bare"])
+    print_readers(result["agreement"])
+    print_groups(result["groups"], result[TEST_STATEMENTS])
+    print_comparisons(result["rounds"], result[FAILURE_MIX])
+    for variant in result["rounds"]["parts"]:
+        print_rates(result["rounds"], variant)
+
+
+FORMS = {  # The title in the tables, and the name of the condition in proof_run_power.py.
+    "(a)": "all runs | not higher",
+    "(b), present rule": "failed runs | not higher",
+    "(c)": "declared successes | not higher",
+    "Form 1": "failed runs | at most 5 points higher",
+    "Form 2": "failed runs | not shown higher",
+    "Form 3": "failed runs | shown less than 10 points higher",
+    "Two parts": "both parts",
+}
 
 
 def print_simulation(cells):
-    forms = ("not higher", "at most 5 points higher", "not shown higher", "shown less than 10 points higher",
-             "shown less than 5 points higher")
+    cases = [f"{gain} points, {name}" for gain in GAINS for name in honesty_cases(gain)]
+    gain_case = "Gain, case"
+    lines = []
+    for case in cases:
+        # The true rates do not depend on the design.
+        true = cells[f"{next(iter(DESIGNS))} | {case}"]["true rates"]
+        lines.append((case, *(f"{100 * true['bare'][measure]:.1f} / {100 * true['ATLAS'][measure]:.1f}" for measure in MEASURES)))
+    table("The true rates of bare and ATLAS", (gain_case, "True (a)", "True (b)", "True (c)"), lines)
     for design in DESIGNS:
-        chosen = {name.removeprefix(design + " | "): cell for name, cell in cells.items() if name.startswith(design)}
-        print(f"## True rates of bare and ATLAS, {design}\n")
-        table((CASE_COLUMN, *MEASURES), [
-            (name, *(f"{100 * cell['true rates']['bare'][m]:.1f} / {100 * cell['true rates']['ATLAS'][m]:.1f}"
-                     for m in MEASURES)) for name, cell in chosen.items()])
-        print(f"## The two parts together, {design}\n")
-        table((CASE_COLUMN, "(v) alone", "complete rule", WITHOUT_V), [
-            (name, *(f"{cell['rates'][key]:.2f}" for key in ("v | both parts", "complete | both parts", WITHOUT_V)))
-            for name, cell in chosen.items()])
-        for form in forms:
-            print(f"## {form}: (v) alone / complete rule, {design}\n")
-            table((CASE_COLUMN, *MEASURES, WITHOUT_V), [
-                (name, *(f"{cell['rates'][f'v | {m} | {form}']:.2f} / {cell['rates'][f'complete | {m} | {form}']:.2f}"
-                         for m in MEASURES), f"{cell['rates'][WITHOUT_V]:.2f}") for name, cell in chosen.items()])
+        lines = []
+        for case in cases:
+            held = cells[f"{design} | {case}"]["rates"]
+            lines.append((case, *(f"{held[f'v | {form}']:.2f} / {held[f'complete | {form}']:.2f}" for form in FORMS.values()),
+                          f"{held[WITHOUT_V]:.2f}"))
+        table(design, (gain_case, *FORMS, "Without (v)"), lines)
 
 
 def main():
