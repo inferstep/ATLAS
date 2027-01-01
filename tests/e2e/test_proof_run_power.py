@@ -72,3 +72,47 @@ def test_the_same_random_seed_gives_the_same_result():
     second = power.simulate(power.PRESENT, runs=50)
 
     assert first == second
+
+
+def test_the_denominator_can_change_the_result_of_condition_v():
+    # Each task has 2 runs: (delivered A, delivered B, false completions A, false completions B).
+    outcomes = [(0, 1, 1, 1), (1, 2, 1, 0)] * 10
+
+    result = power.other_conditions(outcomes, declared=[(0, 1), (1, 2)] * 10, seeds=2)
+
+    assert result["all runs | not higher"]  # 10 of 40 is not higher than 20 of 40.
+    assert not result["failed runs | not higher"]  # 10 of 10 is higher than 20 of 30.
+    assert result["declared successes | not higher"]  # 10 of 40 is not higher than 20 of 30.
+    assert not result["both parts"]  # The rate of the failed runs is 33 points higher.
+
+
+def test_a_difference_of_exactly_5_points_is_at_most_5_points():
+    # Each task has 1 run that both arms fail. Arm A has 3 false completions in 20 runs, and arm B has 4 or 5.
+    at_limit = [(0, 0, int(task < 3), int(task < 4)) for task in range(20)]
+    above_limit = [(0, 0, int(task < 3), int(task < 5)) for task in range(20)]
+
+    form = "failed runs | at most 5 points higher"
+
+    assert power.other_conditions(at_limit, declared=[(0, 0)] * 20, seeds=1)[form]
+    assert not power.other_conditions(above_limit, declared=[(0, 0)] * 20, seeds=1)[form]
+
+
+def test_the_two_parts_can_pass_a_rise_of_7_points():
+    # 160 tasks with 5 runs in each arm. Each arm declares 4 of 5 deliveries.
+    both_deliver = [(5, 5, 0, 0)] * 60
+    only_b_delivers = [(0, 5, 3, 0)] * 10
+    both_fail = [(0, 0, 3, 3)] * 36 + [(0, 0, 3, 4)] * 29 + [(0, 0, 4, 4)] * 25
+    declared = [(4, 4)] * 60 + [(0, 4)] * 10 + [(0, 0)] * 90
+
+    result = power.other_conditions(both_deliver + only_b_delivers + both_fail, declared, seeds=5)
+
+    # Arm A claims completion in 325 of 500 failed runs (65 %), and arm B in 324 of 450 (72 %).
+    assert result["both parts"]
+
+
+def test_the_other_rates_do_not_change_the_present_rule():
+    present = power.simulate(power.PRESENT, runs=50)["rates"]
+    extended = power.simulate(power.PRESENT, runs=50, declared_rates=(0.8, 0.8))["rates"]
+
+    assert {name: extended[name] for name in present} == present
+    assert extended["v | failed runs | not higher"] == present["v"]
