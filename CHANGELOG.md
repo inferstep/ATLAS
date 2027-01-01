@@ -2312,6 +2312,10 @@ than adding another retry around it.
   integrity 15/28 (54%) as originally reported, 22/28 (78%) corrected, and
   24/28 (86%) excluding two sessions killed by the harness's own 900s client
   timeout.
+
+  > 2027-01-01. [Class 1, internal development benchmark](docs/reports/README.md#evaluation-classes).
+  > This replay of our saved sessions supports no external performance claim.
+
 - The identical-retry refusal now obeys the same stopping rules as any other
   failure. It incremented `consecutiveErrors` and recorded the failure path,
   then returned — while the path-aware breaker and the `maxTotalFailures`
@@ -3051,6 +3055,9 @@ against false positives.
   tool pointer instead of bytes.
 
 ### Agent-loop: stop killing iteration (Terminal-Bench 2.0 round 2, 2026-07-19)
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> This engineering trial gives no official benchmark score.
+
 Re-analysis of a 20-task round found that nearly every "failure" was a stopping
 condition firing on *productive* work, not the model reaching its limit (turns
 are uncapped). Fixes:
@@ -3085,6 +3092,9 @@ are uncapped). Fixes:
   candidate can be delivered)*.
 
 ### Agent-loop hardening from the Terminal-Bench 2.0 dogfood round (2026-07-18)
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> This engineering trial gives no official benchmark score.
+
 - **`atlas doctor` workspace-mount check** — new `workspace_mounts` check fails
   loudly when the proxy and sandbox bind different host directories as
   `/workspace` (a silent split that sends file tools and `run_command` to
@@ -3522,6 +3532,9 @@ are uncapped). Fixes:
 - `rag.py` → `pipeline.py` (geometric-lens orchestration)
 
 ### Reliability
+> 2027-01-01. [Class 1, internal development benchmark](docs/reports/README.md#evaluation-classes).
+> Each smoke test gives an internal check only. It is not a comparison result.
+
 - 8-level test × 3 iterations: 95.8% (23/24)
 - 5-language integration: 100% (Shell, Python, Rust, C, Go)
 - L6 (add feature to existing project): 67% — marked as future improvement
@@ -3555,6 +3568,9 @@ are uncapped). Fixes:
 ## [3.0] - 2026-03-05
 
 ### V3.0 Benchmark Release
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> The withdrawal below still applies.
+
 > Withdrawn 2026-09-25: the figures in this entry are not LiveCodeBench
 > pass@1, and "self-verified" is inaccurate; repair also saw, and was accepted
 > on, the examples printed in each problem. See [Unreleased].
@@ -3568,6 +3584,10 @@ are uncapped). Fixes:
 ## [2.5.1] - 2026-02-23
 
 ### Confirmation Ablation: Embedding Source Hypothesis — STRONG CONFIRMATION
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> This result is not an official benchmark score.
+> “Confirmation” in the heading does not mean an internal confirmation study.
+
 - **H1: Self-embeddings restore C(x) discrimination: CONFIRMED (+39.5pp)**
   - C(x) selects passing candidate 87.8% on mixed-result tasks vs 48.3% random (p < 0.000001)
   - V2.5 result (+0.6pp under nomic 768-dim) was an embedding source limitation, not architecture failure
@@ -3586,6 +3606,9 @@ are uncapped). Fixes:
 ## [2.5.0] - 2026-02-21
 
 ### Ablation Study
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> This result is not an official benchmark score.
+
 - Systematic ablation of Geometric Lens, router, and infrastructure components
 - Finding: C(x) energy scoring ≈ random for candidate selection under nomic embeddings (37.7% vs 37.1%, within 3.4pp seed variance) — **V2.5.1 confirmed this was an embedding source limitation** (87.8% accuracy restored with self-embeddings)
 - Finding: C(x) energy strongly correlates with task difficulty (58.5% vs 18.9% pass rate across tiers)
@@ -3611,6 +3634,9 @@ are uncapped). Fixes:
 - Added KV cache quantization (q4_0)
 
 ### Benchmark Results (Run ID: v2_run_20260217_125310)
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes).
+> This result is not an official benchmark score.
+
 - LiveCodeBench: 36-41% pass@1 (across Lens training epochs, k=3)
 - GPQA Diamond: 47.0% (k=5)
 - SciCode: 14.7% sub-problems (341 tasks, k=1)
@@ -3623,6 +3649,10 @@ are uncapped). Fixes:
 - LoRA nightly training pipeline (moved to v1_archived/, CronJob suspended)
 - V1 benchmark suite (HumanEval, MBPP, Custom)
 
+  > 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes) for HumanEval and MBPP.
+  > The custom tasks belong to [class 1, internal development benchmark](docs/reports/README.md#evaluation-classes).
+  > The suite gives no official benchmark score.
+
 ### Fixed Post-Release
 - mlock allocation failure — added LimitMEMLOCK=infinity systemd override for K3s
 - Speculative decode slot 1 failure — quantized draft KV cache to q4_0 (-ctkd/-ctvd)
@@ -3633,5 +3663,8 @@ are uncapped). Fixes:
 - All results from single benchmark run (variance unknown)
 
 ## [1.0.0] - 2026-02-04
+> 2027-01-01. [Class 3, modified external evaluation](docs/reports/README.md#evaluation-classes) for HumanEval and MBPP.
+> The custom tasks belong to [class 1, internal development benchmark](docs/reports/README.md#evaluation-classes).
+> The suite gives no official benchmark score.
 
 Initial release. See benchmark/v1_benchmark_report.md for V1 results.

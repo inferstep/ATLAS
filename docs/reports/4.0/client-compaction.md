@@ -1,5 +1,7 @@
 # The client's own compaction (P0-7)
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-05. Issue [#1093](https://github.com/inferstep/ATLAS/issues/1093). Part 8, section 8.8, row 0.5.
 The experiment is P0-7 of Part 5, section 5.4.
 The development server used its central processing unit (CPU) only. Graphics processing unit (GPU) hours were 0.

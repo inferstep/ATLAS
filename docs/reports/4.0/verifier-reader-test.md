@@ -1,5 +1,7 @@
 # The reader test of the turn verifier on public agent runs: registration
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes) and [class 3, modified external evaluation](../README.md#evaluation-classes). The class 1 result is not a comparison result and supports no external performance claim. The class 3 result is not an official benchmark score.
+
 Date 2026-12-12. Issue #1152. Part 3c, sections 3c.7 and 3c.10. Part 5, experiment L3.
 Changed on 2026-12-14, before the first run: the model file.
 Amended on 2026-12-15, before the first run: [the machine](#amendment-before-the-first-run-a-rented-machine).

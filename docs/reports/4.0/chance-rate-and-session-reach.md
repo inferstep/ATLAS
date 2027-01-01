@@ -1,5 +1,7 @@
 # Registration of the baseline measurement: the chance rate and the reach of the session scripts
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-20, before the first run. This page holds no result.
 Part 5, section 5.5, Part 7, sections 7.4, 7.5 and 7.8, and Part 8, section 8.2 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.

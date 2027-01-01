@@ -1,5 +1,7 @@
 # Collaborative reasoning at the second file change
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Registered on 2026-12-21 (UTC). Board item GF-1389, stage 1A. Part 3a, section 3a.4, Part 5, section 5.7 and Part 8, section 8.9 of the 4.0 plan.
 
 **Note of 2026-12-25:** the candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). The program of this page, `scripts/research/second_change_collaboration.py`, is under the tag `research/4.0/candidate-step`.

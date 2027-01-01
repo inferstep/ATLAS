@@ -1,5 +1,7 @@
 # The model file for the next registered tests: the newest file against the replacement file
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-13, before any scored call of this comparison. The results come after the last booking.
 
 The [repeat of the Python write replay](python-write-replay-repeat.md) established that the model file of the development server is a cause of the Python writes that do not parse.

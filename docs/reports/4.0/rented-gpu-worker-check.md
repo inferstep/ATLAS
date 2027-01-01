@@ -1,5 +1,7 @@
 # A rented graphics card machine for the registered tests: the check of the first machine
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-15, before the first call on a rented machine. The result comes after the last call.
 
 Four registered tests wait for the one graphics card of the development server.

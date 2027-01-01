@@ -1,5 +1,7 @@
 # Public benchmarks for ATLAS against the bare model
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not a comparison result and is not an official benchmark score.
+
 Written on 2026-12-30. Each source on this page was read on that day. No scored benchmark run exists, and this page holds no result of ATLAS.
 
 **The choice:**

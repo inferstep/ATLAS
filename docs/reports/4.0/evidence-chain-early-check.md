@@ -1,5 +1,7 @@
 # The harm replay and the early check of the evidence chain
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769), part 2. The [design](evidence-chain.md) defines each term and each rule.
 
 The endpoint can add a **work state block** to the last message of an engine request. The switch `EvidenceChain` controls it, and it is off.

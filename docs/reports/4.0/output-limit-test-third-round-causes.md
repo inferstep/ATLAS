@@ -1,5 +1,7 @@
 # Search for the cause of No difference in the third output limit round
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 This page is a count on stored records. It was made after the result of the third round was known.
 It is not a registered test. It changes no registered rule and no published outcome.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.

@@ -1,5 +1,7 @@
 # The claim test of the turn verifier: the registration
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not a comparison result and is not an official benchmark score.
+
 Date 2026-12-12. Issue #1152. Part 3c, section 3c.6. Part 8, section 8.9.
 This file registers one test of the turn verifier on new public exercises, before any run.
 Changed on 2026-12-14, before the first run: the model file.

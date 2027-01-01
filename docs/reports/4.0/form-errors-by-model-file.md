@@ -1,5 +1,7 @@
 # Form errors by model file: a count of stored replies
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-15, before any reply was put in a class. The results come after the count.
 
 The model file that the development server used for all earlier 4.0 reports is a superseded upload.

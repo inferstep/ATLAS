@@ -1,5 +1,7 @@
 # The cost of a reply with several model calls
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Some methods make several model calls for one reply to the client.
 Examples are: several candidate replies in parallel, a criticism call for each candidate, and one synthesis call that writes the final reply.
 On one card, each such call uses engine slots, card memory and time. During these calls the client gets no visible text.

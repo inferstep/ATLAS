@@ -1,5 +1,7 @@
 # The evidence chain: design and baseline count
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-21. [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 

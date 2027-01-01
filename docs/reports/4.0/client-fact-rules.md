@@ -1,5 +1,7 @@
 # Reading rules for three client facts on held-out records
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-08. Issue #1093. Part 5, section 5.4, experiment P0-1.
 This work uses records that exist. It uses no graphics processing unit (GPU) and makes no new run.
 

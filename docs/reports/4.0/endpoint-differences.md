@@ -1,5 +1,7 @@
 # Known differences between the bare engine and the endpoint
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **This page has 10 known differences. None is repaired, 6 are tested with no effect, and 4 are open.**
 
 The open differences are:

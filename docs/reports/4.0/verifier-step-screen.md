@@ -1,5 +1,7 @@
 # Experiment One of the turn verifier: the step statement on real middle steps
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Issue #1152 builds the turn verifier into the endpoint.
 Part 3c, section 3c.10 of the ATLAS 4.0 plan asks for experiment One before the endpoint uses a threshold in the middle of a task.
 This file registers the experiment. It was written on 2026-12-11, before any step of the sample had a score.

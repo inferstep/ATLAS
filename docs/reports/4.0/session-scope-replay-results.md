@@ -1,5 +1,7 @@
 # Results of the harm replay of the task cards and the session rules
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-24. [Issue #1188](https://github.com/inferstep/ATLAS/issues/1188). Part 3b, section 3b.5, and Part 8, section 8.2.
 This report gives the result of the registered replay. [Registration](session-scope-replay.md)
 

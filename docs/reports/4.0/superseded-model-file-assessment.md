@@ -1,5 +1,7 @@
 # The results of the superseded model file: assessment
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-14. Work item GF-1060, a part of GF-1058 (#1549). Part 8, sections 8.2 and 8.9.
 This report assesses each published result that used the superseded model file.
 It names the mechanisms and the registered tests that must be validated again with the selected file.

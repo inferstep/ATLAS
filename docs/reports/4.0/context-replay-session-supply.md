@@ -1,5 +1,7 @@
 # Why the calibration supplied no three-task sessions
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Fifty of the 60 calibration runs had only one task scheduled. The other ten ran five three-task scripts with two seeds each.
 Nine of those ten runs reached a shared resource limit. One client exited with an error. Only one run reached task two.
 

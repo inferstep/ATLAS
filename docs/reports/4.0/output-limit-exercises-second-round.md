@@ -1,5 +1,7 @@
 # Registration of the second round of the output limit test on the 12 claim trial exercises
 
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This result is not an official benchmark score.
+
 Registered on 2026-12-19, before the first run. This page holds no result.
 The round ran on 2026-12-19. The outcome is No difference. The [result](#result) is at the end of this page. No registered rule changed after the first scored run.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.

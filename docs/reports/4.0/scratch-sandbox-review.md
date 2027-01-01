@@ -1,5 +1,7 @@
 # Review of the scratch sandbox
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-12. Issue #1151.
 This review asks one question: must ATLAS 4.0 keep its own scratch sandbox, or can it use the execution evidence of the client?
 The scratch sandbox is a container of ATLAS. It can run the code of a candidate before ATLAS delivers the candidate to the client.

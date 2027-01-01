@@ -1,5 +1,7 @@
 # Results: collaborative reasoning at the second file change
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-30 (UTC). Board item GF-1578. Part 3a, section 3a.4, Part 5, section 5.7 and Part 8, section 8.9 of the 4.0 plan.
 This page gives the result of the registered replay. [Registration](second-change-collaboration.md). [Input, program and card decision](second-change-integrated-round.md).
 

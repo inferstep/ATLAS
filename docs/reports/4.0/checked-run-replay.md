@@ -1,5 +1,7 @@
 # Checked-run replay on Phase 0
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-11. Issues #329 and #1152. Part 3c, section 3c.8, item 1. Part 8, row 2.14.
 The replay used the central processing unit (CPU) of the agent host only. Graphics processing unit (GPU) hours were 0.
 

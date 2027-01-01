@@ -1,5 +1,7 @@
 # Replay of the Level 1 loop checks
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off by default. The research setting `ATLAS_SWITCHES_ON` can turn it on for a test.
 On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
