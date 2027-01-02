@@ -78,7 +78,7 @@ Twelve changed copies of development tasks tested these limits. The script had t
 | New words in the request and the documents | 3 | 3 |
 | Translation from Python to Go or Node | 3 | 3 |
 
-The subject view and the template view missed two of the three copies with a new subject. The programs of these copies showed the source.
+The subject view missed two of the three copies with a new subject, and the template view missed all three. The programs of these copies showed the source.
 
 Before this registration, the script changed one time. Very short starting programs had equal word counts, so a short text now counts as a longer one.
 A test run with block 1 in the place of the sealed tasks showed that the steps work. It read no sealed task of the confirmation split.
