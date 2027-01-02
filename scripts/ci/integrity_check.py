@@ -156,7 +156,7 @@ NAMED_MARK = re.compile(rf"^\s*(\w+)\s*=\s*{SKIP_MARK}")
 IMPORT_OR_SKIP = re.compile(r"\bimportorskip\(\s*['\"]([\w.]+)['\"]")
 # The line that a decorator stands on: a function or a class.
 DECORATED = re.compile(r"^\s*(?:(?:async\s+)?def|class)\s")
-ASSERTION = re.compile(r"^\s*assert\b|\bt\.(?:Error|Errorf|Fatal|Fatalf)\(|\b(?:require|assert)\.\w+\(|\bexpect\(")
+ASSERTION = re.compile(r"(?:^\s*assert\b)|\bt\.(?:Error|Errorf|Fatal|Fatalf)\(|\b(?:require|assert)\.\w+\(|\bexpect\(")
 # The line that starts a function, in the languages the tests are written in.
 DEFINITION = re.compile(r"^\s*(?:(?:async\s+)?def|func|function)\s+(?:\([^)]*\)\s*)?(\w+)\s*[(\[]")
 # What a skip says about itself: `reason=`, or the message of a call that takes one.
