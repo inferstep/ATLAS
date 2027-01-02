@@ -133,6 +133,16 @@ func TestTheRoutesOfTheReferenceClientAreNotServed(t *testing.T) {
 	}
 }
 
+func TestTheDefaultAddressIsTheLoopbackAddress(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+
+	endpoint := startEndpoint(t, engine.URL, "ATLAS_PROXY_HOST=")
+
+	if !strings.HasPrefix(endpoint.url, "http://127.0.0.1:") {
+		t.Errorf("with no ATLAS_PROXY_HOST the command listens on %s, want 127.0.0.1", endpoint.url)
+	}
+}
+
 func TestSIGTERMEndsAnOpenEventStreamAndExitsWithStatusZero(t *testing.T) {
 	engine, _ := newFakeEngine(t)
 	endpoint := startEndpoint(t, engine.URL)

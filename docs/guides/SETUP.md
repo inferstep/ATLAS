@@ -482,6 +482,8 @@ curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 Each health endpoint returns `"status": "ok"` or `"status": "healthy"`.
 The endpoint also gives `"session_store": "ok"`. When it cannot save
 conversations, it gives `"status": "degraded"` and `"session_store": "store_off"`.
+When you turned [saved conversations](OPERATIONS.md#saved-conversations) off, it gives
+`"status": "ok"` and `"session_store": "disabled"`.
 
 > **Note:** Bare `atlas` prints the endpoint state and the command list. It needs no terminal. To use the terminal interface, build and start `atlas-tui` by hand ([CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface)).
 

@@ -68,19 +68,19 @@ Each conversation has a directory named with a hash. Only the owner can access t
 The `messages` file holds prompts, code and tool results. The `events` file holds turn boundaries, repairs, times and token counts.
 
 The store removes conversations after 14 idle days. It checks for expired conversations at startup and during use.
-To delete saved conversations, stop the endpoint and delete the `sessions` directory.
+The settings `ATLAS_SESSION_STORE` and `ATLAS_SESSION_RETENTION_DAYS` of the endpoint turn the store off and change the 14 days.
+[Saved conversations](../guides/OPERATIONS.md#saved-conversations) gives the commands, also the command that deletes the conversations.
 
-The caller can set `session.Options.DataDir` to use another data directory.
-Set `session.Options.Retention` to change the idle interval. Set `session.Options.Disabled` to stop saving conversations.
-These settings apply to the Go package. The endpoint command will expose them when it connects the package.
+A caller of the Go package can also set `session.Options.DataDir` to use another data directory. The endpoint command has no setting for it.
 The store checks each conversation directory before it removes it. A conversation directory that other accounts can access stays in place. The store still removes the other expired conversations.
 A cleanup that cannot check or remove a conversation directory writes one warning to the log. The warning contains no path, key or conversation text.
 The status `store_off` means that storage is disabled, the `sessions` directory cannot be used, or the latest write failed. The status contains no conversation text. A later turn that saves without error clears the status.
 After a failed write, the caller can continue with the incoming transcript. The failed turn keeps the status `store_off`.
 The endpoint then sends one `stage_end` event with the outcome `store_off` on `/events`.
-A disabled store keeps the status `store_off`, but the endpoint sends no event and no warning for it.
-`GET /health` of the endpoint needs no key and gives the status as `session_store`: `ok` or `store_off`.
-It answers with HTTP 200 in both cases, because the endpoint continues without the store. `atlas doctor` reads this value.
+In the Go package, a disabled store keeps the status `store_off`, but the endpoint sends no event and no warning for it.
+`GET /health` of the endpoint needs no key and gives the status as `session_store`: `ok`, `disabled` or `store_off`.
+`disabled` means that the user turned the store off. `store_off` means that the store cannot save.
+It answers with HTTP 200 in each case, because the endpoint continues without the store. `atlas doctor` reads this value.
 
 ## The decision records
 

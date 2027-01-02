@@ -364,7 +364,9 @@ class LLMAdapter:
                             return self._read_stream(resp, call_no)
                         return self._read_reply(resp)
             except (urllib.error.HTTPError, OSError) as e:
-                print(f"  [LLM] Attempt {attempt+1} failed: {e}", flush=True)
+                # The text of an HTTPError is the answer of the engine, and that can quote the prompt.
+                reason = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else e
+                print(f"  [LLM] Attempt {attempt+1} failed: {reason}", flush=True)
                 if attempt < CALL_ATTEMPTS - 1:
                     time.sleep(2 * (attempt + 1))
                 else:

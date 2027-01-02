@@ -195,8 +195,9 @@ def _release_scope(scope, stop_watch, watcher, label):
 # one 63-cell rehearsal, after the first-delta sample had already been fixed.
 #
 # The SSE payload the proxy receives is unchanged. Only the local debug line is
-# reduced to metadata.
-_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning"})
+# reduced to metadata. The detail of plan_candidate_error can hold an answer of
+# the engine that quotes the prompt.
+_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning", "plan_candidate_error"})
 
 
 def _safe_progress_detail(stage, detail):
@@ -362,7 +363,7 @@ class V3Handler(BaseHTTPRequestHandler):
             self._json_response(400, {"error": "user_message required"})
             return
 
-        print(f"[plan] msg={user_message[:80]!r} cwd={working_dir} files={len(project_context)} n={n_candidates}",
+        print(f"[plan] msg=<{len(user_message)} chars> cwd={working_dir} files={len(project_context)} n={n_candidates}",
               flush=True)
 
         emit_progress = self._open_plan_stream()
@@ -382,7 +383,7 @@ class V3Handler(BaseHTTPRequestHandler):
                     request_id=trace_id, invocation_id=scope.invocation_id),
             )
         except Exception as e:
-            print(f"  [plan ERROR] {e}", flush=True)
+            print(f"  [plan ERROR] {type(e).__name__}", flush=True)
             plan = {
                 "steps": [], "verify_step": None,
                 "candidates_tested": 0, "winning_score": 0.0,
@@ -425,7 +426,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 # best-effort: swallow on failure (caller continues)
                 pass
             except Exception as e:
-                print(f"  [SSE plan ERROR] {e}", flush=True)
+                print(f"  [SSE plan ERROR] {type(e).__name__}", flush=True)
 
         return emit_progress
 
@@ -462,17 +463,16 @@ class V3Handler(BaseHTTPRequestHandler):
             return
 
         result = structural_edit(path, source_text, selector, content)
-        # Log per-call signal. Lets `docker logs atlas-v3-service-1`
-        # answer "what did the model ask structural_edit to do" without SSE capture.
+        # The selector and the error can quote the code of the user, so the log gives neither.
         if result.get("success"):
             print(
-                f"  [structural_edit] {result['language']} {path} selector={selector!r} "
+                f"  [structural_edit] {result['language']} {path} "
                 f"matched bytes [{result['byte_range'][0]}-{result['byte_range'][1]}] "
                 f"old={result['old_size']}B new={result['new_size']}B",
                 flush=True,
             )
         else:
-            print(f"  [structural_edit] FAIL path={path} selector={selector!r}: {result['error']}", flush=True)
+            print(f"  [structural_edit] FAIL path={path}", flush=True)
         self._json_response(200, result)
 
     def _handle_symbol_index(self):
@@ -525,7 +525,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 if related:
                     result["graph"] = related
         except Exception as cge:
-            print(f"  [symbol_index] graph neighborhood skipped: {cge}", flush=True)
+            print(f"  [symbol_index] graph neighborhood skipped: {type(cge).__name__}", flush=True)
 
         print(
             f"  [symbol_index] {n_files} files, {len(symbols)} candidates → "
@@ -615,8 +615,7 @@ class V3Handler(BaseHTTPRequestHandler):
         result = embedded_script_check(path, source, previous)
         if result.get("findings"):
             first = result["findings"][0]
-            print(f"  [embedded_script] {path} line {first['line']}: "
-                  f"{first['kind']} {first['message']}", flush=True)
+            print(f"  [embedded_script] {path} line {first['line']}: {first['kind']}", flush=True)
         self._json_response(200, result)
 
     def _handle_orphaned_symbols(self):
@@ -650,8 +649,7 @@ class V3Handler(BaseHTTPRequestHandler):
         orphans = orphaned_new_symbols(body.get("previous", "") or "",
                                        body.get("source", "") or "")
         if orphans:
-            print(f"  [orphaned_symbols] {path}: "
-                  f"{', '.join(o['name'] for o in orphans)}", flush=True)
+            print(f"  [orphaned_symbols] {path}: {len(orphans)} found", flush=True)
         self._json_response(200, {"orphans": orphans})
 
     def _handle_outline(self):
@@ -799,7 +797,7 @@ def _add_outline_calls(path, source, symbols):
             if neighbors["callers"]:
                 symbol["called_by"] = neighbors["callers"]
     except Exception as error:
-        print(f"  [outline] call-graph neighborhood skipped: {error}", flush=True)
+        print(f"  [outline] call-graph neighborhood skipped: {type(error).__name__}", flush=True)
 
 
 # --- Main --------------------------------------------------------------------

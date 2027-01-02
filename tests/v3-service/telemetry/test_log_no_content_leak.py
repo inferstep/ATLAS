@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import threading
+import urllib.request
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -341,3 +342,90 @@ def test_sse_emitter_payload_to_the_proxy_is_unchanged():
     assert 'payload = {"stage": stage, "detail": detail}' in src, (
         "the SSE payload stopped carrying the full detail; that is a "
         "behaviour change, not an observability change")
+
+
+# --- the routes ---------------------------------------------------------------
+
+def _post(server, route, body):
+    request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{route}", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read().decode()
+
+
+@pytest.fixture
+def service(monkeypatch):
+    """The real handler of the service on a free port, with the service token off."""
+    import main
+    monkeypatch.setattr(adapters, "SERVICE_TOKEN", "")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), main.V3Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("model_reply", [
+    pytest.param(json.dumps({"steps": [{"id": "s1", "action": CANDIDATE_SENTINEL}], "rationale": CANDIDATE_SENTINEL}), id="a plan"),
+    pytest.param(f"no plan, only {CANDIDATE_SENTINEL}", id="a reply that is no plan"),
+])
+def test_the_plan_route_logs_neither_the_message_nor_the_reply_of_the_model(service, upstream, monkeypatch, capsys, model_reply):
+    monkeypatch.setattr(sys.modules[__name__], "CANDIDATE_CODE", model_reply)
+
+    _post(service, "/v3/plan", {"user_message": PROMPT_SENTINEL, "n_candidates": 1})
+
+    logs = capsys.readouterr().out
+    assert f"[plan] msg=<{len(PROMPT_SENTINEL)} chars>" in logs
+    assert PROMPT_SENTINEL not in logs
+    assert CANDIDATE_SENTINEL not in logs
+
+
+def test_an_engine_error_that_quotes_the_prompt_stays_out_of_the_log(service, upstream, monkeypatch, capsys):
+    def refuse(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        answer = f"cannot read {PROMPT_SENTINEL}".encode()
+        self.send_response(400)
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+    monkeypatch.setattr(Upstream, "do_POST", refuse)
+    monkeypatch.setattr(adapters, "CALL_ATTEMPTS", 1)
+
+    reply = _post(service, "/v3/plan", {"user_message": "add a page", "n_candidates": 1})
+
+    logs = capsys.readouterr().out
+    assert PROMPT_SENTINEL in reply, "the caller still gets the text of the error"
+    assert "[LLM] Attempt 1 failed: HTTP 400" in logs
+    assert PROMPT_SENTINEL not in logs
+
+
+@pytest.mark.parametrize(("selector", "success"), [
+    ("function:total", True),
+    (f"function:{PROMPT_SENTINEL}", False),
+])
+def test_the_structural_edit_route_logs_neither_the_selector_nor_the_code(service, capsys, selector, success):
+    source = f"def total():\n    return '{CANDIDATE_SENTINEL}'\n"
+
+    reply = json.loads(_post(service, "/internal/structural_edit", {
+        "path": "app.py", "source": source, "selector": selector, "content": source.replace("return", "return 1 or")}))
+
+    logs = capsys.readouterr().out
+    assert reply["success"] is success, reply
+    assert "[structural_edit]" in logs
+    assert "app.py" in logs
+    assert selector not in logs
+    assert CANDIDATE_SENTINEL not in logs
+
+
+def test_the_checks_of_an_edit_log_no_names_of_the_code(service, capsys):
+    orphans = _post(service, "/internal/orphaned_symbols", {
+        "path": "app.py", "previous": "", "source": f"def {CANDIDATE_SENTINEL}():\n    pass\n"})
+    script = _post(service, "/internal/embedded_script_check", {
+        "path": "app.html", "previous": "", "source": f"<script>\nlet {CANDIDATE_SENTINEL} = ;\n</script>"})
+
+    logs = capsys.readouterr().out
+    assert CANDIDATE_SENTINEL in orphans
+    assert "[orphaned_symbols] app.py: 1 found" in logs
+    assert json.loads(script)["findings"]
+    assert "[embedded_script] app.html line 2" in logs
+    assert CANDIDATE_SENTINEL not in logs
