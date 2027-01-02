@@ -1,10 +1,14 @@
-<p align="center">
-  <img src="docs/assets/herodemo.gif" alt="ATLAS TUI in action"/><br/>
-  <sub><i>An earlier ATLAS TUI, 10× sped up, while the 3.x agent loop ran the V3 pipeline on a file creation.</i></sub>
-</p>
-
 <h1 align="center">A.T.L.A.S.</h1>
 <p align="center"><b>Adaptive Test-time Learning and Autonomous Specialization</b></p>
+
+```mermaid
+flowchart LR
+    client["Coding client<br/>owns the tools and the workspace"]
+    endpoint["ATLAS endpoint<br/>checks each tool call"]
+    engine["Engine: llama.cpp<br/>runs the local model"]
+    client <-->|"request, reply"| endpoint
+    endpoint <-->|"request, reply"| engine
+```
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-V3.1.8-blue" alt="Version"/>
@@ -89,7 +93,9 @@ Full documentation (setup, architecture, configuration, troubleshooting, and the
 
 ## 🚀 Get Started
 
-One-shot install:
+Read the requirements at the end of this section first. The script uses `sudo`, so it can ask for your password. It installs Docker when Docker is missing.
+
+One-shot install of the newest commit of `main`:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 ```
@@ -99,16 +105,30 @@ Prefer not to pipe a moving script into bash? Same installer, two more careful w
 # Pinned to a release: script, checkout, and images all at the signed tag
 curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/v3.1.8/scripts/atlas-bootstrap.sh \
   | ATLAS_BOOTSTRAP_REF=v3.1.8 bash
+```
 
+```bash
 # Review before running
 curl -fsSL -o atlas-bootstrap.sh https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh
 less atlas-bootstrap.sh
 bash atlas-bootstrap.sh
 ```
 
-The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and your GPU vendor (NVIDIA → nvidia-container-toolkit; AMD → ROCm device passthrough), installs the appropriate runtime, downloads the model weights, and starts the stack. Expect 10-30 minutes; the model download is the bottleneck.
+The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and your GPU vendor (NVIDIA → nvidia-container-toolkit; AMD → ROCm device passthrough), installs the appropriate runtime, downloads the model weights, and starts the stack. Expect 10-30 minutes; the model download is the bottleneck. If the script stops with an error, correct the cause that it prints, then run it again.
 
-Then run `atlas`. It prints the endpoint state and the command list.
+The install is in `/opt/atlas`. Log out and log in again, so that your shell finds `atlas` and can use Docker. Then run `atlas`. It prints the endpoint state and the command list.
+
+To connect a coding client, for example [OpenCode](https://opencode.ai/), install the client first. The commands below are in release 4.0.0 and later. Run them in the install folder:
+
+```bash
+cd /opt/atlas
+atlas key --new                 # one time: makes the key file that the client reads, and prints the key. A new key replaces the old one
+atlas connect opencode --write  # shows each change to the settings of OpenCode, and asks you to type yes
+```
+
+The second command needs an endpoint that runs. The script starts it. If `atlas` does not show the state `ready`, run `atlas serve --detach`.
+
+[Use ATLAS with a client](docs/guides/USE_WITH_A_CLIENT.md) continues with the first task. It also covers Crush and other clients.
 
 **Requirements**
 
@@ -127,7 +147,6 @@ Apple Silicon runs natively through the macOS hybrid Metal path (native llama-se
 
 - **Linux Docker stack, plus a native macOS path.** NVIDIA (Supported), AMD ROCm (Community-tested), and Vulkan (Preview) Docker paths exist today; Apple Silicon (Supported) runs via the native macOS hybrid Metal path ([#32](https://github.com/inferstep/ATLAS/issues/32)). Intel Arc / SYCL is Roadmap. Level definitions: [SUPPORT_MATRIX.md](docs/guides/SUPPORT_MATRIX.md).
 - **ATLAS has no current benchmark result.** The V3.0 LiveCodeBench figure is withdrawn (see the [CHANGELOG](CHANGELOG.md#withdrawn-the-v30-livecodebench-result-746)), and no capability or reliability figure has been measured for the current release. Numbers will be published only after a re-measurement on held-out tasks; model-specific results are tracked in [#28](https://github.com/inferstep/ATLAS/issues/28). The [evaluation classes](docs/reports/README.md#evaluation-classes) explain what each study can show.
-- **Complex feature additions can be inconsistent.** Compact models sometimes spend agent turns exploring an unfamiliar codebase before writing code.
 
 ---
 
