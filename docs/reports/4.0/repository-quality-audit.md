@@ -120,6 +120,7 @@ The names S1 to E2 are the commands in [Before measures](#before-measures). Run 
 | Folder `.github` | O1 | 61; 8,460; 409,172 | 61; 8,459; 409,115 |
 | Files in the root | O1 | 15; 5,472; 333,271 | 15; 5,497; 335,163 |
 | All tracked files | O1 | 1,437; 359,367; 23,566,025 | 1,383; 366,502; 23,799,317 |
+| Largest files (bytes) | O2 | `docs/assets/herodemo.gif` 5,678,754; `CHANGELOG.md` 248,025; `clients/extensions/vscode/package-lock.json` 241,743; `docs/reports/4.0/data/managed-stream-zed.png` 137,261 | `docs/assets/herodemo.gif` 5,678,754; `CHANGELOG.md` 251,353; `scripts/eval/aider-polyglot/package-lock.json` 249,513; `clients/extensions/vscode/package-lock.json` 241,743 |
 
 - The SonarQube Cloud analysis of 2027-01-02 06:41:46 UTC has the revision of the update commit. For S1, set `from` and `to` to `2027-01-02T06:41:46%2B0000`.
 - The tests, the coverage and the job times are from [run 53260982103](https://github.com/inferstep/ATLAS/actions/runs/53260982103) of the workflow `tests`.
@@ -127,6 +128,8 @@ The names S1 to E2 are the commands in [Before measures](#before-measures). Run 
 - The 224 functions that no program reaches are in `shellcmd` (121), `wire` (31), `taskcontract` (27), `turnpolicy` (19), `verifier` (11), `logsafe` (6),
   `gates/gatestest` (3), `toolmap` (3), `session` (2) and `transcript` (1). The number rose because GF-1614 deleted the code that called them.
 - The coverage of the proxy and of V3 fell because well-tested code left. That is a likely cause, not a measured one.
+- One result of [Public presentation](#public-presentation) changed. `README.md` (line 80) now names the "V3 service" and says that no chat request of release 4.0 uses it.
+  That is correct (entry Q-12).
 - These measures were made again and did not change: functions over 100 lines, files over 1,500 lines, functions over cognitive complexity 15, the other SonarQube Cloud numbers,
   the lint results of the repository rules, the import boundary, the functions that no program and no test reaches (67), the tests and the coverage of the TUI and the harness,
   the tests of `tests/infrastructure`, `tests/concurrency` and `tests/perf`, the coverage of the other Python folders, the broken links and the folder `clients`.
@@ -429,7 +432,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | corrected | release |
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
 | [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
-| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | unchanged | no |
+| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
 | [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
 | [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
@@ -482,23 +485,28 @@ Delete the task contract and the task tier.
   `deadcode ./...` in `services/proxy` lists 27 functions of `taskcontract` and 19 of `turnpolicy`.
 - **Change:** Delete both packages.
 - **Risk:** `core_paths` in `.github/atlas-bot.yml` (line 57) names `turnpolicy`. Without the folder, `tests/infrastructure/pipeline/test_pr_labels.py` fails.
-  Change that line in the same pull request, or do entry Q-06 first. Other Python tests use the path only as sample text.
-  A trial in a scratch copy built the proxy without both packages, and `test_pr_labels.py` had the one failure above.
+  Change that line in the same pull request, or do entry Q-06 first.
+  The change of that line also needs changes in two test files, which read the real settings and use a path in `turnpolicy` as their core path:
+  `test_pr_labels.py` (lines 292 and 293) and `test_atlas_bot.py` in the same folder (lines 584, 605, 621, 655 to 657, 692, 724 and 734).
+  A trial in a scratch copy built the proxy without both packages. With the old settings line, one test of these two files failed.
+  With `services/proxy/internal/endpoint/` in that line, 8 tests failed: 2 in `test_pr_labels.py` and 6 in `test_atlas_bot.py`.
+  The other Python tests that name the path use it only as sample text.
 - **Gain:** About 1,900 fewer lines and two packages less to read.
 
 ### Q-04
 
 Delete the shell command code that the turn verifier does not need.
 
-- **Place:** `services/proxy/internal/shellcmd/`, 33 functions: all 7 of `destructive.go` (184 lines), all 25 of `shell_wrapper.go` (520 lines)
-  and `CommandEvidenceKind.String` in `command_evidence.go` (line 43).
+- **Place:** `services/proxy/internal/shellcmd/`, 32 functions: all 7 of `destructive.go` (184 lines) and all 25 of `shell_wrapper.go` (520 lines).
 - **Problem:** No program reaches the package `shellcmd`: `deadcode ./...` lists 121 of its functions. `services/proxy/internal/verifier/checked.go` is its only user
-  outside tests. That file does not need these 33 functions. They come from the guards of the deleted agent loop.
-- **Change:** Delete the 33 functions and the tests that test only them. Keep the other 88 functions until the question of the turn verifier (GF-731) has its answer.
-  `checked.go` needs them: it calls `ClassifyCommandEvidence` (line 107), `RunnerEntries` (line 121) and `ShellFields` (line 138). They are part of entry Q-20.
+  outside tests. That file does not need these 32 functions. They come from the guards of the deleted agent loop.
+- **Change:** Delete the 32 functions and the tests that test only them. Keep the other 89 functions until the question of the turn verifier (GF-731) has its answer.
+  `checked.go` needs 88 of them: it calls `ClassifyCommandEvidence` (line 107), `RunnerEntries` (line 121) and `ShellFields` (line 138).
+  Only tests need the last one, `CommandEvidenceKind.String` in `command_evidence.go` (line 43): `shellcmd_test.go` prints the kind in lines 144 and 459.
+  Without that method, the tests of the package do not build. The 89 functions are part of entry Q-20.
 - **Risk:** `command_evidence.go` line 801 uses the variable `headOnlyProbeRe` of `destructive.go`. Move the variable before you delete that file.
   The other functions still have tests. Run them after the change.
-- **Gain:** 33 fewer functions, and about 700 fewer lines of product code.
+- **Gain:** 32 fewer functions, and about 700 fewer lines of product code.
 
 ### Q-05
 
@@ -518,12 +526,13 @@ Delete the unused types and functions of the old agent loop.
 
 Mark a change to the endpoint as high risk.
 
-- **Place:** `core_paths` in `.github/atlas-bot.yml`, and `tests/infrastructure/pipeline/test_pr_labels.py` line 200.
+- **Place:** `core_paths` in `.github/atlas-bot.yml`, and the tests `test_pr_labels.py` (lines 200, 264 and 291 to 295) and `test_atlas_bot.py` in `tests/infrastructure/pipeline/`.
 - **Problem:** The list gives the label `risk:high` to a pull request. It names `turnpolicy` as "the agent loop" and six files of the unused sandbox.
   It does not name `services/proxy/internal/endpoint/`, which is the core of release 4.0.
-- **Change:** Name the packages of the endpoint. Remove the sandbox files with entry Q-01. Change the test and the text of `area/proxy` in `scripts/setup/labels.sh` line 41.
+- **Change:** Name the packages of the endpoint. Remove the sandbox files with entry Q-01. Change the tests and the text of `area/proxy` in `scripts/setup/labels.sh` line 41.
   Remove the scope `lens` of a deleted service in `.github/CONTRIBUTING.md` line 170 and `.github/workflows/pr-title.yml` line 58.
-- **Risk:** More pull requests get the label, so a reviewer gets more work.
+- **Risk:** More pull requests get the label, so a reviewer gets more work. With the endpoint beside `turnpolicy` in the list, 2 tests of `test_pr_labels.py` fail.
+  With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
 
 ### Q-07
@@ -684,7 +693,7 @@ Closed. This entry asked for no work on the mechanisms that leave with GF-1614.
 No work on the checked facts before GF-731 has its answer.
 
 - **Place:** `CheckedState` and `FailedChecks` in `services/proxy/internal/verifier/` (11 functions in `checked.go` and `success.go` that no program reaches),
-  with the 88 functions of `services/proxy/internal/shellcmd/` that they need (entry Q-04).
+  with the 89 functions of `services/proxy/internal/shellcmd/` that stay for them and their tests (entry Q-04).
 - **Problem:** The question of the turn verifier is open. Registered counts use both functions
   ([evidence-chain.md](evidence-chain.md), [candidate-path-v1.md](candidate-path-v1.md)).
 - **Change:** None before the answer. Then the endpoint uses them, or they leave.
