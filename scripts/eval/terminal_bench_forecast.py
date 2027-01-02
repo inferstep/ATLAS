@@ -36,7 +36,8 @@ RESERVE = 0.10
 T_95 = {12: 2.201}  # the 97.5 % point of the t distribution for the 12 tasks of the sample
 TRIAL_CALLS = 120
 TRIAL_TOKENS = 25_000
-CLOCK_TOLERANCE = 3.0  # seconds: the client log has whole seconds, and the two computers have their own clocks
+CLOCK_TOLERANCE = 3.0  # seconds: the two computers have their own clocks
+HALF_SECOND = 0.5  # the client log cuts a time to its whole second, thus the middle of this second is the best estimate
 
 
 def unix(text: str) -> float:
@@ -53,9 +54,9 @@ def client_calls(log: str) -> list:
         if not found:
             continue
         if found[3]:
-            calls[-1][1:] = [unix(found[1]), int(found[3])]
+            calls[-1][1:] = [unix(found[1]) + HALF_SECOND, int(found[3])]
         else:
-            calls.append([unix(found[1]), None, None])
+            calls.append([unix(found[1]) + HALF_SECOND, None, None])
     return calls
 
 
