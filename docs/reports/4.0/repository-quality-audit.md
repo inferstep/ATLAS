@@ -442,7 +442,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
-| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
+| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
 | [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
 | [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
@@ -655,6 +655,7 @@ Reduce the parameters of three endpoint functions.
 - **Change:** Put the values of one request in one struct.
 - **Risk:** This is the path of each request. Run the conformance and switch tests.
 - **Gain:** The main path of the product is easier to read.
+- **Result:** Done. `turnRequest` holds the values of one request, and `forwardSession`, `forwardQueued`, `serveChecked` and `formRun.unavailable` take it.
 
 ### Q-16
 
