@@ -174,9 +174,9 @@ echo "  allocation error, the budget above is too large for this GPU: run"
 echo "  'atlas tier fit --write' on the host to size it, then recreate this"
 echo "  container. See docs/guides/TROUBLESHOOTING.md 'Model + KV cache don't fit'."
 
-# Prompt caching stays on so each agent-loop turn can reuse its encoded
-# prefix. Cross-session isolation comes from the proxy erasing the KV slot at
-# session start (PC-045), not from disabling the cache.
+# Prompt caching stays on so each request of a session can reuse its encoded
+# prefix. The endpoint keeps a session on one engine slot where it can
+# (services/proxy/internal/endpoint/slots.go).
 # Internal service auth: enable llama-server's API key when the
 # per-installation token is mounted (atlas init writes it; compose
 # mounts it read-only). llama-server exempts /health, so the compose

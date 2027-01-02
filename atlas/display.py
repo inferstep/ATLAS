@@ -4,7 +4,6 @@ Zero dependencies. Pure ANSI escape codes.
 """
 
 import sys
-import shutil
 
 # ANSI escape codes
 RESET = "\033[0m"
@@ -15,20 +14,7 @@ DIM = "\033[2m"
 RED = "\033[31m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
-BLUE = "\033[34m"
 CYAN = "\033[36m"
-GRAY = "\033[90m"
-
-# Bright colors
-BRIGHT_GREEN = "\033[92m"
-BRIGHT_CYAN = "\033[96m"
-
-# Glyphs
-BOX_H = "─"
-BULLET = "●"
-CHECK = "✓"
-CROSS = "✗"
-DIAMOND = "◆"
 
 
 # ---------------------------------------------------------------------------
@@ -87,59 +73,3 @@ def safe_print(s: str = "") -> None:
           .replace("╰", "+").replace("╯", "+")
           .replace("─", "-"))
     print(s.encode("ascii", errors="replace").decode("ascii"))
-
-
-def w() -> int:
-    """Terminal width."""
-    return shutil.get_terminal_size().columns
-
-
-def _write(s: str):
-    sys.stdout.write(s)
-    sys.stdout.flush()
-
-
-# ── Chrome ───────────────────────────────────────────────
-
-def separator():
-    tw = min(w(), 64)
-    print(f"  {GRAY}{BOX_H * (tw - 4)}{RESET}")
-
-
-def phase_label(name: str):
-    """Phase indicator."""
-    print(f"\n  {GRAY}{BULLET}{RESET} {CYAN}{name}{RESET}")
-
-
-# ── Info/Warning/Error ───────────────────────────────────
-
-def info(msg: str):
-    print(f"  {BLUE}{DIAMOND}{RESET} {msg}")
-
-
-def success(msg: str):
-    print(f"  {BRIGHT_GREEN}{CHECK}{RESET} {msg}")
-
-
-def error(msg: str):
-    print(f"  {RED}{CROSS}{RESET} {msg}")
-
-
-def warn(msg: str):
-    print(f"  {YELLOW}{DIAMOND}{RESET} {msg}")
-
-
-# ── Progress ─────────────────────────────────────────────
-
-def progress_bar(current: int, total: int, pass_count: int, label: str = ""):
-    """Inline progress bar for benchmarks."""
-    bar_w = max(1, min(w() - 50, 25))
-    filled = int(bar_w * current / max(total, 1))
-    bar = f"{BRIGHT_CYAN}{'█' * filled}{GRAY}{'░' * (bar_w - filled)}{RESET}"
-    pass_rate = pass_count / max(current, 1) * 100
-    line = f"\r  {bar} {BOLD}{current}{RESET}/{total}  {BRIGHT_GREEN}{pass_rate:.1f}%{RESET}  {DIM}{label}{RESET}"
-    _write(line)
-
-
-def progress_done():
-    print()

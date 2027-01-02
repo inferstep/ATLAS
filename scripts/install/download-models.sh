@@ -91,7 +91,8 @@ for m in json.load(sys.stdin)["models"]:
 # Compares a file that is already present with its registry hash, and prints the
 # result. Fails on a mismatch or when the file cannot be read.
 check_present_model() {
-    PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 - "$1" <<'PY'
+    local model_path=$1
+    PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 - "$model_path" <<'PY'
 import sys
 
 from atlas.commands import model_download, model_registry
