@@ -6,6 +6,7 @@ This report records the candidate pool of the confirmation split of the ATLAS 4.
 This revision covers all 7 parts: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates, the freeze of the pool and the calibration.
 The calibration is complete with 400 runs, and it missed its target: the bare arm delivered 21 of the 320 runs of the main set, and the target needs 64 to 192.
 So no selection is frozen. The section [Result of the calibration](#result-of-the-calibration) gives the counts.
+The [second calibration](4.0/confirmation-split-second-calibration.md) has a new pool: new medium tasks and new long tasks with one message replace the old ones. It met the target, and its selection is frozen. This report describes the first pool.
 25 of the long candidates are session scripts.
 The report gives counts only. It names no task and shows no task text and no check output.
 The [task specification](../project/task-specification-4.0.md) defines the task form, the size groups and the controls.
@@ -144,6 +145,7 @@ The selection script applies these rules to the 400 rows. The groups are short, 
 - **Target met.** A new annotated private tag freezes the two lists. The tag `confirmation-candidates-v1` does not move.
 - **Target missed.** No selection is frozen, and [#1103](https://github.com/inferstep/ATLAS/issues/1103) stays open. The report gives the counts. A new work item then changes tasks by their difficulty properties, not by single results.
 - The known risk: the development split suggests that the bare arm delivers about 65 % of the runs before the easy tasks move out. That is above the upper limit of the target.
+- Added on 2026-12-31: the [second calibration](4.0/confirmation-split-second-calibration.md) uses this target without a change.
 
 During the round, the session counts only the rows. It reads no grade, no task name and no output of a check.
 
@@ -422,6 +424,8 @@ The new manifest replaces the manifest at the stop. The two lists are in the pri
 - The [task property trial](4.0/confirmation-split-task-properties.md) gives the decision for the medium and long tasks: new tasks replace them, because no run of 32 is delivered with a changed copy of the old ones.
 
 ## Candidates and limits
+
+This section describes the first pool, with the tag `confirmation-candidates-v1`. [The second calibration](4.0/confirmation-split-second-calibration.md#pool) describes the pool that replaces it.
 
 | Size group | Candidates now | Planned candidates | Model calls per run | Total tokens per run |
 | --- | ---: | ---: | ---: | ---: |

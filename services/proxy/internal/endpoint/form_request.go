@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -82,7 +83,7 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 	var messages []json.RawMessage
 	_ = json.Unmarshal(r.fields["messages"], &messages)
 	var feedback strings.Builder
-	feedback.WriteString("Correct only the failed form. Preserve the other calls in order. Do not add a call, file or command. The failed reply follows.\n")
+	feedback.WriteString(modeltext.RepairInstruction)
 	candidate.message.ReasoningContent = ""
 	failed, _ := json.Marshal(candidate.message)
 	if candidate.missingIndex != 0 {
@@ -90,9 +91,9 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 	}
 	feedback.Write(failed)
 	for _, failure := range failures {
-		fmt.Fprintf(&feedback, "\nCall %d, check %s, field %q: %s.", failure.Call, failure.Check, failure.Path, failure.Reason)
+		fmt.Fprintf(&feedback, modeltext.RepairFailure, failure.Call, failure.Check, failure.Path, failure.Reason)
 		if failure.Check == "length" {
-			feedback.WriteString(" The output limit cut the call. Use a smaller step.")
+			feedback.WriteString(modeltext.OutputLimitAdvice)
 		}
 	}
 	// Quote the bad call as data. A private assistant tool call would require a fabricated tool result.

@@ -72,6 +72,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Gate G1](4.0/gate-g1.md) | 1 | Repeated comparison and replay results |
 | [Gate G2, development runs](4.0/gate-g2.md) | 1 | Repeated comparison results |
 | [Gate G2 second check, development runs](4.0/gate-g2-second-check.md) | 1 | Repeated comparison results |
+| [Gate G3, development runs](4.0/gate-g3.md) | 1 | Repeated comparison results |
 | [Generated token budget](4.0/generated-token-budget.md) | 1 | Comparison |
 | [Held compiled prompt](4.0/held-compiled-prompt-replay.md) | 1 | Registration without a result |
 | [Held compiled prompt results](4.0/held-compiled-prompt-replay-results.md) | 1 | Comparison by replay |
@@ -115,6 +116,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Product masking screen results](4.0/product-masking-results.md) | 1 | Comparison |
 | [Prompt cache](4.0/prompt-cache-replay.md) | 1 | Comparison by replay |
 | [Proof run power, development inputs](4.0/proof-run-power.md#fitted-values) | 1 | Comparison of stored runs |
+| [Final proof-run power, development inputs](4.0/proof-run-power-final.md#combined-false-completion-analysis) | 1 | Comparison of stored runs |
 | [Python writes](4.0/python-write-replay.md) | 1 | Comparison by replay |
 | [Python writes with new seeds](4.0/python-write-replay-repeat.md) | 1 | Comparison by replay |
 | [Reasoning budget](4.0/reasoning-budget-replay.md) | 1 | Registration without a result |
@@ -175,6 +177,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Experiment L3 in the reader test](4.0/verifier-reader-test.md#the-second-table) | 1 | Replay |
 | [Development runs in the verifier assessment](4.0/verifier-research-assessment.md#the-27-claims-of-l3-by-task) | 1 | Replay |
 | [Confirmation tasks](confirmation-split.md) | 2 | Calibration, not a confirmation result |
+| [Second calibration](4.0/confirmation-split-second-calibration.md) | 2 | Calibration, not a confirmation result |
 | [Harness control](4.0/confirmation-split-harness-control.md) | 2 | Control, not a confirmation result |
 | [New long tasks](4.0/confirmation-split-long-tasks.md) | 2 | Calibration trial, not a confirmation result |
 | [Changes of the medium tasks](4.0/confirmation-split-medium-changes.md) | 2 | Calibration trial, not a confirmation result |
@@ -184,8 +187,10 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Task properties](4.0/confirmation-split-task-properties.md) | 2 | Calibration trial, not a confirmation result |
 | [Token limits](4.0/confirmation-split-token-use.md) | 2 | Calibration trial, not a confirmation result |
 | [Client evidence on confirmation tasks](4.0/client-evidence-count.md) | 2 | Calibration, a count of tasks, not a confirmation result |
+| [Gate G3, confirmation split](4.0/gate-g3.md#line-4-the-confirmation-split-is-frozen-and-no-atlas-arm-ran-on-it) | 2 | Calibration, not a confirmation result |
 | [Home card time of the calibration](4.0/home-card-time.md#the-complete-calibration) | 2 | Calibration, not a confirmation result |
 | [Proof run power, calibration inputs](4.0/proof-run-power.md#data) | 2 | Calibration, not a confirmation result |
+| [Final proof-run power, calibration inputs](4.0/proof-run-power-final.md#second-calibration-inputs-and-fits) | 2 | Calibration, not a confirmation result |
 | [Superseded model file, confirmation tasks](4.0/superseded-model-file-assessment.md) | 2 | Repeated calibration results |
 | [Terminal-Bench set of 40 tasks](4.0/public-benchmark-suite.md#the-terminal-bench-21-set) | 3 | Smoke test (engineering trial), not a comparison result |
 | [Aider Polyglot set of 40 exercises](4.0/public-benchmark-suite.md#the-aider-polyglot-engineering-trial) | 3 | Smoke test (engineering trial), not a comparison result |
@@ -203,6 +208,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Verifier scores on public agent runs](4.0/verifier-research-assessment.md#the-280-public-runs) | 3 | Replay |
 | [Gate G2, public exercises and runs](4.0/gate-g2.md) | 3 | Repeated comparison results |
 | [Gate G2 second check, public exercises and runs](4.0/gate-g2-second-check.md) | 3 | Repeated comparison results |
+| [Gate G3, public exercises](4.0/gate-g3.md) | 3 | Repeated comparison results |
 | [Pipeline inventory, public exercises and runs](4.0/pipeline-inventory.md) | 3 | Repeated comparison results |
 | [Superseded model file, public exercises and runs](4.0/superseded-model-file-assessment.md) | 3 | Repeated replay results |
 | [V3.0 ablation](ablation/README.md) | 3 | Comparison, withdrawn |
@@ -219,3 +225,4 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [CHANGELOG, 2.5.0 ablation](../../CHANGELOG.md#ablation-study) | 3 | Comparison, withdrawn |
 | [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison, LiveCodeBench part withdrawn |
 | [CHANGELOG, V1 suite, HumanEval and MBPP](../../CHANGELOG.md#100---2026-02-04) | 3 | Scored run without a comparison |
+| [Quality standard for release 4.0](4.0/quality-standard.md) | None | Evidence list, no run of a model |

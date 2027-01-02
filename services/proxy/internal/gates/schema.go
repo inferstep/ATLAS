@@ -3,9 +3,11 @@ package gates
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
@@ -31,20 +33,21 @@ func schemaFailure(err error) (*Failure, error) {
 	if keyword := issue.ErrorKind.KeywordPath(); len(keyword) > 0 {
 		check = keyword[0]
 	}
-	failure := &Failure{Check: check, Path: result.InstanceLocation, Reason: "arguments violate the " + check + " constraint"}
+	failure := &Failure{Check: check, Path: result.InstanceLocation, Reason: fmt.Sprintf(modeltext.ViolatedConstraint, check)}
 	switch k := issue.ErrorKind.(type) {
 	case *kind.Required:
 		field := k.Missing[0]
 		failure.Path += "/" + strings.ReplaceAll(strings.ReplaceAll(field, "~", "~0"), "/", "~1")
-		failure.Reason = "required property is missing"
+		failure.Reason = modeltext.MissingProperty
 	case *kind.AdditionalProperties:
 		// The validator collects the names in map order.
 		slices.Sort(k.Properties)
 		failure.Reason = result.Error.String()
 	case *kind.Pattern:
-		failure.Reason = "string must match pattern " + k.Want
+		failure.Reason = fmt.Sprintf(modeltext.PatternMismatch, k.Want)
 	case *kind.FalseSchema:
-		failure.Check, failure.Reason = "false", "schema forbids this value"
+		failure.Check = "false"
+		failure.Reason = modeltext.ForbiddenValue
 	default:
 		if result.Error != nil {
 			failure.Reason = result.Error.String()
