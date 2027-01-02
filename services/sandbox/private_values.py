@@ -20,12 +20,14 @@ import logging
 import re
 
 PLACEHOLDER = "[FILTERED]"
+# Keeps the first group of a match (the name, "bearer" or the address) and masks the value after it.
+_MASKED_VALUE = r'\g<1>' + PLACEHOLDER
 
 _ASSIGNMENT = re.compile(
     r'(?i)([A-Z0-9_.-]{0,64}(?:api[_-]?key|apikey|token|secret|password'
     r'|passwd|credential|access[_-]?key)[A-Z0-9_.-]{0,64}["\']?\s*[=:]\s*["\']?)'
     r'([^\s"\',;&]+)')
-_BEARER = re.compile(r'(?i)(bearer\s+)([A-Za-z0-9._~+/=-]+)')
+_BEARER = re.compile(r'(?i)(bearer\s+)([A-Z0-9._~+/=-]+)')
 _URL_PASSWORD = re.compile(r'(://[^/:@\s]{0,64}:)([^@\s]{1,256})(@)')
 _PRIVATE_KEY_BLOCK = re.compile(
     r'-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?-----END [A-Z ]{0,40}PRIVATE KEY-----',
@@ -37,9 +39,9 @@ def filter_private_values(text: str) -> str:
     if not text:
         return text
     text = _PRIVATE_KEY_BLOCK.sub(PLACEHOLDER, text)
-    text = _ASSIGNMENT.sub(r'\g<1>' + PLACEHOLDER, text)
-    text = _BEARER.sub(r'\g<1>' + PLACEHOLDER, text)
-    text = _URL_PASSWORD.sub(r'\g<1>' + PLACEHOLDER + r'\g<3>', text)
+    text = _ASSIGNMENT.sub(_MASKED_VALUE, text)
+    text = _BEARER.sub(_MASKED_VALUE, text)
+    text = _URL_PASSWORD.sub(_MASKED_VALUE + r'\g<3>', text)
     return text
 
 
