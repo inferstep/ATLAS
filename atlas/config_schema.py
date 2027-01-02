@@ -50,6 +50,8 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_V3_PORT": Field("port"),
     # services/proxy/cmd/atlas-endpoint/main.go accepts only Go strconv.ParseBool forms, not yes/no.
     "ATLAS_SAVED_START": Field("enum", enum=_GO_BOOLS),
+    "ATLAS_SESSION_STORE": Field("enum", enum=_GO_BOOLS),
+    "ATLAS_SESSION_RETENTION_DAYS": Field("int", min=1, max=3650),
     "ATLAS_PLAN_THINKING": Field("str"),
     "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": Field("bool"),
     "ATLAS_CONTROL_VECTOR_LAYER_RANGE": Field("str"),

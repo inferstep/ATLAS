@@ -196,18 +196,28 @@ def test_each_kind_takes_its_values_and_refuses_the_rest(key, value, errors):
     assert cs.validate({key: value})["errors"] == errors
 
 
+@pytest.mark.parametrize("key", ["ATLAS_SAVED_START", "ATLAS_SESSION_STORE"])
 @pytest.mark.parametrize("value", ["1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", ""])
-def test_atlas_saved_start_accepts_go_parse_bool_forms(value):
-    result = cs.validate({"ATLAS_SAVED_START": value})
+def test_a_switch_of_the_endpoint_accepts_go_parse_bool_forms(key, value):
+    result = cs.validate({key: value})
     assert result["errors"] == []
     assert result["warnings"] == []
 
 
+@pytest.mark.parametrize("key", ["ATLAS_SAVED_START", "ATLAS_SESSION_STORE"])
 @pytest.mark.parametrize("value", ["yes", "no", "YES", "NO", "on", "off", "maybe"])
-def test_atlas_saved_start_rejects_non_go_boolean_forms(value):
-    result = cs.validate({"ATLAS_SAVED_START": value})
+def test_a_switch_of_the_endpoint_rejects_non_go_boolean_forms(key, value):
+    result = cs.validate({key: value})
     assert len(result["errors"]) == 1
-    assert "ATLAS_SAVED_START" in result["errors"][0]
+    assert key in result["errors"][0]
+
+
+@pytest.mark.parametrize("value, accepted", [
+    ("", True), ("1", True), ("3650", True), ("0", False), ("-1", False), ("1.5", False), ("3651", False), ("maybe", False)])
+def test_the_age_limit_of_a_conversation_takes_whole_days_from_1_to_3650(value, accepted):
+    result = cs.validate({"ATLAS_SESSION_RETENTION_DAYS": value})
+    assert (result["errors"] == []) == accepted
+    assert all("ATLAS_SESSION_RETENTION_DAYS" in error for error in result["errors"])
 
 
 @pytest.mark.parametrize("key", [

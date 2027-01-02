@@ -176,7 +176,7 @@ def test_record_without_saved_sessions(home, capsys):
     assert capsys.readouterr().err == f"atlas record: There are no saved sessions in {sessions}.\n"
 
 
-def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(home, monkeypatch, capsys):
+def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(home, tmp_path, monkeypatch, capsys):
     save_session(home, "session-of-the-host", FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)[2])
     (home / "docker-compose.yml").touch()
     (home / "services" / "proxy").mkdir(parents=True)
@@ -184,8 +184,8 @@ def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(ho
 
     def docker_cp(command, **options):
         commands.append(command[:3])
-        shutil.copy(FIXTURE, save_session(Path(command[3]).parent / "container", "session-a", ""))
-        shutil.move(Path(command[3]).parent / "container" / ".local" / "share" / "atlas" / "sessions", command[3])
+        shutil.copy(FIXTURE, save_session(tmp_path / "container", "session-a", ""))
+        shutil.move(tmp_path / "container" / ".local" / "share" / "atlas" / "sessions", command[3])
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(record.compose, "container_id", lambda root, service: "container-1")

@@ -508,7 +508,7 @@ The checks are the host checks (Docker, Compose, CPU architecture, GPU) and then
 | `health/llama` | The engine answers `GET /health`. |
 | `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
 | `endpoint_key` | The key file is private and valid, and the endpoint accepts its key on `GET /v1/models`. |
-| `session_store` | The endpoint answers `GET /health` with `"session_store": "ok"`. When the endpoint cannot save conversations, the check warns with `store_off` and gives the command that shows the logs. The endpoint still answers chat requests, so the warning does not change the exit code. When the endpoint does not answer, the check shows skip. |
+| `session_store` | The endpoint answers `GET /health` with `"session_store": "ok"`. It also passes with `"disabled"`, and the message then says that conversations are not saved. When the endpoint cannot save conversations, the check warns with `store_off` and gives the command that shows the logs. The endpoint still answers chat requests, so the warning does not change the exit code. When the endpoint does not answer, the check shows skip. |
 | `model_file` | The model file of `.env` is in the models folder. |
 | `image_skew` | The ATLAS images have the same tag. |
 
