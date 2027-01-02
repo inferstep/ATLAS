@@ -102,21 +102,11 @@ def scorecard(repo: str) -> str:
         return f"unavailable ({e.__class__.__name__})"
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--repo", default="inferstep/ATLAS")
-    ap.add_argument("--project", type=int, default=1)
-    a = ap.parse_args()
-    owner = a.repo.split("/")[0]
-    now = dt.datetime.now(dt.timezone.utc)
-    broken = 0
+def status(item: dict) -> str | None:
+    return (item.get("status") or {}).get("name")
 
-    items = [i for i in board_items(owner, a.project) if i.get("content")]
-    open_issues = [i for i in items if i["content"]["__typename"] == "Issue" and i["content"]["state"] == "OPEN"]
-    status = lambda i: (i.get("status") or {}).get("name")
 
-    print(f"# Contributor flow review, {now:%Y-%m-%d}\n")
-
+def print_triage(items: list, now: dt.datetime) -> None:
     triage = sorted((i for i in items if status(i) == "Triage" and i["content"]["state"] == "OPEN"),
                     key=lambda i: i["content"]["createdAt"])
     print(f"## Triage queue: {len(triage)}\n")
@@ -124,13 +114,17 @@ def main() -> int:
         c = i["content"]
         print(f"- #{c['number']} ({(now - parse(c['createdAt'])).days} days) {c['title']}")
 
+
+def print_outside_pulls(repo: str, now: dt.datetime) -> int:
+    """Print each open pull request from outside. Gives the number that waited too long for a first response."""
+    broken = 0
     print("\n## Outside pull requests\n")
     print("| PR | Author | Open | First maintainer response |\n|---|---|---|---|")
-    for pr in gh(f"repos/{a.repo}/pulls?state=open", "--paginate"):
+    for pr in gh(f"repos/{repo}/pulls?state=open", "--paginate"):
         if pr["user"].get("type") == "Bot" or pr.get("author_association") in MAINTAINER:
             continue
         opened = parse(pr["created_at"])
-        first = first_response(a.repo, pr)
+        first = first_response(repo, pr)
         if first:
             answer = f"after {business_days(opened, parse(first))} business days"
         else:
@@ -140,11 +134,13 @@ def main() -> int:
             answer = f"**none after {waited} business days**" if late else f"none yet ({waited} business days)"
         draft = " (draft)" if pr.get("draft") else ""
         print(f"| #{pr['number']}{draft} | {pr['user']['login']} | {(now - opened).days} days | {answer} |")
+    return broken
 
+
+def print_claims(open_issues: list, pulls: list) -> None:
     # GitHub links "Closes #N" only for pull requests into main, and ours go
     # into dev, so an open pull request by the assignee that names the issue
     # counts too (the claim bot uses the same rule).
-    pulls = gh(f"repos/{a.repo}/pulls?state=open", "--paginate")
     named: dict = {}
     for pr in pulls:
         for num in set(ISSUE_REF.findall(f"{pr.get('title') or ''}\n{pr.get('body') or ''}")):
@@ -163,25 +159,48 @@ def main() -> int:
         who = ", ".join("@" + x["login"] for x in c["assignees"]["nodes"])
         print(f"- #{c['number']} {who}: {c['title']}")
 
-    starters = [i for i in open_issues if status(i) == "Ready" and (i.get("level") or {}).get("name") == "Starter"
-                and not i["content"]["assignees"]["nodes"] and (i["content"].get("issueType") or {}).get("name") != "Epic"]
-    print(f"\n## Start Here stock: {len(starters)} unclaimed starter issues"
-          + (" (low: write more)" if len(starters) < 3 else "") + "\n")
 
+def print_security(repo: str, pulls: list) -> None:
     dep_prs = [p for p in pulls if p["user"]["login"] == "dependabot[bot]"]
-    alerts = len(gh(f"repos/{a.repo}/dependabot/alerts?state=open", "--paginate"))
-    scans = gh(f"repos/{a.repo}/code-scanning/alerts?state=open", "--paginate")
+    alerts = len(gh(f"repos/{repo}/dependabot/alerts?state=open", "--paginate"))
+    scans = gh(f"repos/{repo}/code-scanning/alerts?state=open", "--paginate")
     by_tool: dict = {}
     for s in scans:
         by_tool[s["tool"]["name"]] = by_tool.get(s["tool"]["name"], 0) + 1
-    leak_alerts = len(gh(f"repos/{a.repo}/secret-scanning/alerts?state=open", "--paginate"))
+    leak_alerts = len(gh(f"repos/{repo}/secret-scanning/alerts?state=open", "--paginate"))
     print("## Security and upkeep\n")
     print(f"- Open Dependabot pull requests: {len(dep_prs)}")
     print(f"- Open Dependabot alerts: {alerts}")
     print(f"- Open code scanning alerts: {len(scans)}"
           + (f" ({', '.join(f'{k} {v}' for k, v in sorted(by_tool.items()))})" if by_tool else ""))
     print(f"- Open secret scanning alerts: {leak_alerts}")
-    print(f"- OpenSSF Scorecard: {scorecard(a.repo)}")
+    print(f"- OpenSSF Scorecard: {scorecard(repo)}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--repo", default="inferstep/ATLAS")
+    ap.add_argument("--project", type=int, default=1)
+    a = ap.parse_args()
+    owner = a.repo.split("/")[0]
+    now = dt.datetime.now(dt.timezone.utc)
+
+    items = [i for i in board_items(owner, a.project) if i.get("content")]
+    open_issues = [i for i in items if i["content"]["__typename"] == "Issue" and i["content"]["state"] == "OPEN"]
+
+    print(f"# Contributor flow review, {now:%Y-%m-%d}\n")
+
+    print_triage(items, now)
+    broken = print_outside_pulls(a.repo, now)
+    pulls = gh(f"repos/{a.repo}/pulls?state=open", "--paginate")
+    print_claims(open_issues, pulls)
+
+    starters = [i for i in open_issues if status(i) == "Ready" and (i.get("level") or {}).get("name") == "Starter"
+                and not i["content"]["assignees"]["nodes"] and (i["content"].get("issueType") or {}).get("name") != "Epic"]
+    print(f"\n## Start Here stock: {len(starters)} unclaimed starter issues"
+          + (" (low: write more)" if len(starters) < 3 else "") + "\n")
+
+    print_security(a.repo, pulls)
 
     if broken:
         print(f"\n**{broken} pull request(s) waited more than {RESPONSE_DAYS} business days"

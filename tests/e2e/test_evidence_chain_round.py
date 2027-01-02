@@ -139,11 +139,12 @@ def test_the_numbers_of_the_log_are_missing_with_no_log_and_0_with_a_log_that_ha
 
 def test_a_missing_field_stops_the_script():
     typed = [{"role": "user", "content": "Make the sky blue."}]
-    no_tokens = engine_call({"tool_calls": [shell_call("pytest -q")]}, completion_tokens=None)
+    no_tokens = run_of([work(typed, {"content": "Done."}),
+                        engine_call({"tool_calls": [shell_call("pytest -q")]}, completion_tokens=None)])
     no_request_id = run_of([work(typed, {"content": "Done."})])
 
     with pytest.raises(SystemExit, match="sky-1, request 2: the model call has no completion_tokens"):
-        chain_round.count_arm([run_of([work(typed, {"content": "Done."}), no_tokens])], None)
+        chain_round.count_arm([no_tokens], None)
     with pytest.raises(SystemExit, match="sky-1, request 1: the record has no request_id"):
         chain_round.join_log([no_request_id], [])
 

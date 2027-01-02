@@ -69,6 +69,7 @@ PYTEST_RESULT = re.compile(r"^(PASSED|FAILED|ERROR) ([^\s\[]+)(.*)$")
 PYTEST_SKIPPED = re.compile(r"^SKIPPED \[\d+\] ([^:]+):(\d+): (.*)$")
 PYTEST_FAILURE = re.compile(r"^_{3,} (.+?) _{3,}$")
 FRAME = re.compile(r"^(\S+?):\d+: in ")
+GO_TEST_ENDING = "_test.go"
 ISOLATE_AT_MOST = 6
 
 
@@ -164,7 +165,7 @@ def go_tests(path: str, source: str) -> list[Test]:
 
 def tests_of(path: str, source: str) -> list[Test] | None:
     """The tests of a file this check can run, or None for a file it does not read."""
-    if path.endswith("_test.go"):
+    if path.endswith(GO_TEST_ENDING):
         return go_tests(path, source)
     if path.endswith(".py") and (Path(path).name.startswith("test_") or path.endswith("_test.py")):
         return python_tests(path, source)
@@ -255,7 +256,9 @@ def place(frames: list[str], is_test) -> str:
         return "in the test" if is_test(last) else f"in product code ({last})"
     kind = "an installed package" if "-packages/" in last else "the standard library"
     inside = [path for path in frames if not os.path.isabs(path)]
-    caller = ("the test" if is_test(inside[-1]) else inside[-1]) if inside else ""
+    caller = ""
+    if inside:
+        caller = "the test" if is_test(inside[-1]) else inside[-1]
     return f"in {kind} ({Path(last).name})" + (f", called from {caller}" if caller else "")
 
 
@@ -287,6 +290,23 @@ def raised_where(output: str, is_test, tree: Path) -> dict[str, str]:
     return {name: place(files, is_test) for name, files in frames.items()}
 
 
+def read_pytest_output(output: str) -> tuple[dict[str, list[tuple[str, str]]], list[tuple[str, int, str]]]:
+    """The results of each test, as (state, message), and the skips, as (file, line, reason)."""
+    results: dict[str, list[tuple[str, str]]] = {}
+    skips: list[tuple[str, int, str]] = []
+    for line in output.splitlines():
+        found, skipped = PYTEST_RESULT.match(line), PYTEST_SKIPPED.match(line)
+        if found:
+            # What follows the name: the case of a parametrized test in brackets, then " - " and the message.
+            rest = found.group(3)
+            mark = "] - " if rest.startswith("[") else " - "
+            message = rest.split(mark, 1)[1] if mark in rest else ""
+            results.setdefault(found.group(2), []).append((found.group(1), message))
+        elif skipped:
+            skips.append((skipped.group(1), int(skipped.group(2)), skipped.group(3)))
+    return results, skips
+
+
 def run_python(tree: Path, tests: list[Test], python: str, limit: int, is_test,
                added: tuple | list = ()) -> dict[Test, Outcome]:
     """The outcome of each pytest function, read from the lines pytest prints for each test with -rA."""
@@ -300,18 +320,7 @@ def run_python(tree: Path, tests: list[Test], python: str, limit: int, is_test,
                          limit, {"COLUMNS": "400", "PYTHONPATH": first})
     if status is None:
         return {t: Outcome("none", f"no result in {limit} s") for t in tests}
-    results: dict[str, list[tuple[str, str]]] = {}
-    skips: list[tuple[str, int, str]] = []
-    for line in output.splitlines():
-        found, skipped = PYTEST_RESULT.match(line), PYTEST_SKIPPED.match(line)
-        if found:
-            # What follows the name: the case of a parametrized test in brackets, then " - " and the message.
-            rest = found.group(3)
-            mark = "] - " if rest.startswith("[") else " - "
-            message = rest.split(mark, 1)[1] if mark in rest else ""
-            results.setdefault(found.group(2), []).append((found.group(1), message))
-        elif skipped:
-            skips.append((skipped.group(1), int(skipped.group(2)), skipped.group(3)))
+    results, skips = read_pytest_output(output)
     where = raised_where(output, is_test, tree)
     # The first line pytest marks as the error itself, for a file it could not collect.
     stopped = next((line[1:].strip() for line in output.splitlines() if line.startswith("E ")), "")
@@ -354,9 +363,28 @@ def go_failure(lines: list[str]) -> Outcome:
     frames = [m.group(1) for m in re.finditer(r"^\s+(\S+\.go):\d+", text, re.MULTILINE)
               if "/runtime/" not in m.group(1) and "/testing/" not in m.group(1)]
     place = Path(frames[0]).name if frames else ""
-    where = "in the test" if place.endswith("_test.go") else f"in product code ({place})" if place else ""
+    where = ""
+    if place:
+        where = "in the test" if place.endswith(GO_TEST_ENDING) else f"in product code ({place})"
     panic = next(line.strip() for line in text.splitlines() if "panic:" in line)
     return Outcome("fail", f"an error (panic){', raised ' + where if where else ''}: {panic}"[:220])
+
+
+def read_go_events(output: str) -> tuple[dict[str, str], list[str], dict[str, list[str]]]:
+    """How each test ended, the lines that belong to no test, and the lines of each test, from `go test -json`."""
+    ended, said, by_test = {}, [], {}
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        if not isinstance(event, dict):
+            said.append(line + "\n")
+        elif event.get("Action") in ("output", "build-output"):
+            (by_test.setdefault(event["Test"], []) if event.get("Test") else said).append(event.get("Output", ""))
+        elif event.get("Test") and event.get("Action") in ("pass", "fail", "skip"):
+            ended[event["Test"]] = event["Action"]
+    return ended, said, by_test
 
 
 def run_go(tree: Path, tests: list[Test], go: str, limit: int) -> dict[Test, Outcome]:
@@ -370,18 +398,7 @@ def run_go(tree: Path, tests: list[Test], go: str, limit: int) -> dict[Test, Out
         if status is None:
             out.update({t: Outcome("none", f"no result in {limit} s") for t in group})
             continue
-        ended, said, by_test = {}, [], {}
-        for line in output.splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                event = None
-            if not isinstance(event, dict):
-                said.append(line + "\n")
-            elif event.get("Action") in ("output", "build-output"):
-                (by_test.setdefault(event["Test"], []) if event.get("Test") else said).append(event.get("Output", ""))
-            elif event.get("Test") and event.get("Action") in ("pass", "fail", "skip"):
-                ended[event["Test"]] = event["Action"]
+        ended, said, by_test = read_go_events(output)
         for test in group:
             # A check that fails inside `t.Run` is reported under the subtest's name: its lines are the test's too.
             lines = [line for name, printed in by_test.items() if name == test.name or name.startswith(test.name + "/")
@@ -429,7 +446,7 @@ def one_file_at_a_time(root: Path, base_tree: Path, material: list[str], tests: 
     for path in stuck:
         git(base_tree, "checkout", "--quiet", "--", ".")
         git(base_tree, "clean", "--quiet", "-fd")
-        lay_over(root, base_tree, [path] + [m for m in material if not m.endswith("_test.go")])
+        lay_over(root, base_tree, [path] + [m for m in material if not m.endswith(GO_TEST_ENDING)])
         out.update(run_go(base_tree, [t for t in tests if t.path == path], tools["go"], limit))
     return out, []
 
@@ -507,8 +524,10 @@ def is_finding(test: Test, name: str, guarded: bool) -> bool:
 
 def counts(rows: list[tuple[Test, str, str]], new: bool) -> str:
     mine = [name for test, name, _ in rows if test.new == new]
+    if not mine:
+        return ""
     said = "; ".join(f"{mine.count(name)} {name}" for name in CLASSES if mine.count(name))
-    return f"{len(mine)} {'new' if new else 'changed'} test(s): {said}." if mine else ""
+    return f"{len(mine)} {'new' if new else 'changed'} test(s): {said}."
 
 
 def headline(rows: list[tuple[Test, str, str]], product: str) -> str:

@@ -130,7 +130,12 @@ def descriptions(settings: dict) -> dict:
     steps = sorted(settings["sizes"].items(), key=lambda step: step[1])
     said = {}
     for (name, first), after in zip(steps, [*steps[1:], None]):
-        lines = f"{first:,} or more" if after is None else f"Under {after[1]:,}" if first == 0 else f"{first:,} to {after[1] - 1:,}"
+        if after is None:
+            lines = f"{first:,} or more"
+        elif first == 0:
+            lines = f"Under {after[1]:,}"
+        else:
+            lines = f"{first:,} to {after[1] - 1:,}"
         said[SIZE_PREFIX + name] = f"{lines} changed lines" + (f", without {left_out}" if left_out else "")
     # The kinds of core path do not fit beside a second list: CONTRIBUTING names them.
     paths = "A core path" + (", a model text file" if settings.get("model_text_paths") else "")

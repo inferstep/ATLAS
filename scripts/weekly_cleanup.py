@@ -269,7 +269,7 @@ def go_checks(copy: Path, module: str, before: set, bin_dir: Path) -> tuple[dict
 
 def refuse(piece: Piece, why: str, said: str) -> None:
     """Leave the whole piece out: none of its files is offered."""
-    piece.left_out = {name: why for name in piece.changed}
+    piece.left_out = dict.fromkeys(piece.changed, why)
     piece.changed, piece.patch, piece.added, piece.removed = [], "", 0, 0
     piece.said = said.splitlines()
 
@@ -593,7 +593,7 @@ def github(method: str, address: str, token: str, body: dict | None = None) -> t
     except urllib.error.HTTPError as error:
         raise NotJudged(f"GitHub answered {error.code} to {method} {address.split('?')[0]}. Fix: read the run's log; the "
                         "job needs `issues: write` and nothing else to write the issue.") from None
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+    except (OSError, ValueError) as error:
         raise NotJudged(f"GitHub gave no answer that can be read to {method} {address.split('?')[0]} ({type(error).__name__}). "
                         "Fix: run the job again.") from None
 

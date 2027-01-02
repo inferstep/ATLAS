@@ -336,6 +336,7 @@ def test_name(line: str) -> str:
 
 TEST_WHY = ("A test that is removed, skipped or loosened in the same change as the code it "
             "covers can hide a regression.")
+APPROVE_THE_REASON = "A maintainer has to approve the reason. There is nothing else to do."
 
 
 def check_tests(changes: list[FileChange], tree: Tree) -> list[Finding]:
@@ -462,7 +463,7 @@ def comment_beside(path: str, lines: dict[int, str], line_no: int) -> str:
 def skip_finding(path: str, line_no: int, what: str, reason: str) -> Finding:
     if reason:
         return Finding("approval", path, line_no, f"{what}, with its reason: {reason}", TEST_WHY,
-                       "A maintainer has to approve the reason. There is nothing else to do.")
+                       APPROVE_THE_REASON)
     return Finding("warning", path, line_no, what, TEST_WHY,
                    "Make the test run. If it cannot run here, say why next to the skip.")
 
@@ -807,7 +808,7 @@ def tests_and_marks(source: str | None, marks: tuple[str, ...],
 def leaves_finding(path: str, line_no: int, what: str, reason: str) -> Finding:
     if reason:
         return Finding("approval", path, line_no, f"{what}, with its reason: {reason}", LEFT_OUT_WHY,
-                       "A maintainer has to approve the reason. There is nothing else to do.")
+                       APPROVE_THE_REASON)
     return Finding("warning", path, line_no, what, LEFT_OUT_WHY, LEFT_OUT_FIX)
 
 
@@ -1002,7 +1003,7 @@ def more_left_out(changes: list[FileChange], tree: Tree, marks: tuple[str, ...])
                                LEFT_OUT_WHY, BORN_LEFT_OUT_FIX))
             continue
         out.append(Finding("approval", RUNNER_SETTINGS, line_no, f"{what}, with its reason: {reason}", LEFT_OUT_WHY,
-                           "A maintainer has to approve the reason. There is nothing else to do.") if reason
+                           APPROVE_THE_REASON) if reason
                    else Finding("warning", RUNNER_SETTINGS, line_no, what, LEFT_OUT_WHY, SETTINGS_FIX))
     return out
 
@@ -1117,7 +1118,9 @@ def lowered_baseline(before: str | None, after: str | None) -> str:
             return ""
         lowered += sum(1 for key, value in now.items() if value < was[key])
         removed += len(set(was) - set(now))
-    return f"{lowered} number(s) lower, {removed} entr{'y' if removed == 1 else 'ies'} removed" if lowered or removed else ""
+    if not lowered and not removed:
+        return ""
+    return f"{lowered} number(s) lower, {removed} entr{'y' if removed == 1 else 'ies'} removed"
 
 
 def check_files(changes: list[FileChange], tree: Tree) -> list[Finding]:
