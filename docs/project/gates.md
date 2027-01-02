@@ -1183,9 +1183,11 @@ the npm registry. Each run records the release that it installed.
 - The drift watch compares the first request of the client with the reviewed
   recording of the pinned release in `tests/conformance/opencode`, and its
   tool names with the shipped client profile,
-  `services/proxy/profiles/clients/opencode.json`. Only the
-  text of the system message after its first paragraph is not compared: it
-  holds the date and the folder of the run.
+  `services/proxy/profiles/clients/opencode.json`. Two
+  variable fields are not compared. The first is the text of the system
+  message after its first paragraph: it holds the date and the folder of the
+  run. The second is the year in "The current year is <year>" of a tool
+  description: the client puts the year of the run there.
 - The client keeps its default permissions, so its request lists every tool.
   The engine asks only for the read tool.
   The member `tools` of the shipped profile maps each tool of the pinned
