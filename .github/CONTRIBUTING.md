@@ -43,7 +43,7 @@ candidate, and `staging` to `main` as a release. See
 model: the quality gate, the unit tests, and the end-to-end tests, which use
 a scripted fake llama-server. You need Python 3.12, [Go 1.26](https://go.dev/doc/install) and git.
 On Ubuntu, install the package `python3.12-venv` too. Use your normal user
-account, not root: a test of the install fails as root. The
+account, not root: some tests fail or are skipped as root. The
 tests install CI's own lock, which is made for Python 3.12; ATLAS itself
 runs on Python 3.9 or newer.
 
