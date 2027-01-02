@@ -236,7 +236,8 @@ def print_tables(arms):
 def reminder_power(tasks, seeds, conversion, success, rounds=1000):
     """Give the share of simulated rounds with p <= 0.05, the share that also has the smallest gain, and the mean gain.
 
-    p comes from the sign test over tasks. The gain counts all tasks of the round, and the line changes only `tasks`.
+    p comes from a paired test that changes the sign of each task by chance.
+    The gain counts all tasks of the round, and the line changes only `tasks`.
 
     tasks holds (delivered runs, failed runs with an unopened folder, runs) of Level 1. In the arm with the line, the
     part `conversion` of these failures opens the folder, and the part `success` of the opened ones is delivered.
