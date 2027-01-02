@@ -683,7 +683,7 @@ Finish the findings that an issue already owns. This table only assigns them; th
   21 code smells and the double import in `loop_gate_replay.py` (CodeQL alert 1533) are repaired.
   18 functions and 67 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `028fd860`, without the repaired ones.
 - **Parts that stay open:** GF-1708 owns four scripts: `scripts/code_quality.py`, `scripts/eval/novel-baseline.py`, `scripts/eval/novel_tasks.py` and `scripts/fixtures/snake_app.py`.
-  They have 9 code smells and 2 functions over the limit, which the tables do not count. GF-1709 owns the shell files, and GF-1715 owns `atlas/` and `tests/atlas/`.
+  They have 2 functions over the limit and 7 other findings, which the tables do not count. GF-1709 owns the shell files, and GF-1715 owns `atlas/` and `tests/atlas/`.
   GF-1334 owns `services/` and `tests/v3-service/`.
 
 These 18 functions stay over the limit, with their row in `.github/code-health-baseline.json`:
