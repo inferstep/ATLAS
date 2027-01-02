@@ -46,6 +46,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Claim agreement results](4.0/claim-agreement-replay-result.md) | 1 | Comparison by replay |
 | [Client compaction](4.0/client-compaction.md) | 1 | Replay and control |
 | [Client evidence on development tasks](4.0/client-evidence-count.md) | 1 | Replay |
+| [Client errors and parity of the two arms](4.0/client-errors-and-arm-parity.md) | 1 | Comparison of stored runs |
 | [Rules for client facts](4.0/client-fact-rules.md) | 1 | Replay |
 | [Client result rules](4.0/client-result-replay.md) | 1 | Replay |
 | [Client tests across task sets](4.0/client-test-evidence-reconciliation.md) | 1 | Replay |
@@ -179,6 +180,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Development runs in the verifier assessment](4.0/verifier-research-assessment.md#the-27-claims-of-l3-by-task) | 1 | Replay |
 | [Confirmation tasks](confirmation-split.md) | 2 | Calibration, not a confirmation result |
 | [Second calibration](4.0/confirmation-split-second-calibration.md) | 2 | Calibration, not a confirmation result |
+| [Client errors of the second calibration](4.0/client-errors-and-arm-parity.md#client-errors) | 2 | Calibration, a count of errors, not a confirmation result |
 | [Harness control](4.0/confirmation-split-harness-control.md) | 2 | Control, not a confirmation result |
 | [Similarity with the development tasks](4.0/confirmation-split-similarity.md) | 2 | Control, not a confirmation result |
 | [New long tasks](4.0/confirmation-split-long-tasks.md) | 2 | Calibration trial, not a confirmation result |
