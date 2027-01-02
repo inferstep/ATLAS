@@ -45,8 +45,7 @@ SAMPLE_SEED = 1711  # It draws the ten pairs of the independent challenge, and t
 SHUFFLES = 2000
 PARTS_TASKS = 59  # the tasks of the small-parts round
 SMALLEST_GAIN = 0.03  # of all tasks, ADR 0027
-# A relative folder with two or more parts, and then a file pattern or nothing: data/fixes/*.csv or data/fixes/
-FOLDER = re.compile(r"(?<![\w/.:-])([\w-]+(?:/[\w-]+)+)/(?=[\w.-]*[*{<]|[^\w.-]|$)")
+PATH = re.compile(r"(?<![\w/.:-])[\w/.-]+[*{<]?")  # with the first character of a file pattern
 
 
 def primary_class(loss, last_test, claimed):
@@ -63,16 +62,23 @@ def is_summary_request(request):
     return last["role"] == "user" and user_kind(last["content"]) in ("summary request", "summary retry")
 
 
+def named_folders(text):
+    """Give each relative folder of two or more parts that ends the path or has a file pattern: a/b/ or a/b/*.csv"""
+    paths = [path.rpartition("/") for path in PATH.findall(text)]
+    return {folder for folder, _, file in paths
+            if "/" in folder and all(folder.split("/")) and "." not in folder and (not file or file[-1] in "*{<")}
+
+
 def has_unopened_folder(requests):
     """Tell if a Markdown file that the model read names a folder that is in no user message and in no tool call."""
     arguments, asked, documents = {}, set(), set()
     for message in (message for request in requests for message in request["body"]["messages"]):
         arguments |= {call["id"]: call["function"]["arguments"] for call in message.get("tool_calls") or ()}
         if message["role"] == "user" and user_kind(message["content"]) == "user":
-            asked |= set(FOLDER.findall(message["content"]))
+            asked |= named_folders(message["content"])
         call = arguments.get(message.get("tool_call_id"), "")
         if len(call) < 400 and re.search(r"\.md\b", call):  # a longer call writes the file
-            documents |= set(FOLDER.findall(message["content"].partition("\n")[2]))
+            documents |= named_folders(message["content"].partition("\n")[2])
     last_calls = [call["arguments"] for call in reply_calls(requests[-1]["reply"])] if requests else []
     calls = "\n".join([*arguments.values(), *last_calls])
     return any(folder not in calls for folder in documents - asked)
@@ -152,7 +158,7 @@ def verification_sample(runs):
     return [sample[task] for task in sorted(sample)]
 
 
-def challenge_sample(arms):
+def other_provider_sample(arms):
     """Draw five harmed and five recovered pairs of level1 and integrated."""
     pairs = changed_pairs(arms, "parts", "level1", "integrated")
     draw = random.Random(SAMPLE_SEED)
@@ -228,7 +234,7 @@ def print_tables(arms):
         print(f"\nPairs of bare and level1, {name}:", *(f"{a} -> {b}: {n}" for (a, b), n in sorted(changes.items())), sep="\n- ")
         sample = verification_sample(arms[name, "level1"])
         print(f"\nVerification sample, {name}:", [(run["task"], run["seed"]) for run in sample])
-    print("\nChallenge sample:", challenge_sample(arms))
+    print("\nChallenge sample:", other_provider_sample(arms))
 
 
 # The power of a round that tests a line on unopened folders.
