@@ -205,22 +205,13 @@ func TestDifferentOrAmbiguousResultsSupplyNoStoredFacts(t *testing.T) {
 			request.Messages = append(request.Messages, textMessage("user", "new branch"))
 			for range 2 {
 				changed := reopenRequest(t, opts, request)
-				checkNoSiblingEvidence(t, changed)
 				changed.Close()
+				recovered := slices.ContainsFunc(changed.Facts, func(fact Fact) bool { return fact.Source != FromRequest })
+				if recovered || len(changed.Events) != 0 {
+					t.Errorf("facts %+v, events %+v; want only facts from the request and no event", changed.Facts, changed.Events)
+				}
 			}
 		})
-	}
-}
-
-func checkNoSiblingEvidence(t *testing.T, changed *Turn) {
-	t.Helper()
-	for _, fact := range changed.Facts {
-		if fact.Source != FromRequest {
-			t.Errorf("recovered unrelated fact %+v", fact)
-		}
-	}
-	if len(changed.Events) != 0 {
-		t.Errorf("inherited events from unrelated results: %+v", changed.Events)
 	}
 }
 

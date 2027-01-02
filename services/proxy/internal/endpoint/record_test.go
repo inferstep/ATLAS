@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -112,30 +113,30 @@ func eventSummaries(events []wire.Envelope) []string {
 	return names
 }
 
-// The endpoint has no verifier, so no saved event may hold a score or a checked fact.
-func checkNoUnmeasuredValues(t *testing.T, events []wire.Envelope) {
-	t.Helper()
+// verifierValues gives the saved events that hold a score or a checked fact.
+func verifierValues(events []wire.Envelope) []wire.Envelope {
+	var found []wire.Envelope
 	for _, event := range events {
 		_, hasP := event.Payload["p"]
 		kind := event.Payload["record_type"]
 		if hasP || kind == "verifier_score" || kind == "checked_fact" {
-			t.Fatalf("saved event with an unmeasured value: %+v", event)
+			found = append(found, event)
 		}
 	}
+	return found
 }
 
 // Two replies with tool calls keep the turn open. The final answer ends it, and the record gets one line.
 func TestRecordJoinsTheRequestsOfATurn(t *testing.T) {
-	for _, checked := range []bool{false, true} {
-		for _, stream := range []bool{false, true} {
-			t.Run(fmt.Sprintf("checked=%t/stream=%t", checked, stream), func(t *testing.T) {
-				checkTurnOfThreeRequests(t, checked, stream)
-			})
-		}
+	forwarded := []string{"stage session_wait acquired", "stage engine complete", "request complete"}
+	checked := []string{"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete"}
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=false/stream=%t", stream), func(t *testing.T) { checkTurnOfThreeRequests(t, false, stream, 0, forwarded) })
+		t.Run(fmt.Sprintf("checked=true/stream=%t", stream), func(t *testing.T) { checkTurnOfThreeRequests(t, true, stream, 1, checked) })
 	}
 }
 
-func checkTurnOfThreeRequests(t *testing.T, checked, stream bool) {
+func checkTurnOfThreeRequests(t *testing.T, checked, stream bool, wantLevel int, wantPerRequest []string) {
 	dataDir := t.TempDir()
 	usage := openai.Usage{PromptTokens: 10, CompletionTokens: 4, TotalTokens: 14}
 	store := session.NewStore(session.Options{DataDir: dataDir})
@@ -159,15 +160,11 @@ func checkTurnOfThreeRequests(t *testing.T, checked, stream bool) {
 		t.Fatalf("the record has %d turns, want 1", len(turns))
 	}
 	turn := turns[0]
-	level, perRequest := 0, []string{"stage session_wait acquired", "stage engine complete", "request complete"}
-	if checked {
-		level, perRequest = 1, []string{"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete"}
-	}
-	want := slices.Concat(perRequest, perRequest, perRequest)
+	want := slices.Concat(wantPerRequest, wantPerRequest, wantPerRequest)
 	if got := eventSummaries(turn.Events); !slices.Equal(got, want) {
 		t.Fatalf("saved events\n%q\nwant\n%q", got, want)
 	}
-	if turn.TurnID != requestIDs[0] || turn.TaskID != "task-1" || turn.Level != level || turn.Summary["outcome"] != "not_verified" {
+	if turn.TurnID != requestIDs[0] || turn.TaskID != "task-1" || turn.Level != wantLevel || turn.Summary["outcome"] != "not_verified" {
 		t.Fatalf("turn %s, task %s, level %d, summary %v", turn.TurnID, turn.TaskID, turn.Level, turn.Summary)
 	}
 	if turn.Summary["prompt_tokens"] != 30.0 || turn.Summary["completion_tokens"] != 12.0 {
@@ -177,8 +174,14 @@ func checkTurnOfThreeRequests(t *testing.T, checked, stream bool) {
 	if got, want := requestSpans(turn.Events), []string{requestIDs[0] + " in " + turnSpan, requestIDs[1] + " in " + turnSpan, requestIDs[2] + " in " + turnSpan}; !slices.Equal(got, want) {
 		t.Fatalf("request spans %q, want %q", got, want)
 	}
-	checkNoUnmeasuredValues(t, turn.Events)
-	checkOwnerOnlyRecord(t, filepath.Join(dataDir, "sessions", turn.SessionID))
+	if got := verifierValues(turn.Events); len(got) != 0 {
+		t.Fatalf("saved events %+v, want none with a score or a checked fact: the endpoint has no verifier", got)
+	}
+	// Only the owner can read the files. The file open-turn is gone, because the final answer ended the turn.
+	wantModes := map[string]fs.FileMode{".": 0o700, "events": 0o600, "messages": 0o600, "record": 0o600}
+	if got := fileModes(t, filepath.Join(dataDir, "sessions", turn.SessionID)); !maps.Equal(got, wantModes) {
+		t.Fatalf("session files %v, want %v", got, wantModes)
+	}
 }
 
 func TestRecordKeepsTheTurnOfALargeCompleteReply(t *testing.T) {
@@ -330,19 +333,25 @@ func requestSpans(events []wire.Envelope) []string {
 	return spans
 }
 
-func checkOwnerOnlyRecord(t *testing.T, sessionDir string) {
+// fileModes gives the permissions of a session folder, as ".", and of each file in it.
+func fileModes(t *testing.T, sessionDir string) map[string]fs.FileMode {
 	t.Helper()
-	folder, err := os.Stat(sessionDir)
-	if err != nil || folder.Mode().Perm() != 0o700 {
-		t.Fatalf("session folder: %v, %v", folder, err)
+	modes := map[string]fs.FileMode{}
+	err := fs.WalkDir(os.DirFS(sessionDir), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		modes[name] = info.Mode().Perm()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	record, err := os.Stat(filepath.Join(sessionDir, "record"))
-	if err != nil || record.Mode().Perm() != 0o600 {
-		t.Fatalf("record file: %v, %v", record, err)
-	}
-	if _, err := os.Stat(filepath.Join(sessionDir, "open-turn")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("the open turn is still saved: %v", err)
-	}
+	return modes
 }
 
 // A turn fails at once when the client gets an engine failure.
@@ -385,7 +394,9 @@ func TestRecordFailedTurns(t *testing.T) {
 			if _, has := turns[0].Summary["prompt_tokens"]; has {
 				t.Fatalf("summary %v has tokens that the engine did not report", turns[0].Summary)
 			}
-			checkNoUnmeasuredValues(t, turns[0].Events)
+			if got := verifierValues(turns[0].Events); len(got) != 0 {
+				t.Fatalf("saved events %+v, want none with a score or a checked fact: the endpoint has no verifier", got)
+			}
 		})
 	}
 }

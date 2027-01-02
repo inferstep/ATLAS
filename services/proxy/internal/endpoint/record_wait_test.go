@@ -84,19 +84,16 @@ func openTurnIDs(t *testing.T, dataDir string) []string {
 func TestRecordSavesAStreamThatFoundTheEngineDownWhileItWaited(t *testing.T) {
 	for _, formChecks := range []bool{false, true} {
 		t.Run(fmt.Sprintf("checked=%t", formChecks), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				dataDir := t.TempDir()
-				held := holdSession(t, session.NewStore(session.Options{DataDir: dataDir}), formChecks, http.StatusServiceUnavailable)
-				checkFailedWaitingStream(t, held, dataDir, formChecks)
-				checkOpenTurnContinues(t, held, dataDir)
-			})
+			synctest.Test(t, func(t *testing.T) { checkFailedWaitingStream(t, formChecks) })
 		})
 	}
 }
 
-// checkFailedWaitingStream sends a stream while the first request holds the session, and checks its reply and its turn.
-func checkFailedWaitingStream(t *testing.T, held *heldSession, dataDir string, formChecks bool) {
-	t.Helper()
+func checkFailedWaitingStream(t *testing.T, formChecks bool) {
+	dataDir := t.TempDir()
+	held := holdSession(t, session.NewStore(session.Options{DataDir: dataDir}), formChecks, http.StatusServiceUnavailable)
+
+	// The stream waits while the first request holds the session.
 	w, done := startFormStream(t.Context(), held.handler, recordRequest(t, true, "Read main.go.", 0))
 	<-done
 	select {
@@ -125,15 +122,11 @@ func checkFailedWaitingStream(t *testing.T, held *heldSession, dataDir string, f
 	if ids := openTurnIDs(t, dataDir); !slices.Equal(ids, []string{firstID}) {
 		t.Fatalf("open turn %q, want only the first request %s", ids, firstID)
 	}
-}
 
-// checkOpenTurnContinues sends the final answer: it joins the open turn of the first request and ends it.
-func checkOpenTurnContinues(t *testing.T, held *heldSession, dataDir string) {
-	t.Helper()
-	firstID := held.first.Header().Get("X-Request-ID")
+	// The final answer joins the open turn of the first request and ends it.
 	third, thirdDone := startFormStream(t.Context(), held.handler, recordRequest(t, false, "Read main.go.", 1))
 	<-thirdDone
-	turns := savedTurns(t, dataDir)
+	turns = savedTurns(t, dataDir)
 	thirdID := third.Header().Get("X-Request-ID")
 	wantSpans := []string{firstID + " in " + firstID + "/turn", thirdID + " in " + firstID + "/turn"}
 	if len(turns) != 2 || turns[1].TurnID != firstID || turns[1].Summary["outcome"] != "not_verified" ||

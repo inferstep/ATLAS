@@ -27,6 +27,10 @@
     {
       "request": "writer/opencode.json",
       "reply": "greeting"
+    },
+    {
+      "request": "opencode/2.7.0-smoke.json",
+      "reply": "greeting"
     }
   ],
   "Crush": [

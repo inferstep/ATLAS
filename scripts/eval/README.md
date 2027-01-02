@@ -354,14 +354,14 @@ message is UTF-8 text.
 
 ### One working example
 
-Build the grader image from the stage `eval-grader` of the sandbox Dockerfile.
+Build the grader image from the folder `scripts/eval/grader-image`.
 The image holds the Python, Go and Node runtimes and the user `sandbox`, and no service of ATLAS.
 Use the same image for the client build, the controls and the grader.
 This gives the client and the grader the same runtimes.
 
 ```sh
 SANDBOX_IMAGE=atlas-eval-grader:local
-docker build --target eval-grader -t "$SANDBOX_IMAGE" services/sandbox
+docker build -t "$SANDBOX_IMAGE" scripts/eval/grader-image
 ```
 
 Each new build gives a new image ID. The driver resolves the tag to its image ID, and the records hold this ID.
