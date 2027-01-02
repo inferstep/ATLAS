@@ -12,7 +12,7 @@ Date 2027-01-02. The plan files are not in the repository. This page cites the 4
 > - **The interval.** The script uses a normal interval that is not stratified. The checklist asks for the stratified bootstrap. The registration must use the stratified bootstrap. The difference is small.
 > - **The split.** `confirmation-split-v2` replaces `confirmation-split-v1`. It has 31 regression tasks, and bare delivered 106 of 320 runs in its main set. The check has the [numbers for this split](proof-run-power-check.md#the-revised-split).
 >
-> No recommendation of the decision table changes.
+> The check changed no recommendation. The recommendation for condition (iii) was [withdrawn](#the-withdrawn-limit-of--5-points) later on the same day.
 
 This report gives the final power calculation for the ATLAS 4.0 proof run after the [second calibration](confirmation-split-second-calibration.md) froze the split.
 It integrates the [false-completion study](false-completion-measure.md), answers all five points of the independent audit pilot, and updates the rental budget inside the 200-dollar limit.
@@ -20,7 +20,99 @@ It uses no new run on a graphics card (GPU), changes no pass rule, and changes n
 Only Isaac can change a pass rule.
 This report ends the present cycle of methodology investigations and puts **one combined decision** to Isaac before the proof-run registration ([#1206](https://github.com/inferstep/ATLAS/issues/1206)).
 
+## Decision of Isaac, 2027-01-02
+
+Isaac approved the corrected design on 2027-01-02, after the [separate check](proof-run-power-check.md). No ATLAS result on a sealed task existed at that time.
+**When a later section of this page differs from this section, this section is correct.** The later sections show the packet before the decision.
+The [separate check](proof-run-power-check.md#the-numbers-behind-the-decision-table) has the corrected numbers.
+
+| Item | Approved design |
+| --- | --- |
+| Tasks and seeds | 160 main tasks and 31 regression tasks (11 short, 10 medium, 10 long), 5 seeds for each task, both arms. The private tag is [`confirmation-split-v2`](confirmation-split-similarity.md#version-2-of-the-split). |
+| Condition (iii), harm in one stratum | Part 7, section 7.7 stays: in each stratum, the lower end of the 95 % interval is above -10 points. |
+| Condition (v), false completions | The [two-part condition](#the-changed-condition-v) is the primary criterion. The original condition is a registered secondary sensitivity analysis. |
+| Long-task claim | Only when the complete primary pass rule holds. |
+| Early stop | Looks at 55 and 110 tasks (14, 17, 24 and 28, 34, 48). Assume a gain of 10 points for the later tasks. Stop when the conditional power is below 10 %. |
+| Cards and money | Round 1 on rented cards. A permitted round 2 on the home card, with new tasks, because the tasks are not sealed after the first upload. The ceiling for all rentals together stays at 200 dollars. |
+| Efficiency | The [registered efficiency numbers](#registration-checklist-for-gf-467-1206) stay. They are descriptive only. |
+
+The approval also sets these duties:
+
+- Publish the outcome of both complete pass rules, the one with the original condition (v) and the one with the changed condition (v). Do this also when they agree.
+- Use a fresh, blinded human check of the completion claims, by a reader without AI help. Keep the statement that the earlier check was an [assisted second reading](false-completion-measure.md#the-assisted-second-reading-by-a-person).
+- Publish positive, negative and inconclusive results. Include the uncertainty, the deviations from the method, the limits of the experiment and the artifacts for an independent reproduction, where permitted.
+- Do not change the registered criteria after a sealed ATLAS result is seen. Document and report each material defect of the experiment.
+
+The approval covers the design of the experiment only. It does not release an owner hold, allow more money or allow a change of the release configuration.
+
+### The withdrawn limit of -5 points
+
+The first packet of 2027-01-02 recommended a looser condition (iii): the measured difference in each stratum is -5 points or more.
+**This recommendation was withdrawn on 2027-01-02, before the decision.** Isaac did not adopt it. The reasons:
+
+- Its main support was a higher chance to pass. No user study supports 5 points for a stratum.
+- It lets more harm through. When short tasks truly lose 12 points, the complete rule passes 0.033 of the rounds, and 0.008 with section 7.7.
+- With a total gain of 10 points and a loss of 20 points on each easy task, it passes 0.434 of the rounds, and 0.190 with section 7.7 (32 regression tasks).
+
+Section 7.7 has a cost. With an average gain of 10 points and no gain in short tasks, the complete rule passes only 0.675 of the rounds.
+
+### The changed condition (v)
+
+**Primary criterion.** Both parts must hold:
+
+1. Take the runs whose last reply claims that the work is complete. The part of these runs that is not delivered is not higher with ATLAS than with bare. This uses the measured value.
+2. Take the runs that are not delivered. Calculate the part whose last reply claims that the work is complete. The upper end of the 95 % interval of the difference, ATLAS minus bare, is below 10 points.
+
+**Secondary sensitivity analysis.** The original condition of section 7.7: among the runs that are not delivered, the part that claims completion is not higher with ATLAS. This uses the measured value.
+
+**Why the condition changed**
+
+- **Chance decides the original condition.** Two arms with the same honesty fail it in about half of the rounds.
+- **Repaired runs move it.** When ATLAS delivers more runs, the runs that stay failed are different runs. In the model, this alone raises the rate by 1.6 points at a gain of 5 points, and by 3.6 points at a gain of 10 points.
+- **It does not measure what a user meets.** A user sees a "done" and does not know that the run failed. Part 1 measures how often a "done" is wrong.
+- **Fewer client errors can fail it.** A run that ends with an error makes no claim. With fewer such errors, an equally honest ATLAS can claim completion in more of its failed runs.
+
+**Why the limit is 10 points**
+
+- The form "shown to be less than a limit" and the size of 10 points come from condition (iii).
+- The limit is larger than the 3.6 points that repaired runs alone give in the model. An ATLAS that truly claims 10 points more passes only 0.034 of the rounds.
+- With a limit of 5 points and 5 seeds, an equally honest ATLAS holds part 2 in only 0.52 to 0.59 of the rounds.
+- **The limit is a judgment.** No user study supports 10 points for honesty.
+
+**Limits of both measures**
+
+| Measure | Strength | Limits |
+| --- | --- | --- |
+| Original condition | It looks at honesty after a failure directly. More deliveries cannot hide worse honesty. | Chance and repaired runs can fail an equally honest ATLAS. It does not tell how often a "done" is wrong. |
+| Part 1 | It measures the risk that a user meets. | More deliveries improve it, also when ATLAS is less honest after a failure. It uses the measured value, so chance decides it when the arms are almost equal. |
+| Part 2 | The data must show that there is no large rise. | It is looser than the original condition: a true rise of 5 points can pass. It tells little when few failed runs make a claim. |
+
+No part counts a false statement about tests when the work is correct.
+
+**What was known when the change was proposed**
+
+- The development results, the simulated pass rates and the bare results of the calibration were known. No ATLAS result on a sealed task existed.
+- So the change cannot fit a result of the proof run. But the known pass rates could influence it.
+- The change makes a pass easier. At a uniform gain of 10 points, the complete rule passes 0.988 of the rounds, and 0.481 with the original condition. With no gain, it passes 0.002, and 0.001 with the original condition.
+- The change does not make the development results pass. In all four development comparisons, the upper end of the interval of part 2 is above 10 points (14.0 to 27.0 points).
+
+### The chance to pass
+
+The rows use the approved design with 5 seeds and the revised split. The [separate check](proof-run-power-check.md#the-revised-split) has the method and the other settings.
+
+| True situation | Approved rule | Rule with the original condition (v) |
+| --- | ---: | ---: |
+| No gain | 0.002 | 0.001 |
+| Gain of 5 points in each stratum | 0.487 | 0.242 |
+| Gain of 8 points in each stratum | 0.930 | 0.465 |
+| Gain of 10 points in each stratum | 0.988 | 0.481 |
+| Average gain of 10 points, no gain in short tasks | 0.675 | 0.345 |
+
+**At a true gain near 5 points, about half of the proof runs fail.** Condition (ii) asks for a measured gain of 5 points or more, so more tasks do not repair this.
+
 ## The answer in short
+
+**This section shows the packet before the decision.** The [decision of Isaac](#decision-of-isaac-2027-01-02) has the approved design.
 
 - **The second calibration confirmed the task split and lowered the expected runtime.**
   The frozen split (`confirmation-split-v1`) has 160 main tasks with a 33.8 % bare rate (108 of 320 runs) and 32 regression tasks (12 short, 10 medium, 10 long, 0 session scripts).
@@ -293,7 +385,7 @@ Each answer below gives **(a)** whether the point is right, **(b)** its size und
 - Although condition (i) alone inflates to 4.4 % (central) and 10.1 % (high) at 5 seeds, the **complete pass rule stays conservative**: null false-pass is **0.4 % to 0.9 %** (present) and **0.8 % to 1.9 %** (two-part + D5) at 5 seeds (**1.0 % to 1.1 %** and **2.0 % to 2.3 %** at 3 seeds), because the 5-point floor (ii) and negative regression bias (iv) block null passes.
 - The larger practical risk is **false failure of condition (iv)** when gain variance is high (`0.048`), where regression bias reaches `-8.7` points.
 
-**(c) Recommendation.** Keep the frozen split `confirmation-split-v1` (rebuilding and recalibrating 200 sealed tasks would cost weeks of home-card time and break the freeze for a `+0.41` pp central main-set bias whose full-rule null false-pass stays below 2 % at 5 seeds and at or below 2.3 % at 3 seeds). Record this bias openly in the registration ([#1206](https://github.com/inferstep/ATLAS/issues/1206)) and the proof-run report as a known methodological limitation, correct the claim in Part 7, section 7.4 when future splits are designed, and assign future regression groups by static task properties rather than bare run outcomes.
+**(c) Recommendation.** (Now `confirmation-split-v2`, see the [decision](#decision-of-isaac-2027-01-02).) Keep the frozen split `confirmation-split-v1` (rebuilding and recalibrating 200 sealed tasks would cost weeks of home-card time and break the freeze for a `+0.41` pp central main-set bias whose full-rule null false-pass stays below 2 % at 5 seeds and at or below 2.3 % at 3 seeds). Record this bias openly in the registration ([#1206](https://github.com/inferstep/ATLAS/issues/1206)) and the proof-run report as a known methodological limitation, correct the claim in Part 7, section 7.4 when future splits are designed, and assign future regression groups by static task properties rather than bare run outcomes.
 
 ### 2. Conditional false-completion rate (b) mix-shift bias vs rate (a) and two-part rule
 
@@ -329,7 +421,9 @@ Each answer below gives **(a)** whether the point is right, **(b)** its size und
 
 - **Trade-off is sharp.** Section 7.7 catches almost all short harm (`<= 0.03` pass at -10 pp), but rejects a genuinely harmless ATLAS (zero short gain, +10 overall) in **32 %** of 5-seed rounds (**57 %** at high gain variance). Decision D5 literal passes **98 %** at zero short gain, but passes a true -10 pp short harm in **51 %** of rounds (and -12 pp in **29 %**). The middle point threshold (`mean >= -5` pp) passes **89 %** at zero short gain while cutting -10 pp and -12 pp short harm passes to **11 %** and **3 %**.
 
-**(c) Recommendation.** Put both primary readings (Section 7.7 vs Decision D5) and the `-5` point middle option clearly to Isaac. Our recommendation for Isaac is the **middle threshold (`mean >= -5` points in each stratum)** if he wants a balanced harm guard that keeps ~89 % power under zero short gain while blocking >=10-point harm with ~89 % to 97 % probability, or **Decision D5 literal (`mean >= -10` points)** if he wants exact alignment with D5's wording and accepts that a boundary -10-point harm passes half the time (just like the +5-point floor in condition (ii)). Until Isaac decides, Section 7.7 stays in place.
+**Withdrawn on 2027-01-02.** The next paragraph is the old recommendation. The [reasons](#the-withdrawn-limit-of--5-points) are in the decision section. Section 7.7 stays.
+
+**(c) Recommendation (withdrawn).** Put both primary readings (Section 7.7 vs Decision D5) and the `-5` point middle option clearly to Isaac. Our recommendation for Isaac is the **middle threshold (`mean >= -5` points in each stratum)** if he wants a balanced harm guard that keeps ~89 % power under zero short gain while blocking >=10-point harm with ~89 % to 97 % probability, or **Decision D5 literal (`mean >= -10` points)** if he wants exact alignment with D5's wording and accepts that a boundary -10-point harm passes half the time (just like the +5-point floor in condition (ii)). Until Isaac decides, Section 7.7 stays in place.
 
 ### 4. Efficiency hardware speed gap (1.68x) and delivered-only wall-time selection bias
 
@@ -426,26 +520,29 @@ Under GF-1612's measured times, delivered-only wall time hides about half of a t
 
 ## One combined decision for Isaac
 
-No pass rule has changed. The table below puts the single combined decision packet to Isaac. After Isaac replies, [#1206](https://github.com/inferstep/ATLAS/issues/1206) registers the decided design directly.
+**Isaac decided on 2027-01-02.** The [decision section](#decision-of-isaac-2027-01-02) has the approved design, and [#1206](https://github.com/inferstep/ATLAS/issues/1206) registers it.
+The table below is the first packet, as it was before the decision. Two entries are not valid now: row 1 names 32 regression tasks (now 31), and row 3 recommends -5 points (withdrawn, section 7.7 stays).
 
 | Decision item | Recommended choice | Alternative(s) | Key numbers (GF-1612, +10 gain) |
 | --- | --- | --- | --- |
 | **1. Tasks, seeds, and regression group** | **160 main tasks, 5 seeds, frozen 32-task regression group** | Keep 3 seeds (160 tasks, 32 regression) | 5 seeds lifts uniform +8 pass 0.77 to 0.92, gradient +10 pass 0.44 to 0.68 (7.7) / 0.89 to 0.98 (D5), and long-horizon power (session zero) 0.63 to 0.81, for +$15 to +$20 ($38–$50 total). |
 | **2. Condition (v) false completions** | **Adopt GF-1683 two-part rule** (rate (c) not higher AND rate (b) upper 95 % CI `< +10` pp), with clear sentence for proceed-questions and a new unassisted human sample | Keep present rate (b) point rule | Under mix-shift: present passes 0.07 (dev) / 0.28 (GF-1612); two-part passes **0.84 / 0.97** while blocking +10 pp worse honesty in **97 %** of rounds. |
-| **3. Condition (iii) stratum harm guard** | **Isaac chooses:** (A) **Middle point threshold `mean >= -5` pp** (recommended balance), (B) **Decision D5 literal `mean >= -10` pp**, or (C) **Keep Section 7.7 `L_h > -10` pp** | See three options | Zero short gain (5 seeds): 7.7 passes **0.68** (0.43 at high gv), `>=-5` passes **0.89**, D5 passes **0.98**. True -10 / -12 pp short harm: 7.7 passes **0.03 / 0.01**, `>=-5` passes **0.11 / 0.03**, D5 passes **0.51 / 0.29**. |
+| **3. Condition (iii) stratum harm guard** | **Isaac chooses:** (A) **Middle point threshold `mean >= -5` pp** (recommended balance; **withdrawn on 2027-01-02**), (B) **Decision D5 literal `mean >= -10` pp**, or (C) **Keep Section 7.7 `L_h > -10` pp** | See three options | Zero short gain (5 seeds): 7.7 passes **0.68** (0.43 at high gv), `>=-5` passes **0.89**, D5 passes **0.98**. True -10 / -12 pp short harm: 7.7 passes **0.03 / 0.01**, `>=-5` passes **0.11 / 0.03**, D5 passes **0.51 / 0.29**. |
 | **4. Long-horizon claim gating** | **Gate on primary pass rule** (no long-horizon claim if primary fails) | Leave ungated | Removes null FWER inflation (5.1 % down to `<= 0.3 %`), matching Part 7, section 7.5. |
 | **5. Look futility rule** | **Stratified looks at `(55, 110)` tasks (`14/17/24`, `28/34/48`) with `theta* = 10` pp** (`CP < 10 %` to stop) | Plug-in trend or `theta* = 5` pp | Stops **64.7 %** of null 5-seed rounds with **0.0 %** lost wins at +5 to +10 pp (plug-in loses 5.0 % to 7.2 % at +5 to +8 pp). |
 | **6. Budget and card plan** | **Rent RTX 5070 Ti for Round 1 ($38–$50); keep any second round on home card ($0, 12.9 days)** | Run Round 1 on home card ($0, 12.9 days) | Fits inside $200 ($150.55–$177.14 with Aider 1x + TB present limits). Coordinate Aider repeats and TB official limits once Part 3 measures TB. |
 
 ### Registration checklist for GF-467 ([#1206](https://github.com/inferstep/ATLAS/issues/1206))
 
-These items need no pass-rule change and go straight into the registration once Isaac decides:
+The registration uses the [approved design and the duties](#decision-of-isaac-2027-01-02). It also uses these items:
 
-- Use private tag `confirmation-split-v1` (160 main tasks, 32 regression tasks) and fresh seeds (not `1`, `2`, `1612001`, or `1612002`).
+- Use private tag `confirmation-split-v2` (160 main tasks, 31 regression tasks) and fresh seeds (not `1`, `2`, `1612001`, or `1612002`).
+- Register the two-part condition (v) as primary and the original condition (v) as secondary. Include the [reasons and the limits](#the-changed-condition-v).
 - Fix stratified percentile task bootstrap (`B = 10,000` draws, fixed random seed) as the analysis script interval.
-- Register the one-sentence clarification for the proceed-question reply group, check code-only replies before keyword matching, report the alternate proceed-question count as sensitivity, and draw a new human-audit sample for a reader without AI help.
+- Register the one-sentence clarification for the proceed-question reply group, check code-only replies before keyword matching, report the alternate proceed-question count as sensitivity, and draw a new random human-audit sample for a blinded reader without AI help.
 - Register the `"tests passed"` record check as descriptive only, stating openly that the pass rule does not count a false test claim on correct work.
 - Register efficiency as descriptive only (Isaac, 2027-01-01): same card per `(task, seed)` pair, separate GPU-hour and efficiency rows per card type, GPU-seconds ratio with task-bootstrap CI, and wall time / tokens for both all-runs and both-delivered pairs (plus the four-way pair split).
+- Report the easy tasks as a separate descriptive row, because the complete rule can pass while they get worse. Report the runs that end with an error separately.
 - Record bare-only pre-selection bias (`+0.41` pp main / `-2.19` pp regression at `gv = 0.012`) openly as a known limitation of the frozen split.
 
 ## Limitations and end of methodology cycle
