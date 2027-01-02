@@ -45,7 +45,7 @@ This audit uses the results below and does not repeat them. When an issue owns a
 
 | Work | Date or commit | What this page takes from it |
 |---|---|---|
-| [gates.md, "Baselines on `dev`"](../../project/gates.md#baselines-on-dev) | 2026-10-06, `a413df4` | The names of the measures. The old values stay there |
+| [Check counts and baselines, "Baselines on `dev`"](../2026-10-check-counts-and-baselines.md#baselines-on-dev) | 2026-10-06, `a413df4` | The names of the measures. The old values stay there |
 | [baseline-4.0.md](../../project/baseline-4.0.md) | 2026-11-30, `3ef9c02a` | The method for test counts and job times |
 | [CODE_STYLE.md](../../project/CODE_STYLE.md) | the audit commit | The limits for size, complexity and structure |
 | [pipeline-inventory.md](pipeline-inventory.md) | 2026-12-20, `819ef893` | The state of each mechanism, on or off |
@@ -436,16 +436,16 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
 | [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
 | [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
-| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
-| [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | corrected | no |
-| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | corrected | no |
+| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | done | no |
+| [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | done | no |
+| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | unchanged | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
 | [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
-| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | corrected | no |
+| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
 
@@ -571,6 +571,8 @@ Split the rules from the old records in `gates.md`.
 - **Change:** Move the dated records to `docs/reports/`. Keep the rules and one present list. Let the baselines point to this page.
 - **Risk:** The pinned issue [#442](https://github.com/inferstep/ATLAS/issues/442) and `tests/contracts/docs/test_gates_page_rules.py` use the page. Keep its path and the heading of the rules.
 - **Gain:** A contributor finds one list of the required checks.
+- **Result:** Done. The dated records are in [Check counts and baselines of October 2026](../2026-10-check-counts-and-baselines.md). The gates page has one list of the
+  34 required checks. The list agrees with the rules of `dev` on 2027-01-02.
 
 ### Q-10
 
@@ -584,6 +586,8 @@ Complete the index of the report pages.
 - **Change:** Add the eight pages to the index that exists. Do not make a second index. Remove the last number of the decision records from the text.
 - **Risk:** Low. These pages are checks and records, not benchmark results, so put them in a list of their own, without an evaluation class.
 - **Gain:** A reader finds the evidence for a claim of the release ([#1204](https://github.com/inferstep/ATLAS/issues/1204), [#1208](https://github.com/inferstep/ATLAS/issues/1208)).
+- **Result:** Done. The [index](../README.md#checks-and-records) has a list of checks and records without an evaluation class.
+  It names each page of `docs/reports/4.0/` that had no link. `docs/README.md` gives no last number for the decision records.
 
 ### Q-11
 
@@ -595,6 +599,8 @@ Correct the API page for the V3 routes.
 - **Change:** Correct the five sections and add the missing route. If Isaac decides to remove the service (entry Q-02), delete the sections together with the routes.
 - **Risk:** Low.
 - **Gain:** The page describes only release 4.0 ([#1204](https://github.com/inferstep/ATLAS/issues/1204)).
+- **Result:** Done. The five sections say that no caller in release 4.0 uses the route, and they give the limits of the code.
+  The page has a section for each of the eight routes.
 
 ### Q-12
 
@@ -682,6 +688,13 @@ Correct the issue texts with old facts.
 - **Change:** Write the numbers of the update commit in the issues. Find out why the weekly list of #445 stopped.
 - **Risk:** None.
 - **Gain:** A contributor who takes an issue starts from true numbers.
+- **Result:** Done. The six issues have the numbers of 2027-01-02 with their commit. The link to the gates page in
+  [#442](https://github.com/inferstep/ATLAS/issues/442) opens again.
+- **Why the weekly list stopped:** GitHub starts the weekly job from the workflow file on `main`. That file installs Go 1.26.6.
+  Since the run of 2026-10-26, `dev` needs a newer Go version, so `go vet` fails and the job stops before it writes the issue.
+  The workflow file on `dev` has the correct version. A run by hand on `dev` passed on 2027-01-02
+  ([run 53277086637](https://github.com/inferstep/ATLAS/actions/runs/53277086637)) and wrote a new list in #445.
+  The repair on `main` comes with the release. Until then, each run on the schedule fails.
 
 ### Q-19
 
