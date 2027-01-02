@@ -89,3 +89,32 @@ The text of the two reports does not fully say these points. This check made its
 5. The formula of the conditional power is not stated.
 6. For a harm in the short tasks with an overall gain of 10 points, the text does not say how the other groups make up for it. This check gives the other groups equal gains.
 7. The text does not say if the false-completion rates use the regression group. This check uses the main set only.
+
+## Amendment of 2027-01-02: the revised split
+
+This section was written after the first commit of this page and before the first calculation for the revised split.
+The calculation for the split with 32 regression tasks was running at that time, and nobody had read its results. That calculation and its method stay as they are, because they check the final power report.
+
+**The reason.** A separate check found 4 near duplicates between the confirmation tasks and older tasks: 3 in the short main tasks and 1 in the short regression tasks.
+On 2027-01-02, Isaac approved that the 3 spare short tasks replace the 3 main tasks, and that the regression task leaves without a replacement.
+
+**The revised split.**
+
+| Group | Main tasks, before and after | Regression tasks, before | Regression tasks, after |
+| --- | ---: | ---: | ---: |
+| Short | 40 | 12 | 11 |
+| Medium | 50 | 10 | 10 |
+| Long, one message | 50 | 10 | 10 |
+| Session script | 20 | 0 | 0 |
+| All | 160 | 32 | 31 |
+
+**The method.**
+
+1. The model, the intervals, the rule forms, the looks and the limit for a difference are the same as above. No pass rule changes.
+2. The short regression tasks are 11. The part of the easy tasks that left the main set stays the same, because the first selection already took place.
+3. The published totals limit the new bare rate. The 3 spare tasks had 0 delivered runs. Each of the 3 tasks that leave had 0 or 1 delivered runs of 2, because a task with 2 of 2 left the main set.
+   So the short main tasks have 17 to 20 delivered runs of 80 (before: 20), and the main set has 105 to 108 of 320.
+4. The calculation uses both ends of this range, 17 and 20. The check of the near duplicates gives the confirmed number, and the calculation then uses that number also.
+5. Condition (iv) has an exact calculation for 31 tasks, with 3 and 5 seeds.
+6. The cells are those that the decision table of the final power report uses.
+7. The claim rate after a failed run stays at 24.5 %, because the change of 3 tasks is too small to measure it again.
