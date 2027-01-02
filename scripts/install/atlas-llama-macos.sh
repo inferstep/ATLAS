@@ -265,4 +265,27 @@ fi
 # The host prompt cache is off: with the engine default it outgrew the host memory left for the engine (docs/reports/4.0/host-prompt-cache-memory.md).
 export LLAMA_ARG_CACHE_RAM="${LLAMA_ARG_CACHE_RAM:-0}"
 
+# At the engine default (3), the log can quote the request and the reply of the model. Level 1 keeps the errors.
+export LLAMA_ARG_LOG_VERBOSITY="${LLAMA_ARG_LOG_VERBOSITY:-1}"
+
+# Two messages of llama.cpp quote the request at each log level: an unsupported "pattern" in a tool definition
+# (common/json-schema-to-grammar.cpp:1052) and a wrong client grammar (src/llama-grammar.cpp:791).
+hide_request_text() {
+  trap '' INT TERM # The engine still writes while it stops.
+  local line hidden=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "WARNING: JSON schema conversion was incomplete:"* || "$line" == "parse: error parsing grammar:"* ]]; then
+      hidden=yes
+      echo "A message that quotes the request is hidden. LLAMA_ARG_LOG_VERBOSITY=2 or higher shows it."
+    elif [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\ [A-Z]\  ]]; then
+      hidden="" # The next log line of the engine.
+    fi
+    [[ -n "$hidden" ]] || printf '%s\n' "$line"
+    [[ "$line" != *", accepting any string" ]] || hidden=""
+  done
+}
+if [[ "$LLAMA_ARG_LOG_VERBOSITY" != [2-9]* ]]; then
+  exec 2> >(hide_request_text >&2)
+fi
+
 exec "$LLAMA_SERVER" "${SERVER_ARGS[@]}"

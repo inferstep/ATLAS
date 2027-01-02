@@ -86,7 +86,7 @@ func TestHealthGivesTheSessionStoreStateWithoutAKey(t *testing.T) {
 		want  string
 	}{
 		{"active store", session.NewStore(session.Options{DataDir: t.TempDir()}), `{"session_store":"ok","status":"ok"}` + "\n"},
-		{"disabled store", session.NewStore(session.Options{Disabled: true}), `{"session_store":"store_off","status":"degraded"}` + "\n"},
+		{"disabled store", session.NewStore(session.Options{Disabled: true}), `{"session_store":"disabled","status":"ok"}` + "\n"},
 	} {
 		engine := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			t.Errorf("%s: GET /health called the engine", tc.name)

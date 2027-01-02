@@ -96,10 +96,13 @@ func serveEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // health answers 200 while the process runs, also with the session store off: the endpoint serves without it.
-// The body gives the state of the session store from memory, and no path or request text.
+// The body gives the state of the session store from memory (ok, disabled or store_off), and no path or request text.
 func (h ChatCompletions) health(w http.ResponseWriter, _ *http.Request) {
 	reply := map[string]string{"status": "ok", "session_store": "ok"}
-	if h.Sessions.Status() == session.StoreOff {
+	switch {
+	case h.Sessions.Disabled(): // A choice of the user, not a failure.
+		reply["session_store"] = "disabled"
+	case h.Sessions.Status() == session.StoreOff:
 		reply = map[string]string{"status": "degraded", "session_store": session.StoreOff}
 	}
 	w.Header().Set(headerContentType, contentTypeJSON)

@@ -23,6 +23,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func main() {
@@ -49,6 +50,9 @@ func run() error {
 	address := net.JoinHostPort(setting("ATLAS_PROXY_HOST", "127.0.0.1"), setting("ATLAS_PROXY_PORT", "8090"))
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots)
 	if err := setSavedStart(&handler); err != nil {
+		return err
+	}
+	if err := setSessionStore(&handler); err != nil {
 		return err
 	}
 	// Old research settings. The code behind them is gone.
@@ -121,6 +125,24 @@ func setSavedStart(handler *endpoint.ChatCompletions) error {
 	}
 	handler.SavedStart = on
 	handler.SavedStartFolder = setting("ATLAS_SAVED_START_FOLDER", "")
+	return nil
+}
+
+// setSessionStore reads the two settings of the saved conversations and makes the store.
+func setSessionStore(handler *endpoint.ChatCompletions) error {
+	on, err := strconv.ParseBool(setting("ATLAS_SESSION_STORE", "true"))
+	if err != nil {
+		return fmt.Errorf("ATLAS_SESSION_STORE must be true or false: %w", err)
+	}
+	days, err := strconv.Atoi(setting("ATLAS_SESSION_RETENTION_DAYS", "14"))
+	if err != nil || days < 1 || days > 3650 {
+		return errors.New("ATLAS_SESSION_RETENTION_DAYS must be a whole number of days from 1 to 3650")
+	}
+	handler.Sessions = session.NewStore(session.Options{
+		Disabled:   !on,
+		Retention:  time.Duration(days) * 24 * time.Hour,
+		Compaction: profiles.Compaction,
+	})
 	return nil
 }
 

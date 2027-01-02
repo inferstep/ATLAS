@@ -133,6 +133,30 @@ The other 30 stay as they are, for one of these reasons:
 The search does not find a test that has one check of its own and hides others in a helper.
 For each other test, the ["Tests" section of CODE_STYLE](../../project/CODE_STYLE.md#tests) applies when the test is new or changed.
 
+## Operation
+
+Lines 14 and 15 are open: their work is not complete, and the rows claim no result.
+
+| Number | Line | Evidence link | State |
+|---|---|---|---|
+| 11 | The endpoint listens only on the local computer by default. Each request needs the key, except `/health`, `/ready` and `/version`. | [`TestKeyedRoutesRefuseAMissingOrWrongKey` and `TestOpenRoutesNeedNoKey`](../../../services/proxy/internal/endpoint/routes_test.go) | True. K3s (Preview) opens a node port, and the key is still necessary there. |
+| 12 | Only the owner can read the saved conversations. They have an age limit, and the documents tell how to turn them off and how to delete them. | [`TestHeaderCannotSelectAPathAndRecordsArePrivate`](../../../services/proxy/internal/session/store_test.go) | True |
+| 13 | The logs hold no prompt text and no code of the user, unless the user sets a debug setting. | [`TestTheLogHoldsNoTextOfTheUserOrTheModel`](../../../services/proxy/cmd/atlas-endpoint/log_content_test.go) | True |
+| 14 | A release candidate runs in real use for at least three days, and no defect stops the work. | [#1205](https://github.com/inferstep/ATLAS/issues/1205) | Open |
+| 15 | The files of the release have signatures. | [#252](https://github.com/inferstep/ATLAS/issues/252) and [#361](https://github.com/inferstep/ATLAS/issues/361) | Open |
+
+**Line 11.** `TestTheDefaultAddressIsTheLoopbackAddress` in `services/proxy/cmd/atlas-endpoint/main_test.go` starts the command with no address and reads 127.0.0.1.
+`test_each_published_port_is_on_the_loopback_address` in `tests/infrastructure/bootstrap/test_compose_configuration.py` reads each port of the Compose file.
+
+**Line 12.** The linked test reads the modes: 0700 for each folder and 0600 for each file.
+The tests in `services/proxy/cmd/atlas-endpoint/session_store_test.go` show the switch, the age limit and the wrong values.
+[Saved conversations](../../guides/OPERATIONS.md#saved-conversations) gives the limit, the switch and the delete commands.
+
+**Line 13.** The linked test sends one marked text through five cases: a good stream, a reply without a stream, an engine error, a cut stream and a repaired tool call.
+`tests/contracts/supply/test_llama_server_log_text.py` shows the same for the two launchers of the model server.
+`tests/v3-service/telemetry/test_log_no_content_leak.py` shows it for the V3 service.
+The debug setting is `LLAMA_ARG_LOG_VERBOSITY`, for the model server only: [level 2 and higher can show text of the user](../../guides/CONFIGURATION.md#1-docker-compose-env).
+
 ## Documents
 
 Lines 18 to 20 were checked on 2027-01-02 at `f868714237e7b0255df2a7c5877cc6fda7aa8117`.

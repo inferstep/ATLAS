@@ -1,4 +1,4 @@
-"""atlas doctor --live against a small endpoint in the test: the time limit and a failed `atlas key`."""
+"""atlas doctor --live against a small endpoint in the test: the time limit, a failed `atlas key` and a store that is off."""
 
 import json
 import subprocess
@@ -86,3 +86,25 @@ def test_live_check_and_chat_show_the_error_of_atlas_key(stalled_endpoint, monke
     assert chat_err == f"atlas chat: Set ATLAS_API_KEY to the endpoint client key. `atlas key` failed: {error}\n"
     for text in (doctor_out, doctor_err, chat_out, chat_err):
         assert "Authorization" not in text
+
+
+def test_live_check_skips_the_saved_turn_when_the_user_turned_the_store_off(monkeypatch, capsys):
+    answers = {"/version": {"format_version": 1}, "/health": {"status": "ok", "session_store": "disabled"}}
+    monkeypatch.setattr(chat, "send", lambda method, path, *rest: (200, None, json.dumps(answers[path]).encode()))
+    calls = [{"id": "w", "function": {"name": "write_file", "arguments": '{"path": "note", "content": "text"}'}},
+             {"id": "r", "function": {"name": "read_file", "arguments": '{"path": "note"}'}}]
+    messages = [{"role": "assistant", "tool_calls": calls},
+                {"role": "tool", "tool_call_id": "w", "content": '{"written": true}'},
+                {"role": "tool", "tool_call_id": "r", "content": '{"content": "text"}'},
+                {"role": "assistant", "content": "I read the file."}]
+    monkeypatch.setattr(chat, "exchange", lambda task, timeout: (messages, "turn-1"))
+
+    code = doctor.main(["--live", "--json"])
+
+    checks = {check["name"]: (check["status"], check["message"]) for check in json.loads(capsys.readouterr().out)["checks"]}
+    assert code == 0
+    assert checks["live_tool_results"][0] == "pass"
+    assert checks["live_record"] == (
+        "skip", "The endpoint saves no conversations, because ATLAS_SESSION_STORE is off.")
+    assert checks["live_stages"] == ("skip", "Skipped, because live_record was skipped.")
+    assert checks["live_verifier"] == ("skip", "Skipped, because live_record was skipped.")
