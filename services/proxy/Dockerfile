@@ -38,3 +38,5 @@ COPY --from=builder /build/atlas-endpoint /usr/local/bin/
 USER atlas
 EXPOSE 8090
 CMD ["atlas-endpoint"]
+# Planted by scripts/canary.py for the canary pull request. Never merge it.
+RUN cd /tmp
