@@ -54,7 +54,7 @@ pull_requests:
   # the integrity check names a change to one on the pull request, for a
   # maintainer's approval.
   core_paths:
-    services/proxy/internal/turnpolicy/*: the agent loop
+    services/proxy/internal/endpoint/*: the endpoint
     services/proxy/internal/shellcmd/*: the guards
     services/proxy/internal/logsafe/*: the guards
     services/sandbox/executor_server.py: the guards

@@ -11,7 +11,7 @@ files, tests and documents do not count (`not_counted`). The label is the
 largest size whose first number of lines is not above that sum.
 
 High risk, when one of these holds:
-  - the pull request changes a core path (`core_paths`: the agent loop, the
+  - the pull request changes a core path (`core_paths`: the endpoint, the
     guards);
   - it changes the file with the text that the endpoint writes for the model,
     or a file of v3-service that holds a prompt or shapes the request to the
