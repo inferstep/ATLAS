@@ -36,7 +36,8 @@ curl -s http://localhost:8090/health
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8090/ready
 ```
 
-`/health` answers `{"status":"ok","session_store":"ok"}`. When the session store is off, it answers `{"status":"degraded","session_store":"store_off"}`.
+`/health` answers `{"status":"ok","session_store":"ok"}`. When it cannot save conversations, it answers `{"status":"degraded","session_store":"store_off"}`.
+When you turned [saved conversations](OPERATIONS.md#saved-conversations) off, it answers `{"status":"ok","session_store":"disabled"}`. That is no fault.
 `/ready` answers 200 only when llama-server answers its own health check. Otherwise it answers 503.
 `atlas doctor` runs the same checks as `endpoint_ready` and `session_store`.
 
@@ -438,7 +439,7 @@ Multiple GPUs / portability: pass a semicolon list, e.g.
 
 **Verify:**
 ```bash
-docker compose logs llama-server | tail -20   # model loads, no CUDA errors
+docker compose logs llama-server | tail -20   # no CUDA errors
 curl -s localhost:8080/health                  # {"status":"ok"}
 ```
 

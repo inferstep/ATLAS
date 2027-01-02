@@ -20,6 +20,7 @@ REQUIREMENTS = [
     "services/v3-service/requirements.txt",
     "services/sandbox/requirements-runtime.txt",
     "services/sandbox/requirements-verify.txt",
+    "scripts/eval/grader-image/requirements.txt",
 ]
 
 # Licenses considered compatible with AGPL-3.0-or-later distribution.

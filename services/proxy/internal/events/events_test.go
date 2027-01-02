@@ -121,7 +121,6 @@ func TestBrokerFanOutToMultipleSubscribers(t *testing.T) {
 	}
 }
 
-// No call here fails the test: a panic or a hang is the failure.
 func TestBrokerUnsubscribeStopsDelivery(t *testing.T) {
 	b := NewBroker()
 	ch := b.Subscribe()
@@ -132,8 +131,8 @@ func TestBrokerUnsubscribeStopsDelivery(t *testing.T) {
 	b.Emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
 
 	// And the channel must drain to closed (not block).
-	for range ch {
-		// Each value is dropped: only the close ends the loop.
+	for event := range ch {
+		t.Errorf("the channel got %+v after the unsubscribe, want no event", event)
 	}
 }
 

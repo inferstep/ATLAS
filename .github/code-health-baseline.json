@@ -10,9 +10,6 @@
  },
  "files": {},
  "cognitive": {
-  "clients/tui/internal/app/demo.go:formatDemoModelLabel": 27,
-  "clients/tui/internal/app/model.go:extractPaneSelection": 18,
-  "clients/tui/internal/app/panes.go:stripPaneANSI": 17,
   "scripts/bot/atlas_bot.py:Bot._claim": 22,
   "scripts/bot/atlas_bot.py:Bot.rfc_dedupe": 18,
   "scripts/bot/atlas_bot.py:Bot.stale": 43,
@@ -40,8 +37,5 @@
   "tests/infrastructure/supply/test_dependency_pinning.py:_pip_packages": 20,
   "tests/validate_tests.py:validate_tests": 29
  },
- "cyclomatic": {
-  "clients/tui/internal/app/demo.go:formatDemoModelLabel": 21,
-  "clients/tui/internal/app/model.go:extractPaneSelection": 16
- }
+ "cyclomatic": {}
 }

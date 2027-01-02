@@ -153,6 +153,7 @@ type cutReasoningLevelZeroCase struct {
 	countFailsFrom int
 	engineSlots    int
 	wantCounts     int
+	wantDowns      int
 	wantCause      string
 }
 
@@ -161,11 +162,11 @@ type cutReasoningLevelZeroCase struct {
 func TestCutReasoningLevelZero(t *testing.T) {
 	uncompilable := strings.Replace(readTools, `"filePath":{"type":"string"}`, `"filePath":{"type":"string","pattern":"^(?!/etc)"}`, 1)
 	cases := []cutReasoningLevelZeroCase{
-		{"invalid schema", uncompilable, false, 0, 1, 0, "form"},
-		{"failed count", readTools, true, 1, 1, 1, "mask"},
-		{"plain chat", "", false, 0, 1, 0, ""},
-		{"invalid schema two slots", uncompilable, false, 0, 2, 0, "form"},
-		{"failed count two slots", readTools, true, 1, 2, 1, "mask"},
+		{"invalid schema", uncompilable, false, 0, 1, 0, 1, "form"},
+		{"failed count", readTools, true, 1, 1, 1, 1, "mask"},
+		{"plain chat", "", false, 0, 1, 0, 0, ""},
+		{"invalid schema two slots", uncompilable, false, 0, 2, 0, 1, "form"},
+		{"failed count two slots", readTools, true, 1, 2, 1, 1, "mask"},
 	}
 	for _, tc := range cases {
 		for _, returnCut := range []bool{false, true} {
@@ -220,23 +221,17 @@ func checkCutReasoningLevelZero(t *testing.T, tc cutReasoningLevelZeroCase, retu
 	if engine.counts != tc.wantCounts {
 		t.Errorf("counting requests = %d, want %d", engine.counts, tc.wantCounts)
 	}
-	checkLevelZeroLog(t, x.log.String(), levelDowns(t, sub), tc.wantCause)
-}
-
-func checkLevelZeroLog(t *testing.T, logText string, events int, wantCause string) {
-	t.Helper()
-	if strings.Contains(logText, `"stage":"cut_reasoning"`) {
-		t.Errorf("log holds stage=cut_reasoning:\n%s", logText)
+	log := x.log.String()
+	if strings.Contains(log, `"stage":"cut_reasoning"`) {
+		t.Errorf("log holds stage=cut_reasoning:\n%s", log)
 	}
-	if wantCause == "" {
-		if events != 0 || strings.Contains(logText, `"level_down"`) {
-			t.Errorf("level_down events = %d, want 0 and no level_down log:\n%s", events, logText)
-		}
-		return
+	downs, logged := levelDowns(t, sub), strings.Count(log, `"msg":"level_down"`)
+	if downs != tc.wantDowns || logged != tc.wantDowns {
+		t.Errorf("level_down events = %d and log rows = %d, want %d of each:\n%s", downs, logged, tc.wantDowns, log)
 	}
-	wantLog := fmt.Sprintf(`"from":1,"to":0,"cause":%q`, wantCause)
-	if events != 1 || !strings.Contains(logText, wantLog) {
-		t.Errorf("level_down events = %d, want 1 and log %s:\n%s", events, wantLog, logText)
+	wantLog := fmt.Sprintf(`"from":1,"to":0,"cause":%q`, tc.wantCause)
+	if tc.wantDowns == 1 && !strings.Contains(log, wantLog) {
+		t.Errorf("log does not hold %s:\n%s", wantLog, log)
 	}
 }
 
@@ -529,8 +524,8 @@ func getHealth(x *formExchange) string {
 	return w.Body.String()
 }
 
-// A store that the caller turned off is a setting, not a failure. It keeps the status store_off,
-// but the endpoint sends no session_store event and logs no store_off warning for it.
+// A store that the user turned off is a setting, not a failure.
+// The endpoint sends no session_store event and logs no store_off warning for it.
 func TestDisabledStoreSendsNoStoreOff(t *testing.T) {
 	for _, checks := range []bool{false, true} {
 		t.Run(fmt.Sprintf("checks=%t", checks), func(t *testing.T) {

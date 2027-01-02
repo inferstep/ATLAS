@@ -180,6 +180,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Confirmation tasks](confirmation-split.md) | 2 | Calibration, not a confirmation result |
 | [Second calibration](4.0/confirmation-split-second-calibration.md) | 2 | Calibration, not a confirmation result |
 | [Harness control](4.0/confirmation-split-harness-control.md) | 2 | Control, not a confirmation result |
+| [Similarity with the development tasks](4.0/confirmation-split-similarity.md) | 2 | Control, not a confirmation result |
 | [New long tasks](4.0/confirmation-split-long-tasks.md) | 2 | Calibration trial, not a confirmation result |
 | [Changes of the medium tasks](4.0/confirmation-split-medium-changes.md) | 2 | Calibration trial, not a confirmation result |
 | [Last form of the medium tasks](4.0/confirmation-split-medium-form.md) | 2 | Calibration trial, not a confirmation result |

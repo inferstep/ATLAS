@@ -34,6 +34,7 @@ claude-*/
 CLAUDE.md
 
 # ----- Python -----
+.venv/
 __pycache__/
 *.py[cod]
 *$py.class

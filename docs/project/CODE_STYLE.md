@@ -114,7 +114,8 @@ and can still change it in a year.
   what the case is. In Go: a list of cases and `t.Run`. In Python:
   `pytest.mark.parametrize`, with the name beside its row
   (`pytest.param(..., id="...")`). The body has no condition that picks
-  between rows.
+  between rows. The body of a Go table can stand in one case function
+  directly below the test. That test is then its only caller.
 - <a id="go-table-complexity"></a>
   **A Go table of one form stays one table, even when its checks raise
   cognitive complexity above 15.** Each check inside `for` and `t.Run`

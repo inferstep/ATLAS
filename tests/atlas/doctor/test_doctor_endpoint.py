@@ -346,6 +346,16 @@ def test_a_session_store_that_cannot_save_warns_with_store_off_and_exits_0(insta
     assert "store_off" in text
 
 
+def test_a_session_store_that_the_user_turned_off_passes(install, endpoint, capfd):
+    endpoint.answers["/health"] = (200, '{"status": "ok", "session_store": "disabled"}')
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 0
+    assert checks["session_store"]["status"] == "pass"
+    assert "Conversations are not saved" in checks["session_store"]["message"]
+
+
 def test_the_session_store_is_checked_when_the_engine_is_not_ready(install, endpoint, capfd):
     endpoint.answers["/ready"] = (503, "")
     endpoint.answers["/health"] = (200, '{"status": "degraded", "session_store": "store_off"}')

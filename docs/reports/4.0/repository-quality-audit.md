@@ -423,23 +423,24 @@ The order is the value: the first entry removes the most code or the largest ris
 
 - **State**: the result of the update after Gate G3. "Unchanged": the entry of the audit is still correct. "Corrected": the text has the facts of the update commit.
   "Waits": no work before a decision, which the entry names. "Closed": no work is left.
+  "Done": the work is finished after the update, and the line "Result" of the entry tells the change. The other lines of the entry keep the facts of the update commit.
 - **Can change**: the entry can change the behaviour or the content of the release, a registered experiment, both or neither ("no").
 
 | ID | Entry | Item | State | Can change |
 |---|---|---|---|---|
 | [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
-| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | corrected | release |
+| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
 | [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
-| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
+| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
 | [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
 | [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
 | [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | corrected | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | corrected | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
-| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | unchanged | no |
+| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
@@ -456,8 +457,9 @@ Delete the sandbox of release 3.x.
 - **Problem:** No install runs this service. CI still builds, scans and publishes its image, and a required job tests it for 174 seconds.
   [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md) already decides the deletion.
 - **Change:** Do step 6 of the [migration](scratch-sandbox-review.md). The search for an open issue that owns step 6 found none.
-- **Risk:** The evaluation builds its grader image from this folder ([scripts/eval/README.md](../../../scripts/eval/README.md)). It needs an image of its own first.
-  The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
+- **Ready:** The grader image of the evaluation has its own folder, `scripts/eval/grader-image/` ([scripts/eval/README.md](../../../scripts/eval/README.md)).
+  The test that needs a Docker engine runs in the job "e2e acceptance (proxy + sandbox + fake llama)". The deletion is still open.
+- **Risk:** The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
 - **Gain:** 8,462 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
 
 ### Q-02
@@ -492,6 +494,8 @@ Delete the task contract and the task tier.
   With `services/proxy/internal/endpoint/` in that line, 8 tests failed: 2 in `test_pr_labels.py` and 6 in `test_atlas_bot.py`.
   The other Python tests that name the path use it only as sample text.
 - **Gain:** About 1,900 fewer lines and two packages less to read.
+- **Result:** Done. Both packages and their tests are deleted. `core_paths` names `services/proxy/internal/endpoint/` in place of `turnpolicy`,
+  and the two test files use an endpoint path. `wire.StrengthRank` and `wire.StrongestStrength` now have no caller. They leave with entry [Q-05](#q-05).
 
 ### Q-04
 
@@ -534,6 +538,8 @@ Mark a change to the endpoint as high risk.
 - **Risk:** More pull requests get the label, so a reviewer gets more work. With the endpoint beside `turnpolicy` in the list, 2 tests of `test_pr_labels.py` fail.
   With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
+- **Result:** `core_paths` names the three folders of the endpoint. A change to only a test or a document in a core folder does not get the label.
+  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox leave with entry Q-01.
 
 ### Q-07
 
@@ -618,6 +624,11 @@ Give a new contributor a short check first.
   It compares with `origin/dev`, and a fork that has only `main` does not have that branch: the command stops with an error.
   With the base `upstream/dev`, a new clone has no changed file, so the command runs no gate. Do not move the page: the pinned issue #442 links it.
 - **Gain:** A shorter wait before the first contribution, and a check command that also works in a fork with only `main`.
+- **Result:** Section 3 ends with the short gates, and section 4 names the check for the first change. The old sentence is corrected.
+  On 2027-01-02, two agents that did not write the steps followed sections 3 and 4 on an empty Ubuntu 24.04 machine.
+  The first one found that git did not ignore the `.venv` folder of the guide, so the check read 3,555 changed files. `.gitignore` now names the folder.
+  The guide now also names `python3.12-venv`, the normal user account, the git identity and the time of the first check.
+  The second one finished the set-up in 157 seconds, and its check passed.
 
 ### Q-14
 
@@ -656,6 +667,11 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
+  The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
+  One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
+  Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
+  The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
 
 ### Q-17
 
