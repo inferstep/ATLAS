@@ -222,3 +222,4 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [CHANGELOG, 2.5.0 ablation](../../CHANGELOG.md#ablation-study) | 3 | Comparison, withdrawn |
 | [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison, LiveCodeBench part withdrawn |
 | [CHANGELOG, V1 suite, HumanEval and MBPP](../../CHANGELOG.md#100---2026-02-04) | 3 | Scored run without a comparison |
+| [Quality standard for release 4.0](4.0/quality-standard.md) | None | Evidence list, no run of a model |
