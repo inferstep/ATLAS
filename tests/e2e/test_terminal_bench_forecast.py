@@ -25,13 +25,16 @@ ENGINE_LOG = """\
 2027-01-01T10:01:40.500000000Z 0.1 I slot print_timing: id  0 | task 1 | prompt eval time = 10.00 ms / 400 tokens
 2027-01-01T10:01:40.500000000Z 0.1 I slot print_timing: id  0 | task 1 |        eval time = 40000.00 ms / 5000 tokens
 2027-01-01T10:01:40.500000000Z 0.1 I slot      release: id  0 | task 1 | stop processing: n_tokens = 5399, truncated = 0
+2027-01-01T10:02:00.500000000Z 0.1 I slot launch_slot_: id  0 | task 8 | processing task, is_child = 0
+2027-01-01T10:02:00.500000000Z 0.1 E srv    send_error: task id = 8, error: request (32840 tokens) exceeds the available context size (32768 tokens), try increasing it
+2027-01-01T10:02:00.500000000Z 0.1 I slot      release: id  0 | task 8 | stop processing: n_tokens = 32767, truncated = 0
 2027-01-01T10:02:10.500000000Z 0.1 I slot launch_slot_: id  0 | task 9 | processing task, is_child = 0
 2027-01-01T10:03:50.500000000Z 0.1 I slot print_timing: id  0 | task 9 |        eval time = 99000.00 ms / 25000 tokens
 2027-01-01T10:03:50.500000000Z 0.1 I slot      release: id  0 | task 9 | stop processing: n_tokens = 30999, truncated = 0
 """
 
 
-def test_a_row_has_the_times_and_the_tokens_of_a_run_and_no_reward(tmp_path):
+def test_a_row_has_the_times_and_the_tokens_of_a_run_and_no_reward(tmp_path, capsys):
     def step(start, end):
         return {"started_at": f"2027-01-01T{start}Z", "finished_at": f"2027-01-01T{end}Z"}
 
@@ -57,13 +60,15 @@ def test_a_row_has_the_times_and_the_tokens_of_a_run_and_no_reward(tmp_path):
 
     forecast.main(["data", str(tmp_path / "records"), str(tmp_path / "checkout"), str(out)])
 
+    # The engine refused the second call, so this call has no work and no tokens.
+    assert capsys.readouterr().out == "1 runs, 0 engine requests belong to no run\n"
     data = json.loads(out.read_text())
     assert data["full_set"] == {"tasks": 1, "agent_limit_seconds": 7200}
     # 5,000 tokens come from the first call. The limit of 25,000 is 80 % through the second call, at 10:03:30.5.
     assert data["runs"] == [{
         "task": "sort-lines", "arm": "bare", "started_at": "2027-01-01T10:00:00Z", "total_seconds": 300.0,
         "setup_seconds": 30.0, "agent_seconds": 210.0, "agent_seconds_at_trial_limits": 180.5, "grading_seconds": 40.0,
-        "model_calls": 3, "input_tokens": 400 + 6000, "generated_tokens": 30000, "end": "client finished",
+        "model_calls": 3, "refused_calls": 1, "input_tokens": 400 + 6000, "generated_tokens": 30000, "end": "client finished",
         "fault": None, "task_limit_seconds": 900}]
 
 

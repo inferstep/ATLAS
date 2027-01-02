@@ -61,6 +61,8 @@ def client_calls(log: str) -> list:
 
 def engine_requests(log: str) -> list:
     """Each request that the engine worked on, with its start, its end and its tokens."""
+    # A request that is too long for the context gets a task number, but the engine does no work on it.
+    refused = set(re.findall(r"send_error: task id = (\d+)", log))
     requests = {}
     for line in log.splitlines():
         found = re.search(r"task (\d+) \| ", line)
@@ -76,7 +78,7 @@ def engine_requests(log: str) -> list:
             request["end"] = time
             # The engine does not count the last generated token in n_tokens.
             request["input_tokens"] = int(tokens[1]) + 1 - request["generated_tokens"]
-    return list(requests.values())
+    return [request for task, request in requests.items() if task not in refused]
 
 
 def take_request(call: list, requests: list) -> dict:
@@ -84,7 +86,7 @@ def take_request(call: list, requests: list) -> dict:
     start, end, _ = call
 
     def distance(request: dict) -> float:
-        return max(abs(request["start"] - start), abs(request["end"] - end) if end else 0)
+        return abs(request["start"] - start) + (abs(request["end"] - end) if end else 0)
 
     nearest = min(requests, key=distance, default=None)
     if nearest is None or distance(nearest) > CLOCK_TOLERANCE:
@@ -145,6 +147,7 @@ def build_row(name: str, records: Path, requests: list, fault: str | None) -> di
         "agent_seconds_at_trial_limits": round(at_limits, 1),
         "grading_seconds": round(step_seconds(result["verifier"]), 1),
         "model_calls": len(calls),
+        "refused_calls": sum(call[2] == 400 for call in calls),
         "input_tokens": sum(request["input_tokens"] for request in own),
         "generated_tokens": sum(request["generated_tokens"] for request in own),
         "end": end_reason(result),
