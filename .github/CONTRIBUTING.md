@@ -41,7 +41,9 @@ candidate, and `staging` to `main` as a release. See
 
 **Without a GPU.** Most of ATLAS can be built and tested without a GPU or a
 model: the quality gate, the unit tests, and the end-to-end tests, which use
-a scripted fake llama-server. You need Python 3.12, Go 1.26 and git. The
+a scripted fake llama-server. You need Python 3.12, [Go 1.26](https://go.dev/doc/install) and git.
+On Ubuntu, install the package `python3.12-venv` too. Use your normal user
+account, not root: a test of the install fails as root. The
 tests install CI's own lock, which is made for Python 3.12; ATLAS itself
 runs on Python 3.9 or newer.
 
@@ -62,7 +64,7 @@ python scripts/ci/production-readiness.py --only mypy-typed --only go-proxy-vet 
 ```
 
 The last command is a short check of your setup: it reads the Python types and
-the Go code, and runs no test. Each line of its result says `passed`.
+the Go code, and runs no test. Its last line is `Summary: 4 passed, 0 failed, 0 unavailable`.
 
 **With a GPU.** Install the full stack with [SETUP.md](../docs/guides/SETUP.md). Then
 use the dev mode in [Development workflow](#development-workflow), which runs your
@@ -70,17 +72,20 @@ working tree in the containers without a rebuild after every edit.
 
 ## 4. Run the quality gate
 
+Make your change on a branch of its own ([section 7](#7-branches-commits-and-pull-request-titles)).
 After your first change, and before each push, run the checks that your change needs:
 
 ```bash
-python scripts/ci/verify.py --base upstream/dev          # fast: the gates that cover the files you changed
-python scripts/ci/verify.py --base upstream/dev --full   # the same, plus the slow suites CI runs
+python scripts/ci/verify.py --base upstream/dev          # a few minutes: the gates that cover the files you changed
+python scripts/ci/verify.py --base upstream/dev --full   # longer: the same, plus the slow suites CI runs
 ```
 
 `make verify` and `make verify-full` run the same checks, but compare with
-`origin/dev`. In a fork that has only `main`, that branch is not there.
+`origin/dev`. In a fork that has only `main`, that branch is not there, and
+they stop with an error. Use the commands above.
 
-The command prints only what failed, each with how to fix it. To run it on every
+The check lists the gates that passed on one line. For a gate that failed, it
+prints the errors and how to fix them. To run it on every
 push, install the hook in `.pre-commit-config.yaml` with
 [prek](https://github.com/j178/prek) or pre-commit. The whole gate is:
 
@@ -95,8 +100,8 @@ processes when pytest-xdist is installed (`ci.txt` installs it). `make verify`
 runs them in one process. `--pytest-workers 1` runs them in one process.
 
 CI runs the same gates, so a green run here usually means a green pull
-request. An optional tool you haven't installed shows as `unavailable`,
-not as a pass. A test gate that ran no test fails, also when its command
+request. An optional tool you haven't installed shows as `skip` in the check
+of your change and as `unavailable` in the whole gate, not as a pass. A test gate that ran no test fails, also when its command
 exited 0: every test skipped, a Go package with no test files, or a `-run`
 pattern that matches nothing. More on tests is in [Testing](#testing).
 
