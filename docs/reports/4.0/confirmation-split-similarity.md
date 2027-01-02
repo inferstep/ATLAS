@@ -4,6 +4,8 @@
 
 **Result:** 4 of the 192 sealed tasks are near duplicates of an older task: 3 of the 40 short tasks of the main set and 1 of the 32 regression tasks. The medium tasks, the long tasks with one message and the session scripts have none. No near duplicate found in a group is not a proof that none exists. The section [Result](#result) gives the counts.
 
+**Decision:** Isaac approved new lists without these 4 tasks on 2027-01-02. The private tag `confirmation-split-v2` has 160 main tasks and 31 regression tasks. The proof run uses it. The section [Version 2 of the split](#version-2-of-the-split) gives its counts.
+
 Registered on 2027-01-02, before the first comparison of a sealed task.
 This page cites the 4.0 plan by part and section only: Part 7, sections 7.4 and 7.8.
 
@@ -15,7 +17,7 @@ This page gives totals only. It names no task and describes no task. No model an
 
 ## Terms
 
-- **Sealed tasks:** the 160 tasks of the main set and the 32 tasks of the regression group. The proof run uses them.
+- **Sealed tasks:** the 160 tasks of the main set and the 32 tasks of the regression group of version 1, the tag `confirmation-split-v1`.
 - **Development tasks:** the tasks that work on ATLAS could see and use.
 - **Block 1:** 24 older sealed tasks that an earlier gate opened. Block 2 is the other half of that older suite. It stays closed, and this check did not open it.
 - **Pair:** one sealed task and one development task or block 1 task.
@@ -255,6 +257,63 @@ The choice of the 4 tasks uses only the labels of the readers. No ATLAS run of a
 | Script that applies the selection without the 4 tasks | `16e33cf8a67cfd32d7c45e616b3bbc3b9ce534ae4b066549fe36ae7fda7e59bc` |
 | Registered selection script, not changed | `ede3ff6aafbba901477d34cf9301e2fa8bc933754ec7a2dd4e72dfcff1ae42d6` |
 
+## Version 2 of the split
+
+The result is the expected one. The script made the two lists on 2027-01-02 at 08:37 UTC, after the commit of the amendment, `3bfad1340cde489bb5c19e6011fc76d41be5ff8c` (08:37:12 UTC).
+
+| Item | Version 1 | Version 2 |
+| --- | --- | --- |
+| Private tag, annotated | `confirmation-split-v1` | `confirmation-split-v2` |
+| Commit of the tag | `3e2642650522c1f360961c2693a7399f107bd87d` | `0d78875df33fe8c35ca8a5d7344828dcf59e36b2` |
+| Tag object | `1a88ba2071bee3234923dd7e8ad3f2ab362ea8f3` | `3c57261d5b83c1101d8dc2506873f5cabe07b12c` |
+| SHA-256 of the list of the main set | `d4c5391ae06c7166cf1a90ad080ed802d8dbc8462cc2212194556b31be396b0e` | `554475efc40012b404687c5f37d9e6e0be75700e3f61f3ecef0a22d4e0fd5ee3` |
+| SHA-256 of the list of the regression group | `4bff996128d9f6be981b97777125df4111c90f5db79e6f0f19c64f1dbfb1df15` | `b85bef239111e5d4c9e04bc83f2b96bfdde833851cd10bb58a88ac69e07685c7` |
+
+The commit of version 2 follows the commit of version 1 and changes only the two lists. No task changed, and version 1 stays as it is.
+
+| Group | Main set, both versions | Regression, version 1 | Regression, version 2 | Delivered main runs, version 1 | Delivered main runs, version 2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 40 | 12 | 11 | 20 of 80 | 18 of 80 |
+| Medium | 50 | 10 | 10 | 69 of 100 | 69 of 100 |
+| Long, one message | 50 | 10 | 10 | 19 of 100 | 19 of 100 |
+| Session script | 20 | 0 | 0 | 0 of 40 | 0 of 40 |
+| **All** | **160** | **32** | **31** | **108 of 320** | **106 of 320** |
+
+| Change | Tasks | Reason |
+| --- | ---: | --- |
+| Short tasks that left the main set | 3 | Near duplicates of older tasks |
+| Short tasks that entered the main set | 3 | The registered rule takes the next short candidates |
+| Short tasks that left the regression group | 1 | Near duplicate of an older task |
+| Tasks that entered the regression group | 0 | No other short candidate was delivered with both seeds |
+
+- **Target.** The bare arm delivered 106 of the 320 runs of the new main set. That is 33.1 %, and the target is 64 to 192 runs, so the target is still met. The 3 tasks that left had 2 delivered runs, and the 3 new tasks have 0. No model ran again for this count.
+- **No choice by results.** After the removal, 40 short candidates are not in the regression group, and the main set has 40 places for them. So all of them enter, and no choice between them was necessary. The selection of the 4 tasks used no run result.
+- **Independent check.** A session that did not make the lists applied the registered rule with its own code. It got both versions of the lists, in the same order. It confirmed the counts of each group, the 4 changes, the 106 delivered runs and the four SHA-256 values. The folder of the tasks and the task list `suite.json` are the same in both versions. The SHA-256 of its script is `01c4b2ab7bfa682008174cafe01be4cd0091d745a194568d9a14369f3be96689`.
+  It did not check the labels of the readers or the stored rows. It is another session, but not an independent person.
+- **References of the private repository.** After the push, the list of its branches and tags differs from the list before this work only by the new tag.
+
+### The new tasks against the other tasks of version 2
+
+The [comparison with the older tasks](#unused-candidates) found no near duplicate for the 3 new tasks. This comparison with the other tasks of the two new lists also found none.
+
+| Against | Pairs | Pairs with an equal file | Flagged pairs, all read | Same subject only | Same form only | Unrelated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main set, 157 other tasks | 471 | 0 | 51 | 1 | 10 | 40 |
+| Regression group, 31 tasks | 93 | 0 | 18 | 1 | 4 | 13 |
+| Each other | 3 | 0 | 3 | 0 | 0 | 3 |
+| **All** | **567** | **0** | **72** | **2** | **14** | **56** |
+
+- For the 564 pairs of the first two rows, the views flagged: subject 9, code 0, template 1, hidden check 30 and reference solution 39.
+- The three nearest pairs of each view are all flagged pairs. A second run of the script gave the same bytes.
+- One more first reader read the 72 pairs. One more second reader read the 16 pairs that are not "unrelated". They gave the same label to all 16.
+- An earlier [comparison inside the pool](confirmation-split-second-calibration.md#pool) also covers the new tasks against the medium and long tasks. It found no repeated work.
+
+**Not measured.**
+
+- This check did not compare the 188 other tasks with each other in the five views. For them, only the earlier comparisons of the subjects inside the pool exist.
+- Nobody read the 495 pairs without a flag.
+- No overlap with public benchmarks was measured, as for the other sealed tasks.
+
 ## Contamination
 
 Contamination means that a model saw a task, or a task like it, in its training.
@@ -274,7 +333,7 @@ Contamination means that a model saw a task, or a task like it, in its training.
 
 - So the exact text of a sealed task cannot be in the training data of this file.
 - The requests of the 192 sealed tasks have 37,435 different sequences of 8 words. The tracked files of ATLAS contain 0 of them. For the three unused candidates it is 1 of 356, a general phrase.
-- Hosted models wrote, reviewed and solved the sealed tasks. So the text left the home server in those sessions. This check also used hosted models: one session that did the work, and seven reader sessions.
+- Hosted models wrote, reviewed and solved the sealed tasks. So the text left the home server in those sessions. This check also used hosted models: one session that did the work, nine reader sessions and one session that checked the new lists.
 
 **Likely**
 
@@ -292,8 +351,8 @@ Contamination means that a model saw a task, or a task like it, in its training.
 
 ## Use of the sealed text
 
-Eight sessions read sealed text for this check: the session that did the work, five first readers and two second readers. They do no later development of ATLAS.
-No sealed task, private tag or private branch changed.
+Eleven sessions had access to sealed material for this check: the session that did the work, six first readers, three second readers and the session that checked the new lists. They do no later development of ATLAS.
+No sealed task, existing private tag or private branch changed. The tag `confirmation-split-v2` is new.
 
 ## Limits of this check
 
