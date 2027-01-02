@@ -273,6 +273,8 @@ curl http://localhost:8090/version
 
 Makes a step-by-step plan and checks code with a parser. The endpoint does not call it ([ADR 0031](../adr/0031-the-evidence-chain-leaves-release-4-0.md)). The HTTP surface is stable for direct use. Release 4.0 has no `/v3/generate` and no `/internal/parse_check` ([ADR 0032](../adr/0032-the-repair-stages-leave-release-4-0.md)): a request to them gets status 404, as for each unknown route.
 
+A request body can have at most 64 MiB. A larger body gets status 413. A body that is not a JSON object gets status 400.
+
 ### POST /v3/plan
 
 Generates a step-by-step plan for a coding task using diverse LLM sampling and heuristic scoring. The endpoint does not call it. Release 3.x used it to seed each turn with explicit step guidance; see [ARCHITECTURE.md § Plan Mode of release 3.x](https://github.com/inferstep/ATLAS/blob/8c373d81416d8ac8f4f968f21427f9ee92496eb4/docs/reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) for the consumer side.
@@ -323,7 +325,7 @@ If all candidates fail to parse, the endpoint returns a single-step fallback (`{
 
 ### POST /internal/structural_edit
 
-Friendly-selector named-node replacement. Stateless transform: caller provides the file's source bytes, server parses with tree-sitter, finds the named node, returns the new full file content. The proxy reads + writes; this endpoint never touches the filesystem.
+Friendly-selector named-node replacement. Stateless transform: caller provides the file's source text, server parses with tree-sitter, finds the named node, returns the new full file content. The service reads and writes no file. No caller in release 4.0 uses this route.
 
 **Request:**
 ```json
@@ -356,14 +358,22 @@ Friendly-selector named-node replacement. Stateless transform: caller provides t
 
 **Response (failure):**
 ```json
-{"success": false, "error": "selector 'function:foo' matched 0 nodes in app.py — that symbol does not exist in this file. This file defines: function:dashboard, class:UserModel. Use one of these exact selectors, or read the file to confirm."}
+{"success": false, "error": "selector 'function:item' matched 2 nodes in app.py. structural_edit requires exactly one match — use a more specific selector."}
 ```
 
 Hard rule: selector must match exactly one node. Ambiguous selectors fail with a clear error so the caller can be more specific instead of silently rewriting the wrong function.
 
+The route also refuses, for example, these edits, with status 200 and `success: false`:
+- The `content` is empty.
+- The file type has no grammar. The grammars are for `.py`, `.html`, `.htm`, `.go`, `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs` and `.jsx`.
+- The `content` has at least 30 more lines than the node and at least five times as many. In addition, the file has a large string constant, or most of these lines are already in a different part of the file.
+- The new Python file does not compile, defines a top-level name twice, or differs only in comments or format.
+
+A request without `path`, `source` or `selector` gets status 400. Some error texts name edit tools of release 3.x. Release 4.0 does not have these tools.
+
 ### POST /internal/symbol_index
 
-Resolve user-message symbol references against project source. The proxy extracts candidate symbols from the user message via regex (backticked identifiers, "the X function" patterns, dotted-path leaves), walks the working directory for `.py` files (capped at 50 files / 500 KB total), and POSTs to this endpoint. Server tree-sitter-walks each file for `function_definition` and `class_definition` nodes, returns snippets for the symbols defined in the project. Matched snippets are auto-injected into the agent's first turn so the model doesn't burn turns on `read_file`-spelunking.
+Find the definitions of the named symbols in the Python files of the request. Server tree-sitter-walks each file for `function_definition` and `class_definition` nodes, returns snippets for the symbols that the files define. No caller in release 4.0 uses this route.
 
 **Request:**
 ```json
@@ -390,6 +400,10 @@ Resolve user-message symbol references against project source. The proxy extract
 
 Decorator-aware (matches `structural_edit`'s behavior): a function with `@app.route(...)` returns the byte range of the wrapping `decorated_definition`, so the snippet includes the decorator line. Skips nested functions and methods inside classes — top-level definitions only in v1.
 
+`max_snippets` is 3 and `max_lines_per_snippet` is 200 when the request does not give them. A symbol after the last permitted snippet is in `skipped` with the reason `snippet cap reached`.
+
+A `graph` array is added when a matched symbol has neighbors in the call graph. Each entry has `symbol`, `defined_in`, `callers`, `callees` and `impact`. The last three lists have at most 10 names each.
+
 Stateless: each call rebuilds the index from the file_map. No caching.
 
 ### POST /internal/cyclomatic_complexity
@@ -415,7 +429,7 @@ v1 supports Python only. Decision points counted: `if`/`elif`, `for`, `while`, `
 
 ### POST /internal/outline
 
-Top-level function/class listing for a file — the backend of the proxy's `outline_file` tool. Uses the same decorator-aware tree-sitter walk as `structural_edit`, so any symbol the outline names is selectable by `structural_edit` with the same name. Bodies are not returned. `.py` only (`supported: false` otherwise — the proxy falls back to a regex outline).
+Top-level function/class listing for a file. No caller in release 4.0 uses this route. It uses the same decorator-aware tree-sitter walk as `structural_edit`, so any symbol the outline names is selectable by `structural_edit` with the same name. Bodies are not returned. `.py` only: for each other file type, `symbols` is empty and `supported` is `false`.
 
 **Request:**
 ```json
@@ -432,9 +446,9 @@ Top-level function/class listing for a file — the backend of the proxy's `outl
 }
 ```
 
-Each symbol also carries its intra-file call-graph neighborhood (`calls` / `called_by` string arrays).
+A symbol also carries its intra-file call-graph neighborhood: the string arrays `calls` and `called_by`, with at most 10 names each. An empty array is left out.
 
-An `embedded_regions` array is added when the file holds code in another language — `<script>` / `<style>` blocks in HTML, and the same inside Python string literals (the `render_template_string` shape). The host grammar cannot see into a string literal, so without it the outline of a Flask app whose whole UI is one template reports `function:index` and nothing else, and a model looking for the game loop reaches for `structural_edit selector="function:draw"` — a symbol no selector can reach. Each entry carries `where`, `kind`, `start_line`, `end_line`, and for JavaScript the `symbols` declared inside it.
+An `embedded_regions` array is added when the file holds code in another language — `<script>` / `<style>` blocks in HTML, and the same inside Python string literals (the `render_template_string` shape). The host grammar cannot see into a string literal, so without this array the outline of a Flask app whose whole UI is one template reports `function:index` and nothing else. No `structural_edit` selector can reach the symbols in these regions. Each entry carries `where`, `kind`, `start_line`, `end_line`, and for JavaScript the `symbols` declared inside it.
 
 ```json
 {"embedded_regions": [
@@ -446,7 +460,7 @@ An `embedded_regions` array is added when the file holds code in another languag
 
 ### POST /internal/structural_check
 
-Resolve every direct-identifier call in a Python source against its local defs, imports, bound names, builtins, and (optionally) supplied project symbols — without executing it. Used by the proxy's structural gate (#147) on the `.py` write paths (`edit_file`, `structural_edit`, `insert_after`, `replace_lines`, and the `write_file` branches) to refuse content that introduces a `NameError`: a call to a name the file never binds parses fine but 500s at request time.
+Resolve every direct-identifier call in a Python source against its local defs, imports, bound names, builtins, and (optionally) supplied project symbols — without executing it. It finds a call that gives a `NameError`: a call to a name the file never binds parses fine but fails when it runs. Calls of methods are not checked. No caller in release 4.0 uses this route.
 
 **Request:**
 ```json
@@ -457,18 +471,18 @@ Resolve every direct-identifier call in a Python source against its local defs, 
 }
 ```
 
-`project_context` is optional additive leniency: top-level defs from those files are credited so a cross-file symbol is not flagged. The caller excludes the edited file's own pre-edit body (its current symbols come from `source`).
+`project_context` is optional additive leniency: top-level defs from those files are credited so a cross-file symbol is not flagged. Leave the old text of the checked file out of it: the symbols of that file come from `source`.
 
 **Response:**
 ```json
 {"ok": true, "unresolved": ["render_template"], "n_unresolved": 1, "wildcard_imports": false}
 ```
 
-`ok: false` means the check could not run (tree-sitter unavailable, non-UTF-8 source) and the caller fails open. Malformed Python does not produce `ok: false` — tree-sitter parses tolerantly. `unresolved` is the complete list (no cap): the caller diffs original-vs-edited lists, and a truncated list would make that comparison unsound. `wildcard_imports: true` reports that the source contains `from x import *`; unresolved reporting is suppressed in that case (the wildcard may supply any name), so it always accompanies an empty `unresolved`.
+`ok: false` means the check could not run (tree-sitter unavailable, non-UTF-8 source). It does not mean that the source is wrong. Malformed Python does not produce `ok: false` — tree-sitter parses tolerantly. `unresolved` is the complete list (no cap), so that a caller can compare the lists of two versions of a file. `wildcard_imports: true` reports that the source contains `from x import *`; unresolved reporting is suppressed in that case (the wildcard may supply any name), so it always accompanies an empty `unresolved`.
 
 ### POST /internal/embedded_script_check
 
-Syntax-check the JavaScript (and brace-balance the CSS) *embedded* in a file — what the sandbox's `/syntax-check` is blind to, because it sees the host language only. Two carriers are handled: `<script>`/`<style>` blocks in `.html`/`.htm`/`.jinja`/`.jinja2` files, and HTML held in a **Python string literal** (the `render_template_string` shape). Backs the proxy's embedded-script gate on `edit_file`, `insert_after`, `replace_lines`, `structural_edit` and the `write_file` branches.
+Syntax-check the JavaScript (and brace-balance the CSS) *embedded* in a file — what the sandbox's `/syntax-check` is blind to, because it sees the host language only. Two carriers are handled: `<script>`/`<style>` blocks in `.html`/`.htm`/`.jinja`/`.jinja2` files, and HTML held in a **Python string literal** (the `render_template_string` shape). No caller in release 4.0 uses this route.
 
 Given the optional `previous` (the pre-edit file) it also reports a **stopped render loop**: a function a repeating timer used to drive that the edit left scheduled exactly once, never re-arming. That finding carries `"defect": "stopped_loop"` and needs both versions, because one version alone cannot tell a dead loop from a deliberate delayed one-shot. A finding for a missing closing token also carries `opened_line` / `opened_text`, the block that was left unclosed: tree-sitter reports the absence at the point the parser gave up, which is generally a line the edit never touched. A `let`/`const` declaring the same name twice in one scope is reported from the edited file alone as `"defect": "redeclaration"` — the spec makes that an unconditional early error, so the browser refuses the whole script. Same blind spot as the syntax check, one level up — the JavaScript parses, the server starts and the page returns 200, and the page freezes after one frame.
 
@@ -486,6 +500,7 @@ Given the optional `previous` (the pre-edit file) it also reports a **stopped re
       "line": 121,
       "column": 86,
       "kind": "javascript",
+      "defect": "",
       "where": "the <script> block inside the Python string HTML_TEMPLATE",
       "message": "unexpected `)`",
       "hint": "Nothing opened a `(` for it to close — delete the stray `)`, or add the `(` it was meant to close.",
@@ -495,11 +510,35 @@ Given the optional `previous` (the pre-edit file) it also reports a **stopped re
 }
 ```
 
-`line`/`column` are positions in the **file**, not in the extracted block, so the model can go straight to them. `kind` is `javascript` or `css`. At most 3 findings are returned, sorted by line; the caller reports the first.
+`line`/`column` are positions in the **file**, not in the extracted block. `kind` is `javascript` or `css`. `defect` is empty for a syntax error. At most 3 findings are returned, sorted by line.
 
-`ok: false` means the check could not run (tree-sitter-javascript missing from the build, non-UTF-8 source) and the caller fails open. An unsupported extension is `ok: true` with no findings — nothing was wrong with it.
+`ok: false` means the check could not run (tree-sitter-javascript missing from the build, non-UTF-8 source). It does not mean that the source is wrong. An unsupported extension is `ok: true` with no findings. A source over 400,000 bytes is not checked: the answer is `ok: true` with no findings, and the field `skipped` gives the reason.
 
-It backs a write-blocking gate, so it is conservative by construction: every ambiguous block reports nothing rather than guessing. No finding is produced when the `<script>`/`<style>` tag counts don't balance (a `</script>` inside a JS string truncates the raw text), for `<script src=...>` with no body, for a non-JS `type` (`text/template`, `application/json`, `importmap`, …), for a block still carrying template tags after `{{ }}` placeholder masking (`{% %}`, `<% %>`, multi-line placeholders), when masking those placeholders makes the block parse (the error was the template syntax), or when the Python string literal is an f-string, part of a concatenation, or contains a backslash escape (what Python renders then differs from the source bytes being parsed). Placeholder masking is length- and newline-preserving and runs only *after* the raw parse already failed, so it can only ever remove findings.
+The check is conservative by construction: every ambiguous block reports nothing rather than guessing. No finding is produced when the `<script>`/`<style>` tag counts don't balance (a `</script>` inside a JS string truncates the raw text), for `<script src=...>` with no body, for a non-JS `type` (`text/template`, `application/json`, `importmap`, …), for a block still carrying template tags after `{{ }}` placeholder masking (`{% %}`, `<% %>`, multi-line placeholders), when masking those placeholders makes the block parse (the error was the template syntax), or when the Python string literal is an f-string, part of a concatenation, or contains a backslash escape (what Python renders then differs from the source bytes being parsed). Placeholder masking is length- and newline-preserving and runs only *after* the raw parse already failed, so it can only ever remove findings.
+
+### POST /internal/orphaned_symbols
+
+List the top-level functions that a change added to a Python file and that no other line of the file names. No caller in release 4.0 uses this route.
+
+**Request:**
+```json
+{"path": "todo.py", "previous": "<file content before the change>", "source": "<file content now>"}
+```
+
+An empty or missing `previous` makes each function of `source` a new function.
+
+**Response:**
+```json
+{"orphans": [{"name": "done_task", "line": 38}]}
+```
+
+`line` is the line in `source` where the function starts.
+
+Limits:
+- Python files only. For a path that does not end in `.py`, `orphans` is empty.
+- Names that start with `_` (private) or `test_` are left out. Classes, methods and nested functions are left out too.
+- The name on any line other than the first line of the function counts as a use, also in a comment, in a string or in a longer name. Thus a function with a decorator is never in the list.
+- `orphans` is also empty when the check cannot run because tree-sitter is not installed.
 
 ### GET /health
 

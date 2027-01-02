@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / "docs" / "project" / "gates.md"
+COUNTS = ROOT / "docs" / "reports" / "2026-10-check-counts-and-baselines.md"
 GUIDE = ROOT / ".github" / "CONTRIBUTING.md"
 HEADING = "## Rules learned from review and from failures"
 ANCHOR = "rules-learned-from-review-and-from-failures"
@@ -70,13 +71,16 @@ def test_a_rule_is_written_once_and_a_rule_of_the_guide_is_pointed_to():
         assert anchor in anchors_of(PAGE.read_text(encoding="utf-8")), f"the section links to #{anchor}, which the page does not have"
 
 
-def test_the_gates_page_has_the_two_rounds_line_and_the_week_of_counts_with_its_dates():
-    text = PAGE.read_text(encoding="utf-8")
-    page = " ".join(text.split())
+def test_the_gates_page_has_the_two_rounds_line():
+    page = " ".join(PAGE.read_text(encoding="utf-8").split())
     assert "After two red CI rounds on the same pull request, stop and rethink the change before a third push." in page
+
+
+def test_the_record_of_october_has_the_week_of_counts_with_its_dates():
+    text = COUNTS.read_text(encoding="utf-8")
+    page = " ".join(text.split())
     assert "## What the checks found so far" in page
     assert "The week of counts ran from 2026-10-07 21:26Z to 2026-10-14 21:26Z." in page
-    assert "comes at the monthly review (mid-November)." in page
     # The rows of the tables of the week: the check, its runs, right, false alarm, outside, false alarms per 100 runs.
     counts = re.findall(r"^\| (`[^|]+`) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+\.\d) \|$", text, re.M)
     assert counts, "the tables of the week of counts are gone, or their rows have another form"
