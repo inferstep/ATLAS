@@ -1,14 +1,13 @@
 """Private-value filtering: masks credential-shaped values before they
 reach a serialized sink (logs, error details, diagnostics).
 
-CANONICAL COPY NOTICE: this file exists byte-identically in two
-places — atlas/redact.py and services/v3-service/private_values.py —
-because the service ships as a container without a shared package, and
-the CLI ships as a pip package no service image installs. tests/contracts/test_private_value_filtering.py
+CANONICAL COPY NOTICE: keep this file byte-identical in atlas/redact.py
+and services/v3-service/ — because each service ships as a separate container
+without a shared package, and the CLI ships as a pip package no
+service image installs. tests/contracts/test_private_value_filtering.py
 enforces that the copies stay identical and that each passes the
 shared fixture corpus (tests/fixtures/private_value_fixtures.json),
 which the Go implementation (services/proxy/internal/logsafe/filter.go) also passes.
-Edit both copies together.
 
 Patterns are deliberately conservative (assignment/header/key-block
 shapes with secret-ish key names) so ordinary content — "timeout=30",
