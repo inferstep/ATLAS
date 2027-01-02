@@ -23,6 +23,12 @@ A trial that helps select confirmation tasks gives no confirmation result.
 When a new page reports a result, add its label and index row in the same pull request.
 Index a registration even when it has no result.
 
+A new V4.0 page that reports a gain names the kind of improvement: successful delivery, underlying reasoning, distinct task coverage, error recovery or verification quality.
+It writes "not measured" for a kind without evidence. It reports efficiency and consistency apart.
+It credits a single mechanism only with a test that separates this mechanism.
+The table in [What improved and what did not](4.0/capability-gap-review.md#what-improved-and-what-did-not) is the example.
+This rule applies to new pages only. No earlier page is rewritten.
+
 ## Report index
 
 The class applies to the work we report. A citation of another team's work keeps its original attribution.
