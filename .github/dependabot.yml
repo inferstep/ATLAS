@@ -19,12 +19,12 @@ updates:
     # (a contract test holds them the same), so both folders sit in the same
     # group: one pull request then moves a pin in both places and makes the
     # lock again.
-    # Dependabot reads a named folder and one level below it, so the service
-    # folders /services/sandbox and /services/v3-service are named here:
-    # they sit two levels below "/". It cannot make the two service locks
-    # (requirements-lock.txt) again, so they are excluded; a person makes
-    # them with scripts/ci/ci-lock.sh.
-    directories: ["/", "/.github/requirements", "/services/sandbox", "/services/v3-service"]
+    # Dependabot reads a named folder and one level below it, so the folders
+    # /services/sandbox, /services/v3-service and /scripts/eval/grader-image
+    # are named here: they sit deeper below "/". It cannot make the three
+    # image locks (requirements-lock.txt) again, so they are excluded; a
+    # person makes them with scripts/ci/ci-lock.sh.
+    directories: ["/", "/.github/requirements", "/services/sandbox", "/services/v3-service", "/scripts/eval/grader-image"]
     exclude-paths: ["requirements-lock.txt"]
     target-branch: dev
     schedule:
@@ -123,6 +123,7 @@ updates:
       - /services/v3-service
       - /services/sandbox
       - /services/inference
+      - /scripts/eval/grader-image
     target-branch: dev
     schedule:
       interval: weekly
@@ -144,9 +145,12 @@ updates:
       - dependency-name: "python"
         update-types: ["version-update:semver-minor"]
 
-  # The JavaScript tools that services/sandbox/Dockerfile installs with npm ci.
+  # The JavaScript tools that the sandbox image and the grader image of the
+  # evaluation install with npm ci.
   - package-ecosystem: npm
-    directory: /services/sandbox/js-tools
+    directories:
+      - /services/sandbox/js-tools
+      - /scripts/eval/grader-image
     target-branch: dev
     schedule:
       interval: weekly

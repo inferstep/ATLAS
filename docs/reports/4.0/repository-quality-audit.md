@@ -457,8 +457,9 @@ Delete the sandbox of release 3.x.
 - **Problem:** No install runs this service. CI still builds, scans and publishes its image, and a required job tests it for 174 seconds.
   [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md) already decides the deletion.
 - **Change:** Do step 6 of the [migration](scratch-sandbox-review.md). The search for an open issue that owns step 6 found none.
-- **Risk:** The evaluation builds its grader image from this folder ([scripts/eval/README.md](../../../scripts/eval/README.md)). It needs an image of its own first.
-  The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
+- **Ready:** The grader image of the evaluation has its own folder, `scripts/eval/grader-image/` ([scripts/eval/README.md](../../../scripts/eval/README.md)).
+  The test that needs a Docker engine runs in the job "e2e acceptance (proxy + sandbox + fake llama)". The deletion is still open.
+- **Risk:** The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
 - **Gain:** 8,462 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
 
 ### Q-02

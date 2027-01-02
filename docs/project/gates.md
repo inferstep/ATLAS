@@ -107,7 +107,7 @@ job on this list that does not start gives no red:
 |---|---|
 | `go test (proxy)`, `go test (tui)` | The Go suites, with the race detector. A gate that ran no test fails, and so does one that took a result from Go's test cache. The jobs keep a module and build cache; a run in the merge queue takes no part in it |
 | `pytest (tests/v3-service)`, `pytest (tests/atlas)`, `pytest (tests/contracts)`, `pytest (tests/infrastructure)` | The Python suites |
-| `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server |
+| `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server, and the one test that asks a real Docker engine |
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
@@ -299,8 +299,9 @@ How to read the coverage rows:
   from https://gradle.org/release-checksums/ . Then have Dependabot rebase its
   pull request (`@dependabot rebase`).
 - Dependabot moves the pins of the two services (`services/sandbox` and
-  `services/v3-service`) and makes `ci.txt` again, but it does not make the
-  two service locks (`requirements-lock.txt`) again. Run
+  `services/v3-service`) and of the grader image
+  (`scripts/eval/grader-image`) and makes `ci.txt` again, but it does not
+  make the three image locks (`requirements-lock.txt`) again. Run
   `scripts/ci/ci-lock.sh` and put the locks in the same pull request.
 
 ## What the checks found so far
@@ -513,7 +514,7 @@ in one place.
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 7 | a running model server | the nightly run, on the development server |
-| `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
+| `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `e2e acceptance (proxy + sandbox + fake llama)` |
 | `tests/infrastructure/test_pipeline_connections.py` | 5 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
