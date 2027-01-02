@@ -15,6 +15,7 @@ from pathlib import Path
 from statistics import mean
 
 from endpoint_differences import reply_content  # It also makes the modules of scripts/eval available.
+from level_1_against_bare import read_call
 from phase0_compare import delivered, read_jsonl, table_header, table_row
 from phase0_relay import ENGINE_CALL
 
@@ -108,6 +109,12 @@ def title_call(records):
     return next((record for record in records if "call" in record and not record["body"].get("tools")), None)
 
 
+def reused_tokens(call):
+    """Give the prompt tokens that the engine took from its cache."""
+    found = read_call(call, ())
+    return found.prompt - found.read
+
+
 def compare(paths):
     """Compare one pair of request files."""
     base, new = (read_jsonl(path, "request file") for path in paths)
@@ -118,10 +125,18 @@ def compare(paths):
             old, other = other_fields(old), other_fields(other)
             fields.update((name, field, old.get(field, "none")[:40], other.get(field, "none")[:40])
                           for field in old | other if old.get(field) != other.get(field))
+    first, other_first = model_calls(base)[0], model_calls(new)[0]
+    fields["first call", "reused prompt tokens", reused_tokens(first), reused_tokens(other_first)] += 1
     kind, position = first_difference(model_calls(base), model_calls(new))
     if kind.startswith("reply, "):
         tokens = [model_calls(records)[position].get("prompt_tokens") for records in (base, new)]
         fields[kind, "prompt tokens", "", f"{tokens[1] - tokens[0]:+d}"] += 1
+    if kind == "reply, the requests differ in: nothing":
+        slot, other_slot = (model_calls(records)[position]["body"].get("id_slot", "none") for records in (base, new))
+        fields[kind, "slot", slot, other_slot] += 1
+        title, other_title = title_call(base), title_call(new)
+        same_title = title and other_title and reply_of(title) == reply_of(other_title)
+        fields[kind, "title reply", "", "equal" if same_title else "different"] += 1
     return (kind, position), fields
 
 

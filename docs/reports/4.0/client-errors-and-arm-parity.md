@@ -18,13 +18,16 @@ The baseline is the configuration that [Gate G3](gate-g3.md#line-3-the-release-c
 5. **Most pairs start to differ at one newline.** This holds for 449 of 577 pairs. ATLAS removes the newline that the client adds to the returned reasoning. Its effect on the delivery is not known.
    The pairing stays valid, but an equal seed adds almost no precision.
 6. **Of the net 34 more delivered runs, 8 are probably creditable to the return of cut reasoning.** Two come from the harness rule. The other 24 cannot be separated.
-7. **The form repair hides the reasoning of the open turn from the model.** This is confirmed in all 18 repair calls that reached the engine. Its effect is not known.
+7. **The form repair hides the reasoning of the open turn from the model.** This is confirmed in all 21 repair calls that reached the engine, in three rounds. Its effect is not known.
 8. **Masking costs 2 % to 3 % of the GPU time of Level 1, and it also removes results from client summaries that fit without it.** This was so in 212 of 249 summary requests.
 
 ## Terms
 
 - The **bare arm** is the client with the engine alone. The **Level 1 arm** is the client with the ATLAS endpoint between the client and the engine. Level 1 is the endpoint with its checks and its changes of a request, and with no second candidate.
 - The **relay** is the part of the harness between the client, the endpoint and the engine. It records each request and holds the limits of a run.
+- The **GPU** is the graphics processing unit, which is the card that runs the model. **GPU time** is the time that the engine uses it.
+- **JSON** (JavaScript Object Notation) is a text format for data. **HTTP** (Hypertext Transfer Protocol) is the protocol of the requests.
+- **SHA-256** (Secure Hash Algorithm 256) gives a check number of a file. An equal number shows an equal file.
 - A **run** is one task with one seed in one arm. A **pair** is two runs of one task with one seed.
 - A run is **delivered** when it ends correctly in its limits and its final check passes.
 - A **client error** is a run in which the client stopped with an error exit, so the row has the status `infra_error`. Such a run counts as not delivered.
@@ -45,7 +48,7 @@ The baseline is the configuration that [Gate G3](gate-g3.md#line-3-the-release-c
 | [59-task round](integrated-round-small-parts-results.md) | GF-1587 | 236 | `c4504a69` | on |
 | [Second calibration](confirmation-split-second-calibration.md), bare arm only | GF-1612 | 400 | none | none |
 
-Three scripts give the numbers of this page. They print totals only. Each has one test file with invented records.
+Three scripts give the counts of this page, and the short program in "[What the model receives](#what-the-model-receives)" gives the renders of the repair requests. They print totals only. Each script has one test file with invented records.
 Two full counts of each script on the stored records gave equal outputs.
 
 ```bash
@@ -64,15 +67,17 @@ The scripts are [client_errors.py](../../../scripts/research/client_errors.py), 
 
 ### The rule for the cause
 
-The script reads the last request of the client that got a reply. It applies these rules in this order:
+The function `error_cause` reads the client requests of a run that got a reply. It applies these rules in this order, and the first rule that matches gives the cause:
 
-1. The engine refused the request because it was too long for the context: *too long request*.
-2. The request asked for a client summary, and the output limit cut the reply: *summary at the output limit*.
-3. The request asked for a client summary, and the reply was complete: *wrong summary*. The client did not accept its form.
-4. The last three replies to the client are cut replies: *three cut replies in sequence*. A client summary between them does not set the count of the client back to zero.
-5. The reply has no token count: *missing token count*.
-6. The engine gave another error or no reply: *infrastructure fault*.
+1. No client request got a reply, or the last reply has an HTTP status of 500 or more: *infrastructure fault*.
+2. The last reply is the refusal of a request that is too long for the context: *too long request*.
+3. The harness stopped the run because a reply had no token count: *missing token count*.
+4. The error text of the run does not say that the client exited: *not known*.
+5. The last request asked for a client summary. When the output limit cut the reply: *summary at the output limit*. When the reply was complete: *wrong summary*, because the client did not accept it.
+6. The last three replies, without the replies to summary requests, are cut replies: *three cut replies in sequence*.
 7. All other runs: *not known*.
+
+In rule 6, a client summary between the cut replies does not set the count of the client back to zero.
 
 ### Errors by round, task group and cause
 
@@ -241,7 +246,7 @@ The table compares the bare arm and the Level 1 arm of the evidence chain round 
 | Too long request | the engine refuses it | the endpoint shortens it until it fits | different | ATLAS | A | not measured alone |
 | Too long request in the harness | old rule: the run ended. New rule: the client gets the error. | the same rule, but no Level 1 run ended in this way | equal rule, unequal effect under the old rule | harness | C | not measured |
 | Reasoning of a cut reply | the message of the client hides it | returned in the user message | different | ATLAS | A | [measured gain](cut-reasoning-return.md): 14 of 36 runs against 6 of 36 |
-| Form checks and form repair | none | 0, 1 or 2 extra calls for a wrong form | different | ATLAS | A | **open**. At most 6 of 45 repairs recovered a run |
+| Form checks and form repair | none | 0, 1 or 2 extra calls for a wrong form | different | ATLAS | A | **open**, not measured. 11 repair calls reached the engine in GF-1437 and 7 in GF-1587. No controlled comparison of their effect exists. |
 | Reasoning of a reply that ATLAS did not deliver | does not exist | removed from the later requests | different | ATLAS | A | not measured |
 | Extra model calls for each request | 0 | 0 with no failed form, then at most 2 | different | ATLAS | A | **open** |
 | Token limit stops and total tokens | 36 stops of 300, 3,208,308 tokens | 27 stops of 300, 2,900,197 tokens | different result | both | not known | **open**: the direction changed between the rounds |
@@ -348,7 +353,7 @@ Other fields: each title call has the limit 1,024 only in the Level 1 arm, and e
 | Tokenization | **Established as the start of most differences.** | The prompts have the same number of tokens in all 230 and 219 pairs, but the end of the returned reasoning is another text: two newlines in the bare arm, one in Level 1. The model thus reads another last token. |
 | Sampling values | **No difference.** | No sampling field differs at the first calls. |
 | Seed handling | **No difference.** | The relay writes one seed on each call of both runs. |
-| Cache of the prompt | **Time only, in the evidence that exists.** | The first call reuses 0 tokens in each run. The reuse of later calls changes the time. An effect on a reply is not known. |
+| Cache of the prompt | **Time only, in the evidence that exists.** | The first call reuses 0 tokens in each run of the two rounds. The reuse of later calls changes the time. An effect on a reply is not known. |
 | Two calls at one time | **Excluded.** | The relay sends one model call at a time. |
 | Client behavior | **Established for 41 and 33 pairs.** | All earlier replies are equal, and the client or a tool gave another text, for example a time. In the control, this is the cause of each difference. |
 | Endpoint processing | **Established.** | It removes the newline, returns cut reasoning (16 and 13 pairs), sets slots and limits the title. |
@@ -363,7 +368,7 @@ These pairs are 10 of 300 and 5 of 277. The removed newline cannot explain them,
 
 - 1 and 2 pairs have another date in the system message.
 - 9 and 3 pairs have equal requests and a different reply. The tools, the seed, the prompt tokens and the reuse of 0 tokens are equal.
-  The title reply is equal in 8 of the 9 pairs, and the calls do not overlap.
+  The title reply is equal in 8 of the 9 pairs. The relay sends one model call at a time, so the calls do not overlap.
 - The cause of the 9 and 3 pairs is **not known**. One hypothesis is the slot that the engine chooses in the bare arm.
 - 12 of 577 pairs against 0 of 108 in the control is no clear difference. Of the 12 pairs, 2 are delivered only by bare and 1 only by Level 1, so they do not carry the gain.
 
@@ -446,10 +451,21 @@ The GPU time of Level 1 was 4,876 seconds lower in the evidence chain round. The
 
 | Part | GPU seconds | Class |
 | --- | ---: | --- |
-| Less generation | -6,479 | Not separated. Up to 57 % of the saved tokens can be cut replies: 101 in place of 144, each with 4,096 tokens at most. In the 59-task round this bound is 65 % |
+| Less generation | -6,479 | Not separated. About one third of the saved tokens are in calls that the output limit cut. See the next table |
 | Reuse of the last reply (the newline) | -848 | Incidental in its origin, useful in its effect |
 | Masking | +1,496 to +2,208 | The cost of an intentional mechanism |
 | The rest of the prompt reading and the other calls | the difference | Not separated |
+
+The script counts the engine calls that the output limit cut, and the generated tokens of all engine calls:
+
+| Generated tokens | GF-1437, bare | GF-1437, Level 1 | Difference | GF-1587, bare | GF-1587, Level 1 | Difference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cut calls with tools (calls) | 492,033 (144) | 390,178 (116) | -101,855 | 439,167 (129) | 331,555 (98) | -107,612 |
+| Cut title calls (calls) | 0 (0) | 11,264 (11) | +11,264 | 0 (0) | 18,432 (18) | +18,432 |
+| All engine calls | 3,208,308 | 2,900,197 | -308,111 | 2,676,688 | 2,404,386 | -272,302 |
+
+The cut calls with tools are 33 % of the saved tokens in GF-1437 and 40 % in GF-1587. Together with the cut title calls of Level 1, it is 29 % and 33 %.
+The numbers of GF-1437 agree with the [comparison with the bare engine](level-1-against-bare.md#where-the-fewer-tokens-are).
 
 - **Creditable, with good evidence:** the lower number of repeated cut replies, and with it a part of the saved tokens.
 - **Could be incidental:** the reuse of the last reply. It is at most 1.5 % of the GPU time, so it cannot explain a gain of 11.7 % or 22.6 %.
@@ -481,10 +497,57 @@ The records confirm this. The chat template of the model file with the SHA-256 `
 
 | Round | Repair calls that reached the engine | Reasoning texts shown before | Shown in the repair | Tool results shown before and in the repair |
 | --- | ---: | --- | --- | --- |
+| GF-1498 | 3 | 7 to 11 | 0 in each call | the same number |
 | GF-1437 | 11 | 3 to 45, and 0 in the one second repair | 0 in each call | the same number |
 | GF-1587 | 7 | 4 to 17 | 0 in each call | the same number |
 
-In 17 of the 18 calls, the repair prompt is 1,583 to 21,769 characters shorter than the prompt before it. The added message has 233 characters. The second repair adds 393 characters to a prompt that already showed no reasoning.
+GF-895 and GF-1199 have no repair call. In 20 of the 21 calls, the repair prompt is 1,583 to 21,769 characters shorter than the prompt before it. The added message has 233 characters. The second repair adds 393 characters to a prompt that already showed no reasoning.
+
+This program prints one line of counts for each of these calls. It needs the Python package `jinja2`, and it uses no GPU.
+Run it in the main folder of the repository with `python3 - MODEL_FILE ROUND_FOLDER/level1`. For GF-1498, the folder of this arm is `graded/off`.
+
+<details>
+<summary>The program</summary>
+
+```python
+import copy, json, sys
+from pathlib import Path
+
+from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+from atlas import gguf
+
+with open(sys.argv[1], "rb") as model:
+    text = next(value for key, value in gguf.read_gguf_kv(model) if key == "tokenizer.chat_template")
+template = ImmutableSandboxedEnvironment(
+    trim_blocks=True, lstrip_blocks=True, extensions=["jinja2.ext.loopcontrols"]).from_string(text)
+
+
+def render(body):
+    """Count the reasoning texts, the tool results and the characters that the prompt shows."""
+    messages = copy.deepcopy(body["messages"])
+    for message in messages:
+        for call in message.get("tool_calls") or []:
+            call["function"]["arguments"] = json.loads(call["function"]["arguments"])
+    prompt = template.render(
+        messages=messages, tools=body["tools"], add_generation_prompt=True, enable_thinking=True, bos_token="")
+    reasoning = [(message.get("reasoning_content") or "").strip() for message in messages]
+    shown = sum(bool(part) and part in prompt for part in reasoning)
+    return shown, prompt.count("<|tool_response>"), len(prompt)
+
+
+print("reasoning shown before, in the repair | results before, in the repair | characters before, in the repair, added")
+for path in sorted(Path(sys.argv[2], "requests").iterdir()):
+    records = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    calls = [record for record in records if record["kind"] == "engine_call" and record["body"].get("tools")]
+    for before, repair in zip(calls, calls[1:]):
+        added = repair["body"]["messages"][-1].get("content") or ""
+        if repair.get("status") == 200 and added.startswith("Correct only the failed form."):
+            first, second = render(before["body"]), render(repair["body"])
+            print(first[0], second[0], "|", first[1], second[1], "|", first[2], second[2], len(added))
+```
+
+</details>
 
 **So the form repair contradicts the intended continuity of the reasoning.** The return of cut reasoning gives the model its reasoning again after a user message. The form repair, in the same endpoint, hides the reasoning of the whole open turn.
 This is a confirmed behavior. Its effect on the capability is not measured.
@@ -543,7 +606,7 @@ All numbers are runs.
 - **Each client summary removes the original task message from the next request**, in both arms. This is the client, not ATLAS. The summary must hold the requirements in its own words.
 - **The system and user messages are safe in the endpoint.** Masking, the repair and the return of reasoning removed no text from them.
 - **The return of cut reasoning gives back only the last cut reply.** The reasoning of the earlier steps of the turn stays hidden. In the evidence chain round 41 of the 43 runs got their cut reasoning back.
-- **The removed reasoning of an undelivered reply is intended.** All 130,333 compared reasoning texts of the two rounds follow the rule of the code exactly. It skipped 26 requests that have no matching engine request.
+- **The removed reasoning of an undelivered reply is intended.** The function `CleanHistory` in [history.go](../../../services/proxy/internal/openai/history.go) removes the reasoning of each reply that ATLAS did not deliver. Without this, the model reads that reply as its own earlier answer.
 
 **Decided from these counts:** the context was removed. **Not decided:** if the run needed it. Runs with a loss are long runs, so their delivery rate shows no effect.
 
@@ -557,12 +620,13 @@ All numbers are runs.
 | With removed tool results | 122 (105) | 99 (84) |
 | **Of these, the whole request fits without masking** | **119 (103)** | **93 (81)** |
 
-So in 97 % and 94 % of the changed summary requests, masking was not necessary for the context limit. The model wrote the summary of a conversation from which the older results were removed.
+So in 98 % and 94 % of the changed summary requests, masking was not necessary for the context limit. The model wrote the summary of a conversation from which the older results were removed.
 After the summary, these results cannot come back, because the client sends the summary in place of them. This is a confirmed behavior. If the summaries became worse is not known.
 
 ### The cost of masking
 
 The published numbers, 5,806 tokens read for each masked call and 1,176 for each long bare call, are correct means. They are **not a controlled comparison**: the calls are of other runs and other positions.
+The table has 662 masked calls and a mean of 5,830 in place of the published 668 and 5,806, because `lost_context.py` leaves out the repair calls.
 The matched calls are a better measure. A call is matched when it only adds the results of the call before it. Then the necessary reading is the growth of the prompt.
 
 | Group | Calls | Tokens read for each call | Necessary tokens | GPU seconds for the other tokens |
@@ -604,7 +668,7 @@ This section is for the later review of the capability mechanisms. It names test
 
 | Suppressed mechanism | Evidence in this page | Smallest test that can settle it | Runs or calls | GPU hours | Dollars |
 | --- | --- | --- | ---: | ---: | ---: |
-| Form repair: the model loses the reasoning of the open turn | 18 of 18 repair calls that reached the engine | Replay the 73 stored repair requests of the two rounds, with and without this reasoning, with 4 seeds. Count the replies with a correct form. | 584 calls | about 3 | 0 on the home card, less than 1 rented |
+| Form repair: the model loses the reasoning of the open turn | 21 of 21 repair calls that reached the engine | Replay the 73 stored repair requests of GF-1437 and GF-1587, with and without this reasoning, with 4 seeds. Count the replies with a correct form. | 584 calls | about 3 | 0 on the home card, less than 1 rented |
 | Client summary: masking removes results that fit | 212 of 249 summary requests | Replay the 212 stored requests with and without masking. Count the exact requirements and failures that the summary names. | 424 calls | about 5 | 0, or 1 to 1.5 |
 | Masking in long runs | 1,434 to 2,208 GPU seconds in each round, and 66 runs without their newest failed result | Two Level 1 arms, masking on and off | 216 runs | 14.6, or 8.7 rented | 0, or 2.0 to 2.6 |
 | The newline of the returned reasoning | First difference in 449 of 577 pairs | Two Level 1 arms, newline removed and kept | 216 runs | 14.6, or 8.7 rented | 0, or 2.0 to 2.6 |
@@ -624,4 +688,4 @@ The last line uses 134.5 GPU seconds for each change, from the [stored replay](s
 - The groups of pairs are selected by their result, so their rates are associations.
 - The counts of lost context use exact text. They do not show if the model needed the text.
 - The bare records do not name the slot of a call, so the slot cannot be excluded as a cause.
-- The renders of the repair requests came from a helper program that is not in the repository. It uses the chat template in the model file. All other counts come from the three scripts.
+- The renders of the repair requests use the chat template in the model file. They show the prompt, and they do not show what the model would do with the hidden reasoning.

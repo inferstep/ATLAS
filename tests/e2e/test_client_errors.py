@@ -63,3 +63,23 @@ def test_result_with_and_without_the_pairs_with_an_error(capsys):
     assert rows["| without the pairs with an error"] == ["2", "2", "2"]
     assert rows["| without the pairs with a harness cause"] == ["2", "2", "2"]
     assert rows["| each bare run with an error counts as delivered"] == ["3", "3", "3"]
+
+
+def test_generated_tokens_of_cut_calls():
+    def engine_call(finish_reason, tokens, tools):
+        return {"call": 1, "finish_reason": finish_reason, "completion_tokens": tokens, "body": {"tools": tools}}
+
+    records = [
+        {"kind": "start"},
+        engine_call("length", 4096, ["read"]),
+        engine_call("length", 1024, []),
+        engine_call("stop", 50, ["read"]),
+    ]
+
+    assert client_errors.generated_tokens(records) == {
+        "all tokens": 5170,
+        "cut calls, with tools": 1,
+        "cut tokens, with tools": 4096,
+        "cut calls, no tools": 1,
+        "cut tokens, no tools": 1024,
+    }

@@ -1,5 +1,6 @@
 """The first difference of two runs of a pair, on invented requests."""
 
+import json
 from pathlib import Path
 import sys
 
@@ -60,3 +61,21 @@ def test_seed_correlation():
 
     assert pairs.seed_correlation(equal_pairs) == 1
     assert pairs.seed_correlation(equal_pairs + opposite_pairs) == 0
+
+
+def test_slot_and_title_of_a_pair_with_another_first_reply(tmp_path):
+    def write_run(name, text, **fields):
+        title = {"kind": "call", "call": 1, **call(text="A title")}
+        first = {"kind": "call", "call": 2, "prompt_tokens": 9, **call(text=text)}
+        first["reply"] = first["reply"][:-1] + ', "timings": {"prompt_n": 9, "prompt_ms": 1, "predicted_ms": 1}}'
+        first["body"].update(tools=["read"], **fields)
+        path = tmp_path / name
+        path.write_text(json.dumps(title) + "\n" + json.dumps(first) + "\n", encoding="utf-8")
+        return path
+
+    (kind, position), fields = pairs.compare((write_run("base", "one"), write_run("new", "two", id_slot=1)))
+
+    assert (kind, position) == ("reply, the requests differ in: nothing", 0)
+    assert fields[kind, "slot", "none", 1] == 1
+    assert fields[kind, "title reply", "", "equal"] == 1
+    assert fields["first call", "reused prompt tokens", 0, 0] == 1

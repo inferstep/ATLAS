@@ -11,14 +11,15 @@ import json
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
 from client_results import user_kind
 from evidence_chain_round import client_requests
-from level_1_against_bare import CUT, MEASURES, RATE, add_tasks, bootstrap, interval, longest_cut_sequence, percent
+from level_1_against_bare import (
+    CUT, MEASURES, RATE, add_tasks, bootstrap, interval, longest_cut_sequence, percent, read_call)
 from phase0_compare import delivered, read_jsonl, table_header, table_row
 from phase0_relay import USAGE_UNKNOWN, gpu_seconds, is_context_refusal
 
@@ -51,6 +52,7 @@ class Run:
     cause: str         # a name of CAUSES, or "" for a run with no error
     client_ends: list  # how each reply to a work request of the client ended
     gpu_s: float
+    generated: Counter = field(default_factory=Counter)  # see generated_tokens
 
     @property
     def group(self):
@@ -87,10 +89,22 @@ def error_cause(row, records):
     return NOT_KNOWN
 
 
+def generated_tokens(records):
+    """Count the generated tokens of all engine calls, and the engine calls that the output limit cut."""
+    found = Counter()
+    for call in (read_call(record, ()) for record in records if "call" in record):
+        found["all tokens"] += call.generated
+        if call.end == CUT:
+            tools = "with tools" if call.tools else "no tools"
+            found[f"cut calls, {tools}"] += 1
+            found[f"cut tokens, {tools}"] += call.generated
+    return found
+
+
 def read_run(folder, row):
     records = read_jsonl(folder / row["requests_file"], "request file")
     client_ends = [request["finish_reason"] for request in client_requests(records)]
-    return Run(row, error_cause(row, records), client_ends, gpu_seconds(records))
+    return Run(row, error_cause(row, records), client_ends, gpu_seconds(records), generated_tokens(records))
 
 
 def read_arm(folder, pool, keep=lambda row: True):
@@ -121,6 +135,15 @@ def print_cut_replies(arms):
         longest = Counter(min(longest_cut_sequence(run.client_ends), 3) for run in runs)
         survived = sum(longest_cut_sequence(run.client_ends) >= 3 and not run.cause for run in runs)
         table_row([arm, sum(run.client_ends.count(CUT) for run in runs), *(longest[n] for n in range(4)), survived])
+
+
+def print_generated_tokens(arms):
+    """Show how many of the generated tokens are in engine calls that the output limit cut. A title call has no tools."""
+    print("\n### Engine calls that the output limit cut, and generated tokens\n")
+    names = ("cut calls, with tools", "cut tokens, with tools", "cut calls, no tools", "cut tokens, no tools", "all tokens")
+    table_header(["Arm", *names])
+    for arm, runs in arms.items():
+        table_row([arm, *(sum(run.generated[name] for run in runs) for name in names)])
 
 
 def task_totals(pairs, affected_counts_as_delivered=False):
@@ -195,6 +218,7 @@ def main():
     check_published(name, arms)
     print_errors(f"Errors of {name}", arms)
     print_cut_replies(arms)
+    print_generated_tokens(arms)
     print_sensitivity(arms["bare"], arms["level1"])
 
 
