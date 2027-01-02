@@ -11,7 +11,7 @@ It uses stored development records only. No model runs for this page.
 - **The gap.** In the two largest rounds, Level 1 delivered 372 of 536 runs, and the bare engine delivered 343. Level 1 removed 13 errors and 16 failed stops at a limit.
   In both arms, the client ended 132 runs on wrong work. The equal number hides changes in both directions.
 - **Where the failures are.** Of the 164 failed Level 1 runs, 132 end as finished wrong work. In 82 of them, the last test of the model passed.
-  In 32 of 35 read runs of this group, the tests of the model did not examine the wrong part. ATLAS has no general sign of it at run time.
+  In 29 of 32 read runs of this group, the tests of the model did not examine the wrong part. ATLAS has no general sign of it at run time.
 - **Defects of ATLAS.** Five losses of information are confirmed in the code. No controlled test shows that one of them decreases delivery. No test excludes it.
 - **Realistic headroom: not known.** No stored test of a remedy gives a value for a large class. One narrow sign exists: a document names a folder, and the model never opened it.
   A calculation gives +2.3 points when a line to the model turns half of these failures. This is a scenario and not a forecast.
@@ -684,7 +684,10 @@ So the negative result for criticism and synthesis does not test these ideas **w
 | The tests examined it with a wrong expected value | 0 of 35 | 0 % | 0 to 10 % |
 | The records could not show it | 3 of 35 | 9 % | 3 to 22 % |
 
-- This sample has only false claims after a passed test. They are 82 of the 164 failed runs. It says nothing about the other half.
+- The sample is from the 91 failed Level 1 runs with a passed last test (60 and 31). It says nothing about the other 73 failed runs.
+- The sample has 32 false claims and 3 runs of the class "limit on wrong work". The tests missed the requirement in all 3 limit runs.
+- **For the 32 false claims alone**, the tests missed it in 29 (91 %, 76 to 97 %), and the records could not show it in 3 (9 %, 3 to 24 %).
+  The missed rule is stated in 24 of these 32 runs. In 14 of them, the model never opened the named folder.
 - In 27 of the 35 runs, the request or a document states the missed rule. In 8 runs of the evidence round, the request was narrower than the hidden check, and a later version corrected it.
 - In 14 of the 35 runs, the model never opened an input folder that a document names.
 - Without the six corrected session scripts of the evidence round, the tests missed the requirement in 26 of 29 runs.
@@ -980,7 +983,7 @@ Isaac asked for this table in the fourth part of his instructions of 2027-01-02.
 | Invalid planning calls | Cost: **causal effect**, 1,371 GPU seconds for all calls. Delivery: **not decided**. They are not in the release candidate | 77 of 211 calls. At most 4 % of the token limit of a run | The nine parts with and without the planning call. The stored effect is too small for a test of an acceptable size |
 | Overhead of the packets | **Mixed**: an effect of the selection, and a possible extra cost. Packets are not in the release candidate | +7,099 GPU seconds when the packet runs select the group, −62 when the Level 1 runs select it, +3,484 (31 %) in the pairs of both readings | Runs from the same state, with and without the packet |
 | Missed explicit requirements | It is the **direct content of the failure**, and not a cause from outside. Why the model misses them is **not decided** | 27 of 35 read runs: the rule was stated. A named folder was never opened: 10 of 81 failed and 1 of 113 delivered runs of the same tasks | Experiment 1: the same states, with and without the name of the unopened folder |
-| Inadequate verification | **Correlation**, weak. The comparison is in the same tasks, so a harder task does not explain it. A harder draw can | No test: 35 of 81 against 35 of 113. In 32 of 35 read false claims after a passed test, the tests missed the wrong part | A test with a forced check of the missed rule. No runtime fact can name this rule in general |
+| Inadequate verification | **Correlation**, weak. The comparison is in the same tasks, so a harder task does not explain it. A harder draw can | No test: 35 of 81 against 35 of 113. In 29 of 32 read false claims after a passed test, the tests missed the wrong part | A test with a forced check of the missed rule. No runtime fact can name this rule in general |
 | Form repair suppresses useful reasoning | The loss is **established**. The low delivery of these runs is mostly a **consequence of the token limit** | 24 of 81 against 6 of 113 runs. Without the runs at the token limit: 2 of 55 against 3 of 109 | A replay of the 73 stored repair requests with and without the reasoning |
 | Client summaries suppress requirements | The loss is **established**. The effect on delivery is **not decided** | Summaries in 51 of 81 failed and 54 of 113 delivered runs (chance 0.091; 0.003 and 0.57 for each round alone). Lost values are not higher in failed runs | Runs from the same state, with the exact typed text kept |
 | Useful mechanisms hidden by other mechanisms | **Not decided** | The return of cut reasoning works with masking on. No mechanism has a live test without the others | A test of one part with one named failure |
@@ -1031,9 +1034,12 @@ This page proposes **at most one** experiment: a replay of stored requests. It i
 | Implementation effort | Small: a reading rule for folder names in documents, one switch and tests. No user sees the line |
 | Compute overhead | A few tokens for the line. The extra work after the line is not known |
 | Design | About 50 stored failed states with the sign, and 12 delivered states with the sign. Three arms: no line, a general line, the line with the folder. Three seeds. About 560 replies |
+| Comparison with the Gate G3 baseline | Yes. The arm "no line" is the Gate G3 configuration with no change. The other two arms add only the line |
+| Comparison with `bare` | Not possible in this replay. The states come from Level 1 runs, so `bare` did not produce their history. The replay also measures no delivery, and the gain against `bare` is a gain in delivery. Only a live round can measure it, and the live stage is withdrawn |
 | Enough unsolved tasks | Yes for the rule of four tasks of [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md): failed Level 1 runs with the sign are in 8 tasks of the evidence round and 7 tasks of the small-parts round |
 | Power | When the true share of opened folders is 60 %, the 50 states reach the limit of 50 % with a chance of about 0.94. This treats the states as independent. With about 11 tasks as the units, the chance is about 0.75 |
 | Cost | About 3.8 GPU hours on the home card, with a limit of 5 hours. 0 dollars |
+| Duration | 1 day |
 | Success | The model opens the folder in 50 % or more of the failed states with the line, and more often than in both other arms. In delivered states, no more unneeded changes than with the general line |
 | Stop | Each other result. No second wording is tried |
 | Efficiency, consistency, reliability | The replay measures none of them. It reports the tokens of each reply apart |
@@ -1071,7 +1077,7 @@ The model of the other provider also recommends to keep. Its strongest argument 
 
 ### The eight questions
 
-1. **What prevents a larger gain?** The model finishes wrong work. This is 132 of the 164 failed Level 1 runs. In 82 of them, its last test passed. In 32 of 35 read runs of these, the tests did not examine the wrong part. ATLAS sees no general sign of this at run time.
+1. **What prevents a larger gain?** The model finishes wrong work. This is 132 of the 164 failed Level 1 runs. In 82 of them, its last test passed. In 29 of 32 read runs of these, the tests did not examine the wrong part. ATLAS sees no general sign of this at run time.
 2. **How much is realistically addressable?** **Not known.** No stored test of a remedy gives a rate for a large class. The one narrow sign has scenarios: +2.3 points when a line turns half of its failures, and +4.6 when it turns all. The theoretical value for all tasks that some arm delivers is 21.6 points, but no known selector or sign reaches it.
 3. **Which failures come from the model, and which from ATLAS?** Most wrong work starts in the first reading or the first version of the model. This is in the records, and it is no proof of a limit of the model.
    Five losses in ATLAS and one loss in the client are confirmed. No controlled test shows that one of them decreased delivery, and none excludes it.
