@@ -7,16 +7,17 @@ import (
 	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
 // Compare every repair to the original. A rejected attempt cannot authorize a new operation.
 func repairScope(original, next openai.AssistantReply, failed []gates.Failure) *gates.Failure {
 	if len(original.ToolCalls) != len(next.ToolCalls) {
-		return &gates.Failure{Check: "scope", Reason: "preserve the original number of calls"}
+		return &gates.Failure{Check: "scope", Reason: modeltext.KeepCallCount}
 	}
 	if len(original.ToolCalls) > 0 && !reflect.DeepEqual(original.Content, next.Content) {
-		return &gates.Failure{Check: "scope", Reason: "preserve the original text"}
+		return &gates.Failure{Check: "scope", Reason: modeltext.KeepText}
 	}
 	bad := make(map[int]gates.Failure, len(failed))
 	for _, f := range failed {
@@ -32,7 +33,7 @@ func repairScope(original, next openai.AssistantReply, failed []gates.Failure) *
 				continue
 			}
 		}
-		return &gates.Failure{Call: i + 1, Check: "scope", Reason: "preserve the function, its operation and all valid sibling calls"}
+		return &gates.Failure{Call: i + 1, Check: "scope", Reason: modeltext.KeepOperation}
 	}
 	return nil
 }

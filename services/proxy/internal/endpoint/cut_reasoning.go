@@ -8,12 +8,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
-
-// cutReasoningLine introduces the returned reasoning inside an output-limit user row.
-// docs/reports/4.0/cut-reasoning-return.md registers this exact line.
-const cutReasoningLine = "Reasoning of the cut reply (continue from where it stopped):"
 
 type cutReasoningReport struct {
 	pairs      int
@@ -43,7 +40,7 @@ func addCutReasoning(messages []openai.Message, body []byte) ([]byte, cutReasoni
 	}
 	var report cutReasoningReport
 	for _, userIndex := range pairs {
-		suffix := "\n\n" + cutReasoningLine + "\n" + messages[userIndex-1].ReasoningContent
+		suffix := "\n\n" + modeltext.CutReasoningLine + "\n" + messages[userIndex-1].ReasoningContent
 		if appendMessageText(request, userIndex, suffix) {
 			report.pairs++
 			report.addedChars += utf8.RuneCountInString(suffix)

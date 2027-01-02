@@ -64,11 +64,14 @@ pull_requests:
     services/sandbox/resource_contract.py: the guards
     services/sandbox/start_up.py: the guards
   # Path -> what it is. A pull request that changes one is high risk too.
-  # These files of v3-service hold a prompt, or shape the request that
-  # carries it. No recorded request shows a change of that text, so this
-  # label is what names it. An entry has the forms of core_paths. A test
-  # holds that the list is each such file of v3-service and no other.
+  # The first file holds each text that the endpoint writes for the model.
+  # The files of v3-service hold a prompt, or shape the request that carries
+  # it. No recorded reply shows how a change of such a text changes the model,
+  # so this label is what names it. An entry has the forms of core_paths. A
+  # test holds that the list is the endpoint's file, each such file of
+  # v3-service and no other.
   model_text_paths:
+    services/proxy/internal/modeltext/modeltext.go: the text that the endpoint writes for the model
     services/v3-service/planning.py: a prompt of v3-service
     services/v3-service/adapters.py: the request that v3-service sends to the model
     services/v3-service/stages/llm_client.py: a prompt of v3-service
