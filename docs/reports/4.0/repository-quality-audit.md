@@ -1,30 +1,33 @@
 # Repository quality before the cleanup
 
-This page records the quality of the repository before the cleanup of release 4.0. It has two results:
-the [before measures](#before-measures) and the [cleanup list](#cleanup-list).
+This page records the quality of the repository before the cleanup of release 4.0. It has three results:
+the [before measures](#before-measures), the [update after Gate G3](#update-after-gate-g3) and the [cleanup list](#cleanup-list).
 
 | | |
 |---|---|
 | Date | 2026-12-30 |
 | Audit commit | `965eb16dbc6c5d376699e2ca3725e84e31b5c306` on `dev` |
+| Update commit | `984b269f980adc9731d1d540743c5183567f845e` on `dev`, 2027-01-02 |
 | Workstream | [#1772](https://github.com/inferstep/ATLAS/issues/1772) |
 
-- All measures of the repository are from the audit commit. This page itself is newer, so no count contains it.
-- This is the early, read-only part of the audit. It changes no code, no test, no script and no setting.
-- The cleanup waits for Gate G3 ([#1199](https://github.com/inferstep/ATLAS/issues/1199)). A short update of this page follows after that gate.
+- The values in "Before measures" are from the audit commit. This page itself is newer, so no count there contains it.
+- The values in "Update after Gate G3" and the cleanup list are from the update commit.
+- The audit and its update are read-only. They change no code, no test, no script and no setting.
+- The cleanup waited for Gate G3 ([#1199](https://github.com/inferstep/ATLAS/issues/1199)). That gate passed on 2027-01-02 ([gate-g3.md](gate-g3.md)).
 - This page cites the 4.0 plan by part and section only. The plan files are not in the repository.
 
 ## Terms
 
 | Term | Meaning |
 |---|---|
-| GF-1333 | The board item that updates this page after Gate G3. |
+| GF-731 | The board item that keeps the open question on the turn verifier of [ADR 0018](../../adr/0018-the-turn-verifier.md). |
+| GF-1333 | The board item that updated this page after Gate G3. |
 | GF-1334 | The board item that cleans the product code and its tests: `services/`, `atlas/` and `clients/`. |
 | GF-1335 | The board item that cleans the research and CI scripts, their tests, the documents, the repository organization, the developer experience and the public presentation. |
 | GF-1336 | The board item that repeats the measures after the cleanup and compares them. |
-| GF-1614 | The board item that removes the mechanisms that did not show a gain. It is not GitHub number 1614. |
+| GF-1614 | The board item that removed the mechanisms that did not show a gain. It is finished. It is not GitHub number 1614. |
 | CI | Continuous integration: the checks that GitHub runs for a change. |
-| V3 | The service `services/v3-service`, which repairs a file after a failed test. |
+| V3 | The service `services/v3-service`, which makes a step-by-step plan and checks code with a parser. |
 | TUI | The terminal interface in `clients/tui`. |
 | SHA-256 | A fingerprint of the exact bytes of a file. |
 | Cognitive complexity | A score for how hard a function is to follow. The limit of the repository is 15. |
@@ -33,10 +36,8 @@ the [before measures](#before-measures) and the [cleanup list](#cleanup-list).
 
 ## Assumptions
 
-Nobody confirmed these two facts. The texts of the board items GF-1333, GF-1334 and GF-1335 were not readable for this audit.
-
-1. The place of this page is `docs/reports/4.0/`, beside the other reports of release 4.0.
-2. The division between GF-1334 and GF-1335 is the division in the table above.
+1. The place of this page is `docs/reports/4.0/`, beside the other reports of release 4.0. Isaac confirmed the page and its place on 2027-01-01.
+2. Nobody confirmed this fact. The division between GF-1334 and GF-1335 is the division in the table above.
 
 ## Existing work
 
@@ -62,7 +63,78 @@ This audit uses the results below and does not repeat them. When an issue owns a
 | [#981](https://github.com/inferstep/ATLAS/issues/981) | opened 2026-11-04 | It owns the missing limits for shell, Kotlin, TypeScript and JavaScript |
 | [#1201](https://github.com/inferstep/ATLAS/issues/1201), [#1202](https://github.com/inferstep/ATLAS/issues/1202), [#1203](https://github.com/inferstep/ATLAS/issues/1203), [#1204](https://github.com/inferstep/ATLAS/issues/1204), [#1208](https://github.com/inferstep/ATLAS/issues/1208) | opened 2026-12-01 | The quality standard of the release: code, tests, operation, documents and proof |
 
+## Update after Gate G3
+
+Gate G3 passes on `dev` at `7b14148c` ([gate-g3.md](gate-g3.md)). The update commit is one commit later and adds the report of that gate.
+Between the audit commit and the update commit, GF-1614 removed the mechanisms without a gain. The cleanup had not started, so no difference below is a gain of the cleanup.
+
+The names S1 to E2 are the commands in [Before measures](#before-measures). Run them on a clean checkout of the update commit.
+
+| Measure | Command | Audit value | Update value |
+|---|---|---|---|
+| Files in the size and complexity report | `python3 scripts/ci/code_health.py --report` | 368 | 335 |
+| Functions in that report | the same | 4,265 | 4,019 |
+| Lines in that report | the same | 95,641 | 87,919 |
+| Functions over cyclomatic complexity 15 | the same | 3 | 2 |
+| SonarQube Cloud, lines of code | S1 with the time below | 75,037 | 69,723 |
+| SonarQube Cloud, code smells | S1 | 347 | 297 |
+| SonarQube Cloud, cognitive complexity | S1 | 15,990 | 14,624 |
+| SonarQube Cloud, estimated repair time | S1 | 2,516 minutes | 2,158 minutes |
+| Open code scanning alerts | C1, on 2027-01-02 | 16: CodeQL 11, SonarQube Cloud 5 | 12: CodeQL 7 (`py/unused-import` 6, `py/import-and-import-from` 1), SonarQube Cloud 5 |
+| Python lint, the three rules that the repository leaves out | `ruff check --select F401,F841,F541 --statistics .` | 10 | 7, all `F401` |
+| Go packages, all | `go list ./... \| wc -l` in `services/proxy` | 32 | 27 |
+| Go packages in the endpoint program | `go list -deps ./cmd/atlas-endpoint \| grep -c '^github.com/itigges22'` in `services/proxy` | 21 | 12 |
+| Go packages that the endpoint does not reach | A1 | 11 | 15 |
+| Go functions that no program reaches | `deadcode ./... \| wc -l` in `services/proxy` | 145 | 224 |
+| Research scripts | R1 | 44 files, 18,660 lines | 47 files, 20,119 lines |
+| Evaluation scripts | R1 | 26 files, 7,281 lines | 30 files, 8,421 lines |
+| Scripts that no test names | R2 | 29 of 70 | 29 of 77 |
+| Scripts that no test and no product file names | R2 with `-- tests services clients atlas` | 24 of 70 | 26 of 77 |
+| Scripts whose bytes match a published SHA-256 | R3 | 29 of 70 | 24 of 77 |
+| Scripts that no page in `docs/reports` names | R4 | 5 of 70 | 3 of 77 |
+| Tests and skipped tests, `go test (proxy)` | T1 | 1,905 and 22 | 778 and 7 |
+| Tests, `pytest (tests/v3-service)` | T1 | 1,031 | 513 |
+| Tests, `pytest (tests/atlas)` | T1 | 959 | 935 |
+| Tests, `pytest (tests/contracts)` | T1 | 199 | 198 |
+| Tests and skipped tests, total | T1 | 7,185 and 22 | 5,515 and 7 |
+| Coverage, Go, proxy | T2 in `services/proxy` | 83.8 % | 78.5 % |
+| Coverage, Python, six suites together | T3 | 83.2 % (15,129 of 18,191) | 81.7 % (13,245 of 16,204) |
+| Coverage, `services/v3-service` | T3 | 89.6 % | 86.5 % |
+| Coverage, `atlas/commands` | T3 | 87.5 % | 87.4 % |
+| Job times of the suites, in the order of the table in [Tests](#tests) (seconds) | E2 | 133, 69, 66, 251, 102, 213, 30, 26, 28 | 90, 93, 61, 100, 87, 204, 34, 20, 25 |
+| Time of the workflow `tests` | E1 | 405 seconds | 288 seconds |
+| Longest jobs of that run (seconds) | E2 | `pytest (tests/v3-service)` 251; `e2e acceptance (proxy + sandbox + fake llama)` 215; `pytest (tests/infrastructure)` 213; `sandbox tests (containerized)` 142; `Interfaces absent` 139 | `e2e acceptance (proxy + sandbox + fake llama)` 226; `pytest (tests/infrastructure)` 204; `sandbox tests (containerized)` 174; `Interfaces absent` 108; `pytest (tests/v3-service)` 100 |
+| Longest job of `golangci-lint` | E2 with [run 53260982108](https://github.com/inferstep/ATLAS/actions/runs/53260982108) | 95 seconds | 86 seconds |
+| Longest job of `codeql` | E2 with [run 53260982235](https://github.com/inferstep/ATLAS/actions/runs/53260982235) | 116 seconds | 96 seconds |
+| Longest job of `install matrix` | E2 with [run 53260982164](https://github.com/inferstep/ATLAS/actions/runs/53260982164) | 69 seconds | 76 seconds |
+| Markdown pages | D1 | 240 pages, 79,433 lines | 289 pages, 86,620 lines |
+| Pages in `docs/` | D1 with `'docs/*.md'` | 219 pages, 72,229 lines | 239 pages, 78,849 lines |
+| Report pages of release 4.0 | D1 with `'docs/reports/4.0/*.md'` | 146 pages, 51,524 lines | 163 pages, 58,319 lines |
+| Largest pages (bytes) | D2 | `CHANGELOG.md` 248,025; `docs/reports/p0-5-first-round.md` 117,025; `docs/project/gates.md` 115,223; `docs/reports/confirmation-split.md` 88,037; `docs/reports/4.0/chance-rate-and-session-reach.md` 84,519 | `CHANGELOG.md` 251,353; `docs/reports/p0-5-first-round.md` 117,173; `docs/project/gates.md` 116,214; `docs/reports/4.0/public-benchmark-suite.md` 91,291; `docs/reports/4.0/pipeline-inventory.md` 89,180 |
+| Folder `atlas`: files, lines, bytes | O1 | 35; 10,033; 425,569 | 35; 9,982; 422,978 |
+| Folder `deploy` | O1 | 8; 637; 27,310 | 8; 634; 27,155 |
+| Folder `docs` | O1 | 391; 120,955; 13,076,588 | 418; 149,254; 14,219,757 |
+| Folder `scripts` | O1 | 152; 52,831; 2,209,170 | 195; 63,092; 2,644,478 |
+| Folder `services` | O1 | 294; 68,761; 2,820,566 | 193; 42,626; 1,702,256 |
+| Folder `tests` | O1 | 322; 64,985; 3,204,768 | 299; 59,725; 2,978,804 |
+| Folder `.github` | O1 | 61; 8,460; 409,172 | 61; 8,459; 409,115 |
+| Files in the root | O1 | 15; 5,472; 333,271 | 15; 5,497; 335,163 |
+| All tracked files | O1 | 1,437; 359,367; 23,566,025 | 1,383; 366,502; 23,799,317 |
+
+- The SonarQube Cloud analysis of 2027-01-02 06:41:46 UTC has the revision of the update commit. For S1, set `from` and `to` to `2027-01-02T06:41:46%2B0000`.
+- The tests, the coverage and the job times are from [run 53260982103](https://github.com/inferstep/ATLAS/actions/runs/53260982103) of the workflow `tests`.
+  The run is in the merge queue, on the update commit, and it passed. For T1, E1 and E2, use its number.
+- The 224 functions that no program reaches are in `shellcmd` (121), `wire` (31), `taskcontract` (27), `turnpolicy` (19), `verifier` (11), `logsafe` (6),
+  `gates/gatestest` (3), `toolmap` (3), `session` (2) and `transcript` (1). The number rose because GF-1614 deleted the code that called them.
+- The coverage of the proxy and of V3 fell because well-tested code left. That is a likely cause, not a measured one.
+- These measures were made again and did not change: functions over 100 lines, files over 1,500 lines, functions over cognitive complexity 15, the other SonarQube Cloud numbers,
+  the lint results of the repository rules, the import boundary, the functions that no program and no test reaches (67), the tests and the coverage of the TUI and the harness,
+  the tests of `tests/infrastructure`, `tests/concurrency` and `tests/perf`, the coverage of the other Python folders, the broken links and the folder `clients`.
+  `Interfaces absent` passed in the CI run; it was not run by hand for the update.
+
 ## Before measures
+
+GF-1336 compares with the update value when the [update table](#update-after-gate-g3) has one, and with the audit value below for each other measure.
 
 Run each command from the root of a clean checkout of the audit commit, unless the row says a folder. The letters show what a command needs:
 
@@ -129,9 +201,11 @@ golangci-lint run --max-issues-per-linter 0 --max-same-issues 0 ./...
 
 Install `deadcode` with `go install golang.org/x/tools/cmd/deadcode@v0.50.0`.
 
-The 11 packages are test tools and check tools: `conformance`, `conformance/managed`, `conformance/observe`, `endpoint/chatclient`,
+At the audit commit, the 11 packages were test tools and check tools: `conformance`, `conformance/managed`, `conformance/observe`, `endpoint/chatclient`,
 `endpoint/clientsmoke`, `endpoint/clientsmoke/smokeserve`, `endpoint/maskingscreen`, `endpoint/streamfault`,
-`endpoint/streamfault/serve`, `gates/gatestest` and `modulerules`. They are not dead code.
+`endpoint/streamfault/serve`, `gates/gatestest` and `modulerules`. These 11 are not dead code.
+At the update commit, the endpoint also does not reach `shellcmd`, `taskcontract`, `turnpolicy` and `verifier`.
+No program reaches these four packages, and they are not test tools (entries Q-03, Q-04 and Q-20).
 
 ```bash
 # A1: the packages that the endpoint does not reach
@@ -318,18 +392,24 @@ The check compares `README.md` with the audit commit. A person reads the page an
 ## Files with a published SHA-256
 
 Command R3 finds each tracked file whose bytes match a SHA-256 in a tracked Markdown page. A change of one byte breaks that match.
-Thus a cleanup must not change these 37 files. The command leaves out 20 empty `__init__.py` files, which match the SHA-256 of an empty file by chance.
+Thus a cleanup must not change these 33 files of the update commit (37 at the audit commit). The command leaves out 20 empty `__init__.py` files, which match the SHA-256 of an empty file by chance.
 
 - `LICENSE`
 - `docs/reports/4.0/data/`: `second-change-collaboration-counts.json`, `second-change-integrated-round-counts.json`,
   `second-change-integrated-round-power.json`, `second-change-replay-power.json`, `second-change-replay-selection.json`
-- `scripts/eval/`: `driver.py`, `experiment_e1.py`, `grading.py`, `phase0.py`, `phase0_compare.py`, `phase0_relay.py`, `report.py`, `run_context.py`, `suite.py`
+- `scripts/eval/`: `driver.py`, `experiment_e1.py`, `report.py`, `run_context.py`
 - `scripts/research/`: `client_fact_rules.py`, `client_results.py`, `context_method_loss_classes.py`, `evidence_chain_count.py`,
   `evidence_chain_early_check.py`, `evidence_chain_loss_classes.py`, `evidence_chain_round.py`, `level_1_against_bare.py`, `masking_replay.py`,
   `masking_screen.py`, `python_write_replay.py`, `reasoning_loop_fit.py`, `region_text_replay.py`, `repaired_index_replay.py`,
   `second_change_collaboration.py`, `second_change_replay.py`, `second_change_replies.py`, `small_parts_count.py`, `small_parts_loss_classes.py`,
   `status_line_history.py`
 - `services/proxy/internal/gates/testdata/`: `cases.json`, `phase0.txt`
+- `services/proxy/profiles/clients/opencode.json`
+
+Five scripts in `scripts/eval` left the list: `grading.py`, `phase0.py`, `phase0_compare.py`, `phase0_relay.py` and `suite.py`.
+Later changes to the evaluation tools ([#1976](https://github.com/inferstep/ATLAS/pull/1976), [#1989](https://github.com/inferstep/ATLAS/pull/1989),
+[#2003](https://github.com/inferstep/ATLAS/pull/2003), [#2009](https://github.com/inferstep/ATLAS/pull/2009)) changed their bytes.
+The result pages describe the files at their own commits, and the old bytes are in the git history. Registrations still name these five scripts.
 
 A registration can also name a script by its commit, without a SHA-256. Before a change to any other file in `scripts/eval` or `scripts/research`,
 search its name in `docs/reports`. Treat a script that a registration names as "experiment".
@@ -338,102 +418,101 @@ search its name in `docs/reports`. Treat a script that a registration names as "
 
 The order is the value: the first entry removes the most code or the largest risk. An entry says what to do. This page does none of it.
 
-- **Leaves**: the code leaves with GF-1614. "Yes" means: no cleanup, because the code leaves. "Possibly" means: wait for Isaac's decision.
+- **State**: the result of the update after Gate G3. "Unchanged": the entry of the audit is still correct. "Corrected": the text has the facts of the update commit.
+  "Waits": no work before a decision, which the entry names. "Closed": no work is left.
 - **Can change**: the entry can change the behaviour or the content of the release, a registered experiment, both or neither ("no").
 
-| ID | Entry | Item | Leaves | Can change |
+| ID | Entry | Item | State | Can change |
 |---|---|---|---|---|
-| [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | no | both |
-| [Q-02](#q-02) | Delete the V3 routes that nothing calls | GF-1334 | no | release |
-| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | no | release |
-| [Q-04](#q-04) | Delete the unused shell command code | GF-1334 | no | release |
-| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | no | release |
-| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | no | no |
-| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | no | no |
-| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | no | no |
-| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | no | no |
-| [Q-10](#q-10) | Give the 146 report pages an index | GF-1335 | no | no |
-| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | no | no |
-| [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | no | no |
-| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | no | no |
-| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | no | release |
-| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | no | release |
-| [Q-16](#q-16) | Finish the findings that an issue already owns | both | no | both |
-| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | no | no |
-| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | no | no |
-| [Q-19](#q-19) | No work on the mechanisms that leave | GF-1334 | yes | both |
-| [Q-20](#q-20) | No work on four parts before Isaac's decision | GF-1334, GF-1335 | possibly | both |
+| [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
+| [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
+| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | corrected | release |
+| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
+| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
+| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | unchanged | no |
+| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
+| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
+| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
+| [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | corrected | no |
+| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | corrected | no |
+| [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
+| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | unchanged | no |
+| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
+| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
+| [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
+| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
+| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | corrected | no |
+| [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
+| [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
 
 ### Q-01
 
 Delete the sandbox of release 3.x.
 
-- **Place:** `services/sandbox/` (5,562 lines) and `tests/infrastructure/sandbox/` (2,901 lines).
-- **Problem:** No install runs this service. CI still builds, scans and publishes its image, and a required job tests it for 142 seconds.
+- **Place:** `services/sandbox/` (5,561 lines) and `tests/infrastructure/sandbox/` (2,901 lines).
+- **Problem:** No install runs this service. CI still builds, scans and publishes its image, and a required job tests it for 174 seconds.
   [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md) already decides the deletion.
 - **Change:** Do step 6 of the [migration](scratch-sandbox-review.md). The search for an open issue that owns step 6 found none.
 - **Risk:** The evaluation builds its grader image from this folder ([scripts/eval/README.md](../../../scripts/eval/README.md)). It needs an image of its own first.
   The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
-- **Gain:** 8,463 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
+- **Gain:** 8,462 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
 
 ### Q-02
 
-Delete the V3 routes that nothing calls.
+Keep the V3 routes until Isaac decides on the service.
 
-- **Place:** `do_POST` in `services/v3-service/main.py`: `/v3/plan` and the routes `structural_edit`, `cyclomatic_complexity`, `symbol_index`, `outline`,
+- **Place:** `do_POST` in `services/v3-service/main.py` (line 284): `/v3/plan` and the routes `structural_edit`, `cyclomatic_complexity`, `symbol_index`, `outline`,
   `structural_check`, `embedded_script_check` and `orphaned_symbols` below `/internal/`.
-- **Problem:** No program calls these eight routes. For each route, `git grep -l "<route>" -- ':!services/v3-service'` finds only tests, documents,
-  old reports and comments. For `/v3/plan` it also finds `PlanStreaming` in `services/proxy/internal/v3client/client.go`. No program calls that function (entry Q-05).
-- **Change:** Delete the routes and the modules that only they use: `planning.py` (658 lines), `embedded_script.py` (704), `edit_checks.py` (302),
-  `node_splice.py` (196), `grammars.py` (250) and most of `symbols.py` (1,094). Delete their tests, for example `tests/v3-service/structural_edit/` (1,650 lines).
-- **Risk:** `run_steps.py` uses `_failing_function_from_stderr` and `dropped_top_level_names` from `symbols.py`. Keep these two functions and what they call.
-  Other files name the modules: the `Dockerfile` of the service, `deploy/compose/docker-compose.override.yml.example`, `.github/atlas-bot.yml`
-  and `docs/reference/ARCHITECTURE.md` with its translations. An outside user of the service could call a route: name the deletion in the changelog.
-- **Gain:** More than 2,000 fewer lines of product code. The tests of this service are the longest job of CI (251 seconds).
-- **Order:** Do this after GF-1614. The only callers of `/internal/parse_check` and `/v3/generate` are the mechanisms SyntaxCheck and EvidenceChain, which leave.
-  Then the complete service can be without a caller. Examine that first.
+- **Problem:** GF-1614 is finished, and no product code calls the V3 service. `v3client`, `run_steps.py`, `/v3/generate` and `/internal/parse_check` are deleted
+  ([#1990](https://github.com/inferstep/ATLAS/pull/1990), [#1993](https://github.com/inferstep/ATLAS/pull/1993)). For each of the eight routes,
+  `git grep -l "<route>" -- ':!services/v3-service'` finds no program that calls it: only tests, documents, comments and the names of old tools.
+  Without these routes, the service answers only a health check. Thus their deletion is the removal of the whole service.
+- **Change:** None now. The written decision of 2026-11-11 keeps the service ([ADR 0017](../../adr/0017-one-turn-is-one-v3-run.md), rule 8 and the options that lost).
+  [ADR 0032](../../adr/0032-the-repair-stages-leave-release-4-0.md) keeps it until a later change. The removal of the whole service needs a new decision of Isaac.
+- **Risk:** An early deletion can remove a part that Isaac wants to keep. An outside user of the service can call a route.
+- **Gain:** No lost work. The decision concerns 4,717 lines of Python in the folder of the service, without its subfolders. The tests of the service take 100 seconds in CI.
 
 ### Q-03
 
 Delete the task contract and the task tier.
 
-- **Place:** `services/proxy/internal/taskcontract/` (907 lines and 96 lines of tests). In `services/proxy/internal/turnpolicy/`: `task_tier.go` (301),
-  `intent.go` (180), their tests (356) and `Tier.String` in `tier.go`.
-- **Problem:** Only `DeclaredTier` in `task_tier.go` uses the package `taskcontract`, and no program reaches `DeclaredTier`.
+- **Place:** `services/proxy/internal/taskcontract/` (907 lines and 96 lines of tests) and `services/proxy/internal/turnpolicy/`: `task_tier.go` (300),
+  `intent.go` (180), `tier.go` (25) and their tests (356).
+- **Problem:** Only `turnpolicy` imports `taskcontract`, in `DeclaredTier` of `task_tier.go`. No package imports `turnpolicy`.
   `deadcode ./...` in `services/proxy` lists 27 functions of `taskcontract` and 19 of `turnpolicy`.
-  `git grep -l DeclaredTier` finds no workflow, no document and no file outside `services/proxy`.
-- **Change:** Delete them. Keep `file_tier.go`: `services/proxy/internal/candidates/request.go` uses `ClassifyFileTier`.
-- **Risk:** The Go compiler does not see two uses in Python. `tests/v3-service/pipeline/test_pipeline_telemetry.py` line 394 fails if the folder has no Go file.
-  A comment in `services/v3-service/adapters.py` line 709 names `obligation_kinds.go`. Change both.
-- **Gain:** About 1,800 fewer lines and one package less to read.
+- **Change:** Delete both packages.
+- **Risk:** `core_paths` in `.github/atlas-bot.yml` (line 57) names `turnpolicy`. Without the folder, `tests/infrastructure/pipeline/test_pr_labels.py` fails.
+  Change that line in the same pull request, or do entry Q-06 first. Other Python tests use the path only as sample text.
+  A trial in a scratch copy built the proxy without both packages, and `test_pr_labels.py` had the one failure above.
+- **Gain:** About 1,900 fewer lines and two packages less to read.
 
 ### Q-04
 
-Delete the unused shell command code.
+Delete the shell command code that the turn verifier does not need.
 
-- **Place:** `services/proxy/internal/shellcmd/`, 30 functions: all 7 of `destructive.go` (184 lines), 22 of `shell_wrapper.go`
-  and `CommandEvidenceKind.String` in `command_evidence.go`.
-- **Problem:** `deadcode ./...` lists them, and no kept code calls them. They come from the guards of the deleted agent loop.
-- **Change:** Delete the 30 functions and the tests that test only them. Do not delete the 19 other functions of `command_evidence.go` that `deadcode` lists.
-  `CheckedState` in `services/proxy/internal/verifier/checked.go` uses them: line 121 calls `RunnerEntries`. They are part of entry Q-20.
-- **Risk:** `candidates`, `verifier` and `ledger` use other functions of the package. Do this after GF-1614, because the package then loses the user `ledger`.
-  More functions can become unused then, so run `deadcode` again.
-- **Gain:** 30 fewer functions in code that reads the commands of a user.
+- **Place:** `services/proxy/internal/shellcmd/`, 33 functions: all 7 of `destructive.go` (184 lines), all 25 of `shell_wrapper.go` (520 lines)
+  and `CommandEvidenceKind.String` in `command_evidence.go` (line 43).
+- **Problem:** No program reaches the package `shellcmd`: `deadcode ./...` lists 121 of its functions. `services/proxy/internal/verifier/checked.go` is its only user
+  outside tests. That file does not need these 33 functions. They come from the guards of the deleted agent loop.
+- **Change:** Delete the 33 functions and the tests that test only them. Keep the other 88 functions until the question of the turn verifier (GF-731) has its answer.
+  `checked.go` needs them: it calls `ClassifyCommandEvidence` (line 107), `RunnerEntries` (line 121) and `ShellFields` (line 138). They are part of entry Q-20.
+- **Risk:** `command_evidence.go` line 801 uses the variable `headOnlyProbeRe` of `destructive.go`. Move the variable before you delete that file.
+  The other functions still have tests. Run them after the change.
+- **Gain:** 33 fewer functions, and about 700 fewer lines of product code.
 
 ### Q-05
 
 Delete the unused types and functions of the old agent loop.
 
 - **Place:** `services/proxy/internal/wire/`: `staging.go` (395 lines, and 475 lines of tests), `tool_classification.go`, `execution_outcome.go`, `messages.go`
-  and `v3.go`, 30 functions together. `services/proxy/internal/logsafe/logsafe.go`: 6 functions. `services/proxy/internal/v3client/client.go`: 4 functions,
-  `PlanStreaming` and `GenerateStreaming` among them.
+  and `v3.go`, 31 functions together. `services/proxy/internal/logsafe/logsafe.go`: 6 functions.
 - **Problem:** `deadcode ./...` lists them. Some comments still describe the agent loop as present: `internal/events/events.go` lines 5, 92 and 144,
-  `internal/v3client/client.go` line 238, `internal/wire/messages.go` lines 41, 82, 101 and 280, `services/v3-service/planning.py` lines 163 and 514,
+  `internal/wire/messages.go` lines 37, 78 and 97, `services/v3-service/planning.py` lines 163 and 514,
   `services/inference/entrypoint-v3.1.sh` line 182.
 - **Change:** Delete the functions and correct the comments that stay.
 - **Risk:** `wire` holds types that a program reads or writes as JSON. `deadcode` finds functions, not types. Search the name of each type before its deletion.
-  The tests `test_pipeline_telemetry.py`, `test_event_contract.py` and `test_private_value_filtering.py` name these packages: run them.
-- **Gain:** 40 fewer functions, and no comment that sends a reader to deleted code.
+  The tests `test_event_contract.py` and `test_private_value_filtering.py` in `tests/contracts` name these packages: run them.
+- **Gain:** 37 fewer functions, and no comment that sends a reader to deleted code.
 
 ### Q-06
 
@@ -452,9 +531,9 @@ Mark a change to the endpoint as high risk.
 Show the research scripts in the coverage report.
 
 - **Place:** `[tool.coverage.run]` and `[tool.coverage.report]` in `pyproject.toml`.
-- **Problem:** The comment says that a file without a test counts at 0 %. That is not true for `scripts/research` (44 files) and almost all of `scripts/eval` (26 files).
-  These folders have no `__init__.py`, and the report leaves out such folders by default. Thus the 83.2 % is the coverage of a smaller set of files.
-  Also, no test names 29 of the 70 scripts (command R2).
+- **Problem:** The comment says that a file without a test counts at 0 %. That is not true for `scripts/research` (47 files) and almost all of `scripts/eval` (30 files).
+  These folders have no `__init__.py`, and the report leaves out such folders by default. Thus the 81.7 % is the coverage of a smaller set of files.
+  Also, no test names 29 of the 77 scripts (command R2).
 - **Change:** Set `include_namespace_packages = true` in the report section. A trial on the audit commit listed 114 files below `scripts` with the setting and 10 files without it.
 - **Risk:** The published coverage falls, but no test became worse. Say so in the pull request. Do not change a script with a published SHA-256 to raise the number.
 - **Gain:** The number is true, and it shows which measuring scripts have no test.
@@ -474,7 +553,7 @@ Delete four scripts that nothing uses.
 
 Split the rules from the old records in `gates.md`.
 
-- **Place:** `docs/project/gates.md` (1,562 lines): "Baselines on `dev`", "What the checks found so far" and "Required now (36)".
+- **Place:** `docs/project/gates.md` (1,585 lines): "Baselines on `dev`", "What the checks found so far" and "Required now (36)".
 - **Problem:** The page mixes rules of today with records of October 2026. It has "Required (34)" and "Required now (36)". The second list still has a check of the
   deleted `geometric-lens`. The page promises a review in "mid-November", which is past.
 - **Change:** Move the dated records to `docs/reports/`. Keep the rules and one present list. Let the baselines point to this page.
@@ -483,33 +562,36 @@ Split the rules from the old records in `gates.md`.
 
 ### Q-10
 
-Give the 146 report pages an index.
+Complete the index of the report pages.
 
-- **Place:** `docs/README.md` and `docs/reports/4.0/`.
-- **Problem:** No page lists the reports of release 4.0. At the audit commit, `git grep -l public-benchmark-suite` finds no link to `docs/reports/4.0/public-benchmark-suite.md`. `docs/README.md` says "records 0001-0027" (line 72)
-  and "decisions 0001 through 0024" (line 166), but the decision records go to 0030.
-- **Change:** Add `docs/reports/4.0/README.md` with one line for each report: the question and the result. Remove the last number of the decision records from the text.
-- **Risk:** The index can become old. Group it by subject and keep one line for each page.
+- **Place:** `docs/reports/README.md` and `docs/README.md`.
+- **Problem:** Since [#2012](https://github.com/inferstep/ATLAS/pull/2012), `docs/reports/README.md` is the index of the evaluation reports. It names 155 of the 163 pages in `docs/reports/4.0/`.
+  It does not name `client-live-run.md`, `engine-conformance.md`, `extension-acceptance.md`, `extension-harness-form.md`, `installed-live-check.md`,
+  `nightly-pause-check.md`, `registered-artifacts.md` and this page. `docs/README.md` says "records 0001-0027" (line 73)
+  and "decisions 0001 through 0024" (line 162), but the decision records go to 0032.
+- **Change:** Add the eight pages to the index that exists. Do not make a second index. Remove the last number of the decision records from the text.
+- **Risk:** Low. These pages are checks and records, not benchmark results, so put them in a list of their own, without an evaluation class.
 - **Gain:** A reader finds the evidence for a claim of the release ([#1204](https://github.com/inferstep/ATLAS/issues/1204), [#1208](https://github.com/inferstep/ATLAS/issues/1208)).
 
 ### Q-11
 
 Correct the API page for the V3 routes.
 
-- **Place:** `docs/reference/API.md`, the sections from `POST /v3/plan` (line 374) to `POST /internal/embedded_script_check` (line 585).
-- **Problem:** The page documents seven of the eight routes of entry Q-02. For the routes below `/internal/`, it describes tools of release 3.x as the callers.
-- **Change:** Delete the sections together with the routes.
-- **Risk:** None if both changes are in one pull request.
+- **Place:** `docs/reference/API.md`, the sections from `POST /v3/plan` (line 275) to `POST /internal/embedded_script_check` (line 468).
+- **Problem:** The start of the V3 part says correctly that the endpoint does not call the service. But five sections still describe the proxy
+  or its tools of release 3.x as a present caller (lines 325, 365, 417, 448 and 470). The page documents seven of the eight routes: `/internal/orphaned_symbols` is not there.
+- **Change:** Correct the five sections and add the missing route. If Isaac decides to remove the service (entry Q-02), delete the sections together with the routes.
+- **Risk:** Low.
 - **Gain:** The page describes only release 4.0 ([#1204](https://github.com/inferstep/ATLAS/issues/1204)).
 
 ### Q-12
 
 Make `README.md` show release 4.0.
 
-- **Place:** `README.md`: the image at the top, item 3 of "What ATLAS Does" and the last item of "Known Limitations".
-- **Problem:** The image (5.7 MB) shows the deleted agent loop. The V3 Pipeline is one of four main parts, but only a research setting that is off uses it.
-  "Compact models sometimes spend agent turns exploring" describes the agent loop.
-- **Change:** Show a coding client with the endpoint. Remove the V3 item if GF-1614 removes its last caller. Write the limitation for the endpoint, or delete it.
+- **Place:** `README.md`: the image at the top and the last item of "Known Limitations" (line 130).
+- **Problem:** The image (5.7 MB) shows the deleted agent loop.
+  "Compact models sometimes spend agent turns exploring" describes the agent loop. The V3 item is correct now: it says that no chat request of release 4.0 uses the service.
+- **Change:** Show a coding client with the endpoint. Write the limitation for the endpoint, or delete it. Remove the V3 item only if the service leaves (entry Q-02).
 - **Risk:** `main` shows release 3.x until release 4.0 ships. Change the page with the release.
 - **Gain:** A visitor sees the product that they install, and the page loads 5.7 MB less.
 
@@ -542,9 +624,9 @@ Split two install functions over 100 lines.
 
 Reduce the parameters of three endpoint functions.
 
-- **Place:** `forwardSession` and `forwardQueued` in `services/proxy/internal/endpoint/chat.go` (lines 217 and 255), and `serveChecked` in `form_handler.go` (line 14).
-- **Problem:** Each function has 8 or more parameters. These functions are the main path of each request. The rule is `go:S107`, and [#978](https://github.com/inferstep/ATLAS/issues/978) owns the finding.
-- **Change:** After GF-1614, count the parameters again. If a function still has too many, put the values of one request in one struct.
+- **Place:** `forwardSession` and `forwardQueued` in `services/proxy/internal/endpoint/chat.go` (lines 158 and 195), and `serveChecked` in `form_handler.go` (line 14).
+- **Problem:** Each function has 8 parameters, also after GF-1614. These functions are the main path of each request. The rule is `go:S107`, and [#978](https://github.com/inferstep/ATLAS/issues/978) owns the finding.
+- **Change:** Put the values of one request in one struct.
 - **Risk:** This is the path of each request. Run the conformance and switch tests.
 - **Gain:** The main path of the product is easier to read.
 
@@ -552,17 +634,17 @@ Reduce the parameters of three endpoint functions.
 
 Finish the findings that an issue already owns. This table only assigns them; the issues have the details.
 
-| Finding at the audit commit | Issue | Item | Can change |
+| Finding at the update commit | Issue | Item | Can change |
 |---|---|---|---|
 | 29 functions over cognitive complexity 15: 3 in the TUI, 19 in scripts, 7 in tests | [#976](https://github.com/inferstep/ATLAS/issues/976), [#977](https://github.com/inferstep/ATLAS/issues/977) | GF-1334 for the TUI, GF-1335 for the others | release (TUI), no (others) |
-| 347 code smells. Largest rule: `python:S8997`, 56 tests that change global state | [#978](https://github.com/inferstep/ATLAS/issues/978) | the item of the folder | both |
-| 10 parameters that a function does not use (`python:S1172`) | [#978](https://github.com/inferstep/ATLAS/issues/978) | GF-1334 | release |
-| 11 CodeQL alerts, 8 of them unused imports | [#979](https://github.com/inferstep/ATLAS/issues/979) | the item of the folder | both |
+| 297 code smells. Largest rules: `python:S1192` and `python:S8997`, 28 each | [#978](https://github.com/inferstep/ATLAS/issues/978) | the item of the folder | both |
+| 8 parameters that a function does not use (`python:S1172`), all in `atlas/commands` | [#978](https://github.com/inferstep/ATLAS/issues/978) | GF-1334 | release |
+| 7 CodeQL alerts, 6 of them unused imports | [#979](https://github.com/inferstep/ATLAS/issues/979) | the item of the folder | both |
 | 9 lint findings in `clients/tui`, 3 of them an unchecked `resp.Body.Close()` in `internal/proxyclient/chat.go` | [#976](https://github.com/inferstep/ATLAS/issues/976) for the 3 on complexity | GF-1334 | release |
 
 - **Place:** The output of the commands in [Code quality](#code-quality) names each file.
 - **Problem:** The open findings hide a new one.
-- **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 to Q-05 first, because they delete some of the findings.
+- **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
 
@@ -583,36 +665,48 @@ Correct the issue texts with old facts.
 
 - **Place:** [#267](https://github.com/inferstep/ATLAS/issues/267), [#976](https://github.com/inferstep/ATLAS/issues/976), [#977](https://github.com/inferstep/ATLAS/issues/977),
   [#978](https://github.com/inferstep/ATLAS/issues/978), [#979](https://github.com/inferstep/ATLAS/issues/979), [#981](https://github.com/inferstep/ATLAS/issues/981) and [#445](https://github.com/inferstep/ATLAS/issues/445).
-- **Problem:** #267 names the deleted `geometric-lens`. #976 and #977 name 42 and 73 functions, but 29 stay in total. #978 says 526 findings, but 347 stay. #979 says 13 alerts, but CodeQL has 11.
+- **Problem:** #267 names the deleted `geometric-lens`. #976 and #977 name 42 and 73 functions, but 29 stay in total. #978 says 526 findings, but 297 stay. #979 says 13 alerts, but CodeQL has 7.
   #981 says that shell has no size limit, but `code_health.py` now has one. #445 has a list of 2026-10-19.
-- **Change:** Write the numbers of this page in the issues. Find out why the weekly list of #445 stopped.
+- **Change:** Write the numbers of the update commit in the issues. Find out why the weekly list of #445 stopped.
 - **Risk:** None.
 - **Gain:** A contributor who takes an issue starts from true numbers.
 
 ### Q-19
 
-No work on the mechanisms that leave with GF-1614.
+Closed. This entry asked for no work on the mechanisms that leave with GF-1614.
 
-- **Place:** The fields SyntaxCheck, ApplyGate, SessionRuleGate, SessionRowRepair, LoopChecks, MaskingTuned, ShortToolView, SessionRecall, SessionRank, PlanElement,
-  SessionScope, CompiledPrompt and EvidenceChain of `ChatCompletions` in `services/proxy/internal/endpoint/chat.go`, and the code behind them.
-  This includes `services/proxy/internal/ledger/` (1,599 lines with tests), `compiler/` (901) and `relevance/` (546), if nothing else uses them then.
-- **Problem:** They are off in the [pipeline inventory](pipeline-inventory.md).
-- **Change:** No cleanup, the code leaves.
-- **Risk:** A repair here is lost work, and it can disturb the removal.
-- **Gain:** The time goes to code that stays.
+- **Reason:** The mechanisms and their code are deleted, with the packages `ledger`, `compiler` and `relevance`. No work is left.
+- **Pull requests:** [#1979](https://github.com/inferstep/ATLAS/pull/1979), [#1982](https://github.com/inferstep/ATLAS/pull/1982), [#1984](https://github.com/inferstep/ATLAS/pull/1984),
+  [#1987](https://github.com/inferstep/ATLAS/pull/1987), [#1990](https://github.com/inferstep/ATLAS/pull/1990) and [#1993](https://github.com/inferstep/ATLAS/pull/1993).
 
 ### Q-20
 
-No work on four parts before Isaac's decision.
+No work on the checked facts before GF-731 has its answer.
 
-- **Place:** CheckedState and FailedChecks in `services/proxy/internal/verifier/checked.go` (7 functions that no program reaches),
-  with the 19 functions of `services/proxy/internal/shellcmd/command_evidence.go` that only they use. SaveEngineRequests in `chat.go`,
-  the steering vector with `scripts/research/steering/`, and the V3 stages `pr_cot.py` and `refinement_loop.py` in `services/v3-service/stages/`.
-- **Problem:** Nobody decided yet if they leave with GF-1614. Registered counts use CheckedState and FailedChecks
+- **Place:** `CheckedState` and `FailedChecks` in `services/proxy/internal/verifier/` (11 functions in `checked.go` and `success.go` that no program reaches),
+  with the 88 functions of `services/proxy/internal/shellcmd/` that they need (entry Q-04).
+- **Problem:** The question of the turn verifier is open. Registered counts use both functions
   ([evidence-chain.md](evidence-chain.md), [candidate-path-v1.md](candidate-path-v1.md)).
-- **Change:** None before the decision. Then delete them, or examine them in the update of this page.
-- **Risk:** Early work can be lost, and an early deletion can remove a part that Isaac wants to keep.
+- **Change:** None before the answer. Then the endpoint uses them, or they leave.
+- **Risk:** Early work can be lost, and an early deletion can remove a part that the turn verifier needs.
 - **Gain:** No lost work.
+
+The other parts of this entry have their answer. The V3 stages left with [#1993](https://github.com/inferstep/ATLAS/pull/1993).
+`SaveEngineRequests` and the steering vector stay ([pipeline-inventory.md](pipeline-inventory.md#the-parts-that-stay-off)).
+
+## Keep list
+
+These things look like a finding, but they stay.
+
+| Keep | Reason |
+|---|---|
+| The V3 service | The decision of 2026-11-11 (entry [Q-02](#q-02)) |
+| The files with a published SHA-256 | A change breaks the match ([the list](#files-with-a-published-sha-256)) |
+| Registrations and result pages | They are the evidence of a result ([registered-artifacts.md](registered-artifacts.md)) |
+| `structured_log.py`, `private_values.py` and `redact.py`, each in more than one folder | Contract tests hold the copies equal ([the reason](#examined-nothing-found)) |
+| `SaveEngineRequests` | A debug switch ([pipeline-inventory.md](pipeline-inventory.md#the-parts-that-stay-off)) |
+| The steering vector | A setting of the engine ([pipeline-inventory.md](pipeline-inventory.md#the-parts-that-stay-off)) |
+| `CheckedState` and `FailedChecks` with the functions that they need | They stay until GF-731 has its answer (entry [Q-20](#q-20)) |
 
 ## Examined, nothing found
 
