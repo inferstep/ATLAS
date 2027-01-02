@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Make .github/requirements/ci.txt again: the hashed lock of what the CI jobs
 # install (the tools, and the packages of the product that the tests need),
-# and the service image locks (services/v3-service/requirements-lock.txt and
-# services/sandbox/requirements-lock.txt).
-# Run it after a change to ci.in, services/v3-service/requirements.txt or the
-# sandbox's two requirement files. Needs uv, which gets Python 3.12 and
-# pip-tools for the run.
+# and the image locks (requirements-lock.txt of services/v3-service,
+# services/sandbox and scripts/eval/grader-image).
+# Run it after a change to ci.in, services/v3-service/requirements.txt, the
+# sandbox's two requirement files or scripts/eval/grader-image/requirements.txt.
+# Needs uv, which gets Python 3.12 and pip-tools for the run.
 #
 # The lock is made by pip-compile, under the Python version of the CI jobs,
 # and its header names both. The tests of a service run on the Python of its
@@ -28,5 +28,6 @@ uv pip compile --quiet --python-version 3.13 --python-platform x86_64-unknown-li
 # The sandbox (Python 3.13): its service and its check tools, in one lock.
 uv pip compile --quiet --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --generate-hashes \
     --output-file=../../services/sandbox/requirements-lock.txt ../../services/sandbox/requirements-runtime.txt ../../services/sandbox/requirements-verify.txt
-
-
+# The grader image of the evaluation (Python 3.13).
+uv pip compile --quiet --python-version 3.13 --python-platform x86_64-unknown-linux-gnu --generate-hashes \
+    --output-file=../../scripts/eval/grader-image/requirements-lock.txt ../../scripts/eval/grader-image/requirements.txt

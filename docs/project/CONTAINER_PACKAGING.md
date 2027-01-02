@@ -62,14 +62,15 @@ hashed lock beside them (`requirements-lock.txt`, made by
 | `services/v3-service/requirements.txt` | V3 runtime — tree-sitter grammars only; the file states it carries no torch, since the service parses and orchestrates rather than scoring |
 | `services/sandbox/requirements-runtime.txt` | Sandbox executor API |
 | `services/sandbox/requirements-verify.txt` | In-sandbox verify/lint tools (pytest, ruff, mypy, requests) and the executor's YAML and Jinja checkers (pyyaml, jinja2) |
+| `scripts/eval/grader-image/requirements.txt` | Grader image of the evaluation (not a service, and not published): the same ten pins as the two sandbox files |
 
 The proxy image's one Alpine package is pinned in `services/proxy/Dockerfile`
 (`curl=8.23.0-r0`).
 
 `tests/infrastructure/supply/test_dependency_pinning.py` asserts the pinning
 policy: requirements files carry `==` pins on every entry, inline
-`pip install`s in Dockerfiles are pinned, the four service images' bases are
-digest-pinned (`@sha256:...`), and the proxy's `apk` packages carry
+`pip install`s in Dockerfiles are pinned, the bases of the service images and
+of the grader image are digest-pinned (`@sha256:...`), and the proxy's `apk` packages carry
 version pins. OS-level `apt-get` packages on the debian-slim images are
 out of scope: they come from the live Debian repository at build time, so
 a rebuild can install newer patched versions. It is

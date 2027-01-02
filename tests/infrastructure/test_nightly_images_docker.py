@@ -7,7 +7,8 @@ one test asks Docker itself.
 
 It pulls one small public image by its digest and gives it names that only this test makes. It removes each of
 them by its own name at its end. It needs a Docker engine and the network, so the plain test jobs leave it out:
-it is the group `docker` of scripts/tests_counted.py, and the job `sandbox tests (containerized)` runs it.
+it is the group `docker` of scripts/tests_counted.py, and the job `e2e acceptance (proxy + sandbox + fake llama)`
+runs it.
 """
 import subprocess
 

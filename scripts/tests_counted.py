@@ -45,7 +45,7 @@ GROUPS = {
     "model": Group("a running model server", "the nightly run, on the development server", 37, (
         "tests/infrastructure/test_llm.py",
         "tests/infrastructure/test_engine_conformance.py")),
-    "docker": Group("a Docker engine and the network", "the job `sandbox tests (containerized)`", 1, (
+    "docker": Group("a Docker engine and the network", "the job `e2e acceptance (proxy + sandbox + fake llama)`", 1, (
         "tests/infrastructure/test_nightly_images_docker.py",)),
     "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 8, (
         "tests/infrastructure/test_pipeline_connections.py",

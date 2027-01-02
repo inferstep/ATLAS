@@ -241,12 +241,8 @@ func extractPaneSelection(paneName string, startY, endY, startX, endX int) strin
 		startY, endY = endY, startY
 		startX, endX = endX, startX
 	}
-	if startY < pane.topY {
-		startY = pane.topY
-	}
-	if endY > pane.bottomY {
-		endY = pane.bottomY
-	}
+	startY = max(startY, pane.topY)
+	endY = min(endY, pane.bottomY)
 	if endY < pane.topY || startY > pane.bottomY {
 		return ""
 	}
@@ -266,21 +262,20 @@ func extractPaneSelection(paneName string, startY, endY, startX, endX int) strin
 	if startLine > endLine {
 		return ""
 	}
+	if startLine == endLine && startX > endX {
+		startX, endX = endX, startX
+	}
 	var out []string
 	for i := startLine; i <= endLine; i++ {
 		raw := termtext.StripANSI(pane.lines[i])
-		if i == startLine && i == endLine {
-			lo, hi := startX, endX
-			if lo > hi {
-				lo, hi = hi, lo
-			}
-			raw = termtext.ClipColumns(raw, lo-pane.leftX, hi-pane.leftX)
-		} else if i == startLine {
-			raw = termtext.ClipColumns(raw, startX-pane.leftX, len(raw))
-		} else if i == endLine {
-			raw = termtext.ClipColumns(raw, 0, endX-pane.leftX)
+		lo, hi := 0, len(raw)
+		if i == startLine {
+			lo = startX - pane.leftX
 		}
-		out = append(out, raw)
+		if i == endLine {
+			hi = endX - pane.leftX
+		}
+		out = append(out, termtext.ClipColumns(raw, lo, hi))
 	}
 	return strings.TrimRight(strings.Join(out, "\n"), "\n ")
 }
@@ -387,11 +382,11 @@ func overlayToast(rendered, body string, width int) string {
 	styled := toastStyle.Render(body)
 	tw := lipgloss.Width(styled)
 	if tw > width-4 {
-		max := width - 6
-		if max < 8 {
+		maxBody := width - 6
+		if maxBody < 8 {
 			return rendered
 		}
-		styled = toastStyle.Render(termtext.Truncate(body, max))
+		styled = toastStyle.Render(termtext.Truncate(body, maxBody))
 		tw = lipgloss.Width(styled)
 	}
 	headW := lipgloss.Width(head)

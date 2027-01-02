@@ -311,6 +311,25 @@ def test_a_change_to_the_endpoint_of_this_repository_is_high_risk_and_a_small_ch
     assert lock == rules.Labels("size/S", 4, ())
 
 
+@pytest.mark.parametrize("path", [
+    "services/proxy/internal/endpoint/mask.go",
+    "services/proxy/internal/gates/form.go",
+    "services/proxy/cmd/atlas-endpoint/main.go",
+])
+def test_a_small_change_to_a_product_file_of_the_endpoint_is_high_risk(path):
+    labels = rules.labels_for([changed(path, 2, 1)], False, SETTINGS)
+    assert labels == rules.Labels("size/S", 3, (f"it changes the endpoint ({path})",))
+
+
+@pytest.mark.parametrize("path", [
+    "services/proxy/internal/endpoint/mask_test.go",
+    "services/proxy/internal/gates/form_test.go",
+    "services/proxy/cmd/atlas-endpoint/main_test.go",
+])
+def test_a_change_to_only_a_test_file_of_the_endpoint_is_not_high_risk(path):
+    assert rules.labels_for([changed(path, 2, 1)], False, SETTINGS) == rules.Labels("size/S", 0, ())
+
+
 def test_contributing_states_the_sizes_and_the_reasons_as_the_settings_have_them():
     guide = " ".join((ROOT / ".github" / "CONTRIBUTING.md").read_text(encoding="utf-8").split())
     sizes = SETTINGS["sizes"]
