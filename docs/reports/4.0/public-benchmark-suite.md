@@ -641,6 +641,7 @@ This is a fault of the connection, and rule 7 permits a repeat. We read no test 
 - **Cause.** Terminus 2 makes a summary of the session when its own count shows less than 8,000 free tokens. Its count for our model is too low: in these four runs, the client still counted 4,903 to 7,697 free tokens while the engine refused its requests.
   The long summary request did not fit, and the client then used a short summary. The session stayed long, and the same steps came again for each command.
 - **Both arms.** The client does this in the bare arm and in the ATLAS arm. It is a behaviour of the official client with our context, and not a fault by rule 4 of [the scoring rule](#the-scoring-rule). We changed no setting because of it.
+- **A fifth long run.** The interrupted ATLAS run of `financial-document-processor` showed the same behaviour. It is not in the table. Its agent had used 6,912 of its 7,200 seconds when the connection closed. The engine had refused 908 of its 1,395 calls.
 
 ### The forecast for Terminal-Bench 2.1
 
@@ -703,6 +704,8 @@ The three cases come from the same runs. In the cases (a) and (b2), only the tim
 - Version 2.1 itself has 3 seeds in both cases.
 - **Highest price.** We can rent a card for at most 0.30 dollars for each hour. At this price, the central value is 36.22 dollars and the high end is 66.19 dollars. Both answers stay the same.
 - **Limit of the answer.** The upper limit of 129.92 dollars does not fit. It is the case in which each of the 534 runs uses its full time.
+- **Second forecast, with the interrupted run.** The forecast above contains only the repeat of `financial-document-processor`, which took 596 seconds. With 7,200 seconds of agent time for this run, the full run takes about 143 hours and costs 30.81 dollars. The high end is 53.25 dollars. Both answers stay the same, also at 0.30 dollars for each hour.
+  After a proof run with 5 seeds, 26.95 to 61.44 dollars are then left. It is not certain that this is enough for 1 repeat of Aider Polyglot.
 
 **Other needs for the same money.** These two suites are separate from this answer. Both stay required, and both can finish after the release:
 
