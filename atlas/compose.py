@@ -107,7 +107,7 @@ def container_id(
                     environ=environ),
             cwd=atlas_root, capture_output=True, text=True, timeout=10,
         )
-    except (OSError, subprocess.TimeoutExpired, FileNotFoundError):
+    except (OSError, subprocess.TimeoutExpired):
         return fallback
     if result.returncode != 0:
         return fallback

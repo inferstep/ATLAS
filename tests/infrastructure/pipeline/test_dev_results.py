@@ -135,6 +135,9 @@ def test_a_run_that_does_not_end_in_time_fails_and_says_so(lookup):
                  id="a report job failed"),
     pytest.param([("go test (proxy)", "cancelled"), ("pytest (tests/v3)", "success")], False, ["go test (proxy) (cancelled)"],
                  id="a report job was cancelled"),
+    pytest.param([("go test (proxy)", "success"), ("pytest (tests/v3)", "success"),
+                  ("e2e acceptance (proxy + sandbox + fake llama)", "failure")],
+                 False, ["e2e acceptance (proxy + sandbox + fake llama) (failure)"], id="the end-to-end job failed"),
     # A job that makes no report does not decide whether the coverage is real.
     pytest.param([("go test (proxy)", "success"), ("pytest (tests/v3)", "success"), ("sandbox tests (containerized)", "failure")],
                  True, [], id="a job that makes no report failed"),

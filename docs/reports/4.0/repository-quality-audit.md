@@ -431,20 +431,20 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
 | [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
-| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
-| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
+| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | done | release |
+| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | done | release |
 | [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
-| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
-| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
+| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | done | no |
+| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | done | no |
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | done | no |
 | [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | done | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
-| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
+| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | done | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
-| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
+| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | done | no |
 | [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
@@ -511,6 +511,8 @@ Delete the shell command code that the turn verifier does not need.
 - **Risk:** `command_evidence.go` line 801 uses the variable `headOnlyProbeRe` of `destructive.go`. Move the variable before you delete that file.
   The other functions still have tests. Run them after the change.
 - **Gain:** 32 fewer functions, and about 700 fewer lines of product code.
+- **Result:** Done. `destructive.go`, `shell_wrapper.go` and the two tests of their functions are deleted. `headOnlyProbeRe` is in `command_evidence.go`.
+  The other 89 functions stay.
 
 ### Q-05
 
@@ -525,6 +527,8 @@ Delete the unused types and functions of the old agent loop.
 - **Risk:** `wire` holds types that a program reads or writes as JSON. `deadcode` finds functions, not types. Search the name of each type before its deletion.
   The tests `test_event_contract.py` and `test_private_value_filtering.py` in `tests/contracts` name these packages: run them.
 - **Gain:** 37 fewer functions, and no comment that sends a reader to deleted code.
+- **Result:** Done. `wire` has only `events.go`, and `logsafe.go` has only `escapeControls`. `tool_io.go` left also. It had no functions.
+  The tests of the deleted code left with it, and the comments describe the endpoint.
 
 ### Q-06
 
@@ -552,6 +556,9 @@ Show the research scripts in the coverage report.
 - **Change:** Set `include_namespace_packages = true` in the report section. A trial on the audit commit listed 114 files below `scripts` with the setting and 10 files without it.
 - **Risk:** The published coverage falls, but no test became worse. Say so in the pull request. Do not change a script with a published SHA-256 to raise the number.
 - **Gain:** The number is true, and it shows which measuring scripts have no test.
+- **Result:** Done. The report lists each tracked Python file below `scripts`. The setting alone was not enough: most tests of these scripts are in `tests/e2e`,
+  and the job for that folder measured no coverage. Thus 77 of the 78 files in the two folders showed 0 %, also those with a test. The job now measures coverage.
+  For GF-1336: the old total (81.7 %) and the new total (about 58 % in a trial) measure different sets of files. Do not read the difference as a loss of tests.
 
 ### Q-08
 
@@ -563,6 +570,7 @@ Delete four scripts that nothing uses.
 - **Change:** Delete the four files, and the two rows of `novel_tasks.py` in `.github/code-health-baseline.json`.
 - **Risk:** Low. No report uses their results by name, and none has a published SHA-256. Ask Isaac if someone starts one by hand.
 - **Gain:** 1,165 fewer lines, and two fewer functions over the complexity limit ([#976](https://github.com/inferstep/ATLAS/issues/976)).
+- **Result:** Done. The four files and the two rows are deleted. The folder `scripts/fixtures/aoc` stays.
 
 ### Q-09
 
@@ -645,6 +653,8 @@ Split two install functions over 100 lines.
 - **Change:** Split each function at its steps. Then remove its row from the baseline.
 - **Risk:** Each user runs the installer. Run the install matrix on the change.
 - **Gain:** No function over the limit stays ([#981](https://github.com/inferstep/ATLAS/issues/981)).
+- **Result:** `clone_or_update_checkout` now holds the clone and the update of the checkout, and `check_cluster` holds the two checks of the cluster.
+  Each function has fewer than 100 lines, and the two rows are gone from the baseline. New tests in `tests/infrastructure/bootstrap/test_install_folder.py` run both parts.
 
 ### Q-15
 
@@ -674,11 +684,25 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `atlas/` and `tests/atlas`:** The code of 26 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
+  The repair of `python:S5869` in the private-value filter is also in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
+  Two findings of `python:S1192` stay. One is for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
+  The other is for the replacement text in `atlas/redact.py`. A contract test holds the three copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
+  A trial with a named constant gave 14.6 % duplicated new lines, and the limit is 3 %.
 - **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
   The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
   Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
   The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
+- **Result for the shell scripts in `scripts/`:** This part is finished: 15 of the 18 findings of SonarQube Cloud are repaired. These three stay:
+
+  | Finding | Reason |
+  |---|---|
+  | `shell:S1192` in `detect_gpu` of `scripts/atlas-bootstrap.sh`: the text `nvidia` repeats | The code compares this value. A constant would not help the reader. |
+  | `shell:S131` in `install_nvidia_toolkit` of `scripts/atlas-bootstrap.sh`: a `case` has no default | The system family is only `debian` or `rhel`. The installer stops earlier on each other system. |
+  | `shell:S5332` in `main` of `scripts/install/install.sh`: an address starts with `http://` | The line prints the address of the user's own cluster node, and that service speaks HTTP only. |
+
+- **Open:** The findings in the Python scripts and their tests. The findings in the shell files of `services/` and `clients/` belong to GF-1334.
 
 ### Q-17
 
@@ -690,6 +714,8 @@ Delete five unused display functions.
 - **Change:** Delete them.
 - **Risk:** Low.
 - **Gain:** Less code in a module that most commands import.
+- **Result:** Done. Eight functions are deleted: `separator`, `phase_label`, `warn`, `progress_bar`, `progress_done`, `info`, `success` and `error`.
+  The last three were not in this entry. They also had no caller. The helpers and the constants that only these functions used are deleted too.
 
 ### Q-18
 

@@ -162,16 +162,8 @@ check_endpoint() {
         --max-time "$ATLAS_HEALTH_CHECK_TIMEOUT" "$base/v1/models"
 }
 
-main() {
-    echo "=========================================="
-    echo "  ATLAS Installation Verifier"
-    echo "=========================================="
-    echo ""
-    echo "Configuration:"
-    echo "  Namespace:   $ATLAS_NAMESPACE"
-    echo "  Models dir:  $ATLAS_MODELS_DIR"
-    echo ""
-
+# Ends the script when there is no kubeconfig or no cluster, because each later check needs both.
+check_cluster() {
     # Check kubeconfig
     echo "Kubernetes Cluster:"
     if [[ -z "${KUBECONFIG:-}" ]]; then
@@ -217,6 +209,19 @@ main() {
         echo ""
         exit 1
     fi
+}
+
+main() {
+    echo "=========================================="
+    echo "  ATLAS Installation Verifier"
+    echo "=========================================="
+    echo ""
+    echo "Configuration:"
+    echo "  Namespace:   $ATLAS_NAMESPACE"
+    echo "  Models dir:  $ATLAS_MODELS_DIR"
+    echo ""
+
+    check_cluster
 
     # GPU checks
     echo ""

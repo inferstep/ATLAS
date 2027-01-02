@@ -6,8 +6,6 @@ All tokens are synthetic fixtures.
 import http.server
 import os
 import stat
-import subprocess
-import sys
 import threading
 import urllib.request
 from pathlib import Path
@@ -71,7 +69,7 @@ def test_init_step_generates_and_keeps_token(tmp_path):
         dry_run = False
         rotate_token = False
 
-    path = init_mod._step_write_service_token(str(tmp_path), Args(), False)
+    path = init_mod._step_write_service_token(str(tmp_path), Args())
     assert os.path.isfile(path)
     mode = stat.S_IMODE(os.stat(path).st_mode)
     assert mode == 0o600, oct(mode)
@@ -79,7 +77,7 @@ def test_init_step_generates_and_keeps_token(tmp_path):
     assert first.startswith("atlas-st-")
 
     # Re-run keeps the existing token (live stack keeps working)
-    init_mod._step_write_service_token(str(tmp_path), Args(), False)
+    init_mod._step_write_service_token(str(tmp_path), Args())
     kept = Path(path).read_text().strip()
     assert kept == first
 
@@ -87,7 +85,7 @@ def test_init_step_generates_and_keeps_token(tmp_path):
     class Rotate(Args):
         rotate_token = True
 
-    init_mod._step_write_service_token(str(tmp_path), Rotate(), False)
+    init_mod._step_write_service_token(str(tmp_path), Rotate())
     second = Path(path).read_text().strip()
     assert second != first
     assert second.startswith("atlas-st-")

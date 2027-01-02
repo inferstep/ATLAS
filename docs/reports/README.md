@@ -47,6 +47,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Claim agreement results](4.0/claim-agreement-replay-result.md) | 1 | Comparison by replay |
 | [Client compaction](4.0/client-compaction.md) | 1 | Replay and control |
 | [Client evidence on development tasks](4.0/client-evidence-count.md) | 1 | Replay |
+| [Client errors and parity of the two arms](4.0/client-errors-and-arm-parity.md) | 1 | Comparison of stored runs |
 | [Rules for client facts](4.0/client-fact-rules.md) | 1 | Replay |
 | [Client result rules](4.0/client-result-replay.md) | 1 | Replay |
 | [Client tests across task sets](4.0/client-test-evidence-reconciliation.md) | 1 | Replay |
@@ -118,6 +119,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Prompt cache](4.0/prompt-cache-replay.md) | 1 | Comparison by replay |
 | [Proof run power, development inputs](4.0/proof-run-power.md#fitted-values) | 1 | Comparison of stored runs |
 | [Final proof-run power, development inputs](4.0/proof-run-power-final.md#combined-false-completion-analysis) | 1 | Comparison of stored runs |
+| [Separate check of the proof-run power, development inputs](4.0/proof-run-power-check.md#model) | 1 | Comparison of stored runs |
 | [Python writes](4.0/python-write-replay.md) | 1 | Comparison by replay |
 | [Python writes with new seeds](4.0/python-write-replay-repeat.md) | 1 | Comparison by replay |
 | [Reasoning budget](4.0/reasoning-budget-replay.md) | 1 | Registration without a result |
@@ -179,6 +181,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Development runs in the verifier assessment](4.0/verifier-research-assessment.md#the-27-claims-of-l3-by-task) | 1 | Replay |
 | [Confirmation tasks](confirmation-split.md) | 2 | Calibration, not a confirmation result |
 | [Second calibration](4.0/confirmation-split-second-calibration.md) | 2 | Calibration, not a confirmation result |
+| [Client errors of the second calibration](4.0/client-errors-and-arm-parity.md#client-errors) | 2 | Calibration, a count of errors, not a confirmation result |
 | [Harness control](4.0/confirmation-split-harness-control.md) | 2 | Control, not a confirmation result |
 | [Similarity with the development tasks](4.0/confirmation-split-similarity.md) | 2 | Control, not a confirmation result |
 | [New long tasks](4.0/confirmation-split-long-tasks.md) | 2 | Calibration trial, not a confirmation result |
@@ -193,6 +196,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Home card time of the calibration](4.0/home-card-time.md#the-complete-calibration) | 2 | Calibration, not a confirmation result |
 | [Proof run power, calibration inputs](4.0/proof-run-power.md#data) | 2 | Calibration, not a confirmation result |
 | [Final proof-run power, calibration inputs](4.0/proof-run-power-final.md#second-calibration-inputs-and-fits) | 2 | Calibration, not a confirmation result |
+| [Separate check of the proof-run power, calibration inputs](4.0/proof-run-power-check.md#model) | 2 | Calibration, not a confirmation result |
 | [Superseded model file, confirmation tasks](4.0/superseded-model-file-assessment.md) | 2 | Repeated calibration results |
 | [Terminal-Bench set of 40 tasks](4.0/public-benchmark-suite.md#the-terminal-bench-21-set) | 3 | Smoke test (engineering trial), not a comparison result |
 | [Aider Polyglot set of 40 exercises](4.0/public-benchmark-suite.md#the-aider-polyglot-engineering-trial) | 3 | Smoke test (engineering trial), not a comparison result |
