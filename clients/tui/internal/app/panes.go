@@ -142,41 +142,9 @@ func applySelectionOverlay(rendered, paneName string, sel selectionState,
 	endRow := hi - paneTopY
 	lines := strings.Split(rendered, "\n")
 	for i := startRow; i <= endRow && i < len(lines); i++ {
-		lines[i] = selectionStyle.Render(stripPaneANSI(lines[i]))
+		lines[i] = selectionStyle.Render(termtext.StripANSI(lines[i]))
 	}
 	return strings.Join(lines, "\n")
-}
-
-// stripPaneANSI removes the CSI sequences from a pane line for the selection
-// overlay. It is not termtext.StripANSI: any other escape loses only its ESC
-// and the byte after it, so the text of an OSC sequence stays.
-func stripPaneANSI(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	i := 0
-	for i < len(s) {
-		c := s[i]
-		if c == 0x1b && i+1 < len(s) {
-			next := s[i+1]
-			if next == '[' {
-				j := i + 2
-				for j < len(s) {
-					if s[j] >= 0x40 && s[j] <= 0x7e {
-						j++
-						break
-					}
-					j++
-				}
-				i = j
-				continue
-			}
-			i += 2
-			continue
-		}
-		b.WriteByte(c)
-		i++
-	}
-	return b.String()
 }
 
 // windowLines slices a flat lines list to a (height)-tall window
@@ -297,16 +265,22 @@ func layoutFullScreen(v fullScreenView, width, height int) string {
 	parts := []string{v.header}
 	topY := headerH
 	if !v.hidePipeline {
-		parts = append(parts, renderPaneBox("pipeline", " Pipeline ", pipelineLines(v.pipeline, innerW),
-			v.pipelineScroll, topY, pipelineH, innerW, v.sel))
+		parts = append(parts, renderPaneBox(paneBox{
+			name: "pipeline", title: " Pipeline ", lines: pipelineLines(v.pipeline, innerW),
+			scroll: v.pipelineScroll, topY: topY, height: pipelineH,
+		}, innerW, v.sel))
 		topY += pipelineH
 	}
-	parts = append(parts, renderPaneBox("notes", paneTitle("Notes", v.pageKeysPane == "notes"), notes,
-		v.notesScroll, topY, notesH, innerW, v.sel))
+	parts = append(parts, renderPaneBox(paneBox{
+		name: "notes", title: paneTitle("Notes", v.pageKeysPane == "notes"), lines: notes,
+		scroll: v.notesScroll, topY: topY, height: notesH,
+	}, innerW, v.sel))
 	topY += notesH
 	if !v.hideEvents {
-		parts = append(parts, renderPaneBox("events", paneTitle("Events", v.pageKeysPane == "events"),
-			eventsLines(v.events, innerW), v.eventsScroll, topY, eventsH, innerW, v.sel))
+		parts = append(parts, renderPaneBox(paneBox{
+			name: "events", title: paneTitle("Events", v.pageKeysPane == "events"), lines: eventsLines(v.events, innerW),
+			scroll: v.eventsScroll, topY: topY, height: eventsH,
+		}, innerW, v.sel))
 	}
 	parts = append(parts, inputBox)
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
@@ -348,18 +322,25 @@ func paneTitle(name string, pageKeys bool) string {
 	return " " + name + " "
 }
 
+// paneBox is one pane to draw: every line of it and the box it goes in. scroll
+// counts the rows up from the newest line, topY is the screen row of the box's
+// top border, and height counts the box's rows with its title and borders.
+type paneBox struct {
+	name, title          string
+	lines                []string
+	scroll, topY, height int
+}
+
 // renderPaneBox draws one pane in a box under its title: the window of lines
-// that scroll selects, with the rows of a drag selection highlighted. topY is
-// the screen row of the box's top border, and boxH the box's rows. It records
-// the pane's screen bounds in paneSnaps.
-func renderPaneBox(name, title string, lines []string, scroll, topY, boxH, innerW int,
-	sel selectionState) string {
-	contentH := max(boxH-3, 1) // title + 2 border
-	contentTopY := topY + 2    // top border + title
-	rendered, all, viewStart := windowLines(lines, contentH, scroll)
-	rendered = applySelectionOverlay(rendered, name, sel, contentTopY, contentH)
+// that scroll selects, with the rows of a drag selection highlighted. It
+// records the pane's screen bounds in paneSnaps.
+func renderPaneBox(box paneBox, innerW int, sel selectionState) string {
+	contentH := max(box.height-3, 1) // title + 2 border
+	contentTopY := box.topY + 2      // top border + title
+	rendered, all, viewStart := windowLines(box.lines, contentH, box.scroll)
+	rendered = applySelectionOverlay(rendered, box.name, sel, contentTopY, contentH)
 	paneSnaps = append(paneSnaps, paneSnapshot{
-		name:      name,
+		name:      box.name,
 		topY:      contentTopY,
 		bottomY:   contentTopY + contentH - 1,
 		leftX:     1,
@@ -367,7 +348,7 @@ func renderPaneBox(name, title string, lines []string, scroll, topY, boxH, inner
 		viewStart: viewStart,
 		lines:     all,
 	})
-	return bordStyle.Width(innerW).Render(titleStyle.Render(title) + "\n" + rendered)
+	return bordStyle.Width(innerW).Render(titleStyle.Render(box.title) + "\n" + rendered)
 }
 
 // renderInputBox draws the command input, with the matching commands above it

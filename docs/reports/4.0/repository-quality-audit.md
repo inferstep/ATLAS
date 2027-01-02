@@ -667,6 +667,11 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
+  The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
+  One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
+  Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
+  The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
 
 ### Q-17
 
