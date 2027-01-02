@@ -559,13 +559,30 @@ run_doctor() {
 # ---------------------------------------------------------------------------
 
 print_ready_banner() {
+    local title="ATLAS is ready." kept_settings="" setting
+    if [[ "${ATLAS_BOOTSTRAP_SKIP_COMPOSE:-0}" == "1" ]]; then
+        title="ATLAS is installed, but not started."
+    fi
+
     echo
     echo -e "${GREEN}${BOLD}╭─────────────────────────────────────────────╮${NC}"
-    echo -e "${GREEN}${BOLD}│${NC}  ${BOLD}ATLAS is ready.${NC}                            ${GREEN}${BOLD}│${NC}"
+    echo -e "${GREEN}${BOLD}│${NC}  ${BOLD}$(printf '%-43s' "$title")${NC}${GREEN}${BOLD}│${NC}"
     echo -e "${GREEN}${BOLD}╰─────────────────────────────────────────────╯${NC}"
     echo
+    if [[ "${ATLAS_BOOTSTRAP_SKIP_COMPOSE:-0}" == "1" ]]; then
+        # Without these, the next run would change the docker group or stop on a computer with no graphics card.
+        for setting in ATLAS_BOOTSTRAP_SKIP_DOCKER ATLAS_BOOTSTRAP_SKIP_GPU; do
+            if [[ "${!setting:-0}" == "1" ]]; then
+                kept_settings+="$setting=1 "
+            fi
+        done
+        echo -e "  ${BOLD}Start ATLAS${NC} ${DIM}(downloads the model if it is missing)${NC}"
+        echo -e "    ${CYAN}cd $ATLAS_INSTALL_DIR && ${kept_settings}ATLAS_BOOTSTRAP_SKIP_COMPOSE=0 ./scripts/atlas-bootstrap.sh${NC}"
+        echo
+    fi
     echo -e "  ${BOLD}Quick start${NC}"
     echo -e "    ${CYAN}atlas${NC}                   ${DIM}# shows the endpoint state and the commands${NC}"
+    echo "    If the atlas command is not found or Docker refuses access, log out and log in again."
     echo
     echo -e "  ${BOLD}Diagnostics${NC}"
     echo -e "    ${CYAN}atlas doctor${NC}            ${DIM}# verify all services are healthy${NC}"
