@@ -40,6 +40,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Agent slots with two sessions](4.0/agent-slot-two-sessions.md) | 1 | Comparison |
 | [Edit and parse checks](4.0/apply-gate.md) | 1 | Replay |
 | [Candidate selection and failed checks](4.0/candidate-path-v1.md) | 1 | Replay |
+| [Capability gap review](4.0/capability-gap-review.md) | 1 | Replay |
 | [Chance rate and session reach](4.0/chance-rate-and-session-reach.md) | 1 | Comparison |
 | [Checks on changed files](4.0/checked-run-replay.md) | 1 | Replay |
 | [Claim agreement](4.0/claim-agreement-replay.md) | 1 | Registration without a result |
