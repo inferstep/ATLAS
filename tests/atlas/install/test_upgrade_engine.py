@@ -5,6 +5,7 @@ stage, plus a temp ATLAS root with a .env. No Docker, no registry, no
 network — the orchestration and restore path are exercised directly.
 """
 
+import json
 import os
 
 import pytest
@@ -552,6 +553,23 @@ def test_a_rollback_to_the_restore_point_of_a_3x_install_puts_env_back_and_start
 def test_a_restore_point_that_names_a_file_outside_its_folder_gives_no_3x_backup(tmp_path):
     (tmp_path / ".env.old").write_text(ENV_OF_3_1_8)
     assert eng.env_backup_of_3x_install(str(tmp_path), {"env_backup": ".env.old"}) is None
+
+
+def test_a_rollback_does_not_copy_a_file_outside_the_restore_folder_to_env(tmp_path):
+    root = _root(tmp_path, "4.0.0")
+    env_before = (tmp_path / ".env").read_bytes()
+    (tmp_path / "other.env").write_text("ATLAS_IMAGE_TAG=4.0.0\nCOMPOSE_PROFILES=endpoint\nOTHER=changed\n")
+    (tmp_path / eng.RESTORE_DIR).mkdir()
+    (tmp_path / eng.RESTORE_DIR / eng.RESTORE_POINT).write_text(
+        json.dumps({"previous_tag": "4.0.0", "target_tag": "4.0.1", "env_backup": "other.env"}))
+    fake = FakeSteps()
+
+    result = eng.run_rollback(root, fake.as_steps(root))
+
+    assert result == {"status": "rolled-back", "target_tag": "4.0.0"}
+    assert (tmp_path / ".env").read_bytes() == env_before
+    assert [c for c in fake.calls if c[0] != "log"] == [
+        ("set_env_tag", "4.0.0"), ("up", "4.0.0"), ("readiness", "4.0.0")]
 
 
 def test_the_rollback_command_puts_back_the_env_of_a_3x_install(tmp_path, monkeypatch, capsys):
