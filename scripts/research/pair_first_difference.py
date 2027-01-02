@@ -69,14 +69,13 @@ def message_difference(base, new):
     only_white_space = False
     for old, other in zip(base, new):
         old, other = without_call_ids(old), without_call_ids(other)
-        if old == other:
-            continue
         reasoning, other_reasoning = (message.pop("reasoning_content", None) or "" for message in (old, other))
         if old != other:
             return text_difference(old, other)
         if reasoning.rstrip() != other_reasoning.rstrip():
             return "returned reasoning"
-        only_white_space = True
+        if reasoning != other_reasoning:
+            only_white_space = True
     if len(base) != len(new):
         return "number of messages"
     return "end white space of returned reasoning" if only_white_space else None
