@@ -95,7 +95,7 @@ Full documentation (setup, architecture, configuration, troubleshooting, and the
 
 Read the requirements at the end of this section first. The script uses `sudo`, so it can ask for your password. It installs Docker when Docker is missing.
 
-One-shot install:
+One-shot install of the newest commit of `main`:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh | bash
 ```
@@ -118,13 +118,15 @@ The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and y
 
 The install is in `/opt/atlas`. Log out and log in again, so that your shell finds `atlas` and can use Docker. Then run `atlas`. It prints the endpoint state and the command list.
 
-To connect a coding client, for example [OpenCode](https://opencode.ai/), install the client first. The endpoint must run: the script starts it, and `atlas serve` starts it again after a stop. Then run these commands in the install folder:
+To connect a coding client, for example [OpenCode](https://opencode.ai/), install the client first. The commands below are in release 4.0.0 and later. Run them in the install folder:
 
 ```bash
 cd /opt/atlas
-atlas key --new                 # one time: makes the key file that the client reads. A new key replaces the old one
-atlas connect opencode --write  # shows the change to the settings of OpenCode, and asks before it writes
+atlas key --new                 # one time: makes the key file that the client reads, and prints the key. A new key replaces the old one
+atlas connect opencode --write  # shows each change to the settings of OpenCode, and asks you to type yes
 ```
+
+The second command needs an endpoint that runs. The script starts it. If `atlas` does not show the state `ready`, run `atlas serve --detach`.
 
 [Use ATLAS with a client](docs/guides/USE_WITH_A_CLIENT.md) continues with the first task. It also covers Crush and other clients.
 
