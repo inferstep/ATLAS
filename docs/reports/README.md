@@ -72,6 +72,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Gate G1](4.0/gate-g1.md) | 1 | Repeated comparison and replay results |
 | [Gate G2, development runs](4.0/gate-g2.md) | 1 | Repeated comparison results |
 | [Gate G2 second check, development runs](4.0/gate-g2-second-check.md) | 1 | Repeated comparison results |
+| [Gate G3, development runs](4.0/gate-g3.md) | 1 | Repeated comparison results |
 | [Generated token budget](4.0/generated-token-budget.md) | 1 | Comparison |
 | [Held compiled prompt](4.0/held-compiled-prompt-replay.md) | 1 | Registration without a result |
 | [Held compiled prompt results](4.0/held-compiled-prompt-replay-results.md) | 1 | Comparison by replay |
@@ -185,6 +186,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Task properties](4.0/confirmation-split-task-properties.md) | 2 | Calibration trial, not a confirmation result |
 | [Token limits](4.0/confirmation-split-token-use.md) | 2 | Calibration trial, not a confirmation result |
 | [Client evidence on confirmation tasks](4.0/client-evidence-count.md) | 2 | Calibration, a count of tasks, not a confirmation result |
+| [Gate G3, confirmation split](4.0/gate-g3.md#line-4-the-confirmation-split-is-frozen-and-no-atlas-arm-ran-on-it) | 2 | Calibration, not a confirmation result |
 | [Home card time of the calibration](4.0/home-card-time.md#the-complete-calibration) | 2 | Calibration, not a confirmation result |
 | [Proof run power, calibration inputs](4.0/proof-run-power.md#data) | 2 | Calibration, not a confirmation result |
 | [Superseded model file, confirmation tasks](4.0/superseded-model-file-assessment.md) | 2 | Repeated calibration results |
@@ -203,6 +205,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Verifier scores on public agent runs](4.0/verifier-research-assessment.md#the-280-public-runs) | 3 | Replay |
 | [Gate G2, public exercises and runs](4.0/gate-g2.md) | 3 | Repeated comparison results |
 | [Gate G2 second check, public exercises and runs](4.0/gate-g2-second-check.md) | 3 | Repeated comparison results |
+| [Gate G3, public exercises](4.0/gate-g3.md) | 3 | Repeated comparison results |
 | [Pipeline inventory, public exercises and runs](4.0/pipeline-inventory.md) | 3 | Repeated comparison results |
 | [Superseded model file, public exercises and runs](4.0/superseded-model-file-assessment.md) | 3 | Repeated replay results |
 | [V3.0 ablation](ablation/README.md) | 3 | Comparison, withdrawn |
