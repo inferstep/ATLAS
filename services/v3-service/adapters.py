@@ -265,7 +265,7 @@ class LLMAdapter:
         # Strip thinking blocks
         content = re.sub(r'<think>.*?</think>\s*', '', content, flags=re.DOTALL)
         if '</think>' in content and '<think>' not in content:
-            content = content[content.index('</think>') + len('</think>'):].strip()
+            content = content.split('</think>', 1)[1].strip()
 
         return content, tokens, elapsed_ms
 
@@ -285,6 +285,7 @@ class LLMAdapter:
         upstream that does not enforce attribution would answer it, and the
         defect would survive as missing correlation IDs instead of an error.
         """
+        headers = {"Content-Type": "application/json"}
         if self.request_identity is None:
             if self.cancel_scope is not None:
                 raise RequestIdentityMissing(
@@ -292,8 +293,7 @@ class LLMAdapter:
                     "no request_identity; refusing to send an unattributed "
                     "inference call")
             # No request at all (bench, CLI): nothing to attribute.
-            return {"Content-Type": "application/json"}
-        headers = {"Content-Type": "application/json"}
+            return headers
         headers.update(self.request_identity.headers())
         return headers
 
@@ -352,18 +352,17 @@ class LLMAdapter:
         payload = json.dumps(chat_body).encode()
         for attempt in range(CALL_ATTEMPTS):
             try:
-                with LLMAdapter._slots:
-                    # http.client, not urlopen: the connection object exists
-                    # BEFORE the request is sent, so a cancelling thread has a
-                    # handle at every point -- waiting for response headers,
-                    # mid-stream, and deep inside a long generation. urlopen
-                    # offers no handle until headers arrive, which is exactly
-                    # the window a cancellation has to survive.
-                    with self._open_inference(payload) as resp:
-                        if chat_body["stream"]:
-                            return self._read_stream(resp, call_no)
-                        return self._read_reply(resp)
-            except (urllib.error.HTTPError, OSError) as e:
+                # http.client, not urlopen: the connection object exists
+                # BEFORE the request is sent, so a cancelling thread has a
+                # handle at every point -- waiting for response headers,
+                # mid-stream, and deep inside a long generation. urlopen
+                # offers no handle until headers arrive, which is exactly
+                # the window a cancellation has to survive.
+                with LLMAdapter._slots, self._open_inference(payload) as resp:
+                    if chat_body["stream"]:
+                        return self._read_stream(resp, call_no)
+                    return self._read_reply(resp)
+            except OSError as e:
                 # The text of an HTTPError is the answer of the engine, and that can quote the prompt.
                 reason = f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else e
                 print(f"  [LLM] Attempt {attempt+1} failed: {reason}", flush=True)

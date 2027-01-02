@@ -113,7 +113,7 @@ def _parse_plan_json(raw: str) -> Optional[dict]:
     if not raw:
         return None
     # Strip ```json ... ``` fences if present.
-    fence_match = re.search(r"```(?:json)?\s*\n(.*?)\n```", raw, re.DOTALL)
+    fence_match = re.search(r"```(?:json)?[^\S\n]*\n(.*?)\n```", raw, re.DOTALL)
     if fence_match:
         raw = fence_match.group(1)
     # Find the first {...} block — model sometimes prefixes "Here's the plan:".
@@ -125,7 +125,7 @@ def _parse_plan_json(raw: str) -> Optional[dict]:
         return None
     try:
         return json.loads(raw[brace_start:end])
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
         return None
 
 
@@ -595,7 +595,7 @@ def _sample_plans(llm, prompt: str, plan_max_tokens: int, n_candidates: int,
             # plan_max_tokens varies with thinking mode (PC-206): 2048 covers
             # a 6-step plan + rationale when thinking is off, 8192 leaves
             # room for ~6KB of reasoning preamble plus the JSON answer.
-            raw, tokens, t_ms = llm(prompt, temp, plan_max_tokens, 42 + i)
+            raw, _, _ = llm(prompt, temp, plan_max_tokens, 42 + i)
         except Exception as e:
             emit("plan_candidate_error", f"candidate {i+1} failed: {e}", index=i)
             candidates.append((None, 0.0, [f"llm error: {e}"]))
