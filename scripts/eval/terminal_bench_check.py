@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The data file of the check of all tasks of Terminal-Bench 2.1 or 4.1 under the official conditions.
+"""The check of all tasks of Terminal-Bench 2.1 or 4.1 under the official conditions, and the score of an arm.
 
-  terminal_bench_check.py CHECKOUT RECORDS OUT
+  terminal_bench_check.py check CHECKOUT RECORDS OUT
+  terminal_bench_check.py score CHECKOUT JOBS REPEATS
 
-Harbor runs the check on a rented machine, and scripts/eval/README.md gives its commands. This command only reads the
-records and writes the file OUT. It starts no container and needs Python 3.11 and git.
+Harbor does the runs, and scripts/eval/README.md gives its commands. The two commands only read the records of Harbor.
+They start no container and need Python 3.11 and git. CHECKOUT is a checkout of one of the DATASETS at its commit.
 
-CHECKOUT is a checkout of one of the DATASETS at its commit. RECORDS holds:
+`check` writes the file OUT. RECORDS holds:
 - jobs/: the job folders of Harbor. The agent `oracle` runs the official solution, and the agent `nop` does nothing.
 - images/TASK.json: the output of `docker image inspect` for the image of each task.
 - notes.json: written by hand. {"machine": TEXT, "tasks": {TASK: {"cause": TEXT, "correction": TEXT}}} has an entry
@@ -19,6 +20,11 @@ mode of the task and the same task files.
 A task has the status `passed` only when the official solution got reward 1 and the untouched state got reward 0. The
 last try of each agent counts. A task that needs a graphics card is `not_run` and has no reward. Each other task is
 `excluded`. All tasks stay in the file and in the total.
+
+`score` prints the score of one arm by the scoring rule of docs/reports/4.0/public-benchmark-suite.md: the successful
+runs divided by all planned runs, which are all tasks of the dataset times REPEATS. JOBS has the job folders of this arm
+only. Each planned run without a result or without a reward is a failure. Move a run that was repeated for a fault of
+the machine out of JOBS, and name it on the page of the result.
 """
 from __future__ import annotations
 
@@ -38,6 +44,7 @@ DATASETS = {
 }
 AGENTS = {"oracle": "official_solution", "nop": "untouched_state"}
 NOTE_FIELDS = {"cause", "correction", "evidence", "solution"}
+AA_AGENT_SECONDS = 7200  # the method of AA gives each task this time, or the limit of the task if that is longer
 
 
 def seconds(timing: dict | None) -> int | None:
@@ -57,15 +64,26 @@ def check_official_limits(path: Path, config: dict) -> None:
         raise SystemExit(f"{path} does not have the official limits: {', '.join(changed)}")
 
 
-def read_trials(jobs: Path) -> dict:
-    """The results of Harbor for each (task, agent), in the order of their start."""
+def aa_agent_seconds(checkout: Path, task: str) -> float:
+    config = tomllib.loads((checkout / "tasks" / task / "task.toml").read_text())
+    return max(AA_AGENT_SECONDS, config["agent"]["timeout_sec"])
+
+
+def read_trials(jobs: Path, agent_seconds: dict | None = None) -> dict:
+    """The results of Harbor for each (task, agent), in the order of their start.
+
+    agent_seconds gives the one changed time limit of the agent that a task can have.
+    """
     trials = {}
     for path in sorted(jobs.rglob("result.json")):
         result = json.loads(path.read_text())
         if "task_name" not in result:
             continue  # the summary of a job
-        check_official_limits(path, result["config"])
         task = Path(result["task_id"]["path"]).name
+        config = result["config"]
+        if agent_seconds and config["agent"].get("override_timeout_sec") == agent_seconds.get(task):
+            config = config | {"agent": config["agent"] | {"override_timeout_sec": None}}
+        check_official_limits(path, config)
         trials.setdefault((task, result["agent_info"]["name"]), []).append(result)
     for results in trials.values():
         results.sort(key=lambda result: result["started_at"])
@@ -80,12 +98,16 @@ def harbor_version(jobs: Path) -> str:
     return versions.pop()
 
 
+def reward(result: dict) -> float | None:
+    """The reward of a trial. It is null when Harbor found no valid reward file."""
+    return ((result["verifier_result"] or {}).get("rewards") or {}).get("reward")
+
+
 def condition(results: list) -> dict:
-    """The facts of the last try. The reward is null when Harbor found no valid reward file."""
+    """The facts of the last try."""
     last = results[-1]
-    rewards = (last["verifier_result"] or {}).get("rewards") or {}
     return {
-        "reward": rewards.get("reward"),
+        "reward": reward(last),
         "harbor_error": last["exception_info"] and last["exception_info"]["exception_type"],
         "started_at": last["started_at"],
         "agent_seconds": seconds(last["agent_execution"]),
@@ -181,30 +203,40 @@ def build_row(task: str, checkout: Path, records: Path, trials: dict, note: dict
     return with_note(task, row, note, needed)
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("checkout", type=Path)
-    parser.add_argument("records", type=Path)
-    parser.add_argument("out", type=Path)
-    args = parser.parse_args(argv)
-    commit = git(args.checkout, "rev-parse", "HEAD").strip()
-    if commit not in DATASETS:
-        raise SystemExit(f"{args.checkout} is not a checkout at a commit of DATASETS")
+def score(names: list, trials: dict, repeats: int) -> dict:
+    """The score of one arm. Each planned run without a result or without a reward is a failure."""
+    if len({agent for _, agent in trials}) > 1:
+        raise SystemExit("the job folders have results of more than one agent")
+    for (task, _), results in trials.items():
+        if len(results) > repeats:
+            raise SystemExit(f"{task} has {len(results)} results for {repeats} planned runs")
+    rewards = [reward(result) for results in trials.values() for result in results]
+    planned = len(names) * repeats
+    return {
+        "planned_runs": planned,
+        "successful_runs": rewards.count(1),
+        "runs_without_result": planned - len(rewards),
+        "runs_without_reward": rewards.count(None),
+        "score": rewards.count(1) / planned,
+    }
 
-    names = sorted(path.parent.name for path in args.checkout.glob("tasks/*/task.toml"))
-    trials = read_trials(args.records / "jobs")
-    notes = json.loads((args.records / "notes.json").read_text())
-    unknown = ({task for task, _ in trials} | set(notes["tasks"])) - set(names)
-    if unknown:
+
+def check_known_tasks(names: list, tasks: set) -> None:
+    if unknown := tasks - set(names):
         raise SystemExit(f"the dataset does not have these tasks: {', '.join(sorted(unknown))}")
 
-    tasks = {name: build_row(name, args.checkout, args.records, trials, notes["tasks"].get(name, {}))
-             for name in names}
+
+def write_check(checkout: Path, commit: str, names: list, records: Path, out: Path) -> None:
+    trials = read_trials(records / "jobs")
+    notes = json.loads((records / "notes.json").read_text())
+    check_known_tasks(names, {task for task, _ in trials} | set(notes["tasks"]))
+
+    tasks = {name: build_row(name, checkout, records, trials, notes["tasks"].get(name, {})) for name in names}
     starts = sorted(result["started_at"] for results in trials.values() for result in results)
-    write_json(args.out, {
+    write_json(out, {
         "dataset": DATASETS[commit],
         "dataset_commit": commit,
-        "harbor_version": harbor_version(args.records / "jobs"),
+        "harbor_version": harbor_version(records / "jobs"),
         "machine": notes["machine"],
         "first_check": starts[0],
         "last_check": starts[-1],
@@ -212,6 +244,32 @@ def main(argv=None) -> int:
     })
     passed = sum(row["status"] == "passed" for row in tasks.values())
     print(f"{passed} of {len(tasks)} tasks passed the check")
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="write the data file of the check of all tasks")
+    check.add_argument("checkout", type=Path)
+    check.add_argument("records", type=Path)
+    check.add_argument("out", type=Path)
+    arm = commands.add_parser("score", help="print the score of one arm")
+    arm.add_argument("checkout", type=Path)
+    arm.add_argument("jobs", type=Path)
+    arm.add_argument("repeats", type=int)
+    args = parser.parse_args(argv)
+
+    commit = git(args.checkout, "rev-parse", "HEAD").strip()
+    if commit not in DATASETS:
+        raise SystemExit(f"{args.checkout} is not a checkout at a commit of DATASETS")
+    names = sorted(path.parent.name for path in args.checkout.glob("tasks/*/task.toml"))
+
+    if args.command == "check":
+        write_check(args.checkout, commit, names, args.records, args.out)
+    else:
+        trials = read_trials(args.jobs, {name: aa_agent_seconds(args.checkout, name) for name in names})
+        check_known_tasks(names, {task for task, _ in trials})
+        print(json.dumps(score(names, trials, args.repeats)))
     return 0
 
 

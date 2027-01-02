@@ -84,6 +84,47 @@ def test_the_bootstrap_clones_at_a_tag_and_a_second_run_stays_at_the_tag(tmp_pat
     assert git(install, "rev-parse", "HEAD") == tagged_commit
 
 
+def test_the_bootstrap_installs_a_missing_git_before_the_clone(tmp_path):
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    git(repository, "init", "-q", "-b", "main")
+    (repository / ".env.example").write_text("ATLAS_CTX_SIZE=65536\n", encoding="utf-8")
+    git(repository, "add", ".env.example")
+    git(repository, "commit", "-q", "-m", "first")
+    # Only these commands are on the path, so git is missing until the stand-in for apt-get adds it.
+    commands = tmp_path / "commands"
+    commands.mkdir()
+    for name in ("bash", "chown", "cp", "id", "ln", "mkdir", "mktemp", "rm", "rmdir", "stat"):
+        (commands / name).symlink_to(shutil.which(name))
+    apt_get = commands / "apt-get"
+    apt_get.write_text(f'#!/bin/bash\nif [[ "$*" == "install -y git" ]]; then ln -s {shutil.which("git")} {commands}/git; fi\n',
+                       encoding="utf-8")
+    apt_get.chmod(0o755)
+    install = tmp_path / "install"
+
+    done = run_checkout_step(tmp_path, ATLAS_REPO_URL=str(repository), ATLAS_INSTALL_DIR=str(install),
+                             PATH=str(commands), DISTRO_FAMILY="debian", PKG="apt-get")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert git(install, "rev-parse", "HEAD") == git(repository, "rev-parse", "HEAD")
+
+
+def test_the_bootstrap_stops_and_names_git_when_git_cannot_be_installed(tmp_path):
+    commands = tmp_path / "commands"
+    commands.mkdir()
+    for name in ("bash", "id", "mktemp", "rm", "rmdir"):
+        (commands / name).symlink_to(shutil.which(name))
+    (commands / "apt-get").write_text("#!/bin/bash\nexit 100\n", encoding="utf-8")
+    (commands / "apt-get").chmod(0o755)
+
+    done = run_checkout_step(tmp_path, ATLAS_INSTALL_DIR=str(tmp_path / "install"),
+                             PATH=str(commands), DISTRO_FAMILY="debian", PKG="apt-get")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Could not install git." in done.stderr
+    assert not (tmp_path / "install").exists()
+
+
 def test_the_install_check_stops_when_the_cluster_does_not_answer(tmp_path):
     kubeconfig = tmp_path / "kubeconfig"
     kubeconfig.touch()

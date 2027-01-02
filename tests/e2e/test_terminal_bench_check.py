@@ -41,7 +41,7 @@ NOTE = {"cause": "lost package", "correction": "none", "evidence": "step 2 fails
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
     """A checkout with the one task `sort-lines` in the form of version 2.1."""
-    return write_checkout(tmp_path, monkeypatch, {"sort-lines": "[environment]\ncpus = 2\nmemory_mb = 4096\n"})
+    return write_checkout(tmp_path, monkeypatch, {"sort-lines": "[agent]\ntimeout_sec = 900\n[environment]\ncpus = 2\nmemory_mb = 4096\n"})
 
 
 def write_checkout(tmp_path, monkeypatch, task_files):
@@ -78,13 +78,13 @@ def write_notes(records, tasks):
 
 
 def write_trial(records, agent, hour, reward, error=None, environment=None, grading="shared", agent_options=None,
-                checksum="c0ffee"):
+                checksum="c0ffee", task="sort-lines"):
     """One trial that starts at the given hour. Its steps need 20, 60 (agent) and 30 (grader) seconds."""
     trial = records / "jobs" / f"{agent}-{hour}"
     trial.mkdir()
     (trial / "result.json").write_text(json.dumps({
-        "task_name": "example/sort-lines",
-        "task_id": {"path": "tasks/sort-lines"},
+        "task_name": f"example/{task}",
+        "task_id": {"path": f"tasks/{task}"},
         "config": {"timeout_multiplier": 1.0, "agent_timeout_multiplier": None, "environment": environment or {},
                    "agent": agent_options or {}},
         "agent_info": {"name": agent},
@@ -102,7 +102,7 @@ def write_trial(records, agent, hour, reward, error=None, environment=None, grad
 
 def run_check(checkout, records):
     out = records / "out.json"
-    assert check.main([str(checkout), str(records), str(out)]) == 0
+    assert check.main(["check", str(checkout), str(records), str(out)]) == 0
     return json.loads(out.read_text())
 
 
@@ -285,3 +285,81 @@ def test_an_earlier_try_with_other_task_files_stops_the_command(checkout, record
 
     with pytest.raises(SystemExit, match="the results of sort-lines come from different task files"):
         run_check(checkout, records)
+
+
+@pytest.fixture
+def two_tasks(tmp_path, monkeypatch):
+    """A checkout with the tasks `count-words` and `sort-lines`, for the command `score`."""
+    task_file = "[agent]\ntimeout_sec = 900\n[environment]\ncpus = 2\nmemory_mb = 4096\n"
+    return write_checkout(tmp_path, monkeypatch, {"count-words": task_file, "sort-lines": task_file})
+
+
+def run_score(checkout, records, capsys, repeats=1):
+    assert check.main(["score", str(checkout), str(records / "jobs"), str(repeats)]) == 0
+    return json.loads(capsys.readouterr().out.splitlines()[-1])
+
+
+def test_the_score_counts_the_successful_runs_of_all_repeats(two_tasks, records, capsys):
+    write_trial(records, "terminus-2", 1, reward=1.0, task="sort-lines")
+    write_trial(records, "terminus-2", 2, reward=1.0, task="sort-lines")
+    write_trial(records, "terminus-2", 3, reward=1.0, task="count-words")
+    write_trial(records, "terminus-2", 4, reward=0.0, task="count-words")
+
+    assert run_score(two_tasks, records, capsys, repeats=2) == {
+        "planned_runs": 4, "successful_runs": 3, "runs_without_result": 0, "runs_without_reward": 0, "score": 0.75}
+
+
+def test_reward_0_is_a_failure_in_the_score(two_tasks, records, capsys):
+    write_trial(records, "terminus-2", 1, reward=1.0, task="sort-lines")
+    write_trial(records, "terminus-2", 2, reward=0.0, task="count-words")
+
+    assert run_score(two_tasks, records, capsys)["score"] == 0.5
+
+
+def test_an_error_with_no_reward_stays_in_the_divisor(two_tasks, records, capsys):
+    write_trial(records, "terminus-2", 1, reward=1.0, task="sort-lines")
+    write_trial(records, "terminus-2", 2, reward=None, error="VerifierTimeoutError", task="count-words")
+
+    result = run_score(two_tasks, records, capsys)
+
+    assert (result["planned_runs"], result["runs_without_reward"], result["score"]) == (2, 1, 0.5)
+
+
+def test_a_missing_run_stays_in_the_divisor(two_tasks, records, capsys):
+    write_trial(records, "terminus-2", 1, reward=1.0, task="sort-lines")
+
+    result = run_score(two_tasks, records, capsys)
+
+    assert (result["planned_runs"], result["runs_without_result"], result["score"]) == (2, 1, 0.5)
+
+
+def test_an_excluded_task_stays_in_the_divisor(checkout, records, capsys):
+    write_trial(records, "oracle", 1, reward=0.0)
+    write_trial(records, "oracle", 2, reward=0.0)
+    write_trial(records, "nop", 3, reward=0.0)
+    write_notes(records, {"sort-lines": NOTE})
+    assert run_check(checkout, records)["tasks"]["sort-lines"]["status"] == "excluded"
+    arm = records / "arm"
+    (arm / "jobs").mkdir(parents=True)
+    write_trial(arm, "terminus-2", 4, reward=0.0)
+
+    result = run_score(checkout, arm, capsys)
+
+    assert (result["planned_runs"], result["score"]) == (1, 0.0)
+
+
+def test_more_results_than_planned_runs_stop_the_score(two_tasks, records):
+    write_trial(records, "terminus-2", 1, reward=0.0, task="sort-lines")
+    write_trial(records, "terminus-2", 2, reward=1.0, task="sort-lines")
+
+    with pytest.raises(SystemExit, match="sort-lines has 2 results for 1 planned runs"):
+        check.main(["score", str(two_tasks), str(records / "jobs"), "1"])
+
+
+def test_the_score_accepts_only_the_time_limit_of_aa(two_tasks, records, capsys):
+    write_trial(records, "terminus-2", 1, reward=1.0, agent_options={"override_timeout_sec": 7200})
+    assert run_score(two_tasks, records, capsys)["score"] == 0.5
+
+    write_trial(records, "terminus-2", 2, reward=1.0, agent_options={"override_timeout_sec": 9000}, task="count-words")
+    with pytest.raises(SystemExit, match="does not have the official limits: override_timeout_sec"):
+        check.main(["score", str(two_tasks), str(records / "jobs"), "1"])

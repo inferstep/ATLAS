@@ -439,7 +439,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | done | no |
 | [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | done | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
-| [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
+| [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | done | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | done | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
@@ -448,6 +448,9 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
+
+On 2027-01-02, the list is closed for GF-1335: entries Q-06 to Q-14 and Q-18 are done, and its part of entry Q-16 is finished.
+This sentence does not close an entry of GF-1334. The open parts of Q-16 are in that entry, with their owner.
 
 ### Q-01
 
@@ -639,6 +642,17 @@ Make `README.md` show release 4.0.
 - **Change:** Show a coding client with the endpoint. Write the limitation for the endpoint, or delete it. Remove the V3 item only if the service leaves (entry Q-02).
 - **Risk:** `main` shows release 3.x until release 4.0 ships. Change the page with the release.
 - **Gain:** A visitor sees the product that they install, and the page loads 5.7 MB less.
+- **Result:** Done on 2027-01-02. A small diagram is in place of the image: the coding client, the endpoint and the engine with the local model.
+  The last item of "Known Limitations" is deleted. "Get Started" now ends with the connection of a coding client.
+  The file `docs/assets/herodemo.gif` stays ([#1040](https://github.com/inferstep/ATLAS/issues/1040)), and the V3 item stays for entry [Q-02](#q-02).
+  Two agents that did not write the steps followed "Get Started" on empty Ubuntu 24.04 containers.
+  The first install stopped because the variable `USER` was not set. A real login sets it. With the variable, the install passed, with the download and the check of the model.
+  The text now also names `sudo`, a new run after an error, the requirements before the install, and the release and the endpoint that the client commands need.
+  The corrected steps then passed on a new empty container.
+  Limits: the machines had no graphics card and no running Docker service. The start of the services and the step for the graphics card did not run there.
+  A stand-in took the place of the endpoint for the client step. The CI job [Pipeline connections](https://github.com/inferstep/ATLAS/actions/runs/53304609063/job/165077890704)
+  starts the real services and connects a client, but with a fake engine and a stand-in for the card.
+  Thus no walk proves the complete install on a machine with a graphics card.
 
 ### Q-13
 

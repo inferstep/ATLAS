@@ -518,9 +518,9 @@ class TierProfile:
 
     The min_* fields are constraint floors used by `evaluate_constraints`.
     They reflect "what you actually need to run ATLAS at this tier without
-    host-side OOMs," not just the GPU dimension. ATLAS is heavy on RAM
-    (each container has its own RSS), so a
-    16 GB GPU paired with 8 GB host RAM is a real OOM risk.
+    host-side OOMs," not just the GPU dimension. The minimums for RAM and CPU
+    cores are estimates. Only the RAM of the medium tier has a measurement
+    behind it.
     """
     tier: str            # cpu | small | medium | large | xlarge
     label: str           # short human name
@@ -588,11 +588,7 @@ TIERS: List[TierProfile] = [
         context_length=8192,
         parallel_slots=1,
         kv_cache_k="q4_0", kv_cache_v="q4_0",
-        # The containers (~7 GB combined RSS) + host OS
-        # + V3 pipeline burst memory ~= 12 GB minimum.
         min_system_ram_gb=12.0,
-        # 4 cores: 1 for the endpoint, 2 for the V3 service,
-        # 1 for llama prompt processing.
         min_cpu_cores=4,
         # Model (4.4 GB) + container images (8 GB) + ~7 GB working space.
         min_disk_gb=20.0,
@@ -613,8 +609,9 @@ TIERS: List[TierProfile] = [
         context_length=65536,
         parallel_slots=2,
         kv_cache_k="q8_0", kv_cache_v="q4_0",
-        # Larger model + 4× context vs small means more KV cache + more
-        # prompt processing memory.
+        # The engine held 7 GiB while it loaded Gemma 4 12B
+        # (docs/reports/4.0/host-prompt-cache-memory.md).
+        # The saved starts can use 2 GB more.
         min_system_ram_gb=16.0,
         min_cpu_cores=4,
         # Model (6.9 GB) + images (8 GB) + ~10 GB working.
@@ -637,14 +634,11 @@ TIERS: List[TierProfile] = [
         context_length=65536,
         parallel_slots=2,
         kv_cache_k="q8_0", kv_cache_v="q8_0",
-        # 2 parallel slots = doubled prompt-processing CPU + memory.
         min_system_ram_gb=24.0,
         min_cpu_cores=8,
-        # Model (10.5 GB) + images (8 GB) + ~16 GB working / scratch
-        # for V3 ablation results during dev.
+        # Model (10.5 GB) + images (8 GB) + ~16 GB working space.
         min_disk_gb=35.0,
-        notes="2 parallel slots lets ATLAS handle a coding session + "
-              "background V3 verification without queueing.",
+        notes="Two slots let two sessions run at the same time without a queue.",
     ),
     TierProfile(
         tier="xlarge",
@@ -715,7 +709,7 @@ def evaluate_constraints(p: Probe, t: TierProfile) -> List[ConstraintCheck]:
                 f"{p.vram_gb:.1f} GB / {t.min_vram_gb:.0f} GB minimum "
                 f"({shortfall:.1f} GB short — llama-server will OOM)"))
 
-    # System RAM — 5 containers + V3 pipeline + host OS
+    # System RAM
     if p.system_ram_gb >= t.min_system_ram_gb:
         checks.append(ConstraintCheck(
             "system_ram", p.system_ram_gb, t.min_system_ram_gb, "GB", "pass",
@@ -725,15 +719,15 @@ def evaluate_constraints(p: Probe, t: TierProfile) -> List[ConstraintCheck]:
         checks.append(ConstraintCheck(
             "system_ram", p.system_ram_gb, t.min_system_ram_gb, "GB", "warn",
             f"{p.system_ram_gb:.1f} GB / {t.min_system_ram_gb:.0f} GB minimum "
-            f"({shortfall:.1f} GB short — V3 pipeline may OOM under load)"))
+            f"({shortfall:.1f} GB short — the model server can run out of memory under load)"))
     else:
         shortfall = t.min_system_ram_gb - p.system_ram_gb
         checks.append(ConstraintCheck(
             "system_ram", p.system_ram_gb, t.min_system_ram_gb, "GB", "fail",
             f"{p.system_ram_gb:.1f} GB / {t.min_system_ram_gb:.0f} GB minimum "
-            f"({shortfall:.1f} GB short — host will OOM during V3 calls)"))
+            f"({shortfall:.1f} GB short — the host can run out of memory when the model loads)"))
 
-    # CPU cores — affects throughput (prompt processing, V3 service)
+    # CPU cores: a shortage makes ATLAS slow
     if p.cpu_cores >= t.min_cpu_cores:
         checks.append(ConstraintCheck(
             "cpu_cores", float(p.cpu_cores), float(t.min_cpu_cores), "cores", "pass",
@@ -743,7 +737,7 @@ def evaluate_constraints(p: Probe, t: TierProfile) -> List[ConstraintCheck]:
         checks.append(ConstraintCheck(
             "cpu_cores", float(p.cpu_cores), float(t.min_cpu_cores), "cores", "warn",
             f"{p.cpu_cores} cores / {t.min_cpu_cores} minimum "
-            f"(V3 pipeline + prompt processing will be slow)"))
+            f"(ATLAS can be slow)"))
 
     # Disk free — for model + images + working space
     if p.disk_free_gb >= t.min_disk_gb:

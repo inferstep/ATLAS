@@ -202,6 +202,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Aider Polyglot set of 40 exercises](4.0/public-benchmark-suite.md#the-aider-polyglot-engineering-trial) | 3 | Smoke test (engineering trial), not a comparison result |
 | [All 225 exercises of Aider Polyglot](4.0/public-benchmark-suite.md#the-official-aider-polyglot-evaluation) | 4 | Check of the exercises without a model, no result |
 | [Timed sample of the official Aider evaluation](4.0/public-benchmark-suite.md#the-timed-sample) | 3 | Engineering trial of time and cost, not a comparison result |
+| [Timed sample of Terminal-Bench 2.1](4.0/public-benchmark-suite.md#the-timed-sample-of-terminal-bench-21) | 3 | Engineering trial of time and cost, not a comparison result |
 | [Repeated text in the timed Aider sample](4.0/public-benchmark-suite.md#the-repeated-text) | 3 | Engineering trial of the cause, not a comparison result |
 | [Terminal-Bench 4.1](4.0/public-benchmark-suite.md#the-smoke-test-of-terminal-bench-41) | 3 | Smoke test, not a comparison result |
 | [Claims on public exercises](4.0/verifier-claim-test.md) | 3 | Engineering trial, not a comparison result |

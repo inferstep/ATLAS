@@ -31,5 +31,5 @@ def forbidden_packages() -> list[str]:
 if __name__ == "__main__":
     found = forbidden_packages()
     for package in found:
-        print(f"cmd/atlas-endpoint depends on {package}. Only the reference client may use it.")
+        print(f"cmd/atlas-endpoint depends on {package}. The endpoint must not use the 3.x agent loop.")
     sys.exit(bool(found))

@@ -36,7 +36,7 @@ func main() {
 }
 
 func run() error {
-	// Settings. The names and defaults are those of the reference client.
+	// Settings, each with its default.
 	engineURL := setting("ATLAS_INFERENCE_URL", "http://localhost:8080")
 	serviceToken, err := readServiceToken(setting("ATLAS_SERVICE_TOKEN_FILE", "/run/atlas-secrets/service-token"))
 	if err != nil {
@@ -154,7 +154,7 @@ func setting(name, fallback string) string {
 	return fallback
 }
 
-// readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.
+// readServiceToken reads the key of the engine once. With no file, the engine needs no key.
 func readServiceToken(path string) (string, error) {
 	token, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

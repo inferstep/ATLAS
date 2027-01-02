@@ -630,30 +630,30 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
     if backend_id == "rocm":
         lines.extend([
             "# NOTE (ROCm): bring the stack up with the ROCm override:",
-            "#   docker compose -f docker-compose.yml "
-            "-f deploy/compose/docker-compose.rocm.yml up -d",
+            ("#   docker compose -f docker-compose.yml "
+             "-f deploy/compose/docker-compose.rocm.yml up -d"),
             "",
         ])
     elif backend_id == "vulkan":
         lines.extend([
             "# NOTE (Vulkan, PC-114): bring the stack up with the Vulkan override:",
-            "#   docker compose -f docker-compose.yml "
-            "-f deploy/compose/docker-compose.vulkan.yml up -d",
-            "# Vulkan is the universal fallback (~20-40% slower than tuned "
-            "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac.",
+            ("#   docker compose -f docker-compose.yml "
+             "-f deploy/compose/docker-compose.vulkan.yml up -d"),
+            ("# Vulkan is the universal fallback (~20-40% slower than tuned "
+             "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac."),
             "",
         ])
     elif backend_id == "metal":
         lines.extend([
-            "# NOTE (Metal, #32): hybrid Mac path — native llama-server "
-            "+ Docker for everything else.",
+            ("# NOTE (Metal, #32): hybrid Mac path — native llama-server "
+             "+ Docker for everything else."),
             "# Bring the stack up in TWO steps:",
-            "#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
-            "(uses Metal)",
+            ("#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
+             "(uses Metal)"),
             "#   2. atlas serve        # the endpoint, in Docker",
-            "# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
-            "(installs brew deps + builds llama.cpp with Metal). See "
-            "docs/guides/SETUP_MACOS.md.",
+            ("# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
+             "(installs brew deps + builds llama.cpp with Metal). See "
+             "docs/guides/SETUP_MACOS.md."),
             "",
         ])
 
@@ -695,8 +695,8 @@ def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
 # Step 5 — the key folder, the service token and the endpoint key
 # ---------------------------------------------------------------------------
 
-def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_result,
-                               color: bool) -> None:
+def _print_key_folder_refused(key_folder: str, filename: str, st: os.stat_result,
+                              color: bool) -> None:
     """Why the named file is not written into a secrets/ folder that cannot be set to 0700, and the fix."""
     try:
         uid = os.getuid()
@@ -705,10 +705,10 @@ def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_resu
         uid, you = None, "<your uid>:<your gid>"
     mode = oct(st.st_mode & 0o777)
     if st.st_uid == uid:
-        _safe_print(f"  {RED if color else ''}{secrets_dir} is yours, with mode {mode}, but its filesystem "
+        _safe_print(f"  {RED if color else ''}{key_folder} is yours, with mode {mode}, but its filesystem "
                     f"refused the change to 0700, so atlas init does not write {filename} into it."
                     f"{RESET if color else ''}")
-        _safe_print(f"  Fix: chmod 700 {secrets_dir} where the filesystem allows it, or keep the checkout "
+        _safe_print(f"  Fix: chmod 700 {key_folder} where the filesystem allows it, or keep the checkout "
                     "on a filesystem that does, then run atlas init again.")
         return
     try:
@@ -716,31 +716,31 @@ def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_resu
         owner = f"{pwd.getpwuid(st.st_uid).pw_name} (uid {st.st_uid})"
     except (ImportError, KeyError):  # non-POSIX host, or a uid with no name
         owner = f"uid {st.st_uid}"
-    _safe_print(f"  {RED if color else ''}{secrets_dir} belongs to {owner}, with mode {mode}: atlas init "
+    _safe_print(f"  {RED if color else ''}{key_folder} belongs to {owner}, with mode {mode}: atlas init "
                 f"cannot set it to 0700, so it does not write {filename} into it.{RESET if color else ''}")
     _safe_print("  Docker makes a folder it bind-mounts as root when the folder does not exist yet.")
-    _safe_print(f"  Fix: sudo chown -R {you} {secrets_dir}, then run atlas init again.")
+    _safe_print(f"  Fix: sudo chown -R {you} {key_folder}, then run atlas init again.")
 
 
-def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespace,
-                         color: bool) -> bool:
-    if not _loose_secrets_dir_accepted(secrets_dir, filename, args, color):
+def _prepare_key_folder(key_folder: str, filename: str, args: argparse.Namespace,
+                        color: bool) -> bool:
+    if not _loose_key_folder_accepted(key_folder, filename, args, color):
         return False
-    return args.dry_run or _make_private_secrets_dir(secrets_dir, filename, color)
+    return args.dry_run or _make_private_key_folder(key_folder, filename, color)
 
 
-def _loose_secrets_dir_accepted(secrets_dir: str, filename: str, args: argparse.Namespace,
-                                color: bool) -> bool:
+def _loose_key_folder_accepted(key_folder: str, filename: str, args: argparse.Namespace,
+                               color: bool) -> bool:
     """False when the folder exists with loose permissions and the user did
     not agree to set it to 0700. True in all other cases."""
     yellow, reset = (YELLOW, RESET) if color else ("", "")
-    folder = os.path.basename(secrets_dir) + "/"
-    if os.path.islink(secrets_dir):
-        _safe_print(f"  {secrets_dir} must be a directory, not a symbolic link.")
+    folder = os.path.basename(key_folder) + "/"
+    if os.path.islink(key_folder):
+        _safe_print(f"  {key_folder} must be a directory, not a symbolic link.")
         return False
-    if not os.path.isdir(secrets_dir):
+    if not os.path.isdir(key_folder):
         return True
-    mode = os.stat(secrets_dir).st_mode & 0o777
+    mode = os.stat(key_folder).st_mode & 0o777
     if not mode & 0o077 or args.yes:
         return True
     _safe_print(f"  {yellow}{folder} exists with "
@@ -756,23 +756,23 @@ def _loose_secrets_dir_accepted(secrets_dir: str, filename: str, args: argparse.
     _safe_print(f"  Not writing {filename} into a loose "
                 f"{folder} dir. Re-run with --yes to chmod to "
                 "0700, or chmod manually.")
-    _safe_print(f"  Fix: chmod 700 {secrets_dir}")
+    _safe_print(f"  Fix: chmod 700 {key_folder}")
     return False
 
 
-def _make_private_secrets_dir(secrets_dir: str, filename: str, color: bool) -> bool:
+def _make_private_key_folder(key_folder: str, filename: str, color: bool) -> bool:
     """Make secrets/ if it is missing and set it to 0700. False, with the
     reason printed, when the folder cannot be made private and writable."""
-    os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
+    os.makedirs(key_folder, mode=0o700, exist_ok=True)
     try:
-        os.chmod(secrets_dir, 0o700)
+        os.chmod(key_folder, 0o700)
     except PermissionError:
         # A filesystem that refuses chmod is fine when the folder is already
         # 0700 and writable. One that another user owns, as Docker makes a
         # bind-mount folder that did not exist, is neither.
-        st = os.stat(secrets_dir)
-        if st.st_mode & 0o077 or not os.access(secrets_dir, os.W_OK):
-            _print_secrets_dir_refused(secrets_dir, filename, st, color)
+        st = os.stat(key_folder)
+        if st.st_mode & 0o077 or not os.access(key_folder, os.W_OK):
+            _print_key_folder_refused(key_folder, filename, st, color)
             return False
     return True
 
@@ -786,8 +786,8 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace) -> str:
     regenerates (restart services afterwards so they reload it). The
     value itself is never printed.
     """
-    secrets_dir = compose.key_folder(atlas_root)
-    tok_path = os.path.join(secrets_dir, "service-token")
+    key_folder = compose.key_folder(atlas_root)
+    tok_path = os.path.join(key_folder, "service-token")
 
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {tok_path}")
@@ -798,7 +798,7 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace) -> str:
                     "use --rotate-token to regenerate)")
         return tok_path
 
-    os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
+    os.makedirs(key_folder, mode=0o700, exist_ok=True)
     token = "atlas-st-" + secrets_mod.token_urlsafe(32)
     if os.path.islink(tok_path):
         raise OSError(f"{tok_path} is a symbolic link. Remove the link, then run atlas init --rotate-token again.")
@@ -835,12 +835,12 @@ def _existing_install(atlas_root: str, env_path: Path, key_path: Path, args: arg
     if args.rotate_token:
         # Only the service token changes: .env and the other keys stay as they are.
         # A preview writes nothing, so it does not ask about a loose folder.
-        if not args.dry_run and not _prepare_secrets_dir(str(key_path.parent), "service-token", args, color):
+        if not args.dry_run and not _prepare_key_folder(str(key_path.parent), "service-token", args, color):
             return 1
         _step_write_service_token(atlas_root, args)
         return 0
     if (key_path.parent / "service-token").is_file() and not key_path.exists():
-        if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
+        if not _prepare_key_folder(str(key_path.parent), key_path.name, args, color):
             return 1
         _step_endpoint_key(key_path, args.dry_run)
         return 0
@@ -907,7 +907,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     # Check the key folder first: after a refusal, the settings stay as they were and the same command works again.
     folder = key_path.parent
     # Only the default folder gets a mode change. scripts/install/bootstrap-checkout-steps.sh has the same rule.
-    if folder == Path(atlas_root, "secrets") and not _prepare_secrets_dir(str(folder), key_path.name, args, color):
+    if folder == Path(atlas_root, "secrets") and not _prepare_key_folder(str(folder), key_path.name, args, color):
         _safe_print(f"  {red}Setup incomplete: {key_path.name} was not written.{reset}")
         return 1
     if not args.dry_run:
