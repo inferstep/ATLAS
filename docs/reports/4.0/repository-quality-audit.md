@@ -434,8 +434,8 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
 | [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
 | [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
-| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
-| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
+| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | done | no |
+| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | done | no |
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | done | no |
 | [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | done | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
@@ -552,6 +552,9 @@ Show the research scripts in the coverage report.
 - **Change:** Set `include_namespace_packages = true` in the report section. A trial on the audit commit listed 114 files below `scripts` with the setting and 10 files without it.
 - **Risk:** The published coverage falls, but no test became worse. Say so in the pull request. Do not change a script with a published SHA-256 to raise the number.
 - **Gain:** The number is true, and it shows which measuring scripts have no test.
+- **Result:** Done. The report lists each tracked Python file below `scripts`. The setting alone was not enough: most tests of these scripts are in `tests/e2e`,
+  and the job for that folder measured no coverage. Thus 77 of the 78 files in the two folders showed 0 %, also those with a test. The job now measures coverage.
+  For GF-1336: the old total (81.7 %) and the new total (about 58 % in a trial) measure different sets of files. Do not read the difference as a loss of tests.
 
 ### Q-08
 
@@ -563,6 +566,7 @@ Delete four scripts that nothing uses.
 - **Change:** Delete the four files, and the two rows of `novel_tasks.py` in `.github/code-health-baseline.json`.
 - **Risk:** Low. No report uses their results by name, and none has a published SHA-256. Ask Isaac if someone starts one by hand.
 - **Gain:** 1,165 fewer lines, and two fewer functions over the complexity limit ([#976](https://github.com/inferstep/ATLAS/issues/976)).
+- **Result:** Done. The four files and the two rows are deleted. The folder `scripts/fixtures/aoc` stays.
 
 ### Q-09
 
