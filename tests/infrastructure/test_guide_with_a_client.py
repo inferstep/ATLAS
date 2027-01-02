@@ -1,21 +1,21 @@
 """The guide "Use ATLAS with a client" works with the real client program.
 
-The job `Pipeline connections` starts the install with `atlas serve` and puts the pinned OpenCode client on the
-PATH. These tests run the commands of docs/guides/USE_WITH_A_CLIENT.md against that install. Only the engine is
-fake: see tests/infrastructure/connections. No command gets a terminal.
+The job `Pipeline connections` installs the `atlas` command, runs `atlas init` and `atlas serve`, and puts the
+pinned OpenCode client on the PATH. These tests run the next commands of docs/guides/USE_WITH_A_CLIENT.md against
+that install. The graphics card and the engine are stand-ins: see the job and tests/infrastructure/connections.
+No command gets a terminal.
 """
 import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from atlas import endpoint_key
 from tests.infrastructure.test_pipeline_connections import compose, engine_bodies
 
 ROOT = Path(__file__).resolve().parents[2]
-CONNECT = [sys.executable, "-m", "atlas", "connect", "opencode", "--write", "--yes", "--set-default"]
+CONNECT = ["atlas", "connect", "opencode", "--write", "--yes", "--set-default"]
 # The first typed message of the recording in tests/conformance/opencode/2.2.7-two-tasks.
 RUN_ONE_TASK = ["opencode", "run", "--standalone", "--auto", "--title", "Toy notes", "--",
                 "Read color.txt and shape.txt. Tell me the color and shape."]
@@ -84,4 +84,5 @@ def test_the_guide_gives_the_commands_that_these_tests_run():
     for command in ("atlas serve", "atlas connect opencode --write", "opencode run", "atlas doctor", "atlas key",
                     "atlas connect crush --write", "crush run"):
         assert f"`{command}" in guide, command
+    assert "```bash\natlas init\n```" in guide
     assert WRONG_KEY_TEXT in guide

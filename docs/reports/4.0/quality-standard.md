@@ -38,3 +38,17 @@ These are names of arguments. They are not names of tools.
 
 A pull request that changes the file gets the label `risk:high`.
 [CONTRIBUTING](../../../.github/CONTRIBUTING.md#the-labels-the-bot-puts-on-your-pull-request) asks for a smoke run with a real model when the words change.
+
+## Documents
+
+Lines 18 to 20 were checked on 2027-01-02 at `f868714237e7b0255df2a7c5877cc6fda7aa8117`.
+This is a commit of the pull request that adds these rows. Its base is `984b269f980adc9731d1d540743c5183567f845e` on `dev`.
+
+| Number | Line | Evidence link | State |
+|---|---|---|---|
+| 18 | No document describes a release 3.2.0 or the old architecture as current. | Open work: [#1204](https://github.com/inferstep/ATLAS/issues/1204) | Open |
+| 19 | A person can follow the guide "Use ATLAS with a client" from a new install, and CI runs it. | [`test_guide_with_a_client.py`](../../../tests/infrastructure/test_guide_with_a_client.py) | True |
+| 20 | Each architecture decision record (ADR) that the plan lists is accepted: 0013 to 0024, 0026 and 0027. ADR 0011 is superseded by ADR 0014. | [The index of the records](../../adr/README.md#index) | True |
+
+**Line 19.** The job `Pipeline connections` runs `atlas init` and the next commands of the guide on a new checkout.
+The graphics card and the engine are stand-ins. The workflow `install matrix` tests the installer separately.
