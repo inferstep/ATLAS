@@ -40,8 +40,8 @@ def test_plan_scorer_credits_running_the_program(command):
     assert "verify_step references a real verification command" in reasons
 
 
-# The agent loop does not count these as verification
-# (services/proxy/internal/shellcmd/command_evidence.go), so a plan whose verify step is one of them
+# The rules in services/proxy/internal/shellcmd/command_evidence.go do not count
+# these as verification, so a plan whose verify step is one of them
 # must not outrank a plan that runs the program.
 @pytest.mark.parametrize("command", [
     "markdownlint README.md",
