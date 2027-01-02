@@ -16,7 +16,6 @@ context it was started from, and a copied context would keep answering with a
 stale identity long after the request it belonged to is gone.
 """
 import ast
-import hashlib
 import json
 import logging
 import os
@@ -176,15 +175,3 @@ def test_a_cancellation_record_carries_exactly_the_bound_ids(bound, expected_ids
     out = json.loads(SL.JsonFormatter("v3-service").format(record))
     ids_in_record = {key: out[key] for key in ("request_id", "invocation_id") if key in out}
     assert ids_in_record == expected_ids
-
-
-# --- the governed copies stay identical --------------------------------------
-
-def test_governed_logger_copies_remain_byte_identical():
-    root = os.path.join(os.path.dirname(__file__), "..", "..", "..")
-    copies = [
-        os.path.join(root, "services", "sandbox", "structured_log.py"),
-        os.path.join(root, "services", "v3-service", "structured_log.py"),
-    ]
-    digests = {p: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in copies}
-    assert len(set(digests.values())) == 1, digests

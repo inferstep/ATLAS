@@ -102,13 +102,13 @@ job on this list that does not start gives no red:
 
 ## Checks on a pull request
 
-### Required (34)
+### Required (33)
 
 | Check | What it does |
 |---|---|
 | `go test (proxy)`, `go test (tui)` | The Go suites, with the race detector. A gate that ran no test fails, and so does one that took a result from Go's test cache. The jobs keep a module and build cache; a run in the merge queue takes no part in it |
 | `pytest (tests/v3-service)`, `pytest (tests/atlas)`, `pytest (tests/contracts)`, `pytest (tests/infrastructure)` | The Python suites |
-| `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server, and the one test that asks a real Docker engine |
+| `e2e acceptance (proxy + sandbox + fake llama)` | The real endpoint against a stand-in model server, and the one test that asks a real Docker engine |
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
@@ -120,7 +120,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, and 12 against the TUI and the endpoint built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `proxy and TUI tests (no model)` | The 12 tests that need the TUI and the endpoint built from the change, and no model. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -218,14 +218,14 @@ It cannot judge these, and says so when it meets one:
 | Go vulnerabilities | `.github/workflows/govulncheck.yml` | govulncheck v1.9.0, built with `go install` at that version, on the Go of the test jobs (a test holds the two the same). A finding the code calls fails the job |
 | Go lint | `.golangci.yml` | errcheck, nilerr, unused, gocognit (15), forbidigo for `os.Getenv`, nolintlint. Judges new code only; the size check holds the complexity of the old functions |
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
-| Coverage | `pyproject.toml` (`[tool.coverage.run]`, `[tool.coverage.report]`), `scripts/ci/production-readiness.py`, the job `e2e-acceptance` in `.github/workflows/test.yml` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `sandbox`, `scripts`. The end-to-end tests (`tests/e2e`) are part of the Python coverage, and a Python file without a test counts at 0 %; TypeScript line coverage of the extension |
+| Coverage | `pyproject.toml` (`[tool.coverage.run]`, `[tool.coverage.report]`), `scripts/ci/production-readiness.py`, the job `e2e-acceptance` in `.github/workflows/test.yml` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `scripts`. The end-to-end tests (`tests/e2e`) are part of the Python coverage, and a Python file without a test counts at 0 %; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `go-harness`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same five flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
-| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `pythonsecurity:S6350` and `pythonsecurity:S6549` are ignored on `services/sandbox/executor_server.py`, in the same file: the sandbox runs the caller's command by design, and a caller that can run any command can also read any path that the cwd check could reveal. `python:S1192` is ignored on `scripts/research/client_fact_rules.py`, because the script is frozen: an edit would change its published checksum (see the [Freeze section](../reports/4.0/client-fact-rules.md#freeze)). `python:S1192` and `python:S5754` are ignored on `scripts/research/reasoning_loop_fit.py` for the same reason (see the [Fit run section](../reports/4.0/reasoning-loop-check-fit.md#fit-run)). `make verify` finds `python:S1192` (a text that occurs three or more times in one Python file) before the push, with `scripts/ci/repeated_text.py`. It reports a text only when the change adds or edits one of its places |
+| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `python:S1192` is ignored on `scripts/research/client_fact_rules.py`, because the script is frozen: an edit would change its published checksum (see the [Freeze section](../reports/4.0/client-fact-rules.md#freeze)). `python:S1192` and `python:S5754` are ignored on `scripts/research/reasoning_loop_fit.py` for the same reason (see the [Fit run section](../reports/4.0/reasoning-loop-check-fit.md#fit-run)). `make verify` finds `python:S1192` (a text that occurs three or more times in one Python file) before the push, with `scripts/ci/repeated_text.py`. It reports a text only when the change adds or edits one of its places |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
 | Dockerfile lint | `.github/workflows/hadolint.yml`, `scripts/ci/dockerfile_lint.py` | hadolint v2.15.1, its release binary held against the checksum the workflow records. Dependabot does not update this version; a maintainer moves it. Every rule is on. The findings in a Dockerfile a change touches are annotations; all counts are in the job summary |
-| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. One install has no hashes: the job `Pipeline connections` installs the `atlas` command from the checkout with `--no-index`, so pip downloads nothing. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The extension's job runs `npm ci --ignore-scripts`. |
-| Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans five published images: proxy, v3, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
+| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. One install has no hashes: the job `Pipeline connections` installs the `atlas` command from the checkout with `--no-index`, so pip downloads nothing. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Six pins of `ci.in` are copies of pins in `services/v3-service/requirements.txt`; a contract test holds each copy the same as that file, and every line of `ci.in` against the lock. The extension's job runs `npm ci --ignore-scripts`. |
+| Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans four published images: proxy, v3, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
 | Integrity check | `scripts/ci/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
 
 ## Keeping the baselines honest
@@ -274,10 +274,9 @@ It cannot judge these, and says so when it meets one:
   pull request of its own, with the "Wrapper JAR Checksum" of that version
   from https://gradle.org/release-checksums/ . Then have Dependabot rebase its
   pull request (`@dependabot rebase`).
-- Dependabot moves the pins of the two services (`services/sandbox` and
-  `services/v3-service`) and of the grader image
-  (`scripts/eval/grader-image`) and makes `ci.txt` again, but it does not
-  make the three image locks (`requirements-lock.txt`) again. Run
+- Dependabot moves the pins of the V3 service (`services/v3-service`) and of
+  the grader image (`scripts/eval/grader-image`) and makes `ci.txt` again, but
+  it does not make the two image locks (`requirements-lock.txt`) again. Run
   `scripts/ci/ci-lock.sh` and put the locks in the same pull request.
 
 ## Rules learned from review and from failures
@@ -299,7 +298,7 @@ made twice.
 
 | Rule | From | Held by |
 |---|---|---|
-| The guide's rule for a test of a limit: it is harmless when the limit fails ([Testing](../../.github/CONTRIBUTING.md#testing)) | #393 | `tests/infrastructure/test_bounded_commands.py` |
+| The guide's rule for a test of a limit: it is harmless when the limit fails ([Testing](../../.github/CONTRIBUTING.md#testing)) | #393 | review |
 | The guide's rule for a skip: it has its reason ([Testing](../../.github/CONTRIBUTING.md#testing)) | #389, #353 | `integrity check` names each new skip with its reason, for approval |
 | A test that stops running in the plain jobs (a skip, a mark, a move to another folder) is named in the change that does it | #391, #397, #404 | `integrity check` |
 | The guide's rule for a test gate that ran no test ([section 4](../../.github/CONTRIBUTING.md#4-run-the-quality-gate)) | #304 | `scripts/ci/production-readiness.py`, `tests/infrastructure/pipeline/test_production_readiness_tests_ran.py` |
@@ -354,21 +353,18 @@ made twice.
 
 The pytest jobs run with `-m 'not integration'` (`addopts` in
 `pyproject.toml`). A test that carries the `integration` mark is not run by
-them. Such a test needs a running stack: the model server, the sandbox
-service, the built TUI, or the endpoint profile with a fake engine.
+them. Such a test needs a running stack: the model server, the built TUI,
+or the endpoint profile with a fake engine.
 
 A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in five groups, by what they need. Each group is run
+The marked files are in four groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
 |---|---|---|---|
-| `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/test_tui_render.py` | 8 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
@@ -377,7 +373,7 @@ in one place.
 | `tests/infrastructure/test_pipeline_connections.py` | 5 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 141 tests in 10 files: 83 for the sandbox, 12 for the TUI, 37 for
+- That is 58 tests in 7 files: 12 for the TUI, 37 for
   the model, 8 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
@@ -394,22 +390,11 @@ in one place.
 - A run of a group holds only when every one of its tests was collected,
   none failed and none was skipped. pytest ends with status 0 for a run in
   which tests were skipped, and a missing package skips a whole file with
-  no other sign: the five sandbox and model files import `httpx` with
+  no other sign: `test_llm.py` imports `httpx` with
   `importorskip`, and `test_engine_conformance.py` skips each of its tests
   when `httpx` is absent. So no job reads the status of pytest here.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
-- `sandbox tests (containerized)` builds the sandbox image from the change
-  and starts it with `tests/infrastructure/sandbox/compose.yml`. That file
-  holds the `sandbox` service that the 3.x stack ran, with its read-only
-  base, its tmpfs mounts, its dropped capabilities and its limits. The stack
-  does not run the sandbox since #1146. The job gives none of these settings
-  itself, so a change of the test file is under test by itself. The build
-  downloads tools from servers outside GitHub, so a build that fails is
-  tried once more. It waits for the service's own health answer, and runs
-  the 83 against it. The languages are in the image. No test asks the
-  runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
-  a language fails its tests.
 - `proxy and TUI tests (no model)` builds the TUI from the change. The 12
   TUI tests read the TUI's own screen in a terminal. The test without a key
   and the test of `/record` start no endpoint. The other TUI tests build the
@@ -420,15 +405,11 @@ in one place.
   Two conformance cases check tool calls and token counts on the chat interface.
   The five cases in `TestStockLlamaCpp` check stock llama.cpp features,
   among them the token count of a chat request.
-- The jobs `sandbox tests (containerized)` and `proxy and TUI tests (no model)`
-  are required checks on a pull request into `dev`. They are not required on
-  `staging` or `main`. `Pipeline connections` is not required.
-- Among the 83, a program of each of Java, Kotlin, Ruby and PHP is run and
-  is checked for its syntax. Four `sandbox smoke` jobs did that before, each
-  with a build of the same image. They are gone.
+- The job `proxy and TUI tests (no model)` is a required check on a pull
+  request into `dev`. It is not required on `staging` or `main`.
+  `Pipeline connections` is not required.
 - To run a group by hand:
-  `pytest -m integration $(python scripts/tests_counted.py --files sandbox)`
-  with `SANDBOX_URL` set to a running sandbox; `tui` after
+  `pytest -m integration $(python scripts/tests_counted.py --files tui)` after
   `cd clients/tui && go build -o atlas-tui .`; `model` on a host with the stack up.
   For the model group, set `LLAMA_URL` and `ATLAS_MODEL_NAME` to the server address and model name.
   Set `ATLAS_CTX_SIZE` to the total context size and `ATLAS_PARALLEL_SLOTS` to the slot count used at launch.
@@ -436,9 +417,8 @@ in one place.
 
 ## Docker Hub and the checks
 
-15 jobs build or run an image of Docker Hub.
-They are the six install jobs, `sandbox tests (containerized)`,
-`Pipeline connections`, the six
+13 jobs build or run an image of Docker Hub.
+They are the six install jobs, `Pipeline connections`, the five
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull
@@ -468,7 +448,7 @@ What follows from it:
   the digest of each image that it took from the mirror.
 - An image that a Dockerfile pins by its digest is the same image from the
   mirror: Docker checks the digest.
-- The four `PR build check` jobs have a builder of their own. It pulls the
+- The five `PR build check` jobs have a builder of their own. It pulls the
   base images itself, so it has the mirror in its own settings. Its own
   image comes from the mirror by the mirror's name; when that setup step
   fails, a second one sets the builder up from Docker Hub.
@@ -1002,7 +982,7 @@ Checks with no violation, and why:
 | `codecov/patch` | The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary |
 | `dependency review` | It turns red only for a dependency with a published advisory, and none is planted |
 | `K3s and Helm from the pins` | No canary fault changes `scripts/install/install.sh`. Each run checks that a wrong checksum stops the K3s installer. |
-| the five `PR build check` jobs (`proxy`, `sandbox`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
+| the four `PR build check` jobs (`proxy`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
 | `integrity check` | It reports and does not fail |
 | `checks ran` | Its violation is a job that had to run and reported nothing. A plant for that takes a job out of the run, and then the red of that job is missing on the canary. It passes there, with a note: `coverage upload (extension)` is skipped behind the failed job `lint + test + build` |
 | `coverage upload`, `coverage upload (extension)`, `test results upload`, `test results upload (extension)` | They send numbers to Codecov and judge nothing. On the canary the extension's coverage upload is skipped, because the job it needs is red, and the extension's results upload has nothing to send and says so |

@@ -23,7 +23,7 @@ tasks/<id>/
 ```
 
 - `mode` is `work` or `question`: the task contract's `task_mode`.
-- `runtime` is `python3.13`, `go` or `node`: a runtime the sandbox image has.
+- `runtime` is `python3.13`, `go` or `node`: a runtime the grader image has.
   A task with `image` can leave it out.
 - `image`, `grader_image`, `work_folder`, `limit_generated_tokens` and `protected` are optional:
   see [A task that brings its own image, limits and tests](#a-task-that-brings-its-own-image-limits-and-tests).
@@ -36,7 +36,7 @@ tasks/<id>/
 ## The grader
 
 - It runs on a copy of the finished workspace, in a throwaway container from
-  the sandbox image, or from the `grader_image` or the `image` of the task. The container has no network, runs as the caller's uid,
+  the grader image, or from the `grader_image` or the `image` of the task. The container has no network, runs as the caller's uid,
   and is stopped after `grader_timeout_s`.
 - The driver resolves `--image` to its image ID once, and grades every
   session of a run, and every control in `check`, with that ID. A tag that

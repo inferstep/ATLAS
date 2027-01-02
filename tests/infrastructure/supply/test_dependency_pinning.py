@@ -24,8 +24,6 @@ REPO = Path(__file__).resolve().parents[3]
 
 # Production Python requirements — every entry must be == pinned.
 REQUIREMENTS_FILES = [
-    "services/sandbox/requirements-runtime.txt",
-    "services/sandbox/requirements-verify.txt",
     "services/v3-service/requirements.txt",
     "scripts/eval/grader-image/requirements.txt",
 ]
@@ -34,7 +32,6 @@ REQUIREMENTS_FILES = [
 DOCKERFILES = [
     "services/proxy/Dockerfile",
     "services/v3-service/Dockerfile",
-    "services/sandbox/Dockerfile",
     "scripts/eval/grader-image/Dockerfile",
 ]
 
@@ -159,18 +156,18 @@ def test_proxy_apk_packages_are_pinned():
         assert "=" in tok, f"proxy apk package not version-pinned: {tok!r}"
 
 
-def test_v3_judges_python_with_the_interpreter_the_sandbox_runs():
-    """Every compile() and ast.parse verdict v3-service gives is about code the
-    sandbox then executes. On different interpreters they disagreed: V3 on
-    3.11 rejected f"{d["k"]}" and PEP 695 type parameters as invalid Python
-    while the 3.13 sandbox ran them (audit V-service/INTEGRITY#1)."""
+def test_v3_judges_python_with_the_interpreter_the_grader_image_runs():
+    """Every compile() and ast.parse verdict v3-service gives in an evaluation
+    is about code the grader image then executes. Different interpreters
+    disagree: Python 3.11 rejects f"{d["k"]}" and PEP 695 type parameters as
+    invalid Python, and 3.13 runs them (audit V-service/INTEGRITY#1)."""
     def base(rel):
         for line in (REPO / rel).read_text().splitlines():
             if line.startswith("FROM ") and "python:" in line:
                 return line.split()[1]
         raise AssertionError(f"{rel} has no python base image")
 
-    assert base("services/v3-service/Dockerfile") == base("services/sandbox/Dockerfile")
+    assert base("services/v3-service/Dockerfile") == base("scripts/eval/grader-image/Dockerfile")
 
 
 # The ROCm and Vulkan images take their base tag from a build argument that a user may

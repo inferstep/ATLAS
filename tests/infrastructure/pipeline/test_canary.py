@@ -831,7 +831,7 @@ def test_without_a_token_it_stops_with_a_fix(tmp_path):
 
 
 def test_the_compose_plant_is_in_an_overlay_file_that_no_job_starts_a_service_from(manifest):
-    # The job `sandbox tests (containerized)` builds and starts the sandbox through docker-compose.yml. With the
+    # The job `Pipeline connections` builds and starts the endpoint through docker-compose.yml. With the
     # plant in that file the job stops before a test runs, red for another cause than its own plant.
     (plant,) = [entry for entry in manifest["plants"] if entry["id"] == "docker compose config"]
     assert re.fullmatch(r"deploy/compose/docker-compose\.[a-z]+\.yml", plant["path"]), (

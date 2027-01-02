@@ -51,7 +51,6 @@ flag_management:
       paths:
         - atlas/
         - services/v3-service/
-        - services/sandbox/
         - scripts/
     - name: typescript
       paths:

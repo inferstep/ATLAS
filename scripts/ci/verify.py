@@ -46,7 +46,6 @@ SUITES_BY_PATH = (
     # Some tests of the infrastructure and end-to-end suites copy, import, run or read the atlas package.
     ("atlas/", ("tests/atlas", INFRASTRUCTURE_SUITE, CONTRACTS_SUITE, E2E_SUITE)),
     ("services/v3-service/", ("tests/v3-service",)),
-    ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     # The tests of both suites run or read files under scripts/.
     ("scripts/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     # Most tests of the end-to-end suite test the programs in these two folders.

@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 CODE_EXTENSIONS = (".go", ".py", ".ts", ".js", ".mjs", ".sh")
 PRODUCT_DIRS = ("services/proxy/", "clients/tui/", "clients/harness/", "atlas/", "services/v3-service/",
-                "services/sandbox/", "services/inference/", "clients/extensions/vscode/src/")
+                "services/inference/", "clients/extensions/vscode/src/")
 DOC_DIRS_ALLOWED = (".github/",)
 # Files that decide what a check accepts: workflows, settings, baselines,
 # expected values, and the scripts whose result is a check's result.

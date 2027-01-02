@@ -50,8 +50,8 @@ def verify():
     pytest.param(["atlas/commands/doctor.py"], True, PYTHON,
                  ["tests/atlas", "tests/infrastructure", "tests/contracts", "tests/e2e"],
                  id="a change in atlas with --full runs the infrastructure and end-to-end tests too"),
-    pytest.param(["services/sandbox/executor_server.py"], False, PYTHON, [], id="a slow suite waits for --full"),
-    pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"],
+    pytest.param(["deploy/k3s/v3-service-deployment.yaml.tmpl"], False, [], ["tests/contracts"], id="a slow suite waits for --full"),
+    pytest.param(["deploy/k3s/v3-service-deployment.yaml.tmpl"], True, [], ["tests/infrastructure", "tests/contracts"],
                  id="a slow suite runs with --full"),
     pytest.param([CHANGED_TEST], False, PYTHON, [CHANGED_TEST], id="a changed test file is run itself"),
     pytest.param(["tests/infrastructure/test_guide_with_a_client.py"], False, PYTHON, [],
@@ -74,7 +74,7 @@ def verify():
                  id="a file under the local plan folder runs the plan guard"),
     pytest.param(["docs/project/plan-4.0"], False, [], ["tests/contracts", PLAN_GUARD],
                  id="a tracked symlink at the local plan path runs the plan guard"),
-    pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON,
+    pytest.param(["scripts/ci/verify.py", "docs/project/plan-4.0/x.md"], True, PYTHON,
                  ["tests/infrastructure", "tests/contracts"],
                  id="the plan guard is not added when its suite already runs"),
     pytest.param(["scripts/eval/phase0.py"], True, PYTHON, ["tests/infrastructure", "tests/contracts", "tests/e2e"],
@@ -125,7 +125,7 @@ def test_a_document_with_full_runs_only_the_infrastructure_tests_that_can_read_i
     # This test reads each tracked file and does not name docs.
     assert "tests/infrastructure/supply/test_no_committed_secrets.py" in suites
     assert "tests/infrastructure/nightly/test_nightly_server_unit.py" in suites
-    assert "tests/infrastructure/sandbox/test_execution_resource_contract.py" not in suites
+    assert "tests/infrastructure/bootstrap/test_compose_configuration.py" not in suites
 
 
 def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
@@ -205,7 +205,7 @@ def test_a_dockerfile_change_asks_for_hadolint_when_it_is_not_installed(verify, 
 
 def test_a_dockerfile_change_shows_the_findings_of_its_own_files(verify, monkeypatch):
     monkeypatch.setattr(verify.shutil, "which", lambda name: "/usr/bin/" + name)
-    listed = "services/proxy/Dockerfile:2: DL3003 warning: Use WORKDIR\nsandbox/Dockerfile:9: DL3008 warning: Pin\nhadolint: 2 finding(s)\n"
+    listed = "services/proxy/Dockerfile:2: DL3003 warning: Use WORKDIR\nservices/v3-service/Dockerfile:9: DL3008 warning: Pin\nhadolint: 2 finding(s)\n"
     monkeypatch.setattr(verify.subprocess, "run", lambda *args, **kwargs: verify.subprocess.CompletedProcess(args, 0, listed, ""))
     assert verify.hadolint_notes(["services/proxy/Dockerfile", "docs/API.md"]) == [
         "note hadolint (reports, does not fail):", "  services/proxy/Dockerfile:2: DL3003 warning: Use WORKDIR"]

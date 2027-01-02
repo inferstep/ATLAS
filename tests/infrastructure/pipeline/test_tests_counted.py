@@ -5,7 +5,6 @@ the case, so the judge is held against the file as pytest writes it.
 """
 import ast
 import importlib.util
-import json
 import math
 import re
 import subprocess
@@ -148,23 +147,23 @@ def test_each_thing_that_keeps_a_run_from_holding_is_named(counted, measured, sa
 # --- the command --------------------------------------------------------------------------------------------------
 
 def test_a_run_in_which_every_test_of_the_group_ran_and_passed_holds(counted, tmp_path, monkeypatch, capsys):
-    monkeypatch.setitem(counted.GROUPS, "sandbox", counted.GROUPS["sandbox"]._replace(expected=2))
-    assert counted.main(["sandbox", str(result_file(tmp_path, PASSES))]) == 0
-    assert capsys.readouterr().out == "tests counted: all 2 tests that need a running sandbox service ran and passed.\n"
+    monkeypatch.setitem(counted.GROUPS, "tui", counted.GROUPS["tui"]._replace(expected=2))
+    assert counted.main(["tui", str(result_file(tmp_path, PASSES))]) == 0
+    assert capsys.readouterr().out == "tests counted: all 2 tests that need the built TUI ran and passed.\n"
 
 
 def test_a_run_with_a_skipped_test_does_not_hold_though_pytest_ended_with_status_0(counted, tmp_path, monkeypatch, capsys):
-    skips = PASSES + "\n\ndef test_three():\n    import pytest\n    pytest.skip('ruby is not in the sandbox')\n"
+    skips = PASSES + "\n\ndef test_three():\n    import pytest\n    pytest.skip('the TUI is not built')\n"
     folder = tmp_path / "run"
     result = result_file(folder, skips)
     done = subprocess.run([sys.executable, "-m", "pytest", "test_made.py", "-q", "-p", "no:cacheprovider", "--rootdir", str(folder)],
                           cwd=folder, capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, "pytest itself calls such a run a success"
-    monkeypatch.setitem(counted.GROUPS, "sandbox", counted.GROUPS["sandbox"]._replace(expected=3))
-    assert counted.main(["sandbox", str(result)]) == 1
+    monkeypatch.setitem(counted.GROUPS, "tui", counted.GROUPS["tui"]._replace(expected=3))
+    assert counted.main(["tui", str(result)]) == 1
     said = capsys.readouterr().out
-    assert said.startswith("::error title=tests counted::the run of the tests that need a running sandbox service does not hold: ")
-    assert "1 test(s) were skipped (1: ruby is not in the sandbox)" in said
+    assert said.startswith("::error title=tests counted::the run of the tests that need the built TUI does not hold: ")
+    assert "1 test(s) were skipped (1: the TUI is not built)" in said
     assert "Fix: " in said
 
 
@@ -174,8 +173,8 @@ def test_a_run_with_a_skipped_test_does_not_hold_though_pytest_ended_with_status
 ])
 def test_a_run_with_a_failed_test_or_with_another_number_of_tests_does_not_hold(counted, tmp_path, monkeypatch, capsys,
                                                                                 tests, says):
-    monkeypatch.setitem(counted.GROUPS, "sandbox", counted.GROUPS["sandbox"]._replace(expected=3))
-    assert counted.main(["sandbox", str(result_file(tmp_path, tests))]) == 1
+    monkeypatch.setitem(counted.GROUPS, "tui", counted.GROUPS["tui"]._replace(expected=3))
+    assert counted.main(["tui", str(result_file(tmp_path, tests))]) == 1
     assert says in capsys.readouterr().out
 
 
@@ -184,7 +183,7 @@ def test_a_result_file_that_cannot_be_read_is_not_a_pass(counted, tmp_path, caps
     result = tmp_path / "result.xml"
     if written is not None:
         result.write_text(written, encoding="utf-8")
-    assert counted.main(["sandbox", str(result)]) == 2
+    assert counted.main(["tui", str(result)]) == 2
     said = capsys.readouterr().out
     assert "::error title=tests counted::the result file" in said
     assert "cannot be read" in said
@@ -193,16 +192,16 @@ def test_a_result_file_that_cannot_be_read_is_not_a_pass(counted, tmp_path, caps
 
 @pytest.mark.parametrize("arguments", [
     pytest.param([], id="nothing"),
-    pytest.param(["sandbox"], id="a group with no result file"),
+    pytest.param(["tui"], id="a group with no result file"),
     pytest.param(["no-such-group", "result.xml"], id="a group that is not one"),
     pytest.param(["--files"], id="files of no group"),
     pytest.param(["--files", "no-such-group"], id="files of a group that is not one"),
-    pytest.param(["sandbox", "result.xml", "one more"], id="one argument more"),
+    pytest.param(["tui", "result.xml", "one more"], id="one argument more"),
 ])
 def test_a_call_that_names_no_group_is_refused(counted, capsys, arguments):
     assert counted.main(arguments) == 2
     said = capsys.readouterr().err
-    assert "give one of the groups sandbox, model" in said
+    assert "give one of the groups model, docker" in said
     assert "Fix: " in said
 
 
@@ -221,7 +220,7 @@ def test_each_file_of_a_group_is_there_and_is_in_one_group_only(counted):
 
 
 def test_the_groups_hold_the_files_that_carry_the_mark_and_no_other(counted):
-    marked = re.findall(r'"/(tests/infrastructure/(?:sandbox/)?test_\w+\.py)"', (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8"))
+    marked = re.findall(r'"/(tests/infrastructure/test_\w+\.py)"', (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8"))
     in_a_group = sorted(file for group in counted.GROUPS.values() for file in group.files)
     assert sorted(marked) == in_a_group, (
         "tests/conftest.py gives the mark `integration` to another list of files than the groups of scripts/tests_counted.py "
@@ -248,7 +247,7 @@ def number_of_tests(file):
 def test_the_number_of_each_group_is_the_number_of_tests_in_its_files_and_the_gates_page_has_each(counted):
     page = (ROOT / "docs" / "project" / "gates.md").read_text(encoding="utf-8")
     rows = {file: (int(count), runs_in) for file, count, runs_in in
-            re.findall(r"^\| `(tests/infrastructure/(?:sandbox/)?test_\w+\.py)` \| (\d+) \| [^|]+ \| ([^|]+?) \|$", page, re.MULTILINE)}
+            re.findall(r"^\| `(tests/infrastructure/test_\w+\.py)` \| (\d+) \| [^|]+ \| ([^|]+?) \|$", page, re.MULTILINE)}
     for name, group in counted.GROUPS.items():
         in_the_files = {file: number_of_tests(file) for file in group.files}
         assert sum(in_the_files.values()) == group.expected, (
@@ -271,7 +270,7 @@ def job_of(name):
     return found[0]
 
 
-@pytest.mark.parametrize("name", ["sandbox", "docker", "connections", "tui"])
+@pytest.mark.parametrize("name", ["docker", "connections", "tui"])
 def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judge(counted, name):
     group = counted.GROUPS[name]
     job = job_of(re.fullmatch(r"the job `(.+)`", group.runs_in).group(1))
@@ -289,127 +288,3 @@ def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judg
     assert judges[0].get("if") is None
     assert "continue-on-error" not in judges[0]
     assert job["steps"].index(judges[0]) == job["steps"].index(tests[0]) + 1
-
-
-def test_no_file_of_the_sandbox_group_asks_the_machine_that_runs_pytest_for_a_tool(counted):
-    for file in counted.GROUPS["sandbox"].files:
-        text = (ROOT / file).read_text(encoding="utf-8")
-        for asks in ("shutil.which", "skipif"):
-            assert asks not in text, (
-                f"{file} has `{asks}`. The code of these tests runs in the sandbox service, so what the machine that runs "
-                "pytest has says nothing, and a skipped test fails the job. Fix: take the condition out; a sandbox that "
-                "cannot run a language fails the test.")
-
-
-SANDBOX_COMPOSE = "tests/infrastructure/sandbox/compose.yml"
-COMPOSE = f'docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f {SANDBOX_COMPOSE} '
-
-
-def sandbox_service():
-    return yaml.safe_load((ROOT / SANDBOX_COMPOSE).read_text(encoding="utf-8"))["services"]["sandbox"]
-
-
-def port_of_the_sandbox():
-    """The port that the compose file gives the sandbox on the machine when no setting names another."""
-    (port,) = re.findall(r"127\.0\.0\.1:\$\{ATLAS_SANDBOX_PORT:-(\d+)\}:8020", "\n".join(sandbox_service()["ports"]))
-    return port
-
-
-def test_the_sandbox_job_starts_the_service_through_the_compose_file_and_gives_none_of_its_settings_itself():
-    # The test compose file starts the sandbox with a read-only base, tmpfs mounts that do not allow exec, no
-    # capability and limits. A fault that shows only under those settings has to turn this job red, so the job starts
-    # the service of that file and sets nothing of that itself: a change of the file's settings is then under test too.
-    job = job_of("sandbox tests (containerized)")
-    commands = "\n".join(step.get("run", "") for step in job["steps"])
-    docker = [line.strip() for line in commands.splitlines() if line.strip().startswith("docker ")]
-    assert len(docker) == 6
-    for line in docker:
-        assert line.startswith(COMPOSE), f"`{line}` is not a command on the compose file with the job's one settings file"
-    assert COMPOSE + "build sandbox" in docker
-    assert COMPOSE + "up -d --no-deps --no-build --pull never sandbox" in docker
-    # No other compose file, and no setting of the stack as a flag of the job's own.
-    for word in ("docker run", "docker build", " --file ", "--cap-", "--read-only", "--tmpfs", "--memory", "--cpus", "--pids-limit",
-                 "--user", "--security-opt", "--publish", "--privileged", "--project-directory"):
-        assert word not in commands, f"the job gives `{word}` itself"
-    assert "env" not in job, "a setting of the stack that is given to the whole job"
-    page = " ".join((ROOT / "docs" / "project" / "gates.md").read_text(encoding="utf-8").split())
-    assert ("holds the `sandbox` service that the 3.x stack ran, with its read-only base, its tmpfs mounts, its dropped "
-            "capabilities and its limits. The stack does not run the sandbox since #1146. The job gives none of these "
-            "settings itself") in page
-
-
-# A stand-in for `docker`. It writes each call down. A build fails as many times as the file `breaks` says, with the words
-# of the build that broke off on 15 October; every other call passes.
-DOCKER = """#!/bin/bash
-echo "$*" >> "$CALLS"
-if [ "${*: -2}" = "build sandbox" ]; then
-    left=$(cat "$BREAKS")
-    if [ "$left" -gt 0 ]; then
-        echo $((left - 1)) > "$BREAKS"
-        echo "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)" >&2
-        echo "tar: Unexpected EOF in archive" >&2
-        exit 1
-    fi
-fi
-"""
-
-
-@pytest.mark.parametrize("breaks, ends, builds, said", [
-    pytest.param(0, 0, 1, False, id="a build that passes is not built again"),
-    pytest.param(1, 0, 2, True, id="a build that fails once is tried again"),
-    pytest.param(2, 1, 2, True, id="a build that fails twice fails the step with docker's own words"),
-])
-def test_a_build_of_the_sandbox_image_that_fails_is_tried_once_more(tmp_path, breaks, ends, builds, said):
-    job = job_of("sandbox tests (containerized)")
-    step = next(step["run"] for step in job["steps"] if step.get("name") == "build sandbox image")
-    (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "docker").write_text(DOCKER, encoding="utf-8")
-    (tmp_path / "bin" / "docker").chmod(0o755)
-    (tmp_path / "breaks").write_text(f"{breaks}\n", encoding="utf-8")
-    # As a runner runs a step: bash, which stops at the first command that fails.
-    done = subprocess.run(["bash", "-e", "-c", step], cwd=tmp_path, capture_output=True, text=True, timeout=60,
-                          env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path),
-                               "CALLS": str(tmp_path / "calls"), "BREAKS": str(tmp_path / "breaks")})
-    assert done.returncode == ends, done.stdout + done.stderr
-    calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
-    assert calls == [f"compose --env-file {tmp_path}/sandbox.env -f {SANDBOX_COMPOSE} build sandbox"] * builds
-    assert ("The build of the sandbox image failed. It is tried once more." in done.stdout) == said
-    assert done.stderr.count("tar: Unexpected EOF in archive") == breaks
-
-
-def test_the_settings_file_of_the_sandbox_job_holds_what_an_install_gives_and_no_limit_and_no_mount():
-    job = job_of("sandbox tests (containerized)")
-    commands = "\n".join(step.get("run", "") for step in job["steps"])
-    names = re.findall(r'echo "(\w+)=', commands)
-    assert names == ["ATLAS_SANDBOX_UID", "ATLAS_SANDBOX_GID", "ATLAS_PROJECT_DIR", "ATLAS_SECRETS_DIR"]
-    # The test compose file needs no other setting: it has no `${NAME:?...}` that stops a load without one.
-    assert ":?" not in (ROOT / SANDBOX_COMPOSE).read_text(encoding="utf-8")
-    service = json.dumps(sandbox_service())
-    # The four are settings of the sandbox service itself: who runs it, its workspace, and where a token would lie.
-    for name in ("ATLAS_SANDBOX_UID", "ATLAS_SANDBOX_GID", "ATLAS_PROJECT_DIR", "ATLAS_SECRETS_DIR"):
-        assert "${" + name + ":-" in service, name
-    assert 'echo "ATLAS_SANDBOX_UID=$(id -u)"' in commands
-    assert 'mkdir -p "$RUNNER_TEMP/workspace" "$RUNNER_TEMP/no-secrets"' in commands
-
-
-def test_the_service_that_the_sandbox_job_starts_is_built_from_the_change_and_has_no_dependency():
-    service = sandbox_service()
-    # The compose file builds the image from the folder of the change, so the job's build is a build of this commit.
-    assert service["build"] == {"context": "../../../services/sandbox"}
-    # With a dependency the job would have to start more than the sandbox, or `--no-deps` would hide a part of the stack.
-    assert "depends_on" not in service
-
-
-def test_the_sandbox_job_waits_for_the_health_answer_of_the_service_and_not_for_a_number_of_seconds():
-    job = job_of("sandbox tests (containerized)")
-    start = next(step for step in job["steps"] if COMPOSE + "up " in step.get("run", ""))
-    port = port_of_the_sandbox()
-    assert f"http://127.0.0.1:{port}/health" in start["run"]
-    assert "::error::The sandbox gave no health answer" in start["run"]
-    assert "Fix: " in start["run"]
-    assert COMPOSE + "logs --tail 80 sandbox" in start["run"]
-    assert "exit 1" in start["run"]
-    # The tests are sent to the same port.
-    tests = next(step for step in job["steps"] if "-m pytest" in step.get("run", ""))
-    assert tests["env"] == {"SANDBOX_URL": f"http://127.0.0.1:{port}"}
-    assert job["steps"].index(start) < next(n for n, step in enumerate(job["steps"]) if "-m pytest" in step.get("run", ""))

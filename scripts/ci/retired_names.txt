@@ -22,6 +22,9 @@ scripts/eval/e2e-reliability.py
 scripts/eval/novel-atlas.py
 scripts/eval/reliability_
 scripts/eval/result.py
+# The sandbox service of release 3.x and its tests.
+services/sandbox/
+tests/infrastructure/sandbox/
 # The sandbox calls of V3 (#1720).
 services/v3-service/runtime_verification.py
 # The 3.x services atlas-proxy and sandbox (#1715).

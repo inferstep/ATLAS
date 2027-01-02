@@ -14,7 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = yaml.safe_load((ROOT / ".github" / "workflows" / "build-images.yml").read_text(encoding="utf-8"))
 JOBS = WORKFLOW["jobs"]
-SERVICES = ("proxy", "v3", "sandbox", "llama", "llama-vulkan")
+SERVICES = ("proxy", "v3", "llama", "llama-vulkan")
 DIGEST_OF_THE_PUSH = ("${{ steps.build-llama.outputs.digest || steps.build-vulkan.outputs.digest || "
                       "steps.build-small.outputs.digest }}")
 
@@ -66,7 +66,7 @@ EVERY_TAG_TO_ITS_DIGEST = {f"ghcr.io/inferstep/atlas-{svc}:latest": f"ghcr.io/in
     pytest.param("", (), 0, "", EVERY_TAG_TO_ITS_DIGEST,
                  id="with no digests given, each tag moves to the digest that its source tag points at"),
     pytest.param(lines_for("3.1.6"), (), 0, "", EVERY_TAG_TO_ITS_DIGEST,
-                 id="all five digests are as given"),
+                 id="all four digests are as given"),
     pytest.param(lines_for("3.1.6", llama_vulkan="sha256:" + "0" * 64), (), 1, "atlas-llama-vulkan:3.1.6 points at", {},
                  id="one digest is another"),
     pytest.param(lines_for("3.1.5"), (), 1, "atlas-proxy:3.1.6 points at", {},
@@ -75,10 +75,10 @@ EVERY_TAG_TO_ITS_DIGEST = {f"ghcr.io/inferstep/atlas-{svc}:latest": f"ghcr.io/in
                  id="one image has no line"),
     pytest.param(lines_for("3.1.6") + " ghcr.io/inferstep/atlas-proxy@sha256:" + "1" * 64, (), 1, "atlas-proxy:3.1.6 points at", {},
                  id="one image has two lines"),
-    pytest.param("", ("sandbox",), 1, "atlas-sandbox:3.1.6 has no digest that can be read", {},
+    pytest.param("", ("v3",), 1, "atlas-v3:3.1.6 has no digest that can be read", {},
                  id="one image does not have the source tag"),
 ])
-def test_a_tag_moves_by_hand_only_to_a_digest_and_only_when_all_six_are_as_given(tmp_path, given, missing, ends, says, moved):
+def test_a_tag_moves_by_hand_only_to_a_digest_and_only_when_all_are_as_given(tmp_path, given, missing, ends, says, moved):
     (script,) = [step["run"] for step in JOBS["alias"]["steps"] if step.get("name") == "Create alias"]
     # What the registry answers: one line "<image>:3.1.6 <digest>" for each image that has the source tag.
     answers = tmp_path / "answers"

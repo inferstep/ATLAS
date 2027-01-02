@@ -218,12 +218,12 @@ jobs:
       fail-fast: false
       matrix:
         # tests/v3-service/ and tests/atlas/ are pure unit tests — no services
-        # needed. tests/infrastructure/ is mixed: test_llm.py + test_sandbox.py
-        # carry the `integration` marker (they need a live llama-server /
-        # sandbox stack, so they are hardware-gated and do not run in
-        # GitHub-hosted CI; deterministic control-plane coverage is the
-        # e2e-acceptance job below), while the compose and CPU-image checks are
-        # static file assertions that run anywhere.
+        # needed. tests/infrastructure/ is mixed: test_llm.py carries the
+        # `integration` marker (it needs a live llama-server, so it is
+        # hardware-gated and does not run in GitHub-hosted CI; deterministic
+        # control-plane coverage is the e2e-acceptance job below), while the
+        # compose and CPU-image checks are static file assertions that run
+        # anywhere.
         subset:
           - tests/v3-service
           - tests/atlas
@@ -233,15 +233,12 @@ jobs:
           - tests/perf
         # The tests of a service run on the Python of the service's image, so a
         # test that passes here passes on the interpreter that ships:
-        # tests/v3-service on v3-service's 3.13, and tests/infrastructure on
-        # the sandbox's 3.13 (it boots the sandbox's executor). The other
-        # subsets run on 3.12, the Python that ci.txt is made for.
+        # tests/v3-service on v3-service's 3.13. The other subsets run on
+        # 3.12, the Python that ci.txt is made for.
         # tests/contracts/test_ci_lock.py holds each Python to its Dockerfile
         # and the default to ci.txt.
         include:
           - subset: tests/v3-service
-            python: '3.13'
-          - subset: tests/infrastructure
             python: '3.13'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -270,13 +267,8 @@ jobs:
           #   structural_edit tests under tests/v3-service/, at the pins the
           #   image ships: an unpinned install once pulled a newer
           #   tree-sitter whose API change made extraction return empty.
-          # - the sandbox's runtime packages: the boundary-regression suite
-          #   under tests/infrastructure boots services/sandbox/executor_server.py,
-          #   which imports fastapi and pydantic.
-          # - jinja2, at the pin the image ships: the sandbox's template
-          #   check passes everything without it.
-          # A contract test holds each of these pins the same as its product
-          # file (tests/contracts/test_ci_lock.py).
+          # A contract test holds each pin of tree-sitter the same as its
+          # product file (tests/contracts/test_ci_lock.py).
           pip install --require-hashes -r .github/requirements/ci.txt
 
       - name: pytest
@@ -615,108 +607,6 @@ jobs:
             echo "::error file=services/inference/patches/expose-hidden-states.patch::patch does not apply to LLAMA_CPP_REV=$LLAMA_CPP_REV. See docs/guides/TROUBLESHOOTING.md § 'Rebuilding llama.cpp'."
             exit 1
           fi
-
-  sandbox-tests:
-    # The tests that need a running sandbox service: the group `sandbox` of
-    # scripts/tests_counted.py. The image is built from this commit, so the
-    # code of the change runs. The service is started from
-    # tests/infrastructure/sandbox/compose.yml, the sandbox service that
-    # docker-compose.yml had before the 3.x services left the stack, with its
-    # read-only base, its tmpfs mounts, its dropped capabilities and its
-    # limits. The job gives none of these itself. The languages are in the image; no test asks the
-    # runner for a tool. Among the tests, a program of each of Java, Kotlin,
-    # Ruby and PHP is run and is checked for its syntax: what four jobs of
-    # their own did before, each with a build of the same image.
-    name: sandbox tests (containerized)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      # This job builds or runs an image of Docker Hub. The Docker service
-      # asks a mirror first, so a limit or a fault of Docker Hub does not turn
-      # the job red (docs/project/gates.md, "Docker Hub and the checks").
-      # zizmor asks for the `$/` form here. actionlint, in its newest version,
-      # does not read that form yet, so the form both read is kept.
-      - uses: ./.github/actions/docker-hub-mirror  # zizmor: ignore[self-repository]
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            pyproject.toml
-            **/requirements*.txt
-            .github/requirements/ci.txt
-
-      - name: install
-        run: |
-          # pytest, and httpx with which the tests reach the service: from
-          # the hashed lock.
-          pip install --require-hashes -r .github/requirements/ci.txt
-
-      - name: the settings that an install gives the compose file
-        run: |
-          # The caller's user, a workspace, and the folder of the service
-          # token (here with no token in it, so the service asks for none).
-          # No limit and no mount of the sandbox is set here.
-          mkdir -p "$RUNNER_TEMP/workspace" "$RUNNER_TEMP/no-secrets"
-          {
-            echo "ATLAS_SANDBOX_UID=$(id -u)"
-            echo "ATLAS_SANDBOX_GID=$(id -g)"
-            echo "ATLAS_PROJECT_DIR=$RUNNER_TEMP/workspace"
-            echo "ATLAS_SECRETS_DIR=$RUNNER_TEMP/no-secrets"
-          } > "$RUNNER_TEMP/sandbox.env"
-
-      - name: build sandbox image
-        run: |
-          # The build downloads tools from servers outside GitHub (go.dev among
-          # them), and a download can break off in its middle. A build that
-          # fails is tried once more; a second failure fails the step with
-          # docker's own words.
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml build sandbox || {
-            echo "The build of the sandbox image failed. It is tried once more."
-            docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml build sandbox
-          }
-
-      - name: start the sandbox as the stack starts it, and wait for its health answer
-        run: |
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml up -d --no-deps --no-build --pull never sandbox
-          # The service says itself when it serves. No fixed wait: a slow
-          # start would read as 80 failed tests.
-          for _ in $(seq 1 60); do
-            if curl -sf -m 5 -o /dev/null http://127.0.0.1:30820/health; then
-              echo "The sandbox answers."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::The sandbox gave no health answer in 120 seconds, so no test was run. Fix: read its log below for why the service did not start; it is the sandbox service of tests/infrastructure/sandbox/compose.yml, with the image built from ./services/sandbox of this commit."
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml logs --tail 80 sandbox
-          exit 1
-
-      - name: the sandbox tests
-        env:
-          SANDBOX_URL: http://127.0.0.1:30820
-        # The status of pytest is not the verdict: it is 0 for a run in which
-        # tests were skipped. The next step reads the result file.
-        run: |
-          # shellcheck disable=SC2046  # the files of the group, each a word of its own
-          python -m pytest -m integration $(python scripts/tests_counted.py --files sandbox) -q -rs -p no:cacheprovider \
-            --junitxml="$RUNNER_TEMP/sandbox-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
-
-      - name: every sandbox test ran and passed
-        run: python scripts/tests_counted.py sandbox "$RUNNER_TEMP/sandbox-tests.xml"
-
-      - name: the log of the sandbox, when a step failed
-        if: failure()
-        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml logs --tail 120 sandbox
-
-      - name: cleanup
-        if: always()
-        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml down --volumes || true
 
   pipeline-connections:
     # An install of the endpoint profile, built from the change: `atlas init` makes the

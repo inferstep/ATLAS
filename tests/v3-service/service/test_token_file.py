@@ -1,8 +1,6 @@
 """A service token file that exists but cannot be read stops the service and names the cause.
 When the file is absent, the loader returns an empty string and disables the service token check."""
-import importlib.util
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -11,28 +9,13 @@ import adapters
 from stages import llm_client
 
 REPO = Path(__file__).resolve().parents[3]
-SANDBOX = REPO / "services" / "sandbox"
 
 
-def sandbox_server():
-    """The sandbox's server module, loaded from its own file."""
-    if str(SANDBOX) not in sys.path:
-        sys.path.insert(0, str(SANDBOX))
-    spec = importlib.util.spec_from_file_location("atlas_sandbox_executor_token", SANDBOX / "executor_server.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.mark.parametrize("loader, who", [
-    pytest.param(lambda: adapters._load_service_token, "the V3 service", id="the V3 service"),
-    pytest.param(lambda: llm_client._service_token, "this", id="the V3 model client"),
-    pytest.param(lambda: sandbox_server()._load_service_token, "the sandbox", id="the sandbox"),
+@pytest.mark.parametrize("load, who", [
+    pytest.param(adapters._load_service_token, "the V3 service", id="the V3 service"),
+    pytest.param(llm_client._service_token, "this", id="the V3 model client"),
 ])
-def test_a_token_file_that_cannot_be_read_stops_it_and_one_that_is_not_there_is_no_token(tmp_path, monkeypatch,
-                                                                                          loader, who):
-    load = loader()
+def test_a_token_file_that_cannot_be_read_stops_it_and_one_that_is_not_there_is_no_token(tmp_path, monkeypatch, load, who):
     monkeypatch.setenv("ATLAS_SERVICE_TOKEN_FILE", str(tmp_path / "not-there"))
     assert load() == ""
 

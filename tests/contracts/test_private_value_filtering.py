@@ -6,10 +6,9 @@ must pass against every implementation:
   - Go: services/proxy/internal/logsafe/filter.go (exercised by `go test` in CI; here we
     assert the file exists and pins the same placeholder so drift is
     caught even in Python-only runs)
-  - Python x3: byte-identical copies in services/sandbox/private_values.py,
-    services/v3-service/private_values.py, and the CLI (atlas/redact.py) —
-    separate containers and one pip package, no shared module, so byte
-    identity IS the parity mechanism
+  - Python x2: byte-identical copies in services/v3-service/private_values.py
+    and the CLI (atlas/redact.py) — one container and one pip package, no
+    shared module, so byte identity IS the parity mechanism
 
 Every fixture value is obviously fake; no real credentials exist in
 this repository's test data.
@@ -26,7 +25,6 @@ from tests.contracts import (
     COPY_NOTICE_MARKER,
     PRIVATE_VALUE_COPIES as PY_COPIES,
     REPO,
-    STRUCTURED_LOG_COPIES,
     files_with_copy_notice,
     go_source,
 )
@@ -56,11 +54,11 @@ def test_no_unregistered_copies():
     """Every copy-notice-bearing module in the repo is registered.
 
     Byte-identity only protects the copies the registry knows about. A new
-    service that vendors either module without registering it here would
+    service that vendors the module without registering it here would
     otherwise drift silently — the exact failure the parity contract exists
     to prevent, one directory over.
     """
-    registered = set(PY_COPIES) | set(STRUCTURED_LOG_COPIES)
+    registered = set(PY_COPIES)
     found = files_with_copy_notice()
     unregistered = sorted(str(p.relative_to(REPO)) for p in found - registered)
     missing = sorted(str(p.relative_to(REPO)) for p in registered - found)

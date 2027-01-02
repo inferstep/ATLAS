@@ -158,10 +158,10 @@ def test_a_new_document_needs_approval_outside_the_allowed_folders(ic):
 def test_new_dependencies_are_listed_as_notes(ic):
     change = (diff("services/proxy/go.mod", added=["\tgithub.com/example/retry v1.2.0"])
               + diff("clients/extensions/vscode/package.json", added=['    "left-pad": "^1.3.0",', '  "version": "0.0.2",'])
-              + diff("services/sandbox/requirements-runtime.txt", added=["fastapi==0.200.0"]))
+              + diff("services/v3-service/requirements.txt", added=["requests==9.0.0"]))
     findings = ic.check(change)
     assert [f.level for f in findings] == ["note", "note", "note"]
-    assert [f.what.split(": ")[1] for f in findings] == ["github.com/example/retry", "left-pad", "fastapi"]
+    assert [f.what.split(": ")[1] for f in findings] == ["github.com/example/retry", "left-pad", "requests"]
 
 
 def test_a_large_change_is_noted_and_lock_files_do_not_count(ic):
@@ -351,9 +351,9 @@ MARKED = [
     (".github/workflows/test.yml", f"          persist-credentials: false  {HASH} zizmor: ignore[artipacked]"),
     (".github/workflows/test.yml", f"      {HASH} yamllint disable-line rule:line-length"),
     (".github/workflows/test.yml", f"        run: curl \"$URL\"  {HASH} NOSONAR"),
-    ("services/sandbox/Dockerfile", f"{HASH} hadolint ignore=DL3008"),
+    ("services/v3-service/Dockerfile", f"{HASH} hadolint ignore=DL3008"),
     ("services/inference/Dockerfile.vulkan", f"{HASH} hadolint global ignore=DL3003"),
-    ("services/sandbox/Dockerfile", f"RUN curl -fsSL \"$URL\" | sh  {HASH} NOSONAR"),
+    ("services/v3-service/Dockerfile", f"RUN curl -fsSL \"$URL\" | sh  {HASH} NOSONAR"),
 ]
 
 
@@ -375,8 +375,8 @@ def test_a_marker_in_a_file_of_its_kind_needs_approval(ic, path, line):
     ("scripts/install.sh", f"{HASH} hadolint ignore=DL3008"),
     (".github/workflows/test.yml", f"      {HASH} noqa"),
     (".github/workflows/test.yml", f"      {HASH} shellcheck disable=SC2086"),
-    ("services/sandbox/Dockerfile", f"{HASH} zizmor: ignore[artipacked]"),
-    ("services/sandbox/Dockerfile", f"{HASH} noqa"),
+    ("services/v3-service/Dockerfile", f"{HASH} zizmor: ignore[artipacked]"),
+    ("services/v3-service/Dockerfile", f"{HASH} noqa"),
     ("docker-compose.yml", f"  {HASH} zizmor: ignore[artipacked]"),
     ("docs/SETUP.md", f"{HASH} hadolint ignore=DL3008"),
     pytest.param("atlas/cli.py", 'MARKERS = ("noqa", "nolint")', id="the words in code, not in a comment"),

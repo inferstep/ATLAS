@@ -6,7 +6,7 @@ versions are recorded for reproducible builds.
 
 ## Application accounts
 
-The four images each create a **named non-root account inside
+The three images each create a **named non-root account inside
 their own image** (table below); `docker-compose.yml` runs them with the
 installing user's uid:gid instead (see below).
 
@@ -14,7 +14,6 @@ installing user's uid:gid instead (see below).
 |---|---|---|---|
 | atlas-endpoint (image `atlas-proxy`) | `atlas` | 1001:1001 | 8090 |
 | v3-service | `appuser` | 1001:1001 | 8070 |
-| sandbox (only for its tests since #1146) | `sandbox` | 1000:1000 | 8020 |
 | llama-server (`atlas-llama`, `services/inference/Dockerfile*`) | `atlas`, not the image's default | 1001:1001 | 8080 (`EXPOSE`) |
 
 `docker-compose.yml` runs llama-server, the endpoint and the V3 service
@@ -48,7 +47,6 @@ Each account can write only where the service actually needs to.
 |---|---|---|
 | atlas-endpoint | `/data/endpoint` (the `endpoint-data` volume, also `$HOME`), `/run/atlas-slots` (the `saved-starts` volume, in memory) | The saved sessions of the endpoint, and the saved starts that it shares with llama-server. Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. |
 | v3-service | `$HOME` (`/tmp` under compose) | Library caches; everything else the service does is proxied to llama-server. `PYTHONDONTWRITEBYTECODE=1` avoids `.pyc` writes into read-only `/app`. |
-| sandbox | `/workspace` (mount), the per-language tmpfs set (`/home/sandbox/*`, `/tmp`) | Executes untrusted build/test commands; the tmpfs set is where toolchains install per the universal-tmpfs pattern (see tests/infrastructure/sandbox/compose.yml). |
 
 ## Dependency version recording
 
@@ -60,9 +58,7 @@ hashed lock beside them (`requirements-lock.txt`, made by
 | File | Scope |
 |---|---|
 | `services/v3-service/requirements.txt` | V3 runtime — tree-sitter grammars only; the file states it carries no torch, since the service parses and orchestrates rather than scoring |
-| `services/sandbox/requirements-runtime.txt` | Sandbox executor API |
-| `services/sandbox/requirements-verify.txt` | In-sandbox verify/lint tools (pytest, ruff, mypy, requests) and the executor's YAML and Jinja checkers (pyyaml, jinja2) |
-| `scripts/eval/grader-image/requirements.txt` | Grader image of the evaluation (not a service, and not published): the same ten pins as the two sandbox files |
+| `scripts/eval/grader-image/requirements.txt` | Grader image of the evaluation (not a service, and not published): the test and lint tools, and the libraries that a check can use |
 
 The proxy image's one Alpine package is pinned in `services/proxy/Dockerfile`
 (`curl=8.23.0-r0`).
@@ -81,16 +77,17 @@ configuration parsing only — it installs nothing.
 These are deliberately unpinned, for the reasons recorded here:
 
 - **`apt` packages** in the two debian-slim images: `curl` in v3
-  and sandbox, plus the sandbox's toolchain packages (gcc, git,
+  and the grader image, plus the grader image's toolchain packages (gcc, git,
   openjdk-21-jdk-headless, ruby, php-cli and others). They come from the
   live Debian repository at build time; exact `apt` version pins fight
   distro security patching.
 
-### Sandbox toolchains
+### Toolchains of the grader image
 
-Review date: **2026-11-11**. The [sandbox Dockerfile](../../services/sandbox/Dockerfile)
-records the installation choices. Versions below were observed in the amd64
-branch image built on this date.
+Review date: **2026-11-11**. The [Dockerfile of the grader image](../../scripts/eval/grader-image/Dockerfile)
+records the installation choices. The versions below were observed on this date
+in an amd64 image of the sandbox service of release 3.x. The grader image
+started with the same base image and the same pins.
 
 The pinned [Python base image source][python-image] uses Debian 13 (`trixie`).
 For distribution packages, the table records the observed version and package
@@ -105,7 +102,7 @@ source. Package revisions can differ between builds and architectures.
 | Corepack, the package-manager launcher | 0.36.0, included in the [Node 24.22.2 archive][node-corepack]. | The [Corepack security policy][corepack-support] gives no fixed support end date. |
 | TypeScript compiler (`tsc`) | 7.0.2, installed through npm from the [versioned registry package][typescript-package]. | The [TypeScript release process][typescript-support] defines regular and patch releases. It gives no fixed support end date. |
 | TypeScript runner (`tsx`) | 4.23.15, installed through npm from the [versioned registry package][tsx-package]. | The [tsx security policy][tsx-support] covers only the latest release. It gives no fixed calendar end date. |
-| esbuild compiler, used by `tsx` | The sandbox lockfile pins the [registry package][esbuild-package] to 0.28.2. | The [esbuild security page][esbuild-support] publishes no security policy. The support end date is unknown. |
+| esbuild compiler, used by `tsx` | The lockfile `package-lock.json` pins the [registry package][esbuild-package] to 0.28.2. | The [esbuild security page][esbuild-support] publishes no security policy. The support end date is unknown. |
 | Go compiler and module tools | 1.27.4, from the [Go release manifest][go-download]. The Dockerfile records SHA-256 checksums for amd64 and arm64. | The [Go release policy][go-support] supports a release until two newer major releases exist. Go 1.27 support ends with Go 1.29; the date is not fixed. |
 | Rust compiler (`rustc`) and Cargo package manager | Rust 1.99.1 and Cargo 1.99.1, selected by the [toolchain manifest][rust-download]. rustup installs them. | The [Rust release process][rust-support] gives fixes only to the newest stable release. Rust 1.99 was released on 2026-10-01. It stops getting fixes when the next stable release ships, about six weeks later. |
 | rustup, the Rust toolchain installer | 1.29.1, from the [rustup archives][rustup-download]. The Dockerfile checks the installer before execution. | The [rustup security policy][rustup-support] gives no fixed support end date. |
@@ -137,14 +134,14 @@ Package managers provide different verification boundaries:
 - `apt` checks signed Debian metadata and the package hashes that it records.
   Unpinned packages permit Debian security updates.
 - The Dockerfile extracts npm directly from the checked archive. For TypeScript,
-  tsx, pnpm, and Yarn, npm checks every package against `services/sandbox/js-tools/package-lock.json`.
+  tsx, pnpm, and Yarn, npm checks every package against `scripts/eval/grader-image/package-lock.json`.
 - rustup checks downloads against the selected release manifest.
 - pip checks every installed dependency against the committed requirement
   hashes. It permits only built packages.
 
 For a support review, record the image identifier, build date, architecture,
 tool versions, and `dpkg-query -W` output. Record `npm ls -g --all` for global packages.
-Record `npm ls --prefix /opt/js-tools --all` for the four tools and their dependencies. Scan that same image before publication.
+Record `npm ls --prefix /opt/js-tools --all` for the four tools and their dependencies. Scan that same image.
 Report findings in the installed Go and Node tools separately from findings
 in bundled binaries, such as esbuild or the TypeScript compiler.
 Keep unrelated findings in the scan report.

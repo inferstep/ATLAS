@@ -72,12 +72,8 @@ def _workflow_lines():
                 yield name, number, line
 
 
-# The pins of ci.in that are copies, and the product file each one is a copy of.
-COPIED = (
-    ("services/sandbox/requirements-runtime.txt", None),   # every pin of the file
-    ("services/sandbox/requirements-verify.txt", ("jinja2", "ruff", "mypy")),
-    ("services/v3-service/requirements.txt", None),
-)
+# The product file whose pins ci.in copies, each one.
+COPIED = "services/v3-service/requirements.txt"
 
 
 def test_the_lock_script_finds_the_requirements_from_its_folder():
@@ -122,19 +118,15 @@ def test_a_locked_version_fits_a_line_or_does_not(version, wanted, fits):
 def test_every_pin_that_is_a_copy_is_the_same_as_in_its_product_file():
     asked = dict(_lines(_read(".github", "requirements", "ci.in")))
     locked = _locked()
-    seen = 0
-    for path, names in COPIED:
-        pins = {name: wanted for name, wanted in _lines(_read(*path.split("/"))) if wanted.startswith("==")}
-        for name in (names or sorted(pins)):
-            seen += 1
-            assert name in pins, f"{path} has no pin for {name}, which ci.in copies from it. Fix: correct COPIED in this file."
-            assert asked.get(name) == pins[name], (
-                f"{path} has {name}{pins[name]} and .github/requirements/ci.in has {name}{asked.get(name, ' (no line)')}. "
-                "The tests would run with another version than the image ships. Fix: set the line in ci.in to the "
-                "product file's pin and run scripts/ci/ci-lock.sh.")
-            assert locked[name][0] == pins[name][2:], (
-                f"{path} has {name}{pins[name]} and ci.txt holds {name}=={locked[name][0]}. Fix: run scripts/ci/ci-lock.sh.")
-    assert seen >= 13, f"only {seen} copied pins were compared; the product files were read wrongly"
+    pins = {name: wanted for name, wanted in _lines(_read(*COPIED.split("/"))) if wanted.startswith("==")}
+    assert len(pins) >= 6, f"only {len(pins)} pins were found in {COPIED}; this test reads the file wrongly"
+    for name in sorted(pins):
+        assert asked.get(name) == pins[name], (
+            f"{COPIED} has {name}{pins[name]} and .github/requirements/ci.in has {name}{asked.get(name, ' (no line)')}. "
+            "The tests would run with another version than the image ships. Fix: set the line in ci.in to the "
+            "product file's pin and run scripts/ci/ci-lock.sh.")
+        assert locked[name][0] == pins[name][2:], (
+            f"{COPIED} has {name}{pins[name]} and ci.txt holds {name}=={locked[name][0]}. Fix: run scripts/ci/ci-lock.sh.")
 
 
 def test_the_lock_is_made_for_the_python_version_of_the_jobs_that_install_it():
@@ -172,7 +164,6 @@ def test_the_tests_of_each_service_run_on_the_python_of_its_image():
     import yaml
     images = {
         "tests/v3-service": "services/v3-service/Dockerfile",
-        "tests/infrastructure": "services/sandbox/Dockerfile",   # it boots the sandbox's executor
     }
     workflow = yaml.safe_load(_read(".github", "workflows", "test.yml"))
     ran = {entry["subset"]: str(entry["python"]) for entry in workflow["jobs"]["python-tests"]["strategy"]["matrix"]["include"]
@@ -189,7 +180,7 @@ def test_the_tests_of_each_service_run_on_the_python_of_its_image():
 
 
 def test_no_workflow_installs_a_copied_pin_from_its_product_file():
-    product = "(" + "|".join(re.escape(path) for path, _names in COPIED) + ")"
+    product = re.escape(COPIED)
     loose = re.compile(rf"pip install[^\n]*{product}|{product}[^\n]*\|\s*xargs pip install")
     for name, number, line in _workflow_lines():
         assert not loose.search(line), (

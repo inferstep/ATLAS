@@ -66,10 +66,10 @@ in `pyproject.toml`. The distinction matters for syntax that parses on every
 version but is only *evaluated* correctly on newer ones — a PEP 604 annotation
 (`str | None`) is valid syntax on 3.9 and raises `TypeError` at import, which
 `compileall` cannot see and the CI test matrix misses because it never runs
-3.9: it runs the tests of each container on that container's Python (3.13),
+3.9: it runs the tests of the V3 service on its container's Python (3.13),
 the other tests on 3.12, and the separate perf-gate job on 3.11. Adding `from __future__ import annotations` to the file clears it. They do not require a GPU, model
 download, or running ATLAS services. The developer gate also includes contract
-tests for V3 language-aware syntax verification and sandbox overlay behavior.
+tests for V3 language-aware syntax verification.
 Full project build-command qualification still belongs to the container and
 release levels because it depends on the selected project's dependencies and
 toolchain state.
@@ -92,7 +92,7 @@ results. CI runs the same named gates after installing their dependencies.
 |---|---|---|
 | Hermetic | Unit, static, race, and configuration checks | No GPU, model, or running services |
 | Local integration | HTTP, SSE, cancellation, and process lifecycle | Locally built binaries; no model where possible |
-| Container integration | Compose networking, health, filesystem mounts, and sandbox behavior | Docker |
+| Container integration | Compose networking, health, and filesystem mounts | Docker |
 | Hardware integration | Real inference and accelerator behavior | Supported accelerator and registry model |
 | Release qualification | Clean install plus all applicable levels and artifact checks | Declared release hardware matrix |
 
@@ -582,21 +582,23 @@ say that 10 of 10 are the same as the live rulesets.
 5. **Tag.** Check out `main`, cut and push the signed `vX.Y.Z` tag, then
    approve the tag build's `production` deployment the same way. This
    publishes `:X.Y.Z`, `:vX.Y.Z` and `:X.Y`, and `verify-tags` checks the
-   signature. Then check the attestation of each of the five images of the
+   signature. Then check the attestation of each of the four images of the
    new version tag:
 
    ```bash
    failed=""
-   for svc in proxy v3 sandbox llama llama-vulkan; do
+   for svc in proxy v3 llama llama-vulkan; do
      gh attestation verify "oci://ghcr.io/inferstep/atlas-${svc}:X.Y.Z" --repo inferstep/ATLAS ||
        failed="$failed atlas-$svc"
    done
    if [ -n "$failed" ]; then echo "Attestation check failed for:$failed"; false; fi
    ```
 
-   The commands check all five images, then name each image that failed.
+   The commands check all four images, then name each image that failed.
    A failed check stops the release before step 6, the announcement. Find
    the cause first ([Build attestation](#build-attestation)).
+   A release 3.1.x also has the images `atlas-sandbox` and `atlas-lens`. For
+   such a release, use the workflows and this page from `main`, not from `dev`.
 6. **Announce** the release (GitHub release, Discussions Announcements).
    Publishing the GitHub release runs `release-files.yml`, which attaches
    `atlas-X.Y.Z-images.txt` (every image digest of the release) and its
@@ -606,7 +608,7 @@ say that 10 of 10 are the same as the live rulesets.
 manually from `main`; it also needs `production` approval) repoints every
 service's tag at an earlier one, e.g. `alias_tag: 4.0.0=latest` puts
 `:latest` back on 4.0.0. Nothing is rebuilt.
-From 4.0.0, also give `alias_digests`: the six lines of the release's
+From 4.0.0, also give `alias_digests`: the four lines of the release's
 `atlas-X.Y.Z-images.txt`, separated by spaces. Then no tag moves unless
 each source tag points at the digest in the file. With an empty
 `alias_digests`, the job does not compare digests. For example, the
@@ -662,7 +664,7 @@ same commit, with different digests. For example, for 3.1.7:
 - Each of the other five images also has two digests.
 
 The `alias` job moves a tag by digest. It reads the digest of each of the
-six source tags, then copies those digests. With `alias_digests`, it moves
+four source tags, then copies those digests. With `alias_digests`, it moves
 no tag unless each source tag points at the digest given for its image.
 These two checks are in the `dev` copy of the workflow. Because `alias` runs
 from `main`, they apply from the 4.0.0 release. Until then, `alias` on

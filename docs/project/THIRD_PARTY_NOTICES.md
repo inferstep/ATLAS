@@ -26,14 +26,13 @@ The endpoint checks tool arguments with `github.com/santhosh-tekuri/jsonschema/v
 That library uses `golang.org/x/text` (BSD-3-Clause).
 The proxy module records both versions in `services/proxy/go.mod` and their digests in `services/proxy/go.sum`.
 
-## Python dependencies (service images)
+## Python dependencies (images)
 
-`fastapi`, `uvicorn`, `pydantic` (sandbox — MIT/BSD-3);
-`defusedxml` (PSF); `jinja2` (BSD-3, the sandbox's template check);
-`tree-sitter` + grammar packages (MIT, v3-service); `pytest`, `ruff`,
-`mypy`, `requests`, `pyyaml` (sandbox verify helpers —
-MIT/Apache-2.0). Pinned in the per-service `requirements*.txt` files. The core CLI is
-stdlib-only by design.
+`tree-sitter` + grammar packages (MIT, v3-service). The grader image of the
+evaluation, which is not published, has `fastapi`, `uvicorn`, `pydantic`
+(MIT/BSD-3), `defusedxml` (PSF), `jinja2` (BSD-3), `pytest`, `ruff`, `mypy`,
+`requests` and `pyyaml` (MIT/Apache-2.0). Each image has its pins in its own
+`requirements.txt` file. The core CLI is stdlib-only by design.
 
 ## Infrastructure images
 

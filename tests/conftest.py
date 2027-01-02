@@ -35,7 +35,6 @@ if IN_CLUSTER:
     API_PORTAL_URL = os.environ.get("API_PORTAL_URL", "http://api-portal:3000")
     LLAMA_URL = os.environ.get("LLAMA_URL", "http://llama-service:8000")
     LLM_PROXY_URL = os.environ.get("LLM_PROXY_URL", "http://llm-proxy:8000")
-    SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8020")
     DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "http://atlas-dashboard:3001")
 else:
     # Running locally — resolve from the deployment's config the same way
@@ -49,7 +48,6 @@ else:
     API_PORTAL_URL = os.environ.get("API_PORTAL_URL", "http://localhost:30000")
     LLAMA_URL = os.environ.get("LLAMA_URL", _llama_default)
     LLM_PROXY_URL = os.environ.get("LLM_PROXY_URL", "http://localhost:30080")
-    SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://localhost:30820")
     DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "http://localhost:30001")
 
 # Default timeouts
@@ -92,12 +90,6 @@ if _HAS_HTTPX:
     def llm_proxy_client() -> Generator:
         """HTTP client for LLM Proxy service."""
         with httpx.Client(base_url=LLM_PROXY_URL, timeout=LLM_TIMEOUT) as client:
-            yield client
-
-    @pytest.fixture(scope="session")
-    def sandbox_client() -> Generator:
-        """HTTP client for Sandbox executor service."""
-        with httpx.Client(base_url=SANDBOX_URL, timeout=120.0) as client:
             yield client
 
     @pytest.fixture(scope="session")
@@ -278,9 +270,6 @@ def pytest_collection_modifyitems(config, items):
         live_infrastructure = path.endswith((
             "/tests/infrastructure/test_llm.py",
             "/tests/infrastructure/test_engine_conformance.py",
-            "/tests/infrastructure/sandbox/test_sandbox.py",
-            "/tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
-            "/tests/infrastructure/sandbox/test_sandbox_ruby_php.py",
             "/tests/infrastructure/test_tui_render.py",
             "/tests/infrastructure/test_tui_commands.py",
             "/tests/infrastructure/test_nightly_images_docker.py",
@@ -289,43 +278,3 @@ def pytest_collection_modifyitems(config, items):
         ))
         if live_infrastructure:
             item.add_marker(pytest.mark.integration)
-
-
-# --- driving the executor's async /shell handler from a test -----------------
-#
-# The handler became a coroutine so it could notice a caller that goes away: a
-# synchronous handler is already blocked in the threadpool when the socket
-# dies, and the command runs on to its own deadline holding a CPU and a memory
-# budget for an answer nobody will read. Tests that call it directly are
-# standing in for a client, so they say which kind of client they are.
-
-
-class ConnectedCaller:
-    """A caller that stays on the line for the whole command."""
-
-    async def is_disconnected(self):
-        return False
-
-
-class DepartedCaller:
-    """A caller that is gone by the time the handler first asks.
-
-    is_disconnected is what Starlette exposes for this, and it is what the
-    handler watches; a test that stubbed a socket instead would be testing a
-    mechanism the handler does not use.
-    """
-
-    def __init__(self, after=0):
-        self.after = after
-        self.asked = 0
-
-    async def is_disconnected(self):
-        self.asked += 1
-        return self.asked > self.after
-
-
-def run_shell_sync(module, request, caller=None):
-    """Run the async /shell handler to completion and return its response."""
-    import asyncio
-
-    return asyncio.run(module.run_shell(request, caller or ConnectedCaller()))

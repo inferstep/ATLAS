@@ -1,9 +1,4 @@
-"""Structured JSON logging + correlation IDs (Python services).
-
-CANONICAL COPY NOTICE: byte-identical copies live in services/sandbox/
-and services/v3-service/ (separate containers, no
-shared package). tests/contracts/test_structured_log_contract.py
-enforces they stay identical. Edit all copies together.
+"""Structured JSON logging + correlation IDs of the V3 service.
 
 `install(service, root_logger)` attaches a JSON formatter when
 ATLAS_LOG_FORMAT=json (else leaves the human format), plus the
@@ -17,7 +12,7 @@ import logging
 import os
 import contextvars
 
-try:  # flat layout (sandbox/v3 copy)
+try:  # flat layout of the service
     from private_values import filter_private_values  # type: ignore
 except ImportError:  # loaded as a standalone file (contract tests)
     import importlib.util as _ilu
@@ -29,11 +24,8 @@ except ImportError:  # loaded as a standalone file (contract tests)
     _spec.loader.exec_module(_mod)
     filter_private_values = _mod.filter_private_values
 
-# contextvars, NOT threading.local: the async FastAPI service (sandbox)
-# interleaves requests on one event-loop thread, so a thread-local id
-# would bleed between concurrent requests. A ContextVar is isolated per
-# async task AND per thread, so it is correct for both the async service
-# and the thread-per-request v3 service.
+# contextvars, NOT threading.local: a ContextVar is isolated per thread AND
+# per async task, so an id cannot bleed between concurrent requests in either.
 _REQUEST_ID: "contextvars.ContextVar[str]" = contextvars.ContextVar(
     "atlas_request_id", default="")
 

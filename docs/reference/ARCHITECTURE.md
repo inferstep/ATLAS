@@ -135,7 +135,7 @@ Release 3.x ran a scoring service, the Geometric Lens, in the service `geometric
 Release 3.x ran a code runner in the service `sandbox` (host port 30820, container port 8020).
 The agent loop and the V3 pipeline sent code to it for builds and tests. [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed it from the stack.
 Release 4.0 runs no sandbox: the client runs each tool call in its own workspace.
-CI still builds and scans the image `atlas-sandbox` for its tests, but no install runs it.
+[ADR 0026](../adr/0026-atlas-runs-no-code-of-the-model.md) gives the reason. The code of the service is in the history of the repository only.
 
 ---
 

@@ -17,7 +17,6 @@ ATLAS is a local endpoint for coding clients, made of a few services: the Go end
 `atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
 the Python CLI (`atlas/`), the V3 service (`services/v3-service/`)
 and the llama.cpp images (`services/inference/`).
-`services/sandbox/` holds the sandbox of release 3.x. No install runs it.
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
 [ARCHITECTURE.md](../docs/reference/ARCHITECTURE.md) explains how the pieces work
 together.
@@ -181,7 +180,7 @@ type(scope): summary
 
 - **type**: `feat`, `fix`, `docs`, `chore`, `refactor`, `perf`, `test`,
   `build`, `ci`, `revert`, `style`
-- **scope**: the component: `proxy`, `tui`, `cli`, `v3`, `sandbox`, `inference`,
+- **scope**: the component: `proxy`, `tui`, `cli`, `v3`, `inference`,
   `extensions`, `install`, `ci`, `docs`, `deps`, …
 - **breaking change**: a `!` before the colon, e.g. `feat(proxy)!: …`, plus
   a `BREAKING CHANGE:` line in the description
@@ -451,8 +450,7 @@ pytest tests/e2e -v
 - `tests/validate_tests.py` (the `test-integrity` gate) rejects weakened
   tests, e.g. `assert True` or a swallowed exception.
 - A test of a limit must be harmless when the limit fails. A command that
-  the limit has to stop ends by itself a little above that limit: build it
-  with `tests/infrastructure/bounded_commands.py`.
+  the limit has to stop ends by itself a little above that limit.
 - More rules that a review or a failure has taught us, each with the check
   or test that holds it:
   [the gates page](../docs/project/gates.md#rules-learned-from-review-and-from-failures).

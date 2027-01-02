@@ -3,7 +3,7 @@
 
 `pyproject.toml` sets `requires-python`, but CI runs the test matrix on
 3.11/3.12 only, so nothing was comparing the two. They drifted:
-`services/sandbox/executor_server.py` carried `def f(...) -> str | None`, a PEP 604
+a service file carried `def f(...) -> str | None`, a PEP 604
 union evaluated at definition time, which raises TypeError on 3.9 while the
 package advertised `>=3.9`. It surfaced as 29 fixture errors for anyone on
 the floor version, including RHEL 9 hosts where 3.9 is the system Python.
@@ -35,8 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # scripts/ is included because it runs under the developer's own
 # interpreter on the host, not in a container, so the floor applies the
 # same way.
-DEFAULT_TARGETS = ("atlas", "services/v3-service", "services/sandbox",
-                   "scripts", "tests")
+DEFAULT_TARGETS = ("atlas", "services/v3-service", "scripts", "tests")
 
 # Directories that never ship to a user's interpreter.
 SKIP_PARTS = {"__pycache__", ".venv", "node_modules", "build", "dist"}

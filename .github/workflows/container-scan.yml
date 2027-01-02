@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [atlas-proxy, atlas-v3, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
+        image: [atlas-proxy, atlas-v3, atlas-llama, atlas-llama-vulkan]
         tag: [dev, release]
     steps:
       - name: the image to scan
@@ -203,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [atlas-proxy, atlas-v3, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
+        image: [atlas-proxy, atlas-v3, atlas-llama, atlas-llama-vulkan]
     steps:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
