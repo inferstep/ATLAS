@@ -109,6 +109,13 @@ A later change of a limit, a label or the script is a dated amendment on this pa
 | Limits | `6fb9856f4f93f5eae01a6589943e70d80c8007409f065a04f7e373872bebc715` |
 | Script that makes the changed copies | `d56a197384bc9d0f3eca6f47d0e03531cdc370fef4b48e168f8b4904032f4db7` |
 
+### Amendment of 2027-01-02
+
+The readers found near duplicates in the short group. Three short candidates are in no set, and they can replace tasks.
+So the check also compares these three unused candidates with the 88 other tasks. This adds 264 pairs.
+The script, the limits, the labels and the reading rules do not change. For each view, a reader also reads the three nearest pairs of the three candidates.
+The totals of the 192 sealed tasks do not include these pairs. The commit of this amendment is older than the comparison.
+
 ## Limits of this check
 
 - The script can miss a copy with a fully new text, and a translated copy. It can also miss a copy with more than one kind of change.
