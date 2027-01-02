@@ -524,8 +524,8 @@ func getHealth(x *formExchange) string {
 	return w.Body.String()
 }
 
-// A store that the caller turned off is a setting, not a failure. It keeps the status store_off,
-// but the endpoint sends no session_store event and logs no store_off warning for it.
+// A store that the user turned off is a setting, not a failure.
+// The endpoint sends no session_store event and logs no store_off warning for it.
 func TestDisabledStoreSendsNoStoreOff(t *testing.T) {
 	for _, checks := range []bool{false, true} {
 		t.Run(fmt.Sprintf("checks=%t", checks), func(t *testing.T) {

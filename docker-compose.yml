@@ -102,6 +102,8 @@ services:
       - ATLAS_CONTROL_VECTOR_LAYER_RANGE=${ATLAS_CONTROL_VECTOR_LAYER_RANGE:-}
       - ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED=${ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED:-}
       - ATLAS_SERVICE_TOKEN_FILE=/run/atlas-secrets/service-token
+      # Empty gives 1, errors only. 2 and higher can write text of the user and the model to the log.
+      - LLAMA_ARG_LOG_VERBOSITY=${LLAMA_ARG_LOG_VERBOSITY:-}
 
   # --- V3 Service ---
   v3-service:
@@ -173,6 +175,9 @@ services:
       # The saved start of a new session (on by default). The folder is the slot folder of llama-server.
       - ATLAS_SAVED_START=${ATLAS_SAVED_START:-}
       - ATLAS_SAVED_START_FOLDER=/run/atlas-slots
+      # The saved conversations (on by default), and the days without use after which one is removed (14 by default).
+      - ATLAS_SESSION_STORE=${ATLAS_SESSION_STORE:-}
+      - ATLAS_SESSION_RETENTION_DAYS=${ATLAS_SESSION_RETENTION_DAYS:-}
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
       - endpoint-data:/data/endpoint

@@ -244,7 +244,8 @@ curl http://localhost:8090/health
 ```
 
 Always returns 200 while the process runs. When the session store cannot save, `status` is `degraded` and `session_store` is `store_off`.
-The endpoint then serves requests without saved turns.
+When `ATLAS_SESSION_STORE=false` turns the store off, `status` is `ok` and `session_store` is `disabled`.
+In both cases, the endpoint serves requests without saved turns.
 
 ### GET /ready
 

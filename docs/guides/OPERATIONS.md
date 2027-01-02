@@ -21,14 +21,56 @@ endpoint `:8090/health`, v3 `:8070/health`.
 ## Logs
 
 ```bash
-docker compose logs -f llama-server  # the model server
-docker compose logs -f atlas-endpoint  # the endpoint: requests and replies
+docker compose logs -f llama-server  # the model server: errors only
+docker compose logs -f atlas-endpoint  # the endpoint: one line for each request
 docker compose logs -f v3-service    # plans and code checks
 docker compose logs --tail 100      # everything recent
 ```
 
+The logs hold no text of your prompts, your code or the replies. A request line of the endpoint has the method, the path,
+the status, the duration and the request ID. To see more of the model server, set `LLAMA_ARG_LOG_VERBOSITY=3` in `.env`.
+Its log can then hold your text ([CONFIGURATION.md](CONFIGURATION.md#1-docker-compose-env)).
+
 TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 `ATLAS_TUI_LOG=<path>` does the same and `=off` disables it.
+
+## Saved conversations
+
+The endpoint saves each conversation that uses tools. A conversation holds your prompts, the code and the tool results
+that your client sends, and the replies. The endpoint uses it to continue a session.
+
+| | Docker Compose | K3s |
+|---|---|---|
+| Where it is | The volume `endpoint-data`, folder `.local/share/atlas/sessions` | `$ATLAS_DATA_DIR/endpoint/.local/share/atlas/sessions` on the node |
+| Where you set it | `.env` | `atlas.conf` |
+
+**Who can read it.** Only the user of the endpoint can open the files. An administrator of the computer, and each person
+who can use Docker or the cluster, can also read them. The files are not encrypted.
+
+**The limit.** The endpoint removes a conversation after 14 days without use. To change this, set
+`ATLAS_SESSION_RETENTION_DAYS` to a whole number from 1 to 3650.
+
+**Turn it off.** Set `ATLAS_SESSION_STORE=false`. Chat requests continue to work, and `atlas doctor` says that
+conversations are not saved. This does not delete the conversations that exist. It also stops their removal by age,
+so delete them with the command below.
+
+A new value applies after the next start of the endpoint. For Compose, run `atlas compose up -d atlas-endpoint`.
+For K3s, run `sudo scripts/install/install.sh`.
+
+**Delete all saved conversations.** You cannot undo this. Close your coding clients first, because a request in progress
+saves its turn when it ends. The endpoint must run. For Compose:
+
+```bash
+atlas compose exec atlas-endpoint rm -rf /data/endpoint/.local/share/atlas/sessions
+```
+
+For K3s:
+
+```bash
+kubectl -n atlas exec deployment/atlas-endpoint -- rm -rf /data/endpoint/.local/share/atlas/sessions
+```
+
+The endpoint makes the folder again when it saves the next conversation.
 
 ## Runbooks
 
