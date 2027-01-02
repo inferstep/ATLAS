@@ -23,7 +23,7 @@ set -euo pipefail
 TAG="${1:-}"
 NOTES="${2:-ATLAS release $TAG}"
 
-if [ -z "$TAG" ]; then
+if [[ -z "$TAG" ]]; then
     echo "usage: $0 <vX.Y.Z> [notes]" >&2
     exit 2
 fi
@@ -33,18 +33,18 @@ if ! grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$' <<< "$TAG"; then
 fi
 
 # Signing must be configured or the tag would be unsigned.
-if [ "$(git config --get gpg.format || true)" != "ssh" ] && \
-   [ -z "$(git config --get user.signingkey || true)" ]; then
+if [[ "$(git config --get gpg.format || true)" != "ssh" ]] && \
+   [[ -z "$(git config --get user.signingkey || true)" ]]; then
     echo "error: tag signing is not configured on this machine." >&2
     echo "See the one-time setup block at the top of this script." >&2
     exit 1
 fi
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-if [ "$BRANCH" != "main" ]; then
+if [[ "$BRANCH" != "main" ]]; then
     echo "warning: releases are cut from 'main', you are on '$BRANCH'." >&2
     read -r -p "Tag '$BRANCH' anyway? [y/N] " ans
-    [ "$ans" = "y" ] || exit 1
+    [[ "$ans" == "y" ]] || exit 1
 fi
 
 if git rev-parse "$TAG" >/dev/null 2>&1; then

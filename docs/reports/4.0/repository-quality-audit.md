@@ -441,7 +441,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
-| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
+| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | done | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
 | [Q-17](#q-17) | Delete five unused display functions | GF-1334 | done | no |
@@ -653,6 +653,8 @@ Split two install functions over 100 lines.
 - **Change:** Split each function at its steps. Then remove its row from the baseline.
 - **Risk:** Each user runs the installer. Run the install matrix on the change.
 - **Gain:** No function over the limit stays ([#981](https://github.com/inferstep/ATLAS/issues/981)).
+- **Result:** `clone_or_update_checkout` now holds the clone and the update of the checkout, and `check_cluster` holds the two checks of the cluster.
+  Each function has fewer than 100 lines, and the two rows are gone from the baseline. New tests in `tests/infrastructure/bootstrap/test_install_folder.py` run both parts.
 
 ### Q-15
 
@@ -692,6 +694,15 @@ Finish the findings that an issue already owns. This table only assigns them; th
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
   Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
   The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
+- **Result for the shell scripts in `scripts/`:** This part is finished: 15 of the 18 findings of SonarQube Cloud are repaired. These three stay:
+
+  | Finding | Reason |
+  |---|---|
+  | `shell:S1192` in `detect_gpu` of `scripts/atlas-bootstrap.sh`: the text `nvidia` repeats | The code compares this value. A constant would not help the reader. |
+  | `shell:S131` in `install_nvidia_toolkit` of `scripts/atlas-bootstrap.sh`: a `case` has no default | The system family is only `debian` or `rhel`. The installer stops earlier on each other system. |
+  | `shell:S5332` in `main` of `scripts/install/install.sh`: an address starts with `http://` | The line prints the address of the user's own cluster node, and that service speaks HTTP only. |
+
+- **Open:** The findings in the Python scripts and their tests. The findings in the shell files of `services/` and `clients/` belong to GF-1334.
 
 ### Q-17
 

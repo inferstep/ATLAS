@@ -1,5 +1,7 @@
 """The scripts of scripts/install/ work from that folder, and the two that gate a deploy refuse.
 
+The bootstrap makes and updates the install folder from a git repository.
+
 No test here reaches a real stack. A test that runs a whole script runs a copy in
 pytest's own folder, with stand-ins for `docker` and `curl` first on the path.
 """
@@ -13,6 +15,88 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 INSTALL = ROOT / "scripts" / "install"
+
+
+def git(folder, *command):
+    """Run git in the folder with no settings of this machine, and return its output."""
+    done = subprocess.run(["git", "-C", str(folder), "-c", "user.name=test", "-c", "user.email=test@example.invalid", *command],
+                          env={"PATH": os.environ["PATH"], "HOME": str(folder)},
+                          check=True, capture_output=True, text=True, timeout=30)
+    return done.stdout.strip()
+
+
+def run_checkout_step(folder, **settings):
+    """Load the bootstrap without its last line, which starts the install, and run only its checkout step."""
+    bootstrap = (ROOT / "scripts" / "atlas-bootstrap.sh").read_text(encoding="utf-8")
+    script = bootstrap.removesuffix('main "$@"\n') + 'SUDO=""\nload_checkout_steps() { :; }\nensure_repo_and_env\n'
+    return subprocess.run(["bash", "-c", script], cwd=folder, capture_output=True, text=True, timeout=30,
+                          env={"PATH": os.environ["PATH"], "HOME": str(folder), "TMPDIR": str(folder),
+                               "ATLAS_BOOTSTRAP_NO_SUDO": "1", **settings})
+
+
+def test_the_bootstrap_clones_a_branch_and_a_second_run_gets_the_new_commit(tmp_path):
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    git(repository, "init", "-q", "-b", "main")
+    (repository / ".env.example").write_text("ATLAS_CTX_SIZE=65536\n", encoding="utf-8")
+    git(repository, "add", ".env.example")
+    git(repository, "commit", "-q", "-m", "first")
+    first_commit = git(repository, "rev-parse", "HEAD")
+    install = tmp_path / "install"
+
+    first_run = run_checkout_step(tmp_path, ATLAS_REPO_URL=str(repository), ATLAS_INSTALL_DIR=str(install))
+
+    assert first_run.returncode == 0, first_run.stdout + first_run.stderr
+    assert git(install, "rev-parse", "HEAD") == first_commit
+    assert git(install, "branch", "--show-current") == "main"
+
+    git(repository, "commit", "-q", "--allow-empty", "-m", "second")
+    second_commit = git(repository, "rev-parse", "HEAD")
+
+    second_run = run_checkout_step(tmp_path, ATLAS_REPO_URL=str(repository), ATLAS_INSTALL_DIR=str(install))
+
+    assert second_run.returncode == 0, second_run.stdout + second_run.stderr
+    assert git(install, "rev-parse", "HEAD") == second_commit
+
+
+def test_the_bootstrap_clones_at_a_tag_and_a_second_run_stays_at_the_tag(tmp_path):
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    git(repository, "init", "-q", "-b", "main")
+    (repository / ".env.example").write_text("ATLAS_CTX_SIZE=65536\n", encoding="utf-8")
+    git(repository, "add", ".env.example")
+    git(repository, "commit", "-q", "-m", "release")
+    git(repository, "tag", "v1.0.0")
+    tagged_commit = git(repository, "rev-parse", "HEAD")
+    git(repository, "commit", "-q", "--allow-empty", "-m", "after the release")
+    install = tmp_path / "install"
+
+    first_run = run_checkout_step(tmp_path, ATLAS_REPO_URL=str(repository), ATLAS_INSTALL_DIR=str(install),
+                                  ATLAS_BOOTSTRAP_REF="v1.0.0")
+
+    assert first_run.returncode == 0, first_run.stdout + first_run.stderr
+    assert git(install, "rev-parse", "HEAD") == tagged_commit
+
+    second_run = run_checkout_step(tmp_path, ATLAS_REPO_URL=str(repository), ATLAS_INSTALL_DIR=str(install))
+
+    assert second_run.returncode == 0, second_run.stdout + second_run.stderr
+    assert f"Existing checkout at {install} is pinned (v1.0.0); keeping it." in second_run.stdout
+    assert git(install, "rev-parse", "HEAD") == tagged_commit
+
+
+def test_the_install_check_stops_when_the_cluster_does_not_answer(tmp_path):
+    kubeconfig = tmp_path / "kubeconfig"
+    kubeconfig.touch()
+    # A function, because the script puts /usr/local/bin first on the path and a real kubectl can be there.
+    script = f'kubectl() {{ return 1; }}\nexport -f kubectl\nbash "{INSTALL / "verify-install.sh"}"\n'
+
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "KUBECONFIG": str(kubeconfig),
+                               "ATLAS_CONFIG_FILE": str(ROOT / "atlas.conf.example")})
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Cannot connect to cluster" in done.stdout
+    assert "GPU:" not in done.stdout  # no later check ran
 
 
 @pytest.mark.parametrize("name, root_line", [
