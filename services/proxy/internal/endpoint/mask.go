@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -282,7 +283,7 @@ func encodeJSON(value any) json.RawMessage {
 // removedLine describes the tool result at index i in one line, for example
 // "[result removed: read of src/app.py, 120 lines]".
 func removedLine(messages []openai.Message, i int) string {
-	name, subject := "tool", ""
+	name, subject := modeltext.UnnamedTool, ""
 	if call, ok := pairedCall(messages, i); ok {
 		if call.Function.Name != "" {
 			name = oneLine(call.Function.Name)
@@ -291,9 +292,9 @@ func removedLine(messages []openai.Message, i int) string {
 	}
 	lines := len(splitLines(textOf(messages[i].Content)))
 	if subject == "" {
-		return fmt.Sprintf("[result removed: %s, %d lines]", name, lines)
+		return fmt.Sprintf(modeltext.RemovedResult, name, lines)
 	}
-	return fmt.Sprintf("[result removed: %s of %s, %d lines]", name, subject, lines)
+	return fmt.Sprintf(modeltext.RemovedResultOfSubject, name, subject, lines)
 }
 
 // pairedCall finds the nearest earlier tool call with the identifier of the tool result at index i.
@@ -333,10 +334,10 @@ func oneLine(text string) string {
 		return r
 	}, first)
 	if runes := []rune(first); len(runes) > 120 {
-		return string(runes[:120]) + " [...]"
+		return string(runes[:120]) + modeltext.ShortenedMark
 	}
 	if strings.TrimSpace(rest) != "" {
-		return first + " [...]"
+		return first + modeltext.ShortenedMark
 	}
 	return first
 }
@@ -362,7 +363,7 @@ func splitLines(text string) []string {
 func cutMiddle(lines []string, removed int) string {
 	head := (len(lines) - removed + 1) / 2
 	tail := len(lines) - removed - head
-	return strings.Join(lines[:head], "") + fmt.Sprintf("[%d lines removed by ATLAS]\n", removed) +
+	return strings.Join(lines[:head], "") + fmt.Sprintf(modeltext.RemovedLines, removed) +
 		strings.Join(lines[len(lines)-tail:], "")
 }
 

@@ -262,16 +262,16 @@ back.
 | Label | When |
 |---|---|
 | `size/S`, `size/M`, `size/L`, `size/XL` | By the lines the pull request adds and removes: under 100, from 100, from 400, from 1,000. The lines of lock files, tests and documents do not count |
-| `risk:high` | The pull request changes a core path (the agent loop, the guards); or it changes a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
+| `risk:high` | The pull request changes a core path (the agent loop, the guards); or it changes a model text file: the file with the text that the endpoint writes for the model, or a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
 
 `risk:high` says where a mistake would cost most, so that review time goes
 there first. It is not a mark against you or your change. A change to a
 workflow does not get it: the integrity check names such a change on the
-pull request, for a maintainer's approval. A change to a prompt of
-v3-service gets it because no other check can name such a change: no
-recorded request shows that text. Each label says in its own description
-what it is computed from. The numbers, the list of core paths and the list
-of those files of v3-service are in
+pull request, for a maintainer's approval. A change to a model text file
+gets it because no other check can name such a change: no recorded reply
+shows how the model reacts to another text. Each label says in its own
+description what it is computed from. The numbers, the list of core paths and
+the list of model text files are in
 [.github/atlas-bot.yml](atlas-bot.yml). The bot reads the label settings from
 each pull request's target commit in this repository. This keeps the labels
 aligned with that branch's file layout. It never reads settings from the
@@ -280,6 +280,14 @@ the affected pull requests. The bot finishes other work, including issue
 closure, before it reports failure. Each error names the pull request,
 repository, and commit. The bot reads each distinct target commit once per
 sync, including commits whose settings cannot be read.
+
+**A change to the words of a model text needs a smoke run.** The text that the
+endpoint writes for the model is in one file,
+`services/proxy/internal/modeltext/modeltext.go`. A pull request that changes
+the words of a model text shows the result of a smoke run with a real model
+before it merges. If you have no hardware for the run, say so in the pull
+request, and a maintainer does it. A move with identical words does not need
+a smoke run.
 
 ## 10. After your change merges
 

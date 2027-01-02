@@ -122,6 +122,14 @@ def test_the_committed_baseline_matches_the_code():
         "a function or file is new over the limit or grew: split it (docs/project/CODE_STYLE.md)")
 
 
+def test_the_baseline_has_no_exception_for_the_endpoint():
+    baseline = ch.load_baseline()
+    excepted = [f"{measure}: {name}" for measure in ("functions", "files", "cognitive", "cyclomatic")
+                for name in baseline[measure] if name.startswith("services/proxy/")]
+    assert excepted == [], (
+        "the limits of docs/project/CODE_STYLE.md hold for the endpoint with no exception: split the function or the file")
+
+
 # Two functions whose cognitive complexity SonarQube's rule S3776 counts by hand:
 # for +1, if +2 (nested once), and +1, else +1; while +1, except +2 (nested once),
 # if +3 (nested twice), or +1. The copied measure must give the same.

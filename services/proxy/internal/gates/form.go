@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -78,7 +79,7 @@ func (f Form) Check(reply openai.AssistantReply, finish string) ([]Failure, erro
 		return nil, nil
 	}
 	if len(reply.ToolCalls) == 0 && (reply.Content == nil || strings.TrimSpace(*reply.Content) == "") {
-		return []Failure{{Check: "empty", Reason: "reply has no visible text or tool call"}}, nil
+		return []Failure{{Check: "empty", Reason: modeltext.EmptyReply}}, nil
 	}
 	var failures []Failure
 	var fault error
@@ -104,16 +105,16 @@ func (f Form) checkCall(call openai.FunctionCall, finish string) (*Failure, erro
 	schema := f.schemas[call.Name]
 	if schema == nil {
 		if finish == "length" && call.Arguments == "" {
-			return &Failure{Check: "length", Reason: "the output limit interrupted the function call"}, nil
+			return &Failure{Check: "length", Reason: modeltext.CutCall}, nil
 		}
-		return &Failure{Check: "unknown", Reason: "the request did not offer this function"}, nil
+		return &Failure{Check: "unknown", Reason: modeltext.UnknownFunction}, nil
 	}
 	args, err := jsonschema.UnmarshalJSON(strings.NewReader(call.Arguments))
 	if err != nil {
 		return argumentError(err, finish), nil
 	}
 	if _, ok := args.(map[string]any); !ok {
-		return &Failure{Check: "object", Reason: "arguments must be a JSON object"}, nil
+		return &Failure{Check: "object", Reason: modeltext.ArgumentsNotObject}, nil
 	}
 	if err := schema.Validate(args); err != nil {
 		return schemaFailure(err)
@@ -123,12 +124,12 @@ func (f Form) checkCall(call openai.FunctionCall, finish string) (*Failure, erro
 
 func argumentError(err error, finish string) *Failure {
 	if finish == "length" && (errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)) {
-		return &Failure{Check: "length", Reason: "the output limit interrupted the arguments"}
+		return &Failure{Check: "length", Reason: modeltext.CutArguments}
 	}
-	reason := "expected one complete JSON object"
+	reason := modeltext.IncompleteArguments
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) {
-		reason = fmt.Sprintf("invalid JSON at byte %d", syntax.Offset)
+		reason = fmt.Sprintf(modeltext.InvalidJSON, syntax.Offset)
 	}
 	return &Failure{Check: "json", Reason: reason}
 }

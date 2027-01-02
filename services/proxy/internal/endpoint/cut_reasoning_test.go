@@ -15,6 +15,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -73,7 +74,7 @@ func TestCutReasoningOnePairAtEnd(t *testing.T) {
 			map[string]any{"role": "system", "content": "help"},
 			map[string]any{"role": "user", "content": "solve the exercise"},
 			map[string]any{"role": "assistant", "content": nil, "reasoning_content": reasoning},
-			map[string]any{"role": "user", "content": limitRow + "\n\n" + cutReasoningLine + "\n" + reasoning},
+			map[string]any{"role": "user", "content": limitRow + "\n\n" + modeltext.CutReasoningLine + "\n" + reasoning},
 		},
 	})
 	var fields chatFields
@@ -121,9 +122,9 @@ func TestCutReasoningTwoPairsAtEnd(t *testing.T) {
 			map[string]any{"role": "system", "content": "help"},
 			map[string]any{"role": "user", "content": "solve the exercise"},
 			map[string]any{"role": "assistant", "content": "", "reasoning_content": firstReasoning},
-			map[string]any{"role": "user", "content": limitRow + "\n\n" + cutReasoningLine + "\n" + firstReasoning},
+			map[string]any{"role": "user", "content": limitRow + "\n\n" + modeltext.CutReasoningLine + "\n" + firstReasoning},
 			map[string]any{"role": "assistant", "content": "", "reasoning_content": secondReasoning},
-			map[string]any{"role": "user", "content": limitRow + "\n\n" + cutReasoningLine + "\n" + secondReasoning},
+			map[string]any{"role": "user", "content": limitRow + "\n\n" + modeltext.CutReasoningLine + "\n" + secondReasoning},
 		},
 	})
 	var fields chatFields
@@ -288,7 +289,7 @@ func TestCutReasoningUserContentPartsList(t *testing.T) {
 			map[string]any{"role": "user", "content": "solve the exercise"},
 			map[string]any{"role": "assistant", "content": "", "reasoning_content": reasoning},
 			map[string]any{"role": "user", "content": []any{
-				map[string]any{"type": "text", "text": limitRow + "\n\n" + cutReasoningLine + "\n" + reasoning},
+				map[string]any{"type": "text", "text": limitRow + "\n\n" + modeltext.CutReasoningLine + "\n" + reasoning},
 			}},
 		},
 	})
@@ -413,7 +414,7 @@ func TestCutReasoningHandlerSwitchAndSessionUnchanged(t *testing.T) {
 			map[string]any{"role": "system", "content": "help"},
 			map[string]any{"role": "user", "content": "solve the exercise"},
 			map[string]any{"role": "assistant", "content": "", "reasoning_content": reasoning},
-			map[string]any{"role": "user", "content": limitRow + "\n\n" + cutReasoningLine + "\n" + reasoning},
+			map[string]any{"role": "user", "content": limitRow + "\n\n" + modeltext.CutReasoningLine + "\n" + reasoning},
 		},
 	})
 	var original openai.Request
@@ -487,7 +488,7 @@ func TestCutReasoningLogThroughLogsafeWriter(t *testing.T) {
 	}
 
 	line := log.String()
-	wantChars := utf8.RuneCountInString("\n\n" + cutReasoningLine + "\n" + reasoning)
+	wantChars := utf8.RuneCountInString("\n\n" + modeltext.CutReasoningLine + "\n" + reasoning)
 	for _, needle := range []string{
 		"stage=cut_reasoning",
 		"request_id=chatcmpl-log-1",
@@ -554,7 +555,7 @@ func TestCutReasoningIncludedInMaskTokenCount(t *testing.T) {
 	if !ok {
 		t.Fatalf("engineBody returned ok = false, want true")
 	}
-	if !bytes.Contains(got, []byte(cutReasoningLine)) {
+	if !bytes.Contains(got, []byte(modeltext.CutReasoningLine)) {
 		t.Errorf("engine body missing added cut reasoning after masking fit: %s", got)
 	}
 	if !bytes.Contains(got, []byte("[result removed: read of a.go, 120 lines]")) {
@@ -592,7 +593,7 @@ func TestCutReasoningLogLineForEachEngineBody(t *testing.T) {
 		t.Fatalf("status %d, engine bodies %d, want 200 and 2", response.Code, len(x.generations))
 	}
 	for i, body := range x.generations {
-		if got := strings.Count(string(body), cutReasoningLine); got != 1 {
+		if got := strings.Count(string(body), modeltext.CutReasoningLine); got != 1 {
 			t.Errorf("engine body %d holds the cut reasoning line %d times, want 1", i+1, got)
 		}
 	}
