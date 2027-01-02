@@ -41,6 +41,7 @@ The same command passed for the 60 medium tasks in their state on 2026-12-31: 60
 
 **Subjects.** The pool has 19,900 pairs of tasks, and 16,740 of them have one or two new tasks. A script ranked these 16,740 pairs by the words of their requests and documents.
 One reader then judged the 45 nearest pairs. No task repeats the work of another task.
+Added on 2027-01-02: a later check compared the selected tasks with the [development tasks](confirmation-split-similarity.md).
 
 ## Stored rows
 

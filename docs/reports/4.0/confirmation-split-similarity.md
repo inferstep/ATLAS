@@ -2,6 +2,8 @@
 
 **Evaluation class:** [Class 2, internal confirmation study](../README.md#evaluation-classes). This is a control of the sealed tasks. It is not a comparison result and not a result of a confirmation study.
 
+**Result:** 4 of the 192 sealed tasks are near duplicates of an older task: 3 of the 40 short tasks of the main set and 1 of the 32 regression tasks. The medium tasks, the long tasks with one message and the session scripts have none. No near duplicate found in a group is not a proof that none exists. The section [Result](#result) gives the counts.
+
 Registered on 2027-01-02, before the first comparison of a sealed task.
 This page cites the 4.0 plan by part and section only: Part 7, sections 7.4 and 7.8.
 
@@ -115,6 +117,143 @@ The readers found near duplicates in the short group. Three short candidates are
 So the check also compares these three unused candidates with the 88 other tasks. This adds 264 pairs.
 The script, the limits, the labels and the reading rules do not change. For each view, a reader also reads the three nearest pairs of the three candidates.
 The totals of the 192 sealed tasks do not include these pairs. The commit of this amendment is older than the comparison.
+
+## Result
+
+### Order of the events
+
+| Event | Time (UTC) |
+| --- | --- |
+| Commit of the registration, `0895615842ce254b2ad1891643da0ee035c26fed` | 2027-01-02 08:19:25 |
+| Commit that corrects one count of the registration, `1d2a36ec34bbc37692fa4e7ede86d2a410aa9800` | 2027-01-02 08:19:33 |
+| Start of the first comparison of a sealed task | 2027-01-02 08:19:33 |
+| Commit of the amendment, `09a4823b` | 2027-01-02 08:23:38 |
+| Start of the comparison of the three unused candidates | 2027-01-02 08:23:38 |
+
+One command made the correction and then started the comparison, so both have the same second. The same is true for the amendment.
+No limit, label or script changed after the registration. A second run of the script gave the same bytes.
+A second count, which shares no code with the script, gave the same numbers of tasks and pairs.
+
+### Pairs and flags
+
+The five view columns give the flagged pairs of each view. More than one view can flag a pair.
+
+**Against the 64 development tasks**
+
+| Group | Tasks | Pairs | Pairs with an equal file | Subject | Code | Template | Hidden check | Reference solution | Flagged pairs | Pairs read |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 40 | 2,560 | 0 | 4 | 0 | 0 | 0 | 7 | 9 | 9 |
+| Medium | 50 | 3,200 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 3 |
+| Long, one message | 50 | 3,200 | 0 | 4 | 0 | 0 | 0 | 1 | 5 | 5 |
+| Session script | 20 | 1,280 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Regression | 32 | 2,048 | 0 | 5 | 0 | 0 | 0 | 8 | 9 | 9 |
+| **All** | **192** | **12,288** | **0** | **13** | **0** | **0** | **0** | **17** | **24** | **26** |
+
+**Against the 24 tasks of block 1**
+
+| Group | Tasks | Pairs | Pairs with an equal file | Subject | Code | Template | Hidden check | Reference solution | Flagged pairs | Pairs read |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 40 | 960 | 0 | 8 | 0 | 1 | 1 | 43 | 44 | 47 |
+| Medium | 50 | 1,200 | 0 | 0 | 0 | 0 | 1 | 35 | 36 | 41 |
+| Long, one message | 50 | 1,200 | 0 | 0 | 0 | 0 | 1 | 61 | 62 | 68 |
+| Session script | 20 | 480 | 2 | 6 | 0 | 0 | 0 | 36 | 38 | 44 |
+| Regression | 32 | 768 | 0 | 4 | 0 | 0 | 1 | 45 | 46 | 51 |
+| **All** | **192** | **4,608** | **2** | **18** | **0** | **1** | **4** | **220** | **226** | **251** |
+
+- The three nearest pairs of a view come from both sets together. So a group can have no read pair against one set.
+- The two pairs with an equal file share one small file that starts a program. Its content is usual for such a file.
+- The reference solutions of block 1 caused 220 flags, all from the count of words. General words of the program languages Go and JavaScript are rare in the development solutions, so they count too much. No limit changed, and a reader read each of these pairs.
+
+### Labels
+
+Each cell gives the pairs, and then the sealed tasks in these pairs. A task can be in more than one column.
+
+| Group | Against | Near duplicate | Same subject only | Same form only | Unrelated |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Short | Development | 1, 1 task | 5, 5 tasks | 0 | 3, 3 tasks |
+| Medium | Development | 0 | 0 | 0 | 3, 2 tasks |
+| Long, one message | Development | 0 | 1, 1 task | 1, 1 task | 3, 3 tasks |
+| Session script | Development | 0 | 0 | 0 | 0 |
+| Regression | Development | 1, 1 task | 3, 3 tasks | 0 | 5, 5 tasks |
+| **All** | **Development** | **2, 2 tasks** | **9, 9 tasks** | **1, 1 task** | **14, 13 tasks** |
+| Short | Block 1 | 2, 2 tasks | 11, 11 tasks | 1, 1 task | 33, 21 tasks |
+| Medium | Block 1 | 0 | 0 | 0 | 41, 22 tasks |
+| Long, one message | Block 1 | 0 | 0 | 0 | 68, 37 tasks |
+| Session script | Block 1 | 0 | 0 | 2, 2 tasks | 42, 13 tasks |
+| Regression | Block 1 | 0 | 5, 5 tasks | 1, 1 task | 45, 24 tasks |
+| **All** | **Block 1** | **2, 2 tasks** | **16, 16 tasks** | **4, 4 tasks** | **229, 117 tasks** |
+
+- The 4 near duplicates are 4 different sealed tasks. The script flagged all 4 pairs.
+- The readers read 277 pairs: 250 flagged pairs and 27 pairs that are only nearest pairs. Nobody read the 16,619 other pairs.
+- Both readers gave the label "near duplicate" to the same 4 pairs. For the 2 pairs with block 1, both called it a judgement: the main rules are equal, and the rules for special cases are different.
+
+### Readers
+
+Four sessions were first readers, each for one part of the 277 pairs. Two other sessions were second readers. They read the 34 pairs that the first readers did not label "unrelated".
+The two readers gave different labels to 1 of the 34 pairs: "same subject only" and "same form only". The first reader read the pair again and decided for "same form only".
+By mistake, this question first went to a session that had not read the pair. Its answer does not count. It was the same.
+
+### Unused candidates
+
+The three unused short candidates have no near duplicate.
+
+| Against | Pairs | Pairs with an equal file | Flagged pairs, all for the reference solution | Pairs read | Same subject only | Unrelated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 192 | 0 | 1 | 2 | 2 | 0 |
+| Block 1 | 72 | 0 | 4 | 11 | 1 | 10 |
+
+One more session was the first reader, and one of the second readers read 4 pairs again. They gave different labels to 2 of these pairs: "same subject only" and "unrelated". The first reader read both again and decided.
+
+The [selection rule](../confirmation-split.md#selection) fills the main set in the order of the task list. The three candidates are unused because the main set was full.
+
+## Near duplicates in the two lists
+
+A result on a near duplicate can come from work on the older task. So this page recommends, before the registration of the proof run:
+
+1. Take the 3 near duplicates out of the main set. Put the 3 unused short candidates in their places. The selection rule gives the same result when it runs without the 3 near duplicates.
+2. Take the near duplicate out of the regression group. No short candidate is then left to replace it, so the group has 31 tasks.
+
+This recommendation uses no result of ATLAS and no pass rate of a task. This check does not change the lists.
+
+## Contamination
+
+Contamination means that a model saw a task, or a task like it, in its training.
+
+**Established**
+
+- The publisher gives January 2025 as the cutoff of the pre-training data, in the [model card](https://huggingface.co/google/gemma-4-12b-it) and in section 2.4 of the [technical report](https://arxiv.org/abs/2607.02770).
+- The registered [model file](model-file-selection.md) was uploaded on 2026-07-17 at 12:52:56 UTC. Its SHA-256 is `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`.
+- The sealed tasks are newer than the model file. The private repository got the first one on 2026-12-07 and the last one on 2026-12-31:
+
+| Group | First commit of the tasks (UTC) |
+| --- | --- |
+| Short | 2026-12-07 |
+| Session script | 2026-12-09 |
+| Medium and long, one message | 2026-12-31 |
+| Regression | 2026-12-07 to 2026-12-31 |
+
+- So the exact text of a sealed task cannot be in the training data of this file.
+- The requests of the 192 sealed tasks have 37,435 different sequences of 8 words. The tracked files of ATLAS contain 0 of them. For the three unused candidates it is 1 of 356, a general phrase.
+- Hosted models wrote, reviewed and solved the sealed tasks. So the text left the home server in those sessions. This check also used hosted models: one session that did the work, and seven reader sessions.
+
+**Likely**
+
+- The model knows public tasks that are similar to some sealed tasks. Its training data contains web pages and code, and many sealed tasks have usual subjects of programming.
+- The hosted authors also know public tasks, so a sealed task can repeat one without a note.
+
+**Not known**
+
+- Nobody outside the publisher can inspect the training data. The model card and section 2.4 give no cutoff for the later training steps.
+- The publisher says that it filters the data to decontaminate benchmarks. It names no benchmark and gives no measurement in that section.
+- This check did not measure the overlap of the sealed tasks with public benchmarks.
+- The later use of the sealed text by a provider of a hosted model is not known. It cannot change the registered model file.
+
+**Effect on the proof run.** Both arms use the same model file. Contamination changes the pass rates of both arms. It can also change the difference between the arms, because a task that the model already knows leaves less for ATLAS to improve.
+
+## Use of the sealed text
+
+Eight sessions read sealed text for this check: the session that did the work, five first readers and two second readers. They do no later development of ATLAS.
+No sealed task, private tag or private branch changed.
 
 ## Limits of this check
 
