@@ -16,7 +16,6 @@ REPO = Path(__file__).resolve().parents[3]
 READER_GLOBS = [
     "services/proxy/**/*.go",
     "atlas/**/*.py", "services/v3-service/**/*.py",
-    "services/sandbox/*.py",
     "scripts/*.sh", "scripts/**/*.sh", "scripts/**/*.py",
     "services/inference/*.sh", "services/inference/Dockerfile*",
     "deploy/k3s/*.tmpl", "docker-compose*.yml", "deploy/compose/*.yml",

@@ -30,7 +30,6 @@ PYTHON_TARGETS = (
     "atlas",
     "tests",
     "services/v3-service",
-    "services/sandbox",
 )
 # Mirrors the CI python-tests matrix (.github/workflows/test.yml) plus the
 # e2e-acceptance suite, so the documented local gate runs what CI gates on.
@@ -102,16 +101,16 @@ def _module_available(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 
-# The suites need more than pytest: the sandbox service (fastapi, defusedxml)
-# and the tree-sitter grammars. Without them many tests fail for a reason that
+# The suites need more than pytest: the tree-sitter grammars. Without them
+# many tests fail for a reason that
 # is not the change's, so the python-tests gate says what to install instead of
 # running.
-PYTHON_SUITES_MISSING = ("pytest, fastapi, defusedxml or tree_sitter is not installed "
+PYTHON_SUITES_MISSING = ("pytest or tree_sitter is not installed "
                          "(pip install --require-hashes -r .github/requirements/ci.txt)")
 
 
 def _python_suites_installed() -> bool:
-    return all(_module_available(name) for name in ("pytest", "fastapi", "defusedxml", "tree_sitter"))
+    return all(_module_available(name) for name in ("pytest", "tree_sitter"))
 
 
 def _command_available(name: str) -> bool:

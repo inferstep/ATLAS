@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_min_python_gate_passes_on_current_tree():
     """The shipped tree must not use syntax newer than requires-python.
 
-    Guards the drift that produced 29 fixture errors: services/sandbox/executor_server.py
+    Guards the drift that produced 29 fixture errors: a service file
     carried a PEP 604 annotation while pyproject declared >=3.9, and the CI
     matrix (3.11/3.12 only) could not see it.
     """

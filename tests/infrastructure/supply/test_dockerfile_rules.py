@@ -1,10 +1,8 @@
 """Rules the image builds keep: a download goes over HTTPS only, and no chmod in
-the Dockerfile of the sandbox or of the grader image gives other users write access."""
+the Dockerfile of the grader image gives other users write access."""
 import re
 import subprocess
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCKERFILES = [ROOT / name for name in subprocess.run(
@@ -36,9 +34,8 @@ def lets_others_write(mode):
     return "w" in rights and (who == "" or "o" in who or "a" in who)
 
 
-@pytest.mark.parametrize("dockerfile", ["services/sandbox/Dockerfile", "scripts/eval/grader-image/Dockerfile"])
-def test_no_chmod_in_the_dockerfile_gives_others_write(dockerfile):
-    found = commands(ROOT / dockerfile)
+def test_no_chmod_in_the_dockerfile_of_the_grader_image_gives_others_write():
+    found = commands(ROOT / "scripts/eval/grader-image/Dockerfile")
     assert found, "no command was read, so this test reads the Dockerfile wrongly"
     modes = [word for command in found if command.startswith(("chmod", "RUN chmod"))
              for word in command.split() if re.fullmatch(r"[0-7]{3,4}|[ugoa]*[+=][rwxX]+", word)]

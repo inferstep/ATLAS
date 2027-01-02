@@ -321,62 +321,6 @@ def test_the_k3s_v3_template_gets_the_slot_count_llama_server_gets():
     assert '{name: PARALLEL_SLOTS,  value: "${ATLAS_PARALLEL_SLOTS}"}' in llama
 
 
-def _sandbox(compose):
-    return compose["services"]["sandbox"]
-
-
-# The sandbox left the stack with the 3.x services (#1146). Its block lives on for the sandbox tests.
-SANDBOX_COMPOSE = ROOT / "tests" / "infrastructure" / "sandbox" / "compose.yml"
-
-
-def test_go_run_has_an_exec_permitted_link_directory():
-    """`go run` links the program into GOTMPDIR and then executes it.
-
-    Docker mounts every tmpfs noexec unless told otherwise, and the sandbox
-    runs on a read-only rootfs, so GOTMPDIR's default (/tmp) made `go run`
-    fail with "fork/exec ...: permission denied" on every invocation.
-    Measured across four benchmark runs: 22 permission-denied results,
-    every one of them a Go build, each followed by the model re-sending the
-    identical command.
-
-    So GOTMPDIR must point at a tmpfs that actually permits exec.
-    """
-    yaml = pytest.importorskip("yaml")
-    compose = yaml.safe_load(SANDBOX_COMPOSE.read_text())
-    sandbox = _sandbox(compose)
-
-    env = dict(
-        item.split("=", 1) for item in sandbox["environment"] if "=" in item
-    )
-    gotmpdir = env.get("GOTMPDIR")
-    assert gotmpdir, "sandbox must set GOTMPDIR away from the noexec default"
-
-    matching = [t for t in sandbox["tmpfs"] if t.split(":", 1)[0] == gotmpdir]
-    assert matching, f"GOTMPDIR={gotmpdir} has no tmpfs declaration"
-    assert "exec" in matching[0].split(":", 1)[1].split(","), (
-        f"GOTMPDIR={gotmpdir} is mounted noexec, so `go run` cannot execute "
-        f"what it just linked: {matching[0]}"
-    )
-
-
-def test_tmp_stays_noexec():
-    """The exec grant is scoped to one path on purpose.
-
-    /workspace is a bind mount and already permits exec, so this adds no
-    capability the sandbox lacked; it makes the Go toolchain's own default
-    path work. /tmp, which is where untrusted downloads and build scratch
-    land, must not pick up exec along the way.
-    """
-    yaml = pytest.importorskip("yaml")
-    compose = yaml.safe_load(SANDBOX_COMPOSE.read_text())
-    for entry in _sandbox(compose)["tmpfs"]:
-        path, _, opts = entry.partition(":")
-        if path == "/tmp":
-            assert "exec" not in opts.split(","), f"/tmp must stay noexec: {entry}"
-            return
-    raise AssertionError("sandbox declares no /tmp tmpfs")
-
-
 # The bootstrap starts the stack with the overlays that compose_files_args
 # names. A path that is not in the tree fails only at a user's ROCm, Vulkan or
 # CPU install, so it has to fail here.

@@ -2,7 +2,7 @@
 """Whether a run of the tests that need a running service ran all of them, and passed.
 
 The plain test jobs leave these tests out: each needs a service that such a
-job does not have. They are in five groups, and each group is run in one
+job does not have. They are in four groups, and each group is run in one
 place. This file is the one list of the groups and the one judge of a run.
 
 A run of a group holds only when every test of the group was collected, none
@@ -38,10 +38,6 @@ class Group(NamedTuple):
 
 # The tests that need a running service. A file is in one group, and a group is run in one place.
 GROUPS = {
-    "sandbox": Group("a running sandbox service", "the job `sandbox tests (containerized)`", 83, (
-        "tests/infrastructure/sandbox/test_sandbox.py",
-        "tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
-        "tests/infrastructure/sandbox/test_sandbox_ruby_php.py")),
     "model": Group("a running model server", "the nightly run, on the development server", 37, (
         "tests/infrastructure/test_llm.py",
         "tests/infrastructure/test_engine_conformance.py")),

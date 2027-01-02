@@ -18,8 +18,6 @@ REPO = Path(__file__).resolve().parents[3]
 
 REQUIREMENTS = [
     "services/v3-service/requirements.txt",
-    "services/sandbox/requirements-runtime.txt",
-    "services/sandbox/requirements-verify.txt",
     "scripts/eval/grader-image/requirements.txt",
 ]
 

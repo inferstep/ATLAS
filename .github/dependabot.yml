@@ -15,16 +15,15 @@ updates:
 
   - package-ecosystem: pip
     # /.github/requirements holds CI's hashed lock (ci.in and ci.txt). Some
-    # pins of ci.in are copies of pins in the sandbox and v3-service files
-    # (a contract test holds them the same), so both folders sit in the same
-    # group: one pull request then moves a pin in both places and makes the
-    # lock again.
+    # pins of ci.in are copies of pins in the v3-service file (a contract test
+    # holds them the same), so both folders sit in the same group: one pull
+    # request then moves a pin in both places and makes the lock again.
     # Dependabot reads a named folder and one level below it, so the folders
-    # /services/sandbox, /services/v3-service and /scripts/eval/grader-image
-    # are named here: they sit deeper below "/". It cannot make the three
-    # image locks (requirements-lock.txt) again, so they are excluded; a
-    # person makes them with scripts/ci/ci-lock.sh.
-    directories: ["/", "/.github/requirements", "/services/sandbox", "/services/v3-service", "/scripts/eval/grader-image"]
+    # /services/v3-service and /scripts/eval/grader-image are named here: they
+    # sit deeper below "/". It cannot make the two image locks
+    # (requirements-lock.txt) again, so they are excluded; a person makes them
+    # with scripts/ci/ci-lock.sh.
+    directories: ["/", "/.github/requirements", "/services/v3-service", "/scripts/eval/grader-image"]
     exclude-paths: ["requirements-lock.txt"]
     target-branch: dev
     schedule:
@@ -121,7 +120,6 @@ updates:
     directories:
       - /services/proxy
       - /services/v3-service
-      - /services/sandbox
       - /services/inference
       - /scripts/eval/grader-image
     target-branch: dev
@@ -133,31 +131,29 @@ updates:
     # Base-image majors are deliberate migrations, not routine bumps:
     # a CUDA major must match the host driver ceiling and rebuild the
     # llama image against the pinned llama.cpp patches, and a Python
-    # major moves the v3-service/sandbox interpreter under locked
-    # wheels. Digest and minor/patch updates still flow.
+    # major moves the interpreter of v3-service or of the grader image
+    # under locked wheels. Digest and minor/patch updates still flow.
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # Docker tags aren't semver: the python interpreter version rides
       # the MINOR component (3.11 -> 3.14), and moving it is the same
-      # deliberate migration as a major (v3-service/sandbox interpreter).
+      # deliberate migration as a major.
       # Patch + digest updates still flow.
       - dependency-name: "python"
         update-types: ["version-update:semver-minor"]
 
-  # The JavaScript tools that the sandbox image and the grader image of the
-  # evaluation install with npm ci.
+  # The JavaScript tools that the grader image of the evaluation installs with
+  # npm ci.
   - package-ecosystem: npm
-    directories:
-      - /services/sandbox/js-tools
-      - /scripts/eval/grader-image
+    directory: /scripts/eval/grader-image
     target-branch: dev
     schedule:
       interval: weekly
     groups:
       npm:
         patterns: ["*"]
-    # A new major version of a tool can change how the sandbox checks a
+    # A new major version of a tool can change how the grader checks a
     # project, so it moves by hand, as a base-image major does.
     ignore:
       - dependency-name: "*"

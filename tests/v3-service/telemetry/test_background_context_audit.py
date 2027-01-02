@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-SERVICES = ["services/v3-service", "services/sandbox"]
+SERVICES = ["services/v3-service"]
 
 # Constructs that start work somewhere the current context does not follow by
 # itself. asyncio.create_task is deliberately NOT here: it copies the current
@@ -52,24 +52,6 @@ CLASSIFIED = {
          "no-request until 2026-08-24 on the grounds that `label` was enough: "
          "the sealed Stage-A acquisition then produced 159,533 records of "
          "which the only two unattributable ones came from here."),
-    "services/sandbox/executor_server.py::<module>::Thread":
-        ("no-request",
-         "The background-job janitor, started once at import, before any "
-         "request. It sweeps the process-wide job table: it stamps finished "
-         "jobs, drops old ones and kills those past their age. It logs "
-         "nothing and reads no request-scoped value."),
-    "services/sandbox/executor_server.py::background_start::Thread":
-        ("no-request",
-         "The two pipe drains of a background job. Each copies its pipe's "
-         "lines into the job's buffer until the process ends. The job id and "
-         "the pipe are handed as arguments; the drain logs nothing, calls "
-         "nothing outside and reads no request-scoped value."),
-    "services/sandbox/executor_server.py::run_shell::to_thread":
-        ("propagates",
-         "asyncio.to_thread runs _run_cmd in a copy of the current context, "
-         "so the request ID that the request set reaches the worker. The "
-         "per-request cancel flag, gone.is_set, and the command, cwd, env "
-         "and timeout are handed as arguments."),
 }
 
 

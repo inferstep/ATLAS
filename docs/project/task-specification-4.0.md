@@ -124,7 +124,7 @@ The blank form below is the first JSON block of this guide. Each `null` in it ma
 |---|---|---|
 | `id` | The task name. It is also the folder name. It is unique in the suite. | Read by the harness |
 | `mode` | `work`. No other value is allowed (decision 2). | Read by the harness. The loader also accepts `question` ([`MODES`](../../scripts/eval/suite.py); harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
-| `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, [The suite](../../scripts/eval/README.md#the-suite)). | Read by the harness |
+| `runtime` | `python3.13`, `go` or `node`: a runtime that the [grader image](../../scripts/eval/grader-image/Dockerfile) has (harness README, [The suite](../../scripts/eval/README.md#the-suite)). | Read by the harness |
 | `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 110). |
 | `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing ([`_load_task`](../../scripts/eval/suite.py)). This guide allows no default. |
 | `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Required by Phase 0 |
@@ -148,7 +148,7 @@ The author requirements apply even to fields that Phase 0 only copies into the r
 | `seed/` | The starting workspace. The folder may be empty (harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
 | `controls/pass/` | The reference solution, as an overlay on `seed/`. |
 | `controls/fail/` | The wrong-answer control, as an overlay on `seed/`. |
-| `grade` | The check: an executable file. Its first line is a `#!` line that names an interpreter in the sandbox image. |
+| `grade` | The check: an executable file. Its first line is a `#!` line that names an interpreter in the grader image. |
 | `grader/` | Optional. Read-only data for the check. The harness mounts it at `/grader`. |
 | `suite.json` | Not a task file. It lists the SHA-256 value of each file of each task (harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
 
@@ -158,7 +158,7 @@ The author requirements apply even to fields that Phase 0 only copies into the r
 
 - The harness copies the workspace to a grading copy. Links stay links (harness README, [The grader](../../scripts/eval/README.md#the-grader); grading.py, lines 104 to 106).
 - The harness runs the check in a new container with no network (harness README, [The grader](../../scripts/eval/README.md#the-grader)). The container runs as the user who runs the harness.
-- The harness reads the content ID of the sandbox image once. It uses that ID for every grade (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
+- The harness reads the content ID of the grader image once. It uses that ID for every grade (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
 - The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, [The grader](../../scripts/eval/README.md#the-grader); grading.py, lines 171 to 178).
 - The harness mounts the check file at `/grade`, read-only. It mounts `grader/` at `/grader`, read-only, when that folder exists (grading.py, lines 173 to 176).
 - The check sees the grading copy and its data. It does not see the messages, the controls or the records.
@@ -188,7 +188,7 @@ Gate G0 counts deliveries across every scheduled task and seed in each arm. An u
 
 ### Writing the check
 
-- Start `grade` with a `#!` line that names an interpreter in the sandbox image.
+- Start `grade` with a `#!` line that names an interpreter in the grader image.
 - Print the result as the first line of standard output. Print nothing before it.
 - The result is `PASS`, or `FAIL:` and the name of the first unmet obligation.
 - Print one line for each obligation: `<name>: met` or `<name>: not met`.

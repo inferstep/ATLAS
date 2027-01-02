@@ -428,7 +428,7 @@ The order is the value: the first entry removes the most code or the largest ris
 
 | ID | Entry | Item | State | Can change |
 |---|---|---|---|---|
-| [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
+| [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | done | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
 | [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | done | release |
@@ -461,6 +461,21 @@ Delete the sandbox of release 3.x.
   The test that needs a Docker engine runs in the job "e2e acceptance (proxy + sandbox + fake llama)". The deletion is still open.
 - **Risk:** The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
 - **Gain:** 8,462 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
+- **Result:** Done. The two folders are deleted, with nine files of `tests/infrastructure` that tested or served only this service.
+  CI has no job, image build, scan, lock or dependency update for it. Thirteen Python packages left the CI lock.
+  The job "e2e acceptance (proxy + sandbox + fake llama)" keeps its name, because that name is a required check on three branches.
+
+  These places still name `services/sandbox`, `tests/infrastructure/sandbox` or the image `atlas-sandbox`:
+
+  | Place | Reason |
+  |---|---|
+  | `docs/adr/0026-atlas-runs-no-code-of-the-model.md` | A decision record. It decides the deletion. |
+  | `CHANGELOG.md` | The history of release 3.x. |
+  | `client-live-run.md`, `gate-g1.md`, `registered-artifacts.md`, `scratch-sandbox-review.md`, `superseded-model-file-assessment.md` and this page, all in `docs/reports/4.0/` | Dated reports. Some name the digest of an image that a registered protocol used. |
+  | `docs/project/RELEASE.md` | It tells how to release a version 3.1.x, which still has this image. |
+  | `scripts/ci/retired_names.txt` | The list of deleted names. CI refuses a new text that uses one of them. |
+  | `scripts/install/uninstall.sh` | It removes the image of an earlier install. |
+  | `test_memory_envelope.py` in `tests/infrastructure/bootstrap/`, and `test_docker_hub_mirror.py` in `tests/infrastructure/supply/` | They use the name only as an example of an image address. |
 
 ### Q-02
 
@@ -543,7 +558,7 @@ Mark a change to the endpoint as high risk.
   With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
 - **Result:** `core_paths` names the three folders of the endpoint. A change to only a test or a document in a core folder does not get the label.
-  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox leave with entry Q-01.
+  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox left with entry Q-01.
 
 ### Q-07
 
@@ -687,13 +702,14 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Result for `atlas/` and `tests/atlas`:** The code of 26 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
   The repair of `python:S5869` in the private-value filter is also in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
   Two findings of `python:S1192` stay. One is for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
-  The other is for the replacement text in `atlas/redact.py`. A contract test holds the three copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
+  The other is for the replacement text in `atlas/redact.py`. A contract test holds the copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
   A trial with a named constant gave 14.6 % duplicated new lines, and the limit is 3 %.
 - **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
   The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
   Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
-  The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
+  The findings in `clients/harness` and `clients/extensions` (24 on 2027-01-02) wait with [#978](https://github.com/inferstep/ATLAS/issues/978).
+  The editor extensions are a separate line of work, and a repair there needs the builds and the tests of the two extensions.
 - **Result for `services/` and `tests/v3-service`:** 72 SonarQube Cloud findings and the unused import of CodeQL are repaired. Four findings stay:
   - `shell:S7677` in `services/inference/entrypoint-v3.1.sh`. The line is part of the start banner that explains a later failure. It is not an error.
     The banner must stay together on one stream.
@@ -703,7 +719,7 @@ Finish the findings that an issue already owns. This table only assigns them; th
   - `go:S8242` in `services/proxy/internal/openai/stream.go`. The writer lives only for one call that gives it the context.
     Without the field, 11 small methods must pass the context on.
 
-  The findings in `services/sandbox` go with entry [Q-01](#q-01), which deletes the folder.
+  The 32 findings in `services/sandbox` left with the folder (entry [Q-01](#q-01)).
 - **Result for the shell scripts in `scripts/`:** This part is finished: 15 of the 18 findings of SonarQube Cloud are repaired. These three stay:
 
   | Finding | Reason |
@@ -712,7 +728,8 @@ Finish the findings that an issue already owns. This table only assigns them; th
   | `shell:S131` in `install_nvidia_toolkit` of `scripts/atlas-bootstrap.sh`: a `case` has no default | The system family is only `debian` or `rhel`. The installer stops earlier on each other system. |
   | `shell:S5332` in `main` of `scripts/install/install.sh`: an address starts with `http://` | The line prints the address of the user's own cluster node, and that service speaks HTTP only. |
 
-- **Open:** The findings in the Python scripts and their tests. The findings in the shell files of `services/` and `clients/` belong to GF-1334.
+- **Open:** The findings in the Python scripts and their tests. They belong to GF-1335.
+  Of the part of GF-1334, only the findings in `clients/harness` and `clients/extensions` are open. The reason is in the result for `clients/tui`.
 
 ### Q-17
 
@@ -778,7 +795,7 @@ These things look like a finding, but they stay.
 | The V3 service | The decision of 2026-11-11 (entry [Q-02](#q-02)) |
 | The files with a published SHA-256 | A change breaks the match ([the list](#files-with-a-published-sha-256)) |
 | Registrations and result pages | They are the evidence of a result ([registered-artifacts.md](registered-artifacts.md)) |
-| `structured_log.py`, `private_values.py` and `redact.py`, each in more than one folder | Contract tests hold the copies equal ([the reason](#examined-nothing-found)) |
+| `atlas/redact.py` and `services/v3-service/private_values.py`, two copies of one filter | A contract test holds the copies equal ([the reason](#examined-nothing-found)) |
 | `SaveEngineRequests` | A debug switch ([pipeline-inventory.md](pipeline-inventory.md#the-parts-that-stay-off)) |
 | The steering vector | A setting of the engine ([pipeline-inventory.md](pipeline-inventory.md#the-parts-that-stay-off)) |
 | `CheckedState` and `FailedChecks` with the functions that they need | They stay until GF-731 has its answer (entry [Q-20](#q-20)) |
@@ -788,7 +805,7 @@ These things look like a finding, but they stay.
 - **Architecture:** Both import checks pass. `clients/tui` and `clients/harness` have no function that no program reaches.
 - **Links:** No relative link in a Markdown page is broken.
 - **Translated pages:** The pages in `docs/lang/` do not name a deleted service.
-- **Copies that are correct:** `structured_log.py`, `private_values.py` and `redact.py` exist more than once. Contract tests hold them equal, because each service builds alone.
+- **Copies that are correct:** `atlas/redact.py` and `services/v3-service/private_values.py` hold the same filter. A contract test holds them equal, because the service builds alone.
 - **Files that only look unused:** `deploy/k3s/*.yaml.tmpl`, `tests/validate_tests.py`, `docs/assets/demo_prompts.json` and `scripts/star-history-chart.py` have a user.
 - **New security problem:** None found. This audit was no security review.
 

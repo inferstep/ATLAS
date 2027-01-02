@@ -198,7 +198,7 @@ Release 4.0 scores no candidate and has no scoring settings ([ADR 0014](../adr/0
 
 These settings apply to more than one service. Release 3.x also ran a sandbox
 service for code execution. #1146 removed it from the stack, and its settings
-are in § 8.9. The program `services/sandbox` stays for its own tests.
+are in § 8.9.
 
 ### Environment Variables
 

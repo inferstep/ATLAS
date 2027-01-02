@@ -119,18 +119,16 @@ func stringLiterals(t *testing.T, path string) []string {
 	return texts
 }
 
-// Every production process spawn is registered. Untrusted execution belongs in
-// the executor's bounded runner in the sandbox, so no file of this module
-// starts a process now.
+// Every production process spawn is registered. ATLAS runs no code of the model
+// (ADR 0026), so no file of this module starts a process now.
 func TestEveryProcessSpawnIsRegistered(t *testing.T) {
 	allowed := map[string]string{}
 	found := processSpawnSites(t, productionFiles(t))
 	for site := range found {
 		if _, ok := allowed[site]; !ok {
 			t.Errorf("%s spawns a process and is not a registered execution owner. "+
-				"Untrusted execution belongs in the sandbox's bounded runner; if this "+
-				"is genuinely a new owner it needs its own resource contract and a "+
-				"line here saying why.", site)
+				"ATLAS runs no code of the model (ADR 0026); if this is genuinely a new "+
+				"owner it needs its own resource contract and a line here saying why.", site)
 		}
 	}
 	for site := range allowed {

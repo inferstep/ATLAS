@@ -1,6 +1,6 @@
 """The Dockerfiles install Python dependencies from hashed locks.
 
-v3-service, the sandbox and the grader image of the evaluation must install requirements using --require-hashes
+v3-service and the grader image of the evaluation must install requirements using --require-hashes
 and --only-binary=:all: (issue #333, refs #202).
 
 Each pin in an image's requirements file must match the version in its
@@ -15,8 +15,6 @@ ROOT = Path(__file__).resolve().parents[3]
 
 SERVICE_CONFIGS = [
     ("services/v3-service/Dockerfile", "services/v3-service/requirements.txt", "services/v3-service/requirements-lock.txt"),
-    ("services/sandbox/Dockerfile", "services/sandbox/requirements-runtime.txt", "services/sandbox/requirements-lock.txt"),
-    ("services/sandbox/Dockerfile", "services/sandbox/requirements-verify.txt", "services/sandbox/requirements-lock.txt"),
     ("scripts/eval/grader-image/Dockerfile", "scripts/eval/grader-image/requirements.txt", "scripts/eval/grader-image/requirements-lock.txt"),
 ]
 

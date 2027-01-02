@@ -95,7 +95,7 @@ type CommandEvidence struct {
 // A segment's failure reaches the line's exit status only if every operator
 // after it is `&&`: the first failure stops the chain and the non-zero status
 // survives to the end. Anything else hides it. `|` reports the last command's
-// status (the sandbox runs `bash -c` without pipefail), `;` and a newline
+// status (`bash -c` runs without pipefail), `;` and a newline
 // report whatever ran last, `||` replaces a failure with the fallback's
 // result, and `&` backgrounds the command so its status is never observed.
 func ClassifyCommandEvidence(command string) CommandEvidence {

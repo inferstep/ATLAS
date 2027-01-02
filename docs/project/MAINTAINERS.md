@@ -2,7 +2,7 @@
 
 | Name | GitHub | Role | Subsystems |
 |---|---|---|---|
-| Johnathon Isaac Tigges | [@itigges22](https://github.com/itigges22) | Lead maintainer, release authority, security contact | All (endpoint, TUI, CLI, v3-service, sandbox, inference, CI/release) |
+| Johnathon Isaac Tigges | [@itigges22](https://github.com/itigges22) | Lead maintainer, release authority, security contact | All (endpoint, TUI, CLI, v3-service, inference, CI/release) |
 | Anuj Kumar Sah | [@Anuj-72](https://github.com/Anuj-72) | Triager; first reviewer on client pull requests and the go-to for client issues | IDE clients (`clients/extensions/vscode`, `clients/extensions/jetbrains`) |
 
 Roles, what each can and can't do, and how people move between them are
