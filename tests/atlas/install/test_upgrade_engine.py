@@ -462,9 +462,11 @@ def test_the_up_step_removes_nothing_when_each_service_is_selected(tmp_path, mon
 def test_a_failed_removal_stops_the_up_step_before_the_start(tmp_path, monkeypatch):
     from atlas.commands import upgrade
     commands = _record_compose(monkeypatch, upgrade, selected_services=ENDPOINT_SERVICES, rm_exit=1)
+    steps = upgrade._default_steps()
+    root = str(tmp_path)
 
     with pytest.raises(eng.UpgradeError):
-        upgrade._default_steps().up(str(tmp_path))
+        steps.up(root)
 
     assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "extra-service"]
 

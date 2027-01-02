@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from atlas import endpoint_key
+from atlas import endpoint_key, env
 from atlas.commands import doctor
 
 KEY = "test-endpoint-key-0123456789"
@@ -93,7 +93,7 @@ def install(tmp_path, monkeypatch, endpoint, engine, docker):
     for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(doctor, "_find_atlas_root", lambda: str(root))
-    monkeypatch.setattr(doctor, "LLAMA_URL", f"http://127.0.0.1:{engine.server_port}")
+    monkeypatch.setattr(env, "LLAMA_URL", f"http://127.0.0.1:{engine.server_port}")
     monkeypatch.setattr(doctor, "MODEL_DIR", str(root))
     monkeypatch.setattr(doctor, "MODEL_FILE", "model.gguf")
     # The GPU check reads the hardware of the host. Each host gives the same result with no GPU.

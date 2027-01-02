@@ -436,9 +436,9 @@ def test_json_output_shape_is_stable(atlas_root, capsys):
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
-    assert {"atlas_root", "tier", "model", "models_dir",
-            "env_path", "env_backup", "endpoint_key_path", "image_tag",
-            "ghcr_owner", "dry_run", "backend", "gpu"} == payload.keys()
+    assert payload.keys() == {"atlas_root", "tier", "model", "models_dir",
+                              "env_path", "env_backup", "endpoint_key_path", "image_tag",
+                              "ghcr_owner", "dry_run", "backend", "gpu"}
     assert payload["atlas_root"] == str(atlas_root)
     assert payload["dry_run"] is False
     assert payload["endpoint_key_path"] == str(atlas_root / "secrets" / "endpoint-key")
@@ -1087,7 +1087,7 @@ def test_a_full_disk_during_the_token_write_is_the_error_the_caller_gets(tmp_pat
     (tmp_path / "secrets").mkdir(mode=0o700)
 
     with pytest.raises(OSError) as raised:
-        init._step_write_service_token(str(tmp_path), init._parse_args(["--yes"]), color=False)
+        init._step_write_service_token(str(tmp_path), init._parse_args(["--yes"]))
 
     assert raised.value.errno == errno.ENOSPC
     assert list((tmp_path / "secrets").iterdir()) == []
@@ -1337,7 +1337,7 @@ def test_the_gpu_named_in_the_environment_is_picked(monkeypatch, env, picked):
         tier.GPUInfo(vendor="amd", name="AMD Radeon RX 7600", vram_gb=8.0, index=0),
     ])
 
-    gpu = init._pick_gpu(three_gpus, argparse.Namespace(yes=True, gpu_position=None), color=False)
+    gpu = init._pick_gpu(three_gpus, argparse.Namespace(yes=True, gpu_position=None))
 
     assert gpu.name == picked
 

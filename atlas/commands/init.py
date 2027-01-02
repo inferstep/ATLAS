@@ -142,8 +142,7 @@ def _gpu_label(pos: int, g: "tier.GPUInfo") -> str:
            f"[{tag} | vendor-idx={g.index}]"
 
 
-def _pick_gpu(probe: "tier.Probe", args: argparse.Namespace,
-              color: bool) -> Optional["tier.GPUInfo"]:
+def _pick_gpu(probe: "tier.Probe", args: argparse.Namespace) -> Optional["tier.GPUInfo"]:
     """Pick which GPU ATLAS will use. Honors ATLAS_GPU_VENDOR /
     ATLAS_GPU_INDEX env if set; otherwise auto-picks largest VRAM.
     When multiple GPUs are detected AND interactive, prompts the user
@@ -195,7 +194,7 @@ def _gpu_override() -> Tuple[Optional[str], Optional[int]]:
 def _step_probe(args: argparse.Namespace, color: bool
                  ) -> Tuple[tier.Probe, tier.TierProfile, Optional[tier.GPUInfo]]:
     probe = tier.probe()
-    selected = _pick_gpu(probe, args, color)
+    selected = _pick_gpu(probe, args)
     profile = tier.classify(replace(probe, vram_gb=selected.vram_gb) if selected else probe)
     _safe_print(f"  Detected tier: {BOLD if color else ''}{profile.tier}{RESET if color else ''} "
                 f"({profile.label})")
@@ -629,37 +628,34 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
     """Add the .env header note for a backend that starts differently: the
     ROCm or Vulkan compose override, or the two-step Metal start on a Mac."""
     if backend_id == "rocm":
-        lines.append(
-            "# NOTE (ROCm): bring the stack up with the ROCm override:")
-        lines.append(
+        lines.extend([
+            "# NOTE (ROCm): bring the stack up with the ROCm override:",
             "#   docker compose -f docker-compose.yml "
-            "-f deploy/compose/docker-compose.rocm.yml up -d")
-        lines.append("")
+            "-f deploy/compose/docker-compose.rocm.yml up -d",
+            "",
+        ])
     elif backend_id == "vulkan":
-        lines.append(
-            "# NOTE (Vulkan, PC-114): bring the stack up with the Vulkan override:")
-        lines.append(
+        lines.extend([
+            "# NOTE (Vulkan, PC-114): bring the stack up with the Vulkan override:",
             "#   docker compose -f docker-compose.yml "
-            "-f deploy/compose/docker-compose.vulkan.yml up -d")
-        lines.append(
+            "-f deploy/compose/docker-compose.vulkan.yml up -d",
             "# Vulkan is the universal fallback (~20-40% slower than tuned "
-            "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac.")
-        lines.append("")
+            "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac.",
+            "",
+        ])
     elif backend_id == "metal":
-        lines.append(
+        lines.extend([
             "# NOTE (Metal, #32): hybrid Mac path — native llama-server "
-            "+ Docker for everything else.")
-        lines.append(
-            "# Bring the stack up in TWO steps:")
-        lines.append(
+            "+ Docker for everything else.",
+            "# Bring the stack up in TWO steps:",
             "#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
-            "(uses Metal)")
-        lines.append("#   2. atlas serve        # the endpoint, in Docker")
-        lines.append(
+            "(uses Metal)",
+            "#   2. atlas serve        # the endpoint, in Docker",
             "# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
             "(installs brew deps + builds llama.cpp with Metal). See "
-            "docs/guides/SETUP_MACOS.md.")
-        lines.append("")
+            "docs/guides/SETUP_MACOS.md.",
+            "",
+        ])
 
 
 def _backup_if_exists(path: str) -> Optional[str]:
@@ -672,8 +668,8 @@ def _backup_if_exists(path: str) -> Optional[str]:
 
 def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
                      selected_gpu: Optional[tier.GPUInfo],
-                     models_dir: str, atlas_root: str, args: argparse.Namespace,
-                     color: bool) -> Tuple[str, Optional[str]]:
+                     models_dir: str, atlas_root: str,
+                     args: argparse.Namespace) -> Tuple[str, Optional[str]]:
     """Returns (env_path, backup_path_or_None). On --dry-run, no writes."""
     env_path = os.path.join(atlas_root, ".env")
     body = _render_env(m, profile, selected_gpu, models_dir, atlas_root,
@@ -781,8 +777,7 @@ def _make_private_secrets_dir(secrets_dir: str, filename: str, color: bool) -> b
     return True
 
 
-def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
-                               color: bool) -> str:
+def _step_write_service_token(atlas_root: str, args: argparse.Namespace) -> str:
     """Generate service-token (0600) in the key folder unless present.
 
     The token authenticates internal service-to-service and CLI-to-
@@ -842,7 +837,7 @@ def _existing_install(atlas_root: str, env_path: Path, key_path: Path, args: arg
         # A preview writes nothing, so it does not ask about a loose folder.
         if not args.dry_run and not _prepare_secrets_dir(str(key_path.parent), "service-token", args, color):
             return 1
-        _step_write_service_token(atlas_root, args, color)
+        _step_write_service_token(atlas_root, args)
         return 0
     if (key_path.parent / "service-token").is_file() and not key_path.exists():
         if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
@@ -928,12 +923,12 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     # Step 4
     _safe_print("[4/5] Writing .env…")
     env_path, env_backup = _step_write_env(chosen, profile, selected_gpu,
-                                            models_dir, atlas_root, args, color)
+                                            models_dir, atlas_root, args)
     _safe_print("")
 
     # Step 5
     _safe_print("[5/5] Writing the service token and the endpoint key…")
-    _step_write_service_token(atlas_root, args, color)
+    _step_write_service_token(atlas_root, args)
     _step_endpoint_key(key_path, args.dry_run)
     _safe_print("")
 

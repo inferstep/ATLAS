@@ -211,10 +211,9 @@ def _readiness(atlas_root: str, timeout_s: int = 180) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         # Not ready yet (connection refused, 5xx, ...) — poll again.
-        with contextlib.suppress(Exception):
-            with urllib.request.urlopen(url, timeout=5) as resp:
-                if resp.status == 200:
-                    return True
+        with contextlib.suppress(Exception), urllib.request.urlopen(url, timeout=5) as resp:
+            if resp.status == 200:
+                return True
         time.sleep(3)
     return False
 
@@ -222,11 +221,7 @@ def _readiness(atlas_root: str, timeout_s: int = 180) -> bool:
 def _smoke(atlas_root: str) -> bool:
     """Quick doctor as the post-upgrade smoke check."""
     from atlas.commands import doctor
-    try:
-        rc = doctor.main(["--quick", "--json"])
-    except SystemExit as e:
-        rc = int(e.code or 0)
-    return rc == 0
+    return doctor.main(["--quick", "--json"]) == 0
 
 
 def _pull_timeout() -> int:

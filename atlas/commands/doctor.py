@@ -37,9 +37,9 @@ from atlas.display import (
 # re-imported here so doctor.MODEL_FILE-style access keeps
 # working. Monkeypatching doctor.<NAME> steers doctor's own checks only —
 # fit reads atlas.env directly, so patch that module to
-# steer it. doctor_endpoint reads LLAMA_URL from here.
+# steer it.
 from atlas.env import (
-    _ENV, LLAMA_URL, MODEL_DIR, MODEL_FILE, LLAMA_PORT,
+    _ENV, MODEL_DIR, MODEL_FILE, LLAMA_PORT,
     atlas_root as _find_atlas_root,
 )
 
@@ -105,7 +105,7 @@ def _port_listening(host: str, port: int, timeout: float = 2.0) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
-    except (OSError, socket.timeout):
+    except OSError:
         return False
 
 
@@ -420,7 +420,7 @@ def _compose_ps(project_dir: str) -> List[Dict]:
             project_dir, ["ps", "--all", "--format", "json"])
     except FileNotFoundError:
         return []
-    rc, out, err = _run(cmd, cwd=project_dir)
+    rc, out, _ = _run(cmd, cwd=project_dir)
     if rc != 0 or not out.strip():
         return []
     services: List[Dict] = []

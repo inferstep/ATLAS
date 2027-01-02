@@ -33,7 +33,6 @@ Implementation notes:
 """
 
 import argparse
-import contextlib
 import hashlib
 import json
 import os
@@ -689,7 +688,7 @@ def _get_into_part(m: Model, tmp: str, chunk: int, started: float, token: Option
                 now = time.monotonic()
                 if now - last_print > 0.25 or (total_n and bytes_seen >= total_n):
                     last_print = now
-                    _print_progress(bytes_seen, total_n, started, color)
+                    _print_progress(bytes_seen, total_n, started)
     return range_start, bytes_seen, h
 
 
@@ -832,7 +831,7 @@ def _complete_part_proof(m: Model, h: "hashlib._Hash", range_start: int,
     return False, ""
 
 
-def _print_progress(seen: int, total: int, started: float, color: bool) -> None:
+def _print_progress(seen: int, total: int, started: float) -> None:
     elapsed = max(time.monotonic() - started, 0.001)
     rate = seen / elapsed
     if total:
