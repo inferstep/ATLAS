@@ -175,6 +175,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Experiment L3 in the reader test](4.0/verifier-reader-test.md#the-second-table) | 1 | Replay |
 | [Development runs in the verifier assessment](4.0/verifier-research-assessment.md#the-27-claims-of-l3-by-task) | 1 | Replay |
 | [Confirmation tasks](confirmation-split.md) | 2 | Calibration, not a confirmation result |
+| [Second calibration](4.0/confirmation-split-second-calibration.md) | 2 | Calibration, not a confirmation result |
 | [Harness control](4.0/confirmation-split-harness-control.md) | 2 | Control, not a confirmation result |
 | [New long tasks](4.0/confirmation-split-long-tasks.md) | 2 | Calibration trial, not a confirmation result |
 | [Changes of the medium tasks](4.0/confirmation-split-medium-changes.md) | 2 | Calibration trial, not a confirmation result |

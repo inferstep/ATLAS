@@ -6,7 +6,7 @@ This report records the candidate pool of the confirmation split of the ATLAS 4.
 This revision covers all 7 parts: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates, the freeze of the pool and the calibration.
 The calibration is complete with 400 runs, and it missed its target: the bare arm delivered 21 of the 320 runs of the main set, and the target needs 64 to 192.
 So no selection is frozen. The section [Result of the calibration](#result-of-the-calibration) gives the counts.
-The [second calibration](4.0/confirmation-split-second-calibration.md) has a new pool: new medium tasks and new long tasks with one message replace the old ones. This report describes the first pool.
+The [second calibration](4.0/confirmation-split-second-calibration.md) has a new pool: new medium tasks and new long tasks with one message replace the old ones. It met the target, and its selection is frozen. This report describes the first pool.
 25 of the long candidates are session scripts.
 The report gives counts only. It names no task and shows no task text and no check output.
 The [task specification](../project/task-specification-4.0.md) defines the task form, the size groups and the controls.

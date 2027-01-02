@@ -1,5 +1,9 @@
 # The second calibration of the confirmation split
 
+**Evaluation class:** [Class 2, internal confirmation study](../README.md#evaluation-classes). This result is not a comparison result and is not a result of a confirmation study.
+
+**Result:** the calibration met its target. The bare arm delivered 108 of the 320 runs of the main set, and the split is frozen. The section [Result](#result) gives the counts.
+
 Registered on 2026-12-31, before the first scored run.
 This page cites the 4.0 plan by part and section only: Part 7, sections 7.4 and 7.8.
 
@@ -208,3 +212,145 @@ A script compared an export of the pushed tag with the task files on the server.
 
 The simulation uses the stored rows of the short tasks and the session scripts, 4 delivered of 8 runs for the long tasks, and 8 of 12 for the medium tasks.
 These two trials are small, so the real range can be wider.
+
+## Result
+
+The calibration is complete, and it met its target. The main set has 160 tasks, and the regression group has 32 tasks.
+The bare arm delivered 108 of the 320 runs of the main set. That is 33.8 %, and the target is 20 % to 60 %, or 64 to 192 runs.
+
+| Point of the target | Required | Result |
+| --- | ---: | ---: |
+| Tasks in the main set | 160 | 160 |
+| Tasks in the regression group | 1 or more | 32 |
+| Delivered runs of the main set | 64 to 192 | 108 |
+
+### Order of the events
+
+| Event | Time (UTC) |
+| --- | --- |
+| Commit of the registration, `38a06959ae3064c45919538862181f550c5d9d07` | 2026-12-31 18:05:44 |
+| Start of the first scored run | 2026-12-31 18:09:25 |
+| Commit of the addition with the medium tasks, `d8ef1841a976e62763d9811229c8a5b81193341f` | 2026-12-31 18:26:46 |
+| Start of the first medium run | 2027-01-01 05:04:17 |
+| Last run of the first medium seed | 2027-01-01 12:58:21 |
+| Look | 2027-01-01 13:02:50 |
+| End of the last booking | 2027-01-02 05:00:29 |
+| Selection | 2027-01-02 05:04:25 |
+| Freeze tag | 2027-01-02 05:05:22 |
+
+**The look** ran one time and gave the answer "continue". It counted 65 delivered runs of 120, and the limits for a stop are 24 and 111.
+A stop selects nothing. No session read this number before the round ended.
+
+### Runs by group and seed
+
+The rows of the short tasks and the session scripts are the stored rows of the first calibration. The other 240 rows are new.
+
+| Group | Seed | Runs | Delivered | Unverified | Repeats | Second grades | Median time, minutes | Median generated tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short, stored | 1 | 55 | 24 | 0 | 0 | 2 | 5.43 | 13,000 |
+| Short, stored | 2 | 55 | 20 | 0 | 0 | 4 | 5.26 | 13,000 |
+| Medium | 1612001 | 60 | 41 | 7 | 0 | 3 | 5.06 | 10,918 |
+| Medium | 1612002 | 60 | 48 | 2 | 0 | 5 | 6.38 | 11,441 |
+| Long, one message | 1612001 | 60 | 24 | 7 | 0 | 10 | 9.71 | 19,028 |
+| Long, one message | 1612002 | 60 | 15 | 6 | 0 | 7 | 9.36 | 18,596 |
+| Session script, stored | 1 | 25 | 0 | 1 | 0 | 4 | 14.29 | 25,000 |
+| Session script, stored | 2 | 25 | 0 | 0 | 0 | 4 | 12.44 | 25,000 |
+| **All** | | **400** | **172** | **23** | **0** | **39** | | |
+
+**Unverified runs.** In all 22 new ones, the client ended with exit code 1 on the first message while the engine continued to work. By rule 3 of the first calibration, each one is a result and has no repeat.
+In 16 of them, the output limit still cut the reply after two continuations. In 6 of them, the client could not make a correct summary of its context.
+In one of the 22 runs, a request was also larger than the context of the engine, and the engine refused it. The first calibration had the same case and used the same rule.
+
+**Repeats.** No new run has a repeat, because no booking, engine, container or grader failed.
+
+**Second grades.** All 25 new second grades are valid, and none changed the result of a run. The largest write value in their records is 4,476 KiB/s, and the limit is 76,403 KiB/s.
+
+**Equal settings.** The 240 new rows have one arm, one harness commit, one client image, one grading image and one budget. Each row has the registered limits of its group.
+All 24 bookings have the same model file, engine image, engine command, card and driver.
+
+### Selection
+
+| Group | Candidates | Delivered with both seeds | Regression group | Main set | Delivered runs of the main set |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 55 | 12 | 12 | 40 | 20 of 80 |
+| Medium | 60 | 36 | 10 | 50 | 69 of 100 |
+| Long, one message | 60 | 11 | 10 | 50 | 19 of 100 |
+| Session script | 25 | 0 | 0 | 20 | 0 of 40 |
+| **All** | **200** | **59** | **32** | **160** | **108 of 320** |
+
+The registered script made the selection. A second run of it gave the same bytes for the two lists and the counts.
+The second count shares no code with it. It gives the same totals: 172 delivered runs of 400, 160 main tasks, 108 delivered main runs and 32 regression tasks.
+Eight candidates are in no list: 3 short tasks and 5 session scripts.
+
+### Forecast and result
+
+| Quantity | Forecast | Result |
+| --- | --- | ---: |
+| Delivered runs of the main set | Median 119, 80 % range 88 to 152 | 108 |
+| Delivered share of all long runs | 50 %, from 4 of 8 trial runs | 32.5 % (39 of 120) |
+| Delivered share of all medium runs | 67 %, from 8 of 12 trial runs | 74.2 % (89 of 120) |
+| Block time of the long group | 21.80 hours, with the smoke check | 18.88 hours |
+| Block time of the medium group | 12.99 hours | 11.49 hours |
+
+### Freeze
+
+The target is met, so a new annotated private tag freezes the two lists. The tags `confirmation-candidates-v1` and `confirmation-candidates-v2` did not move.
+
+| Item | Value |
+| --- | --- |
+| Private tag | `confirmation-split-v1`, annotated |
+| Commit of the tag | `3e2642650522c1f360961c2693a7399f107bd87d` |
+| SHA-256 of the list of the main set, 160 tasks | `d4c5391ae06c7166cf1a90ad080ed802d8dbc8462cc2212194556b31be396b0e` |
+| SHA-256 of the list of the regression group, 32 tasks | `4bff996128d9f6be981b97777125df4111c90f5db79e6f0f19c64f1dbfb1df15` |
+
+The commit adds only the two lists to the commit of `confirmation-candidates-v2`. No task changed.
+
+### Time and compute
+
+Both groups stayed inside their caps, and the budget script gave no ALERT.
+
+| Quantity | Long, one message | Medium |
+| --- | ---: | ---: |
+| Bookings | 16 | 8 |
+| Block time, hours | 18.62, and 0.26 for the smoke check | 11.49 |
+| Cap, hours | 34 | 23 |
+| Delivered runs | 39 of 120 | 89 of 120 |
+| Prompt tokens | 33,891,405 | 18,886,778 |
+| Generated tokens | 2,274,936 | 1,360,518 |
+| Calls | 3,410 | 2,085 |
+| GPU seconds | 54,158 | 32,379 |
+| Wall-clock seconds of the runs | 65,388 | 40,015 |
+| Delivered runs for each GPU hour | 2.59 | 9.90 |
+| GPU seconds for each 1,000 generated tokens | 23.81 | 23.80 |
+| Runs that stopped at the token limit | 44 | 19 |
+| Runs that stopped at the call limit | 0 | 1 |
+
+- **Starts inside the reserve.** One long run started with 49.72 minutes left, and the rule asks for 50. One medium run started with 29.73 minutes left, and the rule asks for 30.
+  The registration names this case. Both runs ended inside their bookings, so they are valid.
+- **Night window.** No run and no engine was active from 07:50 to 09:00 UTC. One booking waited for the card and got it inside the window on 2027-01-01. Its block saw the time and ended at once.
+- **One stop of the loop.** The loop stopped on 2027-01-01 at 06:36 UTC, because 5 runs of one block had a fault status. This is its registered behavior.
+  The client logs showed known errors of the client, and the engine had no fault. So these rows stay as results.
+  Two new private scripts then continued the loop: one checks that each fault is a known client error, and one starts the loop again. The registered scripts did not change.
+- **One missing count.** The refused request above has no token count. So the tokens of that run are a lower bound.
+
+### Effect on the proof run
+
+The regression group has 32 tasks, and the first calibration gave 12. The 20 added tasks are 10 medium tasks and 10 long tasks.
+The hours use the block time of this calibration: 345 seconds for a medium run and 559 seconds for a long run.
+
+| Seeds of the proof run | Added runs, both arms | Added hours on the home card |
+| --- | ---: | ---: |
+| 3, as in the present design | 120 | 15.1 |
+| 5, the [provisional recommendation](proof-run-power.md) | 200 | 25.1 |
+
+The hours have no reserve. They assume that a run with ATLAS takes as long as a run of the bare arm. This calibration did not measure that.
+
+### What the result does not show
+
+- **No part of ATLAS ran.** In the [pipeline inventory](pipeline-inventory.md), each part was off in these runs. This page makes no statement about ATLAS as a whole.
+- The result shows that the new pool meets the target at these limits. It does not show which change of the tasks caused the difference from the first calibration.
+- The share of 33.8 % belongs to the runs that also made the selection. Another run of the same tasks can give a different share.
+- The groups are not equally difficult. The bare arm delivered 69 of 100 medium runs of the main set, 19 of 100 long runs and no session script.
+- All sealed runs used the card of the development server. No result of the long group went to the authors of the medium tasks before their tasks were final.
+
+**Next step.** The registration of the proof run uses the tag `confirmation-split-v1`. This page does not register it.
