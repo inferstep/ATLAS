@@ -32,7 +32,7 @@ ADR means architecture decision record.
 
 **The line.** Each GATED mechanism of the release configuration is a part of an integrated configuration with a measured gain.
 It has no result of Harm and no exclusion by [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), rule 2. The BASE mechanisms of Level 1 passed Gate G2.
-The plan names two exceptions: `ReturnCutReasoning` and `SavedStart`.
+`ReturnCutReasoning` meets this line by its own registered Gain, from a test registered before ADR 0027. `SavedStart` is the only exception.
 
 **Result: true.** The release configuration is Level 1 and these two parts.
 
@@ -154,11 +154,13 @@ The engine image of D is the `atlas-llama` image with the tag `sha-7b14148`. The
 
 **What is frozen.** The selection of mechanisms and the positions of the switches end at this gate.
 Phase 4 still improves the quality of the code, the tests, the operation and the documents ([#1201](https://github.com/inferstep/ATLAS/issues/1201), [#1202](https://github.com/inferstep/ATLAS/issues/1202), [#1203](https://github.com/inferstep/ATLAS/issues/1203), [#1204](https://github.com/inferstep/ATLAS/issues/1204), [#1772](https://github.com/inferstep/ATLAS/issues/1772)).
-So the release candidate will have a later commit than D. [#1205](https://github.com/inferstep/ATLAS/issues/1205) tags it for the long test run, and [#1206](https://github.com/inferstep/ATLAS/issues/1206) freezes its program at the registration of the proof run.
+So the release candidate will have a later commit than D. [#1205](https://github.com/inferstep/ATLAS/issues/1205) tags it for the long test run, and [#1206](https://github.com/inferstep/ATLAS/issues/1206) freezes its program at the registration of the proof run (Part 7, section 7.7).
+A change to the release candidate after that registration starts a new registration and a new run.
 
 ## Line 4: the confirmation split is frozen, and no ATLAS arm ran on it
 
-**The line.** The confirmation split is frozen and was never run. This page reads "never run" as "no part of ATLAS ran on it", because the calibration needs runs of the bare engine.
+**The line.** The confirmation split is frozen and was never run.
+Part 7, section 7.4 has the rule for the calibration: before the proof run, only the bare engine runs on the split, and no ATLAS arm does.
 
 **Result: true, with the limits below.**
 
@@ -170,14 +172,17 @@ The [second calibration](confirmation-split-second-calibration.md) ([#2022](http
 | Delivered main runs | 108 of 320 (33.8 %). The permitted range is 20 % to 60 %. |
 | Main tasks | 160. SHA-256 of the list: `d4c5391ae06c7166cf1a90ad080ed802d8dbc8462cc2212194556b31be396b0e` |
 | Regression tasks | 32. SHA-256 of the list: `4bff996128d9f6be981b97777125df4111c90f5db79e6f0f19c64f1dbfb1df15` |
-| Private tag | `confirmation-split-v1`, an annotated tag of 2027-01-02, at commit `3e2642650522c1f360961c2693a7399f107bd87d` |
+| Private tag | `confirmation-split-v1`, an annotated tag of 2027-01-02T05:05:22Z, at commit `3e2642650522c1f360961c2693a7399f107bd87d` |
 
-**No ATLAS arm ran on the split or on its candidate tasks.** `git grep` for the names of the split and of its candidate tasks finds only runs of the bare engine, counts on their records, and plans.
-The registration (#1206) and the proof run ([#1207](https://github.com/inferstep/ATLAS/issues/1207)) are open, and neither has started.
+**The records show no ATLAS run on the split or on its candidate pools.** The public reports identify each pool by its private tag, so the search used the tags and no task name:
+
+- `git grep` at D in `docs/reports/` for `confirmation-candidates-v1`, `confirmation-candidates-v2` and `confirmation-split-v1` finds only runs of the bare engine, counts on their records, and plans.
+- The records of [#1206](https://github.com/inferstep/ATLAS/issues/1206) (the registration) and [#1207](https://github.com/inferstep/ATLAS/issues/1207) (the proof run) show no run. Both issues are open, and neither work has started.
 
 The limits:
 
-- This check read the data of the tag and the records of this repository. It did not open the sealed files, and it did not compute the two list hashes again.
+- The search covers only what the public reports and the two issues record. It cannot show a run that nobody recorded.
+- This check read the data of the private tag. It did not open the sealed files, read a task name or compute the two list hashes again.
 - The tag has no signature. GitHub did not show the protection rules of the private repository (HTTP 403). So this check cannot show that a technical rule prevents a move of the tag.
 
 ## The prerequisite issues
