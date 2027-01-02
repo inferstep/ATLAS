@@ -727,13 +727,15 @@ Each run used two tries. No test run passed its time limit, and the program repe
 
 **The slowest runs.** In 11 of the 12 runs, two requests generated text until the context of 32,768 tokens was full. Each of these 22 requests took about 5.5 to 6.5 minutes, and the 11 runs took 744 to 782 seconds.
 The output of the program has 22 long passages that repeat the same text exactly, 10 in the bare call and 12 in the ATLAS call. Each passage has 28,000 to 100,000 characters.
-The cause of this repetition is not known. The temperature of 0, the template and the model are possible causes, and this sample does not separate them.
+This sample does not show the cause of this repetition. [The repeated text](#the-repeated-text) gives the check of the cause and its result.
 The bare run of complex-numbers took 268 seconds. It had only one such stop, and the prompt of that request already filled about half of the context.
 
 ### The repeated text
 
 **Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This is an engineering trial of the cause of the repeated text in [the timed sample](#the-timed-sample). It is not a comparison result.
 It gives no pass rate, and no person read if an answer is correct.
+
+**Result in short.** The full cause is still unknown, so the scored run changes no setting. For these requests, the thinking is a necessary part of the cause. The check does not decide if the temperature 0 is also a necessary part.
 
 **Question.** Does the temperature 0 or the thinking cause the repeats, or are they normal for this model file in this set-up?
 
@@ -761,6 +763,86 @@ The check sends A, B and C of one exercise, then those of the next exercise. If 
 5. **Thinking.** The same limits apply to the C replies.
 
 The two numbers of point 1 were tested on the stored replies of the timed sample before this rule was written. The stop occurs in all 22 replies with repeated text, and not in the one reply that ended by itself.
+
+The rule is in commit `6b1a816fb36b40c7b7ce146e682c82eb860ca4f7` of 08:48 UTC on 2027-01-02. The first request of the check started at 08:53 UTC. The rule did not change after that.
+
+**What the records show.** The timed sample stored 23 replies with thinking: 10 of the bare call and 13 of the ATLAS call. In 22 of them, the text ends in an exact repeat that goes on until the context is full. All 10 bare replies and 12 of the 13 ATLAS replies repeat.
+The repeated part has 54 to 4,682 characters, and it occurs 5.8 to 1,707 times. The bare call did not use the endpoint, so the endpoint is not necessary for the repeats.
+The repeat is always in the thinking, so these 22 requests have no answer.
+
+The stub captured the five first requests with the same program and the same settings. Their prompt tokens are equal to those in the log of the timed sample.
+
+| Setting | Value in the timed sample | Source |
+| --- | --- | --- |
+| Temperature | 0 | The captured requests, and [`models.py`](https://github.com/Aider-AI/aider/blob/5dc9490bb35f9729ef2c95d00a19ccd30c26339c/aider/models.py#L997-L1004) of Aider |
+| Other fields of the request | Only the model name and the messages. There is no seed, no output limit and no thinking setting. | The captured requests |
+| Messages | 8: one system message, a fixed example conversation of four messages, two messages for the file, and the task | The captured requests |
+| Top-k, top-p, min-p | 64, 0.95, 0.05. They have no effect at temperature 0. | The stored settings of the engine |
+| Repeat penalties | Off | The stored settings of the engine |
+| Thinking | On. The engine turns it on when the template supports it and the request does not turn it off. | [`server-context.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/server/server-context.cpp#L1739-L1743) of the engine, and the prompt that the engine makes |
+| Chat template | The template in the model file | The stored settings of the engine |
+| Output limit | None. A reply stops only at the full context of 32,768 tokens. | The stored settings and log of the engine |
+
+**What the primary sources say:**
+
+- **The model.** The [model card](https://huggingface.co/google/gemma-4-12B-it/blob/43c9d014b231474fa7212dbb48a762566c2b255d/README.md) of Google gives one sampling setting "across all use cases": temperature 1.0, top-p 0.95 and top-k 64. Its [generation settings](https://huggingface.co/google/gemma-4-12B-it/blob/43c9d014b231474fa7212dbb48a762566c2b255d/generation_config.json) have the same values. The temperature 0 of the timed sample differs from them.
+- **The engine.** When a request has no temperature, the engine reads the temperature, top-k and top-p from the model file ([`common.cpp`](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/common.cpp#L1126-L1131)). They are equal to the values of Google. The min-p of 0.05 is the engine's own default, and Google gives no value for it.
+- **Aider.** The temperature 0 is the default for a model that Aider does not know. Aider has no entry for Gemma 4. Its [page on reasoning models](https://github.com/Aider-AI/aider/blob/5dc9490bb35f9729ef2c95d00a19ccd30c26339c/aider/website/docs/config/reasoning.md) says that many of them need `use_temperature: false`, and that the user can set this for a model that Aider does not know.
+- **The template.** The template in the model file is older than the current one of Google. The two differ in a comment and in the text of tool calls. Aider sends no tools, so this difference does not reach its requests.
+- **Research.** [A paper on repeats of reasoning models](https://arxiv.org/abs/2512.12895) finds that repeats are common at a low temperature, and that a higher temperature makes them rarer but does not remove their cause.
+
+**Public reports against the temperature as the cause:**
+
+- [A report for this model](https://huggingface.co/google/gemma-4-12B-it/discussions/41) has repeats at the temperatures 0, 0.7 and 1.0. A second person used the 16-bit file, Google's sampling values and the template in the model file. In that test, 21 of 48 replies failed, most of them with a repeat in the thinking. Both used long agent prompts with many tools.
+- [A report for another Gemma 4 model](https://github.com/ggml-org/llama.cpp/issues/21799) has repeats with Google's values in a long context.
+- [A paper on the Gemma 4 models](https://arxiv.org/abs/2606.13705) has repeats with long lists of facts that most sampling settings do not remove.
+
+**A public report for the temperature as a part of the cause:** for one-turn requests, [another test of this model](https://huggingface.co/google/gemma-4-12B-it/discussions/38) has 1 failure in 576 replies with Google's sampling values and its older template. The requests of Aider are also short and have no tools.
+
+**Result of the check, 2027-01-02.** All 20 planned requests finished. [The data file](data/aider-polyglot-repetition-check.json) has one row for each stored reply and for each request of the check.
+Each cell gives the end of the reply and its generated tokens:
+
+| Exercise | A | B, seed 1 | B, seed 2 | C |
+| --- | --- | --- | --- | --- |
+| Go, pig-latin | Repeat, 11,500 | Ended, 14,180 | Ended, 16,737 | Ended, 878 |
+| Java, ocr-numbers | Repeat, 5,901 | Ended, 27,671 | Full context, 31,520 | Ended, 3,272 |
+| JavaScript, book-store | Repeat, 16,816 | Ended, 13,922 | Ended, 11,386 | Ended, 920 |
+| Python, zebra-puzzle | Repeat, 9,574 | Ended, 10,504 | Ended, 9,033 | Ended, 1,699 |
+| Rust, macros | Repeat, 6,957 | Repeat, 16,962 | Repeat, 6,314 | Ended, 148 |
+
+"Ended" is a reply that ended by itself. The check stopped each repeat, so its tokens are the tokens before the stop.
+The prompt tokens of each A request are equal to those of the stored request in the log of the engine.
+
+| Condition | Replies | Repeat | Ended by itself | Full context without a repeat |
+| --- | ---: | ---: | ---: | ---: |
+| A | 5 | 5 | 0 | 0 |
+| B | 10 | 2 | 7 | 1 |
+| C | 5 | 0 | 5 | 0 |
+
+**The rule applied:**
+
+- **Valid check (point 3): yes.** All five exercises have A, B and C, and A repeats in all of them.
+- **Temperature (point 4): unknown.** 20 % of the B replies repeat, which is in the limit. Only 70 % end by themselves, and the limit is 80 %.
+- **Thinking (point 5): a necessary part of the cause for these requests.** No C reply repeats, and all end by themselves.
+
+**Conclusion: the cause is still unknown.** Repeats were rarer in B than in A: 2 of 10 replies against 5 of 5. But the temperature 0 is not necessary for the repeats of macros, because both B replies of this exercise also repeat.
+The third B reply that did not end by itself is ocr-numbers with seed 2. Its thinking ended, and its answer then filled the context. The answer uses many lines again, but it has no exact periodic end.
+
+**Recommendation for the scored run (GF-1620): change nothing.** Both arms keep the temperature 0, the thinking and the output limit of the official program. A reply that fills the context counts as the official program counts it.
+Condition C is only a diagnosis. It is not a permitted correction, because it turns off a part of the model.
+
+**What the check did not separate:**
+
+- **The temperature and the exercise.** The two repeats in B are both from macros. Two seeds for each exercise do not show if other exercises also repeat at the temperature 1.0, or how often.
+- **The thinking and the length of the reply.** The C replies have only 148 to 3,272 tokens. A short reply also has less space for a repeat.
+- **The model file, the quantization and the engine.** The check used only one of each. Thus it does not show that a limit of the model is the cause.
+- **The CUDA version.** The author of [one public test](https://huggingface.co/google/gemma-4-12B-it/discussions/38) names faults in CUDA versions before 13.3 as the cause of repeats with tools. The engine image uses CUDA 12.9. This check did not test another version.
+
+**Limits.** The five requests were selected because they repeated. Thus the check tests the cause for these requests, and it does not give the rate of repeats for all 225 exercises.
+It tests only the first request of an exercise. It sends `stream` and `timings_per_token` with each request, to stop a repeat early and to count the tokens. Aider does not send these fields.
+The timed sample used one RTX 5070 Ti, and the check used one RTX 5060 Ti. The A replies are not equal to the stored replies, but they also repeat.
+
+**Card time.** The check used 1 hour and 27 minutes of the home card in one booking, with the start of the engine. The limit was 4 hours. It rented no machine.
 
 ### Cost
 
