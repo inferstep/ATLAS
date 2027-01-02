@@ -431,8 +431,8 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
 | [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
-| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
-| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
+| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | done | release |
+| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | done | release |
 | [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
 | [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
 | [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
@@ -510,6 +510,8 @@ Delete the shell command code that the turn verifier does not need.
 - **Risk:** `command_evidence.go` line 801 uses the variable `headOnlyProbeRe` of `destructive.go`. Move the variable before you delete that file.
   The other functions still have tests. Run them after the change.
 - **Gain:** 32 fewer functions, and about 700 fewer lines of product code.
+- **Result:** Done. `destructive.go`, `shell_wrapper.go` and the two tests of their functions are deleted. `headOnlyProbeRe` is in `command_evidence.go`.
+  The other 89 functions stay.
 
 ### Q-05
 
@@ -524,6 +526,8 @@ Delete the unused types and functions of the old agent loop.
 - **Risk:** `wire` holds types that a program reads or writes as JSON. `deadcode` finds functions, not types. Search the name of each type before its deletion.
   The tests `test_event_contract.py` and `test_private_value_filtering.py` in `tests/contracts` name these packages: run them.
 - **Gain:** 37 fewer functions, and no comment that sends a reader to deleted code.
+- **Result:** Done. `wire` has only `events.go`, and `logsafe.go` has only `escapeControls`. `tool_io.go` left also. It had no functions.
+  The tests of the deleted code left with it, and the comments describe the endpoint.
 
 ### Q-06
 
