@@ -75,7 +75,7 @@ def test_each_label_says_what_it_is_computed_from_in_its_description():
         "size/M": "10 to 39 changed lines, without lock files, tests and documents",
         "size/L": "40 to 99 changed lines, without lock files, tests and documents",
         "size/XL": "100 or more changed lines, without lock files, tests and documents",
-        "risk:high": "A core path, a v3-service prompt file, 40 or more counted lines, or a first pull request"}
+        "risk:high": "A core path, a model text file, 40 or more counted lines, or a first pull request"}
     plain = rules.descriptions({**MADE, "not_counted": {}, "sizes": {"S": 0, "M": 1000}, "high_risk_from": "M", "model_text_paths": {}})
     assert plain["size/S"] == "Under 1,000 changed lines"
     assert plain["size/M"] == "1,000 or more changed lines"
@@ -215,6 +215,9 @@ def test_every_executor_module_of_the_sandbox_is_named_as_a_guard() -> None:
         "pull request that changes only them is not marked high risk. Fix: add each to `core_paths` with `the guards`.")
 
 
+ENDPOINT_TEXT = "services/proxy/internal/modeltext/modeltext.go"
+
+
 def files_with_text_for_the_model():
     """The files of v3-service, without its tests, that hold a prompt: a text that starts with "You are a", or the
     marks of a ChatML prompt."""
@@ -229,15 +232,18 @@ def files_with_text_for_the_model():
     return found
 
 
-def test_the_list_of_files_with_text_for_the_model_is_each_such_file_of_v3_service_and_no_other():
-    listed, found = sorted(SETTINGS["model_text_paths"]), files_with_text_for_the_model()
+def test_the_list_of_files_with_text_for_the_model_is_the_endpoints_file_each_such_file_of_v3_service_and_no_other():
+    listed, found = sorted(set(SETTINGS["model_text_paths"]) - {ENDPOINT_TEXT}), files_with_text_for_the_model()
+    assert ENDPOINT_TEXT in SETTINGS["model_text_paths"]
+    assert (ROOT / ENDPOINT_TEXT).is_file()
     assert len(found) >= 3, f"only {found} were found; the reading of this test no longer finds the prompts of v3-service"
     assert listed == found, (
         f"`model_text_paths` of .github/atlas-bot.yml and the files of v3-service that hold a prompt are not the same. "
         f"Only on the list: {sorted(set(listed) - set(found))}. Only in v3-service: {sorted(set(found) - set(listed))}. A "
         "change to a prompt of v3-service is seen by no recording, so the label `risk:high` is what names it. Fix: "
         "give the list each such file, with what it is, and take out a file that holds no prompt any more.")
-    assert set(SETTINGS["model_text_paths"].values()) == {"a prompt of v3-service", "the request that v3-service sends to the model"}
+    assert set(SETTINGS["model_text_paths"].values()) == {
+        "the text that the endpoint writes for the model", "a prompt of v3-service", "the request that v3-service sends to the model"}
     assert not set(SETTINGS["model_text_paths"]) & set(SETTINGS["core_paths"])
 
 
@@ -250,6 +256,14 @@ def test_a_change_to_a_prompt_of_v3_service_in_this_repository_is_high_risk_and_
     for path in ("services/v3-service/main.py", "services/v3-service/symbols.py", "tests/v3-service/test_planning.py",
                  "services/v3-service/stages/__init__.py", "services/v3-service/planning.md"):
         assert rules.labels_for([changed(path, 2, 1)], False, SETTINGS).reasons == (), path
+
+
+def test_a_small_change_to_the_text_that_the_endpoint_writes_for_the_model_is_high_risk_and_names_the_file():
+    labels = rules.labels_for([changed("services/proxy/internal/modeltext/modeltext.go", 1, 1)], False, SETTINGS)
+    assert labels == rules.Labels("size/S", 2, (
+        "it changes the text that the endpoint writes for the model (services/proxy/internal/modeltext/modeltext.go)",))
+    for path in ("services/proxy/internal/modeltext/modeltext_test.go", "services/proxy/internal/endpoint/mask.go"):
+        assert rules.labels_for([changed(path, 1, 1)], False, SETTINGS).reasons == (), path
 
 
 def test_a_change_to_a_workflow_is_not_high_risk_by_the_label_and_the_integrity_check_names_it():
@@ -308,8 +322,11 @@ def test_contributing_states_the_sizes_and_the_reasons_as_the_settings_have_them
     assert f"`{SETTINGS['risk_label']}`" in guide
     for what in set(SETTINGS["core_paths"].values()):
         assert what in guide, f"CONTRIBUTING does not name `{what}` as a core path"
-    assert "or it changes a file of v3-service that holds a prompt or shapes the request to the model;" in guide
-    assert "no recorded request shows that text" in guide
+    assert ("or it changes a model text file: the file with the text that the endpoint writes for the model, "
+            "or a file of v3-service that holds a prompt or shapes the request to the model;") in guide
+    assert "no recorded reply shows how the model reacts to another text" in guide
+    assert ("A pull request that changes the words of a model text shows the result of a smoke run with a real model "
+            "before it merges.") in guide
 
 
 def test_the_pull_request_template_asks_about_ai_tools_and_about_every_line():

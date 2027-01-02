@@ -73,7 +73,6 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Gate G2, development runs](4.0/gate-g2.md) | 1 | Repeated comparison results |
 | [Gate G2 second check, development runs](4.0/gate-g2-second-check.md) | 1 | Repeated comparison results |
 | [Gate G3, development runs](4.0/gate-g3.md) | 1 | Repeated comparison results |
-| [Quality standard for release 4.0](4.0/quality-standard.md) | None | Evidence list, no run of a model |
 | [Generated token budget](4.0/generated-token-budget.md) | 1 | Comparison |
 | [Held compiled prompt](4.0/held-compiled-prompt-replay.md) | 1 | Registration without a result |
 | [Held compiled prompt results](4.0/held-compiled-prompt-replay-results.md) | 1 | Comparison by replay |
@@ -223,3 +222,4 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [CHANGELOG, 2.5.0 ablation](../../CHANGELOG.md#ablation-study) | 3 | Comparison, withdrawn |
 | [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison, LiveCodeBench part withdrawn |
 | [CHANGELOG, V1 suite, HumanEval and MBPP](../../CHANGELOG.md#100---2026-02-04) | 3 | Scored run without a comparison |
+| [Quality standard for release 4.0](4.0/quality-standard.md) | None | Evidence list, no run of a model |

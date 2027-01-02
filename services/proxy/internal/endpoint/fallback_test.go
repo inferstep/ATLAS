@@ -17,6 +17,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/modeltext"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -402,8 +403,8 @@ func checkLevelDownWhenTheRepairCannotBeCounted(t *testing.T, returnCut, stream 
 	if !returnCut {
 		return
 	}
-	if len(engine.chats) >= 1 && !bytes.Contains(engine.chats[0], []byte(cutReasoningLine)) {
-		t.Errorf("first engine chat body missing %q", cutReasoningLine)
+	if len(engine.chats) >= 1 && !bytes.Contains(engine.chats[0], []byte(modeltext.CutReasoningLine)) {
+		t.Errorf("first engine chat body missing %q", modeltext.CutReasoningLine)
 	}
 	if lines := strings.Count(x.log.String(), `"stage":"cut_reasoning"`); lines != 1 {
 		t.Errorf("stage=cut_reasoning lines = %d, want 1 (for the first body only)", lines)

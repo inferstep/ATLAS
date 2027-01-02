@@ -13,9 +13,10 @@ largest size whose first number of lines is not above that sum.
 High risk, when one of these holds:
   - the pull request changes a core path (`core_paths`: the agent loop, the
     guards);
-  - it changes a file of v3-service that holds a prompt, or that shapes the
-    request to the model (`model_text_paths`). No recorded request shows a
-    change of that text, so no other check names it;
+  - it changes the file with the text that the endpoint writes for the model,
+    or a file of v3-service that holds a prompt or shapes the request to the
+    model (`model_text_paths`). No recorded reply shows how a change of such a
+    text changes the model, so no other check names it;
   - its size is `high_risk_from` or larger;
   - it is the author's first pull request here.
 
@@ -128,7 +129,7 @@ def descriptions(settings: dict) -> dict:
         lines = f"{first:,} or more" if after is None else f"Under {after[1]:,}" if first == 0 else f"{first:,} to {after[1] - 1:,}"
         said[SIZE_PREFIX + name] = f"{lines} changed lines" + (f", without {left_out}" if left_out else "")
     # The kinds of core path do not fit beside a second list: CONTRIBUTING names them.
-    paths = "A core path" + (", a v3-service prompt file" if settings.get("model_text_paths") else "")
+    paths = "A core path" + (", a model text file" if settings.get("model_text_paths") else "")
     first_large = settings["sizes"][settings["high_risk_from"]]
     said[settings["risk_label"]] = f"{paths}, {first_large:,} or more counted lines, or a first pull request"
     return said

@@ -78,14 +78,14 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	}
 }
 
-// The endpoint and the verifier ask the tool map for the class of a tool.
+// The endpoint, its gates and the verifier ask the tool map for the class of a tool. The texts for the model name no tool.
 // The names of the client tools are only in profiles/clients (ADR 0021).
 func TestNoCodeNamesAClientTool(t *testing.T) {
 	profiles, err := toolmap.Load(clients.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guarded := regexp.MustCompile(`^internal/(endpoint|verifier)/`)
+	guarded := regexp.MustCompile(`^internal/(endpoint|gates|modeltext|verifier)/`)
 	for _, path := range productionFiles(t) {
 		if !guarded.MatchString(path) {
 			continue
