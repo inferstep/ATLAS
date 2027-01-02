@@ -42,6 +42,11 @@ faulthandler_timeout = 300
 source = ["atlas", "services/v3-service", "services/sandbox", "scripts"]
 relative_files = true
 
+[tool.coverage.report]
+# Without this, the report leaves out a file that no test imports when its
+# folder has no __init__.py, as scripts/eval and scripts/research.
+include_namespace_packages = true
+
 [tool.ruff.lint]
 # F: Pyflakes, the rules for real bugs (an undefined or redefined name, a local
 #   read before it is set, a broken format string). F401 (unused import), F541
