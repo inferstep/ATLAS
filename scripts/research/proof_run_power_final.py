@@ -75,6 +75,11 @@ CALIBRATION_MAIN_TOTALS = {
         base.ONE_MESSAGE: {"all": 572.75, "delivered": 534.58, "failed": 581.70},
         base.SESSION_SCRIPT: {"all": 897.96, "delivered": 0.0, "failed": 897.96},
     },
+    "wall_s_mean_main_1of2": {
+        "short": {"tasks": 20, "delivered": 346.00, "failed": 365.43},
+        "medium": {"tasks": 17, "delivered": 373.55, "failed": 382.43},
+        base.ONE_MESSAGE: {"tasks": 17, "delivered": 535.63, "failed": 534.43},
+    },
     "wall_s_mean_reg_64": {"all": 305.85, "short": 313.82, "medium": 196.47, base.ONE_MESSAGE: 405.67},
     "gpu_s_mean_main_320": {"all": 388.33, "delivered": 313.17, "failed": 426.63},
 }
@@ -608,20 +613,20 @@ def simulate_wall_time_scenario(specs, true_speedup, rng):
 
 
 def wall_time_bias_analysis():
-    """Quantify hardware speed gap (1.68x) and delivered-only wall-time bias with GF-1612 times."""
+    """Quantify hardware speed gap (1.68x) and delivered-only wall-time bias with measured GF-1612 times."""
     rng = random.Random("gf1675|wall_time_bias")
     scenarios = {
-        "gf1612_stratum_mix_only": [
-            (40, 0.25, 0.35, 346.0, 345.8),
-            (50, 0.69, 0.79, 361.9, 358.5),
-            (50, 0.19, 0.29, 534.6, 581.7),
-            (20, 0.00, 0.10, 898.0, 898.0),
+        "gf1612_measured_main_means": [
+            (40, 0.25, 0.35, 346.00, 345.79),
+            (50, 0.69, 0.79, 361.91, 358.52),
+            (50, 0.19, 0.29, 534.58, 581.70),
+            (20, 0.00, 0.10, 897.96, 897.96),
         ],
-        "gf1612_with_within_group_coupling": [
-            (40, 0.25, 0.35, 313.8, 365.0),
-            (50, 0.69, 0.79, 290.0, 440.0),
-            (50, 0.19, 0.29, 440.0, 620.0),
-            (20, 0.00, 0.10, 898.0, 898.0),
+        "gf1612_measured_one_of_two_tasks": [
+            (40, 0.25, 0.35, 346.00, 365.43),
+            (50, 0.69, 0.79, 373.55, 382.43),
+            (50, 0.19, 0.29, 535.63, 534.43),
+            (20, 0.00, 0.10, 897.96, 897.96),
         ],
     }
     results = {label: simulate_wall_time_scenario(specs, 0.90, rng) for label, specs in scenarios.items()}

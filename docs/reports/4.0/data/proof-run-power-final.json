@@ -21270,6 +21270,23 @@
     "delivered": 358.27,
     "failed": 545.44
    },
+   "wall_s_mean_main_1of2": {
+    "long, one message": {
+     "delivered": 535.63,
+     "failed": 534.43,
+     "tasks": 17
+    },
+    "medium": {
+     "delivered": 373.55,
+     "failed": 382.43,
+     "tasks": 17
+    },
+    "short": {
+     "delivered": 346.0,
+     "failed": 365.43,
+     "tasks": 20
+    }
+   },
    "wall_s_mean_main_320": {
     "all": 490.46,
     "delivered": 389.34,
@@ -21598,7 +21615,7 @@
   "hardware_speed_pct_faster": 68.0,
   "hardware_speed_ratio": 1.68,
   "wall_time_scenarios": {
-   "gf1612_stratum_mix_only": {
+   "gf1612_measured_main_means": {
     "all_runs_ratio": 0.9,
     "atlas_delivered_mean_s": 370.7,
     "bare_delivered_mean_s": 389.0,
@@ -21607,13 +21624,13 @@
     "delivered_only_ratio": 0.953,
     "true_ratio": 0.9
    },
-   "gf1612_with_within_group_coupling": {
+   "gf1612_measured_one_of_two_tasks": {
     "all_runs_ratio": 0.9,
-    "atlas_delivered_mean_s": 331.8,
-    "bare_delivered_mean_s": 320.0,
+    "atlas_delivered_mean_s": 375.7,
+    "bare_delivered_mean_s": 396.1,
     "both_delivered_ratio": 0.9,
-    "delivered_only_bias_pct": 15.2,
-    "delivered_only_ratio": 1.037,
+    "delivered_only_bias_pct": 5.4,
+    "delivered_only_ratio": 0.948,
     "true_ratio": 0.9
    }
   }

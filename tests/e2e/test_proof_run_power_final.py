@@ -106,12 +106,14 @@ def test_long_horizon_gating_keeps_null_fwer_at_or_below_primary():
 
 def test_wall_time_selection_bias_hides_speedup_in_delivered_only():
     bias = final.wall_time_bias_analysis()
-    coupled = bias["wall_time_scenarios"]["gf1612_with_within_group_coupling"]
+    main_means = bias["wall_time_scenarios"]["gf1612_measured_main_means"]
+    one_of_two = bias["wall_time_scenarios"]["gf1612_measured_one_of_two_tasks"]
 
     assert bias["hardware_speed_ratio"] == pytest.approx(1.68)
-    assert coupled["all_runs_ratio"] == pytest.approx(0.90, abs=0.005)
-    assert coupled["both_delivered_ratio"] == pytest.approx(0.90, abs=0.005)
-    assert coupled["delivered_only_ratio"] > coupled["true_ratio"] + 0.05
+    for row in (main_means, one_of_two):
+        assert row["all_runs_ratio"] == pytest.approx(0.90, abs=0.005)
+        assert row["both_delivered_ratio"] == pytest.approx(0.90, abs=0.005)
+        assert row["delivered_only_ratio"] > row["true_ratio"] + 0.04
 
 
 def test_budget_stays_inside_200_dollars_for_single_round_5_seeds():
@@ -141,3 +143,32 @@ def test_simulation_is_deterministic_and_json_artifact_is_clean():
         assert {"inputs", "fits", "exact_regression_iv", "preselection_bias",
                 "bootstrap_check", "wall_time_bias", "budgets", "cells"} <= set(data)
         assert data["bootstrap_check"]["max_abs_diff"] < 0.04
+
+
+def test_report_key_tables_match_json_artifact():
+    artifact = REPO / "docs" / "reports" / "4.0" / "data" / "proof-run-power-final.json"
+    report = (REPO / "docs" / "reports" / "4.0" / "proof-run-power-final.md").read_text()
+    data = json.loads(artifact.read_text())
+
+    # Check the 240-task gradient +10 row and 5-seed +10 rows against the JSON data.
+    grad_240 = data["cells"]["design | 240 tasks, 3 seeds, reg 32 | gradient | 10"]["rates"]
+    expected_240 = (
+        f"| 240 tasks, 3 seeds, reg 32 | 10 | {grad_240['i']:.2f} | {grad_240['iii_sec77']:.2f} | "
+        f"{grad_240['iv']:.2f} | {grad_240['complete_present']:.2f} | {grad_240['complete_present_10pt']:.2f} | "
+        f"{grad_240['complete_no_v_10pt']:.2f} | {grad_240['complete_twopart_sec77']:.2f} | "
+        f"{grad_240['complete_twopart_d5']:.2f} |"
+    )
+    assert expected_240 in report
+
+    # Check both measured GF-1612 wall-time scenarios against the JSON data.
+    wt = data["wall_time_bias"]["wall_time_scenarios"]
+    for key in ("gf1612_measured_main_means", "gf1612_measured_one_of_two_tasks"):
+        row = wt[key]
+        assert f"**{row['delivered_only_ratio']:.3f}**" in report
+        assert f"+{row['delivered_only_bias_pct']:.1f} %" in report
+
+    # Check budget numbers for 3-seed and 5-seed designs against the JSON data.
+    for key in ("160 tasks, 3 seeds, reg 32", "160 tasks, 5 seeds, reg 32", "240 tasks, 3 seeds, reg 32"):
+        b = data["budgets"][key]
+        assert f"${b['dollars_measured_price']:.2f} to ${b['dollars_max_price']:.2f}" in report
+        assert f"${b['total_with_aider1_tb_present_meas']:.2f} to ${b['total_with_aider1_tb_present_max']:.2f}" in report

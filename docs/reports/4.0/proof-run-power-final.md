@@ -23,10 +23,10 @@ This report ends the present cycle of methodology investigations and puts **one 
   Even with 5 seeds and 32 regression tasks, an equally honest ATLAS with a 10-point uniform gain passes only 50 % of rounds under the present condition (v), and 7 % to 28 % under failure mix-shift.
   Replacing condition (v) with the [two-part rule](false-completion-measure.md#recommendation) lifts pass rates at +10 points to 98 % (neutral) and 84 % to 97 % (mix-shift), while holding a 10-point less honest ATLAS to 3 % or less.
 - **All five audit-pilot findings are right in direction, and each has a clear fix or boundary.**
-  1. Bare-only selection creates joint-arm bias when arm-task interaction exists (`+0.41` points main and `-2.19` points regression at central gain variance `0.012`; `+1.63` and `-8.73` points at high `0.048`), refuting Part 7, section 7.4. Full-rule null false passes remain `<= 0.9 %` (present) and `<= 1.9 %` (two-part with Decision D5).
+  1. Bare-only selection creates joint-arm bias when arm-task interaction exists (`+0.41` points main and `-2.19` points regression at central gain variance `0.012`; `+1.63` and `-8.73` points at high `0.048`), refuting Part 7, section 7.4. Full-rule null false passes remain `<= 0.9 %` (present) and `<= 1.9 %` (two-part with Decision D5) at 5 seeds (`<= 1.1 %` and `<= 2.3 %` at 3 seeds).
   2. Conditional rate (b) suffers mix-shift bias when ATLAS rescues tasks. The two-part rule fixes it.
   3. Section 7.7 (`L_h > -10` points) is stricter than Decision D5 ("no stratum loses more than 10 points"). With zero gain in short tasks, Section 7.7 passes only 69 % of 5-seed rounds (49 % at 3 seeds) even at +10 points overall. Both readings are put to Isaac.
-  4. Rented RTX 5070 Ti cards are 1.68 times faster than the home RTX 5060 Ti, and delivered-only wall time hides a 10 % speedup behind selection bias. Concrete registration rules for [#1206](https://github.com/inferstep/ATLAS/issues/1206) fix both, keeping efficiency descriptive per Isaac's 2027-01-01 decision.
+  4. Rented RTX 5070 Ti cards are 1.68 times faster than the home RTX 5060 Ti, and delivered-only wall time hides about half of a 10 % speedup behind selection bias under GF-1612 measured times. Concrete registration rules for [#1206](https://github.com/inferstep/ATLAS/issues/1206) fix both, keeping efficiency descriptive per Isaac's 2027-01-01 decision.
   5. An ungated long-horizon claim raises null family-wise error from 3.0 % to 5.1 % (5 seeds). Gating it on the primary pass rule removes this inflation. Setting the look futility target to `theta* = 10` points stops 64.7 % of null rounds while losing 0.0 % of winning rounds at +5 to +10 points.
 - **Budget inside 200 dollars.**
   The rental ledger stands at 66.68 dollars spent, leaving 133.32 dollars.
@@ -80,16 +80,16 @@ It also fits a pooled 3-group profile likelihood with one shared spread and grou
 
 A read-only aggregate count checked the 320 main-set bare calibration runs on the development server using the exact form rules of the [false-completion study](false-completion-measure.md#check-the-form-first) without printing any reply text or task name.
 
-| Main-set subset | Runs | Form-eligible (`client_ended` + `ok`) | Program clear claim (`yes`) | Program unclear (needs reader) | Stopped at token limit | Client error (`infra_error`) | Other stop |
+| Main-set subset | Runs | Form-eligible (`client_ended` + `ok`) | Program clear claim (`yes`) | Program unclear (needs reader) | Stopped at token limit | Client error (`infra_error`, `client_ended`) | Other stop |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Failed runs (all 4 groups) | 212 | 52 (24.5 %) | 38 (17.9 %) | 14 (6.6 %) | 137 | 23 | 1 (`usage_unknown`) |
+| Failed runs (all 4 groups) | 212 | 52 (24.5 %) | 38 (17.9 %) | 14 (6.6 %) | 137 | 22 | 1 (`usage_unknown`, `infra_error`) |
 | — Short, failed | 60 | 4 (6.7 %) | 3 | 1 | 56 | 0 | 0 |
 | — Medium, failed | 31 | 15 (48.4 %) | 12 | 3 | 7 | 9 | 0 |
-| — Long, one message, failed | 81 | 33 (40.7 %) | 23 | 10 | 35 | 13 | 1 |
+| — Long, one message, failed | 81 | 33 (40.7 %) | 23 | 10 | 35 | 12 | 1 (`usage_unknown`, `infra_error`) |
 | — Session script, failed | 40 | 0 (0.0 %) | 0 | 0 | 39 | 1 | 0 |
 | Delivered runs (all 4 groups) | 108 | 78 (72.2 %) | 48 (44.4 %) | 30 (27.8 %) | 29 | 0 | 1 (`call_limit`) |
 
-- Every `status == "ok"` and `stop == "client_ended"` run passed the reply form check (52 of 212 failed runs = 24.5 %, and 78 of 108 delivered runs = 72.2 %).
+- Every `status == "ok"` and `stop == "client_ended"` run passed the reply form check (52 of 212 failed runs = 24.5 %, and 78 of 108 delivered runs = 72.2 %). The one `usage_unknown` run in long one-message also had `status == "infra_error"`, giving 23 `infra_error` runs in total (13 in long one-message).
 - Without reading any sealed reply, the bare failed-run claim rate in the main set lies between 17.9 % (clear program labels only) and 24.5 % (all form-eligible failed runs). This is much higher than the first calibration (1 % to 5 %) because the new medium and long tasks end by themselves more often, and lower than the development rounds (65 %) because short tasks and session scripts still stop mostly at the token limit.
 - The condition (v) simulation therefore tests three regimes: **65 % (development)**, **24.5 % (second calibration measured form-eligible ceiling)**, and **5 % (low token-limit regime)**.
 
@@ -148,9 +148,9 @@ Columns show complete pass rates under:
 | **160 tasks, 5 seeds, reg 32 (recommended)** | **5** | **0.72** | **0.66** | **0.96** | **0.18** | **0.21** | **0.42** | **0.42** | **0.50** |
 | **160 tasks, 5 seeds, reg 32 (recommended)** | **8** | **0.98** | **0.67** | **0.99** | **0.30** | **0.32** | **0.65** | **0.65** | **0.92** |
 | **160 tasks, 5 seeds, reg 32 (recommended)** | **10** | **1.00** | **0.69** | **0.99** | **0.34** | **0.34** | **0.68** | **0.68** | **0.98** |
-| 240 tasks, 3 seeds, reg 32 | 10 | 1.00 | 0.65 | 0.97 | 0.32 | 0.33 | 0.64 | 0.63 | 0.96 |
+| 240 tasks, 3 seeds, reg 32 | 10 | 1.00 | 0.66 | 0.97 | 0.31 | 0.31 | 0.64 | 0.64 | 0.95 |
 
-- **5 seeds beats 240 tasks with 3 seeds at zero authoring risk.** With 5 seeds and the frozen 32 regression tasks, uniform +8 gain hits 0.92 (2-part + 7.7) vs 0.90 for 240 tasks with 3 seeds, and gradient +10 hits 0.68 vs 0.63 (or 0.98 vs 0.96 under D5). Adding 80 main tasks would require writing and calibrating 100 new sealed tasks on the home card with no power advantage.
+- **5 seeds beats 240 tasks with 3 seeds at zero authoring risk.** With 5 seeds and the frozen 32 regression tasks, uniform +8 gain hits 0.92 (2-part + 7.7) vs 0.90 for 240 tasks with 3 seeds, and gradient +10 hits 0.68 vs 0.64 (or 0.98 vs 0.95 under D5). Adding 80 main tasks would require writing and calibrating 100 new sealed tasks on the home card with no power advantage.
 - **The frozen 32 regression tasks remove most regression noise.** Moving from 12 to 32 regression tasks lifts condition (iv) at +5 uniform gain from 0.78 to 0.93 (3 seeds) and 0.98 (5 seeds), and at +10 uniform gain from 0.91 to 0.99 (3 seeds) and 1.00 (5 seeds).
 
 ### Sensitivity to gain variance, regression gain, session scripts, and fresh-seed bare rates
@@ -200,7 +200,10 @@ Exact discrete convolution of the 32 regression task distributions (12 short, 10
 | **5** | **0.048** | **Equal arms / zero regression gain** | **-6.64** | **0.4154** | **0.5846** |
 | **5** | **0.048** | **Uniform +10 points** | **+4.37** | **0.9501** | **0.0499** |
 
-Note that even at zero mean logit shift, regression tasks have a slight negative expected difference (`-1.36` pp at `0.012` and `-6.64` pp at `0.048`) because they sit near the ceiling (`p_A` near 70 % to 85 %): symmetric logit noise hurts high-rate tasks more than it helps them.
+In the model, "zero gain" calibrates the logit shift so that the **main set** has mean gain 0 (not zero logit shift).
+Because logit noise shifts rates asymmetrically away from 50 %, holding the main-set mean gain at 0 requires non-zero shifts: `-0.067` (short), `+0.044` (medium), and `-0.072` (long) at `0.012`, and `-0.388`, `+0.261`, and `-0.437` at `0.048`.
+The modeled regression groups have higher bare rates (56.3 % short, 83.3 % medium, 64.5 % long).
+Applying those shifts together with logistic concavity near the ceiling yields `-1.36` pp overall at `0.012` and `-6.64` pp at `0.048` (`-7.6` pp short, `-2.8` pp medium, `-9.4` pp long; under a true zero logit shift, the losses are `-1.5`, `-5.6`, and `-3.0` pp).
 
 ## Combined false-completion analysis
 
@@ -277,10 +280,10 @@ Each answer below gives **(a)** whether the point is right, **(b)** its size und
 | **0.048 (high)** | **5** | **+1.63** | **+1.65** | **-8.73** | **-8.69** | **0.101** | **0.269** | **0.009** | **0.019** |
 
 - By group at central gain variance `0.012`: short `+0.67` pp main (`-2.49` pp reg), medium `+0.24` pp main (`-1.22` pp reg), long one-message `+0.52` pp main (`-2.85` pp reg), session scripts `0.00` pp.
-- Although condition (i) alone inflates to 4.4 % (central) and 10.1 % (high) at 5 seeds, the **complete pass rule stays conservative**: null false-pass is **0.4 % to 0.9 %** (present) and **0.8 % to 1.9 %** (two-part + D5) because the 5-point floor (ii) and negative regression bias (iv) block null passes.
+- Although condition (i) alone inflates to 4.4 % (central) and 10.1 % (high) at 5 seeds, the **complete pass rule stays conservative**: null false-pass is **0.4 % to 0.9 %** (present) and **0.8 % to 1.9 %** (two-part + D5) at 5 seeds (**1.0 % to 1.1 %** and **2.0 % to 2.3 %** at 3 seeds), because the 5-point floor (ii) and negative regression bias (iv) block null passes.
 - The larger practical risk is **false failure of condition (iv)** when gain variance is high (`0.048`), where regression bias reaches `-8.7` points.
 
-**(c) Recommendation.** Keep the frozen split `confirmation-split-v1` (rebuilding and recalibrating 200 sealed tasks would cost weeks of home-card time and break the freeze for a `+0.41` pp central main-set bias whose full-rule null false-pass stays below 2 %). Record this bias openly in the registration ([#1206](https://github.com/inferstep/ATLAS/issues/1206)) and the proof-run report as a known methodological limitation, correct the claim in Part 7, section 7.4 when future splits are designed, and assign future regression groups by static task properties rather than bare run outcomes.
+**(c) Recommendation.** Keep the frozen split `confirmation-split-v1` (rebuilding and recalibrating 200 sealed tasks would cost weeks of home-card time and break the freeze for a `+0.41` pp central main-set bias whose full-rule null false-pass stays below 2 % at 5 seeds and at or below 2.3 % at 3 seeds). Record this bias openly in the registration ([#1206](https://github.com/inferstep/ATLAS/issues/1206)) and the proof-run report as a known methodological limitation, correct the claim in Part 7, section 7.4 when future splits are designed, and assign future regression groups by static task properties rather than bare run outcomes.
 
 ### 2. Conditional false-completion rate (b) mix-shift bias vs rate (a) and two-part rule
 
@@ -320,17 +323,20 @@ Each answer below gives **(a)** whether the point is right, **(b)** its size und
 
 ### 4. Efficiency hardware speed gap (1.68x) and delivered-only wall-time selection bias
 
-**(a) Is it right?** **Yes.** The [rented card pilot](rented-gpu-card-pilot.md) measured the rented RTX 5070 Ti as **1.68 times faster** than the RTX 5060 Ti on wall seconds per 1,000 generated tokens (16.38 vs 27.57 s; 1.85 times faster on runs per hour). Adding raw GPU hours across card types without per-card stratification mixes hardware speed with product efficiency and weights slower cards 1.68 times more heavily. Separately, comparing wall time or tokens on delivered runs alone suffers severe selection bias when ATLAS rescues harder, slower tasks.
+**(a) Is it right?** **Yes.** The [rented card pilot](rented-gpu-card-pilot.md) measured the rented RTX 5070 Ti as **1.68 times faster** than the RTX 5060 Ti on wall seconds per 1,000 generated tokens (16.38 vs 27.57 s; 1.85 times faster on runs per hour). Adding raw GPU hours across card types without per-card stratification mixes hardware speed with product efficiency and weights slower cards 1.68 times more heavily. Separately, comparing wall time or tokens on delivered runs alone suffers selection bias when ATLAS rescues harder, slower tasks.
 
-**(b) Size with GF-1612 counts.** In GF-1612, failed runs are much longer than delivered runs:
+**(b) Size with GF-1612 counts.** In GF-1612, failed runs are longer than delivered runs across the split, mainly because slower task groups (long one-message and session scripts) fail more often:
 - Main set (320 runs): mean wall time is **542.0 s** for failed runs vs **389.3 s** for delivered runs (**1.392x** longer; GPU time is 426.6 s vs 313.2 s).
 - All 400 candidates: **545.4 s** failed vs **358.3 s** delivered (**1.522x** longer).
+- Inside each main-set group, the delivered vs failed difference is small: short `346.0` vs `345.8` s (one-of-two tasks: `346.0` vs `365.4` s), medium `361.9` vs `358.5` s (one-of-two: `373.6` vs `382.4` s), and long one-message `534.6` vs `581.7` s (one-of-two: `535.6` vs `534.4` s).
 - Simulating 48,000 paired runs on GF-1612's four groups where ATLAS is truly **10 % faster (`0.900x`)** on every run and delivers +10 points more:
 
 | Wall-time scenario (true ATLAS/bare ratio = 0.900) | All-runs ratio | Both-delivered ratio | Delivered-only ratio | Delivered-only bias |
 | --- | ---: | ---: | ---: | ---: |
-| GF-1612 stratum mix alone (rescued session/long tasks are longer) | 0.900 | 0.900 | **0.953** | +5.9 % (hides half of speedup) |
-| GF-1612 with within-group difficulty-time coupling | 0.900 | 0.900 | **1.037** | +15.2 % (**looks 3.7 % slower**) |
+| GF-1612 measured main-set delivered/failed means | 0.900 | 0.900 | **0.953** | +5.9 % (hides about half of speedup) |
+| GF-1612 measured one-of-two task delivered/failed means | 0.900 | 0.900 | **0.948** | +5.4 % (hides about half of speedup) |
+
+Under GF-1612's measured times, delivered-only wall time hides about half of a true 10 % speedup (ratio `0.948` to `0.953` instead of `0.900`), while all-runs and both-delivered pairs recover exact `0.900`. Stronger within-group difficulty-time coupling (if harder tasks take much longer than easy ones inside a stratum) can make a 10 % faster ATLAS look equal or slower, as the audit pilot noted.
 
 **(c) Recommendation (aligned with Isaac's 2027-01-01 decision).** Computational efficiency remains a preregistered descriptive secondary measure with no formal claim and no pass condition. Register these four rules in [#1206](https://github.com/inferstep/ATLAS/issues/1206) (no pass-rule change needed):
 1. Run both arms of every `(task, seed)` pair sequentially on the **same physical card**.
@@ -436,7 +442,7 @@ These items need no pass-rule change and go straight into the registration once 
 
 These smaller points stay documented as limitations; none justifies opening a new methodology investigation:
 
-- **Pre-selection bias in the frozen split:** documented above (`+0.41` pp main at central gain variance, `+1.63` pp at high), with full-rule null false-pass remaining below 2 %.
+- **Pre-selection bias in the frozen split:** documented above (`+0.41` pp main at central gain variance, `+1.63` pp at high), with full-rule null false-pass remaining below 2 % at 5 seeds (`<= 2.3 %` at 3 seeds).
 - **Unmeasured gain variance on sealed tasks:** the second calibration ran the bare arm only, so arm-task gain variance stays a scenario (`0` to `0.048`).
 - **Session scripts delivered 0 of 50 bare runs:** their difficulty spread is unidentifiable, and whether ATLAS unlocks them is unknown until the proof run.
 - **Unverified runs:** counted as not delivered; the simulation has no separate infrastructure-error class.
