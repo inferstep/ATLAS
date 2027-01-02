@@ -2,12 +2,12 @@
 //
 // debug_format.schema.json defines the public event and saved turn formats.
 //
-// Architecture: a global pub/sub Broker. Producers (agent loop, tool
-// dispatch, etc.) call Emit() with an Envelope. Subscribers (SSE clients
+// Architecture: a global pub/sub Broker. The producer is the
+// endpoint, which calls Emit() with an Envelope. Subscribers (SSE clients
 // connected to /events) get a buffered channel; slow consumers are
 // dropped from individual events rather than blocking producers.
 //
-// SSE-only transport. Cancellation rides POST /cancel.
+// SSE-only transport.
 
 package events
 
@@ -89,7 +89,7 @@ func (b *Broker) Emit(ev wire.Envelope) {
 	defer b.mu.Unlock()
 	for ch := range b.subscribers {
 		// Non-blocking send. Slow consumers lose events — never block
-		// the agent loop on a wedged TUI.
+		// a request on a slow client.
 		select {
 		case ch <- ev:
 		default:
@@ -141,7 +141,7 @@ func Serve(w http.ResponseWriter, r *http.Request) bool {
 	defer Default.Unsubscribe(ch)
 
 	// Heartbeat ticker — keeps proxies / load balancers from idling out
-	// the connection during quiet stretches in the agent loop.
+	// the connection during quiet stretches.
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 

@@ -1,3 +1,5 @@
+// Package shellcmd reads a shell command: what it runs and what it demonstrates.
+// It holds no run state.
 package shellcmd
 
 import (
@@ -786,6 +788,11 @@ func SegmentEvidenceKind(seg string) CommandEvidenceKind {
 	}
 	return EvidenceNone
 }
+
+// headOnlyProbeRe matches curl/wget invocations that fetch headers only:
+// `curl -I`, `curl --head`, `wget --spider`. Long-form and clustered short
+// flags (-sI) both count.
+var headOnlyProbeRe = regexp.MustCompile(`(?i)\b(?:curl\b[^|;&]*?\s-{1,2}(?:I\b|head\b)|curl\b[^|;&]*?\s-[a-zA-Z]*I[a-zA-Z]*\b|wget\b[^|;&]*?--spider\b)`)
 
 // namedProgramKind classifies a recognized program by name and returns false
 // when prog is not one of the known named programs.

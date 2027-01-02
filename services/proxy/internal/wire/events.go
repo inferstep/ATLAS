@@ -1,3 +1,5 @@
+// Package wire holds the envelope of the /events stream and of the saved turns. It
+// depends on nothing else in the proxy.
 package wire
 
 import (
