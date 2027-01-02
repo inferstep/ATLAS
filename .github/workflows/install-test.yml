@@ -240,7 +240,7 @@ jobs:
               grep -q "subcommands:" /tmp/atlas-user-bare.out && grep -q "subcommands:" /tmp/atlas-user-pty.out \
                 || { echo "::error::bare atlas printed no command list for atlas-user"; exit 1; }
 
-              # A missing core prerequisite must fail before the ready banner.
+              # A missing core prerequisite must fail before the last banner.
               python_path=$(command -v python3)
               mv "$python_path" "${python_path}.disabled"
               set +e
@@ -250,8 +250,8 @@ jobs:
               mv "${python_path}.disabled" "$python_path"
               [[ $missing_python_rc -ne 0 ]] \
                 || { echo "::error::bootstrap succeeded without Python"; exit 1; }
-              ! grep -q "ATLAS is ready" /tmp/atlas-missing-python.log \
-                || { echo "::error::bootstrap printed ready after CLI failure"; exit 1; }
+              ! grep -Eq "ATLAS is (ready|installed)" /tmp/atlas-missing-python.log \
+                || { echo "::error::bootstrap printed the last banner after CLI failure"; exit 1; }
 
               echo "=== sudo/non-root repeat install: PASS ==="
             '
