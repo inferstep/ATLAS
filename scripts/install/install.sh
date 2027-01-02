@@ -21,7 +21,7 @@ NC='\033[0m' # No Color
 
 log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
 
 # Warn if both deployment modes' config files exist. install.sh is the
 # K3s path and only reads atlas.conf — values in .env are ignored here.
@@ -53,13 +53,12 @@ validate_paths() {
     fi
 
     # Check for main model file
-    if [[ -n "$ATLAS_MAIN_MODEL" ]]; then
-        if [[ ! -f "$ATLAS_MODELS_DIR/$ATLAS_MAIN_MODEL" ]] && [[ ! -f "$ATLAS_MODELS_DIR/default.gguf" ]]; then
-            log_error "Main model not found: $ATLAS_MODELS_DIR/$ATLAS_MAIN_MODEL"
-            log_error "  Download with: ./scripts/install/download-models.sh"
-            log_error "  Or update ATLAS_MAIN_MODEL in atlas.conf"
-            errors=$((errors + 1))
-        fi
+    if [[ -n "$ATLAS_MAIN_MODEL" ]] \
+        && [[ ! -f "$ATLAS_MODELS_DIR/$ATLAS_MAIN_MODEL" ]] && [[ ! -f "$ATLAS_MODELS_DIR/default.gguf" ]]; then
+        log_error "Main model not found: $ATLAS_MODELS_DIR/$ATLAS_MAIN_MODEL"
+        log_error "  Download with: ./scripts/install/download-models.sh"
+        log_error "  Or update ATLAS_MAIN_MODEL in atlas.conf"
+        errors=$((errors + 1))
     fi
 
     # Check for placeholder paths that weren't updated

@@ -27,9 +27,10 @@ write_out_home_folder_in_env_file() {
 # Runs as the user who owns the checkout: root must not run code from a folder of the user.
 # -B: a read of .env leaves no cache files in the checkout.
 env_file_value() {
+    local key=$1
     run_as_target python3 -B -c 'import sys
 from atlas import compose
-print(compose.read_env_file(".").get(sys.argv[1], ""))' "$1" \
+print(compose.read_env_file(".").get(sys.argv[1], ""))' "$key" \
         || die "Could not read .env. Install Python 3.9 or later, then run this again."
 }
 
@@ -358,8 +359,8 @@ start_compose() {
     # V3.1.1: when AMD is the detected vendor, splice in the ROCm
     # docker-compose override so /dev/kfd + /dev/dri get passed through
     # and ATLAS_BACKEND=rocm reaches the llama-server container.
-    local DC
-    DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
+    local dc
+    dc="$DOCKER_PREFIX docker compose $(compose_files_args)"
     if [[ -n "$DOCKER_PREFIX" ]]; then
         log_warn "Using sudo for docker compose (user not in docker group yet — log out/in to fix)"
     fi
@@ -381,7 +382,7 @@ start_compose() {
     log_info "Pulling images from GHCR (first run: ~3GB across 5 services)…"
     echo
     set +e
-    $DC pull 2>&1 | tee "$ATLAS_RUN_DIR/atlas-compose-pull.log"
+    $dc pull 2>&1 | tee "$ATLAS_RUN_DIR/atlas-compose-pull.log"
     local rc=${PIPESTATUS[0]}
     set -e
     echo
@@ -395,14 +396,14 @@ start_compose() {
     # `up` leaves the containers of a profile that .env does not select
     # running, and they hold the host ports that the selected profile needs.
     local all_services selected_services left_out=()
-    all_services=$($DC --profile '*' config --services) || die "docker compose config failed."
-    selected_services=$($DC config --services) || die "docker compose config failed."
+    all_services=$($dc --profile '*' config --services) || die "docker compose config failed."
+    selected_services=$($dc config --services) || die "docker compose config failed."
     mapfile -t left_out < <(comm -23 <(sort <<<"$all_services") <(sort <<<"$selected_services"))
     # `rm` with no service name removes every container, so it runs only
     # with names.
     if [[ ${#left_out[@]} -gt 0 ]]; then
         log_info "Removing the containers of the profile that .env does not select…"
-        $DC rm --stop --force "${left_out[@]}" >"$ATLAS_RUN_DIR/atlas-compose-rm.log" 2>&1 \
+        $dc rm --stop --force "${left_out[@]}" >"$ATLAS_RUN_DIR/atlas-compose-rm.log" 2>&1 \
             || die "docker compose rm failed. Log: $ATLAS_RUN_DIR/atlas-compose-rm.log"
     fi
 
@@ -414,7 +415,7 @@ start_compose() {
         up_args+=(--force-recreate)
     fi
     set +e
-    $DC up "${up_args[@]}" 2>&1 | tee "$ATLAS_RUN_DIR/atlas-compose.log"
+    $dc up "${up_args[@]}" 2>&1 | tee "$ATLAS_RUN_DIR/atlas-compose.log"
     rc=${PIPESTATUS[0]}
     set -e
     echo
@@ -437,12 +438,12 @@ wait_for_healthy() {
         return
     fi
 
-    local DC
-    DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
+    local dc
+    dc="$DOCKER_PREFIX docker compose $(compose_files_args)"
 
     # The services of the selected Compose profiles (COMPOSE_PROFILES in .env).
     local -a services
-    mapfile -t services < <($DC config --services 2>/dev/null)
+    mapfile -t services < <($dc config --services 2>/dev/null)
     # With an empty list, 0 of 0 would count as healthy.
     if [[ ${#services[@]} -eq 0 ]]; then
         log_err "docker compose config --services gave no service. Check .env and the compose files."
@@ -457,7 +458,7 @@ wait_for_healthy() {
     local interval=5
 
     log_info "Waiting up to ${timeout}s for all services to report healthy."
-    log_info "Tip: open another terminal and run \`$DC logs -f llama-server\` to watch model load."
+    log_info "Tip: open another terminal and run \`$dc logs -f llama-server\` to watch model load."
     echo
 
     local last_status=""
@@ -467,7 +468,7 @@ wait_for_healthy() {
         local status_line=""
         for s in "${services[@]}"; do
             local state
-            state=$($DC ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null \
+            state=$($dc ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null \
                     | awk -v s="$s" '$1==s {print $2"/"$3; exit}')
             if [[ "$state" == running/healthy || "$state" == running/ ]]; then
                 healthy=$((healthy + 1))
@@ -498,8 +499,8 @@ wait_for_healthy() {
     echo
     log_err "Timeout: not all services healthy after ${timeout}s"
     log_err "Current state:"
-    $DC ps 2>&1 | sed 's/^/      /' >&2
-    log_err "Inspect a stuck service: $DC logs <service-name>"
+    $dc ps 2>&1 | sed 's/^/      /' >&2
+    log_err "Inspect a stuck service: $dc logs <service-name>"
     return 1
 }
 

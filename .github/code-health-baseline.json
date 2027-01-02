@@ -4,10 +4,7 @@
   "file_lines": 1500,
   "complexity": 15
  },
- "functions": {
-  "scripts/atlas-bootstrap.sh:ensure_repo_and_env": 114,
-  "scripts/install/verify-install.sh:main": 108
- },
+ "functions": {},
  "files": {},
  "cognitive": {
   "clients/tui/internal/app/demo.go:formatDemoModelLabel": 27,

@@ -61,8 +61,8 @@ load_config() {
             echo -e "${YELLOW}[WARN]${NC} atlas.conf not found, using atlas.conf.example defaults"
             config_file="$K8S_DIR/atlas.conf.example"
         else
-            echo -e "${RED}[ERROR]${NC} No configuration file found"
-            echo "Create one with: cp atlas.conf.example atlas.conf"
+            echo -e "${RED}[ERROR]${NC} No configuration file found" >&2
+            echo "Create one with: cp atlas.conf.example atlas.conf" >&2
             exit 1
         fi
     fi
@@ -104,7 +104,7 @@ validate_config() {
     local seen=()
     for port in "${ports[@]}"; do
         if [[ " ${seen[*]} " == *" ${port} "* ]]; then
-            echo -e "${RED}[ERROR]${NC} Duplicate NodePort: $port"
+            echo -e "${RED}[ERROR]${NC} Duplicate NodePort: $port" >&2
             errors=$((errors + 1))
         fi
         seen+=("$port")
@@ -113,7 +113,7 @@ validate_config() {
     # Validate NodePort range (30000-32767)
     for port in "${ports[@]}"; do
         if [[ $port -lt 30000 ]] || [[ $port -gt 32767 ]]; then
-            echo -e "${RED}[ERROR]${NC} NodePort $port out of range (30000-32767)"
+            echo -e "${RED}[ERROR]${NC} NodePort $port out of range (30000-32767)" >&2
             errors=$((errors + 1))
         fi
     done
