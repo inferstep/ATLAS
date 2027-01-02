@@ -11,15 +11,15 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
-func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
-	fields *chatFields, body []byte, started time.Time) {
+func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, request turnRequest) {
+	id, fields := request.id, request.fields
 	// At Level 0 the engine gets the client body, without cleanup, masking and checks.
-	cleaned := editHistory(fields.Messages, body, openai.CleanHistory)
+	cleaned := editHistory(fields.Messages, request.body, openai.CleanHistory)
 	form, err := parseFormRequest(cleaned)
 	if err != nil {
 		h.levelDown(id, "form")
 		fields.passThrough = true
-		h.forwardSession(ctx, w, id, key, request, fields, body, started)
+		h.forwardSession(ctx, w, request)
 		return
 	}
 	// Masking runs before the session wait, unlike the plain path. A managed stream starts before the wait,
@@ -27,45 +27,45 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	sent, ok := h.engineBody(ctx, id, fields, form.initial(cleaned, fields.Stream))
 	if !ok {
 		fields.passThrough = true
-		h.forwardSession(ctx, w, id, key, request, fields, body, started)
+		h.forwardSession(ctx, w, request)
 		return
 	}
 	h.record.setLevel(1)
-	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream}
+	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: request.body, stream: fields.Stream}
 	defer func() {
 		if run.turn != nil {
-			run.endTurn(id, started, run.turn)
+			run.endTurn(id, request.waitStart, run.turn)
 			run.turn.Close()
 		}
 	}()
 	acquire := func(ctx context.Context) error {
 		var err error
-		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
+		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, request.key, request.input)
 		if err == nil {
 			run.turn.RecordUserFacts()
-			h.recordStage(id, "session_wait", started, "acquired", nil)
+			h.recordStage(id, "session_wait", request.waitStart, "acquired", nil)
 		}
 		return err
 	}
-	stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
+	stream := openai.Stream{ID: id, Model: fields.Model, Created: request.waitStart.Unix(), Options: fields.StreamOptions}
 	if fields.Stream {
 		switch h.readiness(ctx) {
 		case http.StatusOK:
 			run.writeStream(ctx, w, stream, sent, nil, acquire)
 			// The client went away before or while the request waited for its session.
 			if run.turn == nil {
-				h.endWithoutSession(id, key, started, "client_gone")
+				h.endWithoutSession(id, request.key, request.waitStart, "client_gone")
 			}
 			return
 		case http.StatusMethodNotAllowed, http.StatusNotFound:
 			// Older engines expose readiness only through the status of the chat request.
 		default:
-			run.unavailable(ctx, w, key, request, started)
+			run.unavailable(ctx, w, request)
 			return
 		}
 	}
 	if err := acquire(ctx); err != nil {
-		h.endWithoutSession(id, key, started, "client_gone")
+		h.endWithoutSession(id, request.key, request.waitStart, "client_gone")
 		return
 	}
 	run.preflight(ctx, w, stream, h.firstBody(ctx, id, fields, sent))
@@ -102,17 +102,17 @@ func editHistory(messages []openai.Message, body []byte, clean func(openai.Messa
 
 // unavailable answers a stream when the readiness check of the engine fails. As on the plain path,
 // a free session saves the failed turn, and a busy session does not hold the client in the queue.
-func (run *formRun) unavailable(ctx context.Context, w http.ResponseWriter, key session.Key, request openai.Request, started time.Time) {
+func (run *formRun) unavailable(ctx context.Context, w http.ResponseWriter, request turnRequest) {
 	if ctx.Err() != nil {
-		run.endWithoutSession(run.id, key, started, "client_gone")
+		run.endWithoutSession(run.id, request.key, request.waitStart, "client_gone")
 		return
 	}
-	if run.turn, _ = run.Sessions.TryBeginRequest(key, request); run.turn == nil {
-		run.endWithoutSession(run.id, key, started, "engine_unavailable")
+	if run.turn, _ = run.Sessions.TryBeginRequest(request.key, request.input); run.turn == nil {
+		run.endWithoutSession(run.id, request.key, request.waitStart, "engine_unavailable")
 		engineUnavailable(w)
 		return
 	}
-	run.recordStage(run.id, "session_wait", started, "acquired", nil)
+	run.recordStage(run.id, "session_wait", request.waitStart, "acquired", nil)
 	run.turn.RecordUserFacts()
 	run.record.setOutcome("engine_unavailable")
 	engineUnavailable(w)
