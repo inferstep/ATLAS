@@ -96,7 +96,7 @@ func SendRawChat(ctx context.Context, proxyURL, modelID, message string,
 	if err != nil {
 		return fmt.Errorf("raw model request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		responseBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("raw model returned %d: %s", resp.StatusCode,
@@ -245,7 +245,7 @@ func FirstModelID(proxyURL string) string {
 	if err != nil {
 		return ""
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return ""
 	}
@@ -263,7 +263,7 @@ func FirstModelID(proxyURL string) string {
 // SetKey puts the client key of the endpoint on a request. The key is the
 // value of ATLAS_API_KEY, which `atlas key` prints; main stops when it is empty.
 func SetKey(req *http.Request) {
-	req.Header.Set("Authorization", "Bearer "+os.Getenv("ATLAS_API_KEY"))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("ATLAS_API_KEY")) //nolint:forbidigo // The client key, which docs/reference/CLI.md lists. main stops when it is empty, so it needs no default.
 }
 
 // PC-062: SSE event consumer for the TUI.
@@ -341,7 +341,7 @@ func streamEvents(ctx context.Context, eventsURL string, out chan<- Envelope, st
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusUnauthorized {
 		return fmt.Errorf("the endpoint refused the key in ATLAS_API_KEY")
 	}

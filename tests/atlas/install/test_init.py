@@ -925,7 +925,8 @@ def test_a_0700_secrets_dir_root_owns_and_you_cannot_write_is_refused_with_its_o
         atlas_root, monkeypatch, capsys):
     """A 0700 secrets/ that root owns, as Docker makes one it bind-mounts: the chmod fails and the folder is
     not writable. The wizard names the owner and the chown fix, writes no key, and reports the setup
-    incomplete. Stand-ins answer for root's ownership, so this also holds when the suite runs as root."""
+    incomplete. Stand-ins answer for root's ownership and for your own uid, so
+    this also holds when the suite runs as root."""
     secrets_dir = atlas_root / "secrets"
     secrets_dir.mkdir()
     secrets_dir.chmod(0o700)
@@ -951,6 +952,7 @@ def test_a_0700_secrets_dir_root_owns_and_you_cannot_write_is_refused_with_its_o
     monkeypatch.setattr(os, "chmod", chmod)
     monkeypatch.setattr(os, "stat", stat)
     monkeypatch.setattr(os, "access", access)
+    monkeypatch.setattr(os, "getuid", lambda: 1000)
     rc = init.main(["--yes", "--skip-download", "--no-color"])
 
     assert rc == 1

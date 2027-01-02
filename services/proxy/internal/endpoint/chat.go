@@ -111,6 +111,16 @@ type chatFields struct {
 	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites.
 }
 
+// turnRequest holds the values of one chat request that waits for its session.
+type turnRequest struct {
+	id        string
+	key       session.Key
+	input     openai.Request // The model and the messages, for the session store.
+	fields    *chatFields
+	body      []byte    // The request body of the client.
+	waitStart time.Time // The start of the wait for the session.
+}
+
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -137,10 +147,12 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.record = newRequestRecord(id, fields.Messages, h.Sessions.ClientRows())
 	}
 	key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
-	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
-	wait := time.Now()
+	request := turnRequest{
+		id: id, key: key, input: openai.Request{Model: fields.Model, Messages: fields.Messages},
+		fields: &fields, body: body, waitStart: time.Now(),
+	}
 	if ctx.Err() != nil {
-		h.endWithoutSession(id, key, wait, "client_gone")
+		h.endWithoutSession(id, key, request.waitStart, "client_gone")
 		return
 	}
 	if h.slots != nil {
@@ -149,52 +161,49 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		fields.newSession = !held && !slices.ContainsFunc(fields.Messages, func(m openai.Message) bool { return m.Role == "assistant" })
 	}
 	if len(fields.Tools) > 0 && h.FormChecks {
-		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
+		h.serveChecked(ctx, w, request)
 		return
 	}
-	h.forwardSession(ctx, w, id, key, request, &fields, body, wait)
+	h.forwardSession(ctx, w, request)
 }
 
-func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWriter, id string, key session.Key,
-	request openai.Request, fields *chatFields, body []byte, wait time.Time) {
-	turn, _ := h.Sessions.TryBeginRequest(key, request)
-	if turn == nil && fields.Stream {
+func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWriter, request turnRequest) {
+	turn, _ := h.Sessions.TryBeginRequest(request.key, request.input)
+	if turn == nil && request.fields.Stream {
 		switch h.readiness(ctx) {
 		case http.StatusOK:
-			stream := openai.Stream{ID: id, Model: fields.Model, Created: wait.Unix(), Options: fields.StreamOptions}
+			stream := openai.Stream{ID: request.id, Model: request.fields.Model, Created: request.waitStart.Unix(), Options: request.fields.StreamOptions}
 			stream.Observe = h.record.observe
-			h.forwardQueued(ctx, w, stream, key, request, fields, body, wait)
+			h.forwardQueued(ctx, w, stream, request)
 			return
 		case http.StatusNotFound, http.StatusMethodNotAllowed:
 			// Engines without /health use the chat status before committing the response.
 		default:
 			if ctx.Err() != nil {
-				h.endWithoutSession(id, key, wait, "client_gone")
+				h.endWithoutSession(request.id, request.key, request.waitStart, "client_gone")
 				return
 			}
-			h.endWithoutSession(id, key, wait, "engine_unavailable")
+			h.endWithoutSession(request.id, request.key, request.waitStart, "engine_unavailable")
 			engineUnavailable(w)
 			return
 		}
 	}
 	if turn == nil {
 		var err error
-		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
+		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, request.key, request.input)
 		if err != nil {
-			h.endWithoutSession(id, key, wait, "client_gone")
+			h.endWithoutSession(request.id, request.key, request.waitStart, "client_gone")
 			return
 		}
 	}
 	defer turn.Close()
-	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
-	h.recordStage(id, "session_wait", wait, "acquired", nil)
+	defer h.endTurn(request.id, request.waitStart, turn) // Also after the abort of an incomplete reply.
+	h.recordStage(request.id, "session_wait", request.waitStart, "acquired", nil)
 	turn.RecordUserFacts()
-	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
+	h.forward(ctx, w, request.id, request.fields, request.body, h.summaryReply(turn, request.input))
 }
 
-func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
-	key session.Key, request openai.Request, fields *chatFields, body []byte, wait time.Time,
-) {
+func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream, request turnRequest) {
 	var turn *session.Turn
 	// ForwardQueued joins the producer before the handler releases the session.
 	defer func() {
@@ -206,29 +215,29 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 	var summary *summaryReply
 	err := stream.ForwardQueued(ctx, w, func(ctx context.Context) error {
 		var err error
-		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
+		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, request.key, request.input)
 		if err == nil {
 			started = time.Now()
-			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
+			h.recordStage(stream.ID, "session_wait", request.waitStart, "acquired", nil)
 			turn.RecordUserFacts()
-			summary = h.summaryReply(turn, request)
+			summary = h.summaryReply(turn, request.input)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
-		sent, _ := h.engineBody(ctx, stream.ID, fields, body)
-		resp, err := h.callEngine(ctx, h.firstBody(ctx, stream.ID, fields, sent))
+		sent, _ := h.engineBody(ctx, stream.ID, request.fields, request.body)
+		resp, err := h.callEngine(ctx, h.firstBody(ctx, stream.ID, request.fields, sent))
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
 		return resp, err
 	})
 	if turn == nil {
-		h.endWithoutSession(stream.ID, key, wait, "client_gone")
+		h.endWithoutSession(stream.ID, request.key, request.waitStart, "client_gone")
 		return
 	}
 	summary.record(err)
 	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
-	h.endTurn(stream.ID, wait, turn)
+	h.endTurn(stream.ID, request.waitStart, turn)
 }
 
 // endWithoutSession records a request that ended before it held its session. It saves the request as a turn

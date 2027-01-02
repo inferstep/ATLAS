@@ -31,6 +31,12 @@ type matrixCase struct {
 // sentRequest is one request that the endpoint sent to the model or to the slots of the engine.
 type sentRequest struct{ to, caseName, body string }
 
+// clientReply is the reply that the client got for one case.
+type clientReply struct {
+	status int
+	stream string
+}
+
 // TestSwitchMatrix replays the cases with each switch of the endpoint off and on, one switch at a time.
 // All other switches keep their product position. Each bool field of the handler is a switch, so a new one joins by itself.
 func TestSwitchMatrix(t *testing.T) {
@@ -42,29 +48,39 @@ func TestSwitchMatrix(t *testing.T) {
 		}
 		t.Run(field.Name, func(t *testing.T) {
 			t.Parallel()
-			var off, on []sentRequest
-			t.Run("off", func(t *testing.T) { off = replayWithSwitch(t, field.Name, false, cases) })
-			t.Run("on", func(t *testing.T) { on = replayWithSwitch(t, field.Name, true, cases) })
-			checkSwitchActs(t, field.Name, off, on)
+			checkSwitch(t, field.Name, cases)
 		})
 	}
 }
 
-// checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
-func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
-	t.Helper()
-	if name == "SaveEngineRequests" {
-		return // A debug switch: it writes only to the session folder and changes no request.
+func checkSwitch(t *testing.T, name string, cases []matrixCase) {
+	sent := map[string][]sentRequest{}
+	for _, position := range []string{"off", "on"} {
+		t.Run(position, func(t *testing.T) {
+			requests, replies := replayWithSwitch(t, name, position == "on", cases)
+			sent[position] = requests
+			for i, c := range cases {
+				status, stream := replies[i].status, replies[i].stream
+				got, gotFinish := readReply(t, c.name, stream)
+				want, wantFinish := readReply(t, c.name, c.reply)
+				if status != http.StatusOK || !strings.HasSuffix(stream, "data: [DONE]\n\n") ||
+					gotFinish != wantFinish || !reflect.DeepEqual(got, want) {
+					t.Errorf("%s: the client got status %d and\n%s\nwant 200 and the complete reply of the engine\n%s", c.name, status, stream, c.reply)
+				}
+			}
+		})
 	}
-	if slices.Equal(off, on) {
+	// SaveEngineRequests is a debug switch: it writes only to the session folder and changes no request.
+	if name != "SaveEngineRequests" && slices.Equal(sent["off"], sent["on"]) {
 		t.Errorf("no case shows the switch %s: the model gets the same requests in both positions. "+
 			"Fix: add a case to mechanismCases that makes %s act.", name, name)
 	}
 }
 
-// replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
-// It gives the requests that the model and the slots of the engine received.
-func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []sentRequest {
+// replayWithSwitch sends each case to the product handler with one switch in the given position.
+// It gives the requests that the model and the slots of the engine received, and the reply that the client got for each case.
+func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) ([]sentRequest, []clientReply) {
+	t.Helper()
 	var mu sync.Mutex
 	var current matrixCase
 	var sent []sentRequest
@@ -109,26 +125,17 @@ func replayWithSwitch(t *testing.T, name string, on bool, cases []matrixCase) []
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
+	var replies []clientReply
 	for _, c := range cases {
 		mu.Lock()
 		current = c
 		mu.Unlock()
-
 		status, stream := send(t, http.MethodPost, server.URL+"/v1/chat/completions", firstKey, c.request)
-
-		if status != http.StatusOK || !strings.HasSuffix(stream, "data: [DONE]\n\n") {
-			t.Errorf("%s: status %d, want 200 and a complete stream:\n%s", c.name, status, stream)
-			continue
-		}
-		got, gotFinish := readReply(t, c.name, stream)
-		want, wantFinish := readReply(t, c.name, c.reply)
-		if gotFinish != wantFinish || !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: the client got another reply than the engine gave:\n%s\nwant\n%s", c.name, stream, c.reply)
-		}
+		replies = append(replies, clientReply{status, stream})
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return sent
+	return sent, replies
 }
 
 // countingReply gives the reply of the engine to the two calls of a token count. Each prompt has 16384 tokens, the size from

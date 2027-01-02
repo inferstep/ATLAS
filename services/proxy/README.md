@@ -29,6 +29,8 @@ The endpoint reads these settings from the environment:
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_SAVED_START | true | The switch of the [saved start](#the-saved-start-of-a-new-session): `true` or `false`. Another value stops the start. |
 | ATLAS_SAVED_START_FOLDER | empty | The folder with the saved starts. It must be the slot folder of the engine (`--slot-save-path`). Docker Compose sets it to `/run/atlas-slots`. With no folder, there is no saved start. |
+| ATLAS_SESSION_STORE | true | The switch of the [saved conversations](../../docs/guides/OPERATIONS.md#saved-conversations): `true` or `false`. Another value stops the start. |
+| ATLAS_SESSION_RETENTION_DAYS | 14 | The endpoint removes a saved conversation after this number of days without use. A whole number from 1 to 3650. Another value stops the start. |
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.

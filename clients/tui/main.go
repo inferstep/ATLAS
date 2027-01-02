@@ -36,7 +36,7 @@ func main() {
 		"launch the demo of one raw model request directly (short|medium|long). "+
 			"Skips the main TUI; same as typing /demo from inside it.")
 	flag.Parse()
-	if os.Getenv("ATLAS_API_KEY") == "" {
+	if envOr("ATLAS_API_KEY", "") == "" {
 		fmt.Fprintln(os.Stderr, `atlas-tui: ATLAS_API_KEY is not set. Start it as: ATLAS_API_KEY="$(atlas key)" atlas-tui`)
 		os.Exit(2)
 	}
@@ -52,7 +52,7 @@ func main() {
 }
 
 func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
+	if v := os.Getenv(key); v != "" { //nolint:forbidigo // The settings of the terminal interface; docs/reference/CLI.md lists each one.
 		return v
 	}
 	return fallback

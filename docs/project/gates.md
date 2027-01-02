@@ -1,7 +1,8 @@
 # Quality gates
 
-What runs on every change, which checks can stop a merge, how the outside
-tools are set, and where the numbers stood when this page was last measured.
+What runs on every change, which checks can stop a merge, and how the outside
+tools are set. The measured numbers of October 2026 are in
+[a record of their own](../reports/2026-10-check-counts-and-baselines.md).
 
 A number on this page is a starting point, not a target. When a setting of a
 tool changes, change this page too, so that a difference between the page and
@@ -107,7 +108,7 @@ job on this list that does not start gives no red:
 |---|---|
 | `go test (proxy)`, `go test (tui)` | The Go suites, with the race detector. A gate that ran no test fails, and so does one that took a result from Go's test cache. The jobs keep a module and build cache; a run in the merge queue takes no part in it |
 | `pytest (tests/v3-service)`, `pytest (tests/atlas)`, `pytest (tests/contracts)`, `pytest (tests/infrastructure)` | The Python suites |
-| `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server |
+| `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server, and the one test that asks a real Docker engine |
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
@@ -217,7 +218,7 @@ It cannot judge these, and says so when it meets one:
 | Go vulnerabilities | `.github/workflows/govulncheck.yml` | govulncheck v1.9.0, built with `go install` at that version, on the Go of the test jobs (a test holds the two the same). A finding the code calls fails the job |
 | Go lint | `.golangci.yml` | errcheck, nilerr, unused, gocognit (15), forbidigo for `os.Getenv`, nolintlint. Judges new code only; the size check holds the complexity of the old functions |
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
-| Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
+| Coverage | `pyproject.toml` (`[tool.coverage.run]`, `[tool.coverage.report]`), `scripts/ci/production-readiness.py`, the job `e2e-acceptance` in `.github/workflows/test.yml` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `sandbox`, `scripts`. The end-to-end tests (`tests/e2e`) are part of the Python coverage, and a Python file without a test counts at 0 %; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `go-harness`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same five flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
 | SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `pythonsecurity:S6350` and `pythonsecurity:S6549` are ignored on `services/sandbox/executor_server.py`, in the same file: the sandbox runs the caller's command by design, and a caller that can run any command can also read any path that the cwd check could reveal. `python:S1192` is ignored on `scripts/research/client_fact_rules.py`, because the script is frozen: an edit would change its published checksum (see the [Freeze section](../reports/4.0/client-fact-rules.md#freeze)). `python:S1192` and `python:S5754` are ignored on `scripts/research/reasoning_loop_fit.py` for the same reason (see the [Fit run section](../reports/4.0/reasoning-loop-check-fit.md#fit-run)). `make verify` finds `python:S1192` (a text that occurs three or more times in one Python file) before the push, with `scripts/ci/repeated_text.py`. It reports a text only when the change adds or edits one of its places |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
@@ -226,38 +227,6 @@ It cannot judge these, and says so when it meets one:
 | Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. One install has no hashes: the job `Pipeline connections` installs the `atlas` command from the checkout with `--no-index`, so pip downloads nothing. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The extension's job runs `npm ci --ignore-scripts`. |
 | Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans five published images: proxy, v3, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
 | Integrity check | `scripts/ci/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
-
-## Baselines on `dev`
-
-Measured 2026-10-06 on commit `a413df4`, unless a row says otherwise.
-
-| Measure | Value |
-|---|---|
-| Coverage, Go proxy | 86.7% of statements (12,187 of 14,052) |
-| Coverage, Go tui | 51.7% of statements (1,466 of 2,837) |
-| Coverage, Python, the 8 suites together | 59.8% of lines (12,553 of 20,996). By folder: `v3-service` 84.0%, `sandbox` 68.1%, `geometric-lens` 67.2%, `atlas` 49.5%, `scripts` 30.0% |
-| Coverage, TypeScript (VS Code extension) | 51.5% of lines (943 of 1,831), from the extension's last run |
-| Coverage on Codecov | 67.91% of lines, all flags together (30,948 of 45,567). `go-proxy` 83.07%, `go-tui` 47.13%, `python` 59.78%, `typescript` 50.3% |
-| Workflow lint, on commit `e46a72a` | zizmor: none, with one written exception in `star-chart.yml`. actionlint: none (#377) |
-| Python lint markers, on commit `f603072` | 65 findings carry a `# noqa`: C901 37, S110 25, S112 3 (#435) |
-| Size baseline, on commit `415b51e` | 4 functions over 100 lines (longest: `runAgentLoop`, 151); 2 files over 1,500 lines (longest: `services/v3-service/pipeline.py`, 2,700) |
-| Extension size rules, on commit `f65e01b` | 2 files listed: `src/ui/chatView.ts` for `dispatch` (188 lines, 33 decision points) and `src/session/editPreview.ts` for `predictEdit` (17 decision points). No other function is over a limit; the next longest has 94 lines |
-| Go lint, all code, with the repository's settings | proxy 220 (gocognit 121, errcheck 52, forbidigo 23, nilerr 22, gofmt 2); tui 48 (gocognit 21, errcheck 16, forbidigo 9, nilerr 2) |
-| SonarQube Cloud, 2026-10-06 on commit `be88079` | 72,603 lines of code in 277 files, test code not counted. As the tool reports them, not as confirmed defects: 133 security findings, 7 bugs, 1,384 code smells. Duplication 0.9%. Cognitive complexity 19,913. The gate passes (#347) |
-| CodeScene, analysis of `dev`, 2026-10-05 | 165,035 lines of code. Hotspot code health 2.8, average code health 6.6 (scale 1 to 10) (#311) |
-| Dockerfile lint, on commit `f65e01b` | 37 findings in 8 Dockerfiles: no error, 32 warnings, 5 notes. By rule: DL3008 12, DL3003 11, DL4006 5, DL3066 4, DL3041 2, DL3016 1, SC2046 1, SC2086 1 |
-
-How to read the coverage rows:
-
-- In: `go test` for the proxy and the tui, the eight pytest jobs, and the
-  extension's tests. Out: the end-to-end job, the sandbox tests, the
-  installer tests and the performance gate. So the proxy number is unit-test
-  coverage only.
-- The Python number merges the eight suites by file and line: a line counts
-  when any suite ran it.
-- Codecov counts lines and counts a partly covered line as not covered.
-  `go tool cover` counts statements. The two Go numbers differ for that
-  reason alone. For Python the two agree exactly.
 
 ## Keeping the baselines honest
 
@@ -271,8 +240,15 @@ How to read the coverage rows:
   `clients/extensions/vscode/eslint.config.mjs`. The extension's test
   `test/sizeRules.test.ts` fails while a listed number is larger than the
   file needs.
-- Measure the table again when a group of changes has landed, and write the
-  date and the commit above it.
+- The baselines of October 2026 are in
+  [a record of their own](../reports/2026-10-check-counts-and-baselines.md#baselines-on-dev).
+  Do not change the old values. Write a new measurement on a page of its own,
+  with its date and its commit.
+- A check becomes required, or is switched off, on its counts: how often its
+  runs ended red in one week, and how many of those reds were right. The rule
+  is fewer than 10 false alarms per 100 runs. The
+  [counts of October 2026](../reports/2026-10-check-counts-and-baselines.md#what-the-checks-found-so-far)
+  show the method.
 - A check that raises mostly false alarms is switched off or changed, and the
   change is written in the tool settings table with its reason.
 - The coverage and the result of each test are there for every commit of
@@ -299,126 +275,10 @@ How to read the coverage rows:
   from https://gradle.org/release-checksums/ . Then have Dependabot rebase its
   pull request (`@dependabot rebase`).
 - Dependabot moves the pins of the two services (`services/sandbox` and
-  `services/v3-service`) and makes `ci.txt` again, but it does not make the
-  two service locks (`requirements-lock.txt`) again. Run
+  `services/v3-service`) and of the grader image
+  (`scripts/eval/grader-image`) and makes `ci.txt` again, but it does not
+  make the three image locks (`requirements-lock.txt`) again. Run
   `scripts/ci/ci-lock.sh` and put the locks in the same pull request.
-
-## What the checks found so far
-
-For each check: how often its runs ended red in one week, and how many of
-those reds were right. A check becomes required, or is switched off, on
-these numbers.
-
-The week of counts ran from 2026-10-07 21:26Z to 2026-10-14 21:26Z. Every
-red of every run in it was judged by hand (#503). The next state of these tables
-comes at the monthly review (mid-November).
-
-- **Runs:** the runs of the job that ended passed or failed: on pull
-  requests, in the merge queue, on pushes and on other events.
-- **Right:** red, and the change had the fault.
-- **False alarm:** red, and the change had no such fault.
-- **Outside:** a cause outside the change, mostly a newer push that
-  cancelled the run.
-- A red on the canary pull request is red on purpose, and is not counted.
-- The rule, fixed before the week: under 10 false alarms per 100 runs.
-
-### Required now (36)
-
-The counts are of the week, whatever a check's state was then.
-
-| Check | Runs | Right | False alarm | Outside | False alarms per 100 runs |
-|---|---|---|---|---|---|
-| `go test (proxy)` | 191 | 0 | 0 | 11 | 0.0 |
-| `go test (tui)` | 199 | 0 | 0 | 3 | 0.0 |
-| `pytest (tests/v3)` | 199 | 0 | 1 | 3 | 0.5 |
-| `pytest (tests/cli)` | 197 | 0 | 0 | 5 | 0.0 |
-| `shellcheck` | 200 | 0 | 0 | 2 | 0.0 |
-| `docker compose config` | 200 | 0 | 0 | 2 | 0.0 |
-| `yamllint (workflows)` | 199 | 0 | 0 | 3 | 0.0 |
-| `bootstrap on ubuntu-22.04` | 235 | 0 | 8 | 7 | 3.4 |
-| `bootstrap on ubuntu-24.04` | 234 | 0 | 8 | 8 | 3.4 |
-| `bootstrap on debian-12` | 236 | 0 | 8 | 6 | 3.4 |
-| `bootstrap on rockylinux-9` | 230 | 0 | 1 | 12 | 0.4 |
-| `ruff (python lint)` | 199 | 0 | 0 | 3 | 0.0 |
-| `codeql (python)` | 232 | 0 | 0 | 19 | 0.0 |
-| `codeql (go)` | 235 | 0 | 0 | 15 | 0.0 |
-| `pytest (tests/v3-service)` | 199 | 0 | 0 | 3 | 0.0 |
-| `pytest (tests/contracts)` | 199 | 1 | 0 | 3 | 0.0 |
-| `pytest (tests/infrastructure)` | 197 | 3 | 0 | 5 | 0.0 |
-| `pytest (geometric-lens/tests)` | 198 | 0 | 0 | 4 | 0.0 |
-| `llama.cpp patches apply to pinned SHA` | 200 | 0 | 0 | 2 | 0.0 |
-| `e2e acceptance (proxy + sandbox + fake llama)` | 199 | 0 | 0 | 3 | 0.0 |
-| `bootstrap via sudo for a regular user` | 235 | 0 | 8 | 7 | 3.4 |
-| `dependency review` | 195 | 0 | 0 | 0 | 0.0 |
-| `pr title` | 275 | 1 | 0 | 0 | 0.0 |
-| `code health (size)` | 191 | 0 | 0 | 3 | 0.0 |
-| `golangci-lint (proxy)` | 189 | 0 | 0 | 1 | 0.0 |
-| `golangci-lint (tui)` | 189 | 0 | 0 | 1 | 0.0 |
-| `hadolint (dockerfiles)` | 190 | 0 | 0 | 0 | 0.0 |
-| `actionlint (workflows)` | 190 | 0 | 0 | 0 | 0.0 |
-| `zizmor (workflows)` | 188 | 0 | 0 | 2 | 0.0 |
-| `codeql (javascript-typescript)` | 228 | 0 | 0 | 15 | 0.0 |
-| `perf budget gate` | 200 | 0 | 0 | 2 | 0.0 |
-| `pytest (tests/concurrency)` | 197 | 0 | 0 | 5 | 0.0 |
-| `pytest (tests/perf)` | 197 | 0 | 0 | 5 | 0.0 |
-| `sandbox tests (containerized)` | 98 | 0 | 4 | 0 | 4.1 |
-| `proxy and TUI tests (no model)` | 98 | 0 | 1 | 0 | 1.0 |
-| `codeql (java-kotlin)` | 124 | 0 | 1 | 15 | 0.8 |
-
-### Not required
-
-| Check | Runs | Right | False alarm | Outside | False alarms per 100 runs |
-|---|---|---|---|---|---|
-| `checks ran` | 176 | 0 | 2 | 14 | 1.1 |
-| `fix tests (fail without the fix)` | 108 | 0 | 0 | 2 | 0.0 |
-| `integrity check` | 190 | 0 | 0 | 0 | 0.0 |
-| `sonar scan` | 144 | 0 | 0 | 7 | 0.0 |
-| `canary check (reads only)` | 9 | 1 | 0 | 0 | 0.0 |
-| `dev results lookup (sends nothing)` | 6 | 0 | 0 | 0 | 0.0 |
-| `coverage upload` | 110 | 0 | 0 | 13 | 0.0 |
-| `coverage upload (extension)` | 2 | 0 | 0 | 0 | 0.0 |
-| `test results upload` | 119 | 0 | 1 | 13 | 0.8 |
-| `test results upload (extension)` | 7 | 0 | 0 | 0 | 0.0 |
-| `lint + test + build` | 7 | 0 | 0 | 0 | 0.0 |
-| `ktlint + test + build` | 11 | 0 | 0 | 1 | 0.0 |
-| `PR build check (lens)` | 131 | 0 | 0 | 1 | 0.0 |
-| `PR build check (proxy)` | 131 | 0 | 0 | 1 | 0.0 |
-| `PR build check (sandbox)` | 131 | 0 | 0 | 1 | 0.0 |
-| `PR build check (v3)` | 132 | 0 | 0 | 0 | 0.0 |
-
-- Checks that a service writes, counted on the pull-request runs of its
-  scan: SonarCloud Code Analysis, 8 right, 2 false alarms and 6 repeats of
-  another red; GitHub code scanning of SonarCloud, 1 right, 2 false alarms
-  and 1 repeat; GitHub code scanning of CodeQL, 1 right and 2 false alarms.
-- The week in one line: 3,144 runs. A job did not pass 809 times: 17 right,
-  83 false alarms, 320 outside, 172 on the canary, 210 waiting for a
-  maintainer's approval, and 7 repeats. 68 of the 83 false alarms came from
-  one outage of Docker Hub; the jobs that pull from Docker Hub ask a mirror
-  first (`.github/actions/docker-hub-mirror`, see
-  [Docker Hub and the checks](#docker-hub-and-the-checks)).
-- No check was over the rule.
-- `weekly cleanup (make the text)` is not in the tables: the count left the
-  weekly jobs out.
-
-### The dry run before the pipeline (2026-10-05 to 2026-10-07)
-
-What six checks found when they were first tried on the work before the
-pipeline, before the week of counts. Here a finding is right when a change
-was the right answer to it, and a false alarm when no change was needed.
-
-| Check | Mode | Counted on | Reds or findings | Right | False alarm | Outside |
-|---|---|---|---|---|---|---|
-| Sonar's security findings that opened a review thread | blocks: every thread must be resolved | the trial of 2026-10-05 and 2026-10-06 | 8 threads | 1 | 7 | 0 |
-| Code scanning (CodeQL) alerts on a pull request | blocks: every thread must be resolved | 2026-10-07 | 3 alerts | 0 | 3 | 0 |
-| `integrity check`, lines that ask for action or approval | reports | the 30 commits of ordinary work before the pipeline | 8 lines in 7 commits | 8 | 0 | 0 |
-| golangci-lint on new Go code | reports | the 12 commits that touch Go among the last 50 before the pipeline | 3 findings in 2 commits | 2 | 1 | 0 |
-| zizmor | reports | every workflow file, at the first sorting | 25 findings | 25 | 0 | 0 |
-| actionlint | reports | every workflow file | 0 with the pinned version | 0 | 0 | 0 |
-
-- Before five repairs of the `integrity check` the same 30 commits gave 29
-  lines, 23 of them false alarms.
-- The older version of actionlint gave 4 findings, all false; the pinned
-  version reads the same files with none.
 
 ## Rules learned from review and from failures
 
@@ -513,7 +373,7 @@ in one place.
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 7 | a running model server | the nightly run, on the development server |
-| `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
+| `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `e2e acceptance (proxy + sandbox + fake llama)` |
 | `tests/infrastructure/test_pipeline_connections.py` | 5 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
@@ -1183,9 +1043,11 @@ the npm registry. Each run records the release that it installed.
 - The drift watch compares the first request of the client with the reviewed
   recording of the pinned release in `tests/conformance/opencode`, and its
   tool names with the shipped client profile,
-  `services/proxy/profiles/clients/opencode.json`. Only the
-  text of the system message after its first paragraph is not compared: it
-  holds the date and the folder of the run.
+  `services/proxy/profiles/clients/opencode.json`. Two
+  variable fields are not compared. The first is the text of the system
+  message after its first paragraph: it holds the date and the folder of the
+  run. The second is the year in "The current year is <year>" of a tool
+  description: the client puts the year of the run there.
 - The client keeps its default permissions, so its request lists every tool.
   The engine asks only for the read tool.
   The member `tools` of the shipped profile maps each tool of the pinned

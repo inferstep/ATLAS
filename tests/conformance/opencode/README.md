@@ -24,3 +24,8 @@ The command was `python3 scripts/client_smoke.py run --release pinned --out <scr
 The run was on branch `gf-1359` at commit `092ebc059e85227092bd43204a7f1ce714bc983d`, in the session's agent container, on 2026-12-21.
 The client configuration has no `permission` setting. OpenCode therefore uses its default permissions.
 The script cuts the system message to its first paragraph in `request.json`. This file is that `request.json`, copied without a change.
+
+`2.7.0-smoke.json` is the first request of the client smoke run of the newest version. OpenCode 2.7.0 was the newest version on 2027-01-02.
+The command was `python3 scripts/client_smoke.py run --release newest --out <folder>`.
+The run was on branch `dev` at commit `984b269f980adc9731d1d540743c5183567f845e`, on 2027-01-02. [Workflow run 53261518579](https://github.com/inferstep/ATLAS/actions/runs/53261518579)
+The configuration and the cut of the system message are the same as for `2.2.7-smoke.json`. This file is the `request.json` of the run, copied without a change.

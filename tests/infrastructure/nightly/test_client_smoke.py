@@ -101,6 +101,23 @@ def test_the_system_text_after_its_first_paragraph_is_not_drift():
     assert smoke.drift_issue("2.2.7", profile(), recorded_request(), captured) is None
 
 
+def test_the_current_year_of_a_tool_description_is_not_drift_and_other_text_is():
+    recorded, captured = recorded_request(), recorded_request()
+    recorded["tools"][0]["function"]["description"] = (
+        "Search the web. The current year is 2026."
+    )
+    captured["tools"][0]["function"]["description"] = (
+        "Search the web. The current year is 2027."
+    )
+    assert smoke.drift_issue("2.2.7", profile(), recorded, captured) is None
+
+    captured["tools"][0]["function"]["description"] = (
+        "Search the news. The current year is 2027."
+    )
+    issue = smoke.drift_issue("2.2.7", profile(), recorded, captured)
+    assert "`$.tools[0].function.description`" in issue["body"]
+
+
 def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_version_and_both_names(
     tmp_path, local_github
 ):

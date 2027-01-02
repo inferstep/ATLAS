@@ -209,14 +209,28 @@ def write_client_config(config_home: Path, base_url: str, key: str) -> None:
 
 
 def normalized(body: dict) -> dict:
-    """The documented variable field: the system text after its first paragraph holds the run's environment."""
+    """Remove the two documented variable fields: the system text after its first paragraph, which holds the run's
+    environment, and the current year in a tool description."""
     messages = [
         {**message, "content": message["content"].split("\n\n", 1)[0]}
         if message.get("role") == "system" and isinstance(message.get("content"), str)
         else message
         for message in body.get("messages", [])
     ]
-    return {**body, "messages": messages}
+    normal = {**body, "messages": messages}
+    if body.get("tools"):
+        normal["tools"] = [without_year(tool) for tool in body["tools"]]
+    return normal
+
+
+def without_year(tool: dict) -> dict:
+    function = tool.get("function", {})
+    if not isinstance(function.get("description"), str):
+        return tool
+    description = re.sub(
+        r"The current year is \d{4}", "The current year is", function["description"]
+    )
+    return {**tool, "function": {**function, "description": description}}
 
 
 def differences(expected, observed, path: str = "$") -> list:

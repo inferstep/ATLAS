@@ -160,9 +160,9 @@ def _object_end(raw: str, brace_start: int) -> int:
 
 
 # What a plan's verify step has to do to earn the verification credit: run
-# the program or its tests, or fetch a page. The agent loop counts nothing
-# else as verification, and services/proxy/internal/shellcmd/command_evidence.go is the authority on
-# that; this is only a heuristic for ranking plans. A build, a parse or a
+# the program or its tests, or fetch a page. Nothing else counts as
+# verification. services/proxy/internal/shellcmd/command_evidence.go has the full rules;
+# this is only a heuristic for ranking plans. A build, a parse or a
 # linter shows the code is well formed, not that it works, so a step made of
 # nothing else earns no credit.
 _VERIFY_CMD_RE = re.compile(
@@ -511,7 +511,7 @@ def generate_plan(
 
     On total failure (no candidate parses), returns a single-step
     fallback plan that asks the model to plan inline. Better than
-    blocking the agent loop on planner-pipeline errors.
+    blocking the caller on planner-pipeline errors.
     """
 
     def emit(stage: str, detail: str = "", **data):
@@ -602,9 +602,7 @@ def _sample_plans(llm, prompt: str, plan_max_tokens: int, n_candidates: int,
             continue
         plan = _parse_plan_json(raw)
         if plan is None:
-            preview = raw[:500] if raw else "(empty)"
-            print(f"  [plan] candidate {i+1} unparseable. raw preview:\n{preview}\n",
-                  flush=True)
+            print(f"  [plan] candidate {i+1} unparseable ({len(raw or '')} chars)", flush=True)
             emit("plan_candidate_unparseable", f"candidate {i+1} didn't parse",
                  index=i)
             candidates.append((None, 0.0, ["unparseable"]))

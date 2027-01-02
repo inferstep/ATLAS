@@ -73,9 +73,10 @@ func managedServer(t *testing.T, choose func(context.Context) (openai.SelectedRe
 
 var errEngineStopped = errors.New("fixture engine stopped")
 
-func readThroughRepair(t *testing.T, request, usageField string, reply openai.SelectedReply, result error) streamReader {
+// startManagedStream sends a recorded request. The producer returns its choice only after the test closes choose.
+func startManagedStream(t *testing.T, request string, reply openai.SelectedReply, result error) (resp *http.Response, choose chan struct{}) {
 	t.Helper()
-	choose := make(chan struct{})
+	choose = make(chan struct{})
 	server := managedServer(t, func(ctx context.Context) (openai.SelectedReply, error) {
 		select {
 		case <-ctx.Done():
@@ -84,9 +85,24 @@ func readThroughRepair(t *testing.T, request, usageField string, reply openai.Se
 			return reply, result
 		}
 	})
-	resp := post(t, server, fixture(t, request))
+	return post(t, server, fixture(t, request)), choose
+}
+
+// endsWith reads the last event of the stream. No byte may follow it.
+func (s streamReader) endsWith(t *testing.T, want string) {
+	t.Helper()
+	if event := string(s.payload(t)); event != want {
+		t.Fatalf("terminal event = %q, want %s", event, want)
+	}
+	if rest := readBody(t, s); len(rest) != 0 {
+		t.Fatalf("unexpected bytes after %s: %q", want, rest)
+	}
+}
+
+func TestManagedText(t *testing.T) {
+	resp, choose := startManagedStream(t, "opencode/2.5.1-read-result.json", managed.TextReply(), nil)
 	checkHeaders(t, resp, 200, "text/event-stream")
-	reader := streamReader{Reader: bufio.NewReader(resp.Body), usageField: usageField}
+	reader := streamReader{Reader: bufio.NewReader(resp.Body), usageField: `,"usage":null`}
 	for _, reasoning := range []string{
 		`\nATLAS: draft (candidate 1)\n`, `First draft.\n`,
 		`\nATLAS: draft (candidate 2)\n`, `Second draft.\n`,
@@ -94,29 +110,13 @@ func readThroughRepair(t *testing.T, request, usageField string, reply openai.Se
 	} {
 		reader.choice(t, `{"reasoning_content":"`+reasoning+`"}`, "null")
 	}
-	// All three stages reached the HTTP reader before the producer could return its choice.
-	close(choose)
-	return reader
-}
-
-func (s streamReader) end(t *testing.T) {
-	t.Helper()
-	if event := string(s.payload(t)); event != "[DONE]" {
-		t.Fatalf("terminal event = %q, want [DONE]", event)
-	}
-	if rest := readBody(t, s); len(rest) != 0 {
-		t.Fatalf("unexpected bytes after [DONE]: %q", rest)
-	}
-}
-
-func TestManagedText(t *testing.T) {
-	reader := readThroughRepair(t, "opencode/2.5.1-read-result.json", `,"usage":null`, managed.TextReply(), nil)
+	close(choose) // All three stages reached the HTTP reader before the producer could return its choice.
 	reader.choice(t, `{"reasoning_content":"\nATLAS: selected (candidate 3)\n"}`, "null")
 	reader.choice(t, `{"role":"assistant","content":"Hello from the selected reply."}`, "null")
 	reader.choice(t, "{}", `"stop"`)
 	checkJSON(t, reader.payload(t), `{"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1,"model":"test-model",
 		"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":6,"total_tokens":18}}`)
-	reader.end(t)
+	reader.endsWith(t, "[DONE]")
 }
 
 func TestManagedTools(t *testing.T) {
@@ -126,7 +126,17 @@ func TestManagedTools(t *testing.T) {
 		{Index: 0, Function: &openai.FunctionDelta{Arguments: `"note"}`}},
 		{Index: 1, Function: &openai.FunctionDelta{Arguments: `2}`}},
 	}}
-	reader := readThroughRepair(t, "writer/edge-tools.json", "", reply, nil)
+	resp, choose := startManagedStream(t, "writer/edge-tools.json", reply, nil)
+	checkHeaders(t, resp, 200, "text/event-stream")
+	reader := streamReader{Reader: bufio.NewReader(resp.Body)}
+	for _, reasoning := range []string{
+		`\nATLAS: draft (candidate 1)\n`, `First draft.\n`,
+		`\nATLAS: draft (candidate 2)\n`, `Second draft.\n`,
+		`\nATLAS: repair (candidate 3)\n`, `Checking the greeting.\n`,
+	} {
+		reader.choice(t, `{"reasoning_content":"`+reasoning+`"}`, "null")
+	}
+	close(choose) // All three stages reached the HTTP reader before the producer could return its choice.
 	reader.choice(t, `{"reasoning_content":"\nATLAS: selected (candidate 3)\n"}`, "null")
 	reader.choice(t, `{"role":"assistant"}`, "null")
 	for _, call := range []string{
@@ -138,11 +148,21 @@ func TestManagedTools(t *testing.T) {
 		reader.choice(t, `{"tool_calls":[`+call+`]}`, "null")
 	}
 	reader.choice(t, "{}", `"tool_calls"`)
-	reader.end(t)
+	reader.endsWith(t, "[DONE]")
 }
 
 func TestErrorAfterHeaders(t *testing.T) {
-	reader := readThroughRepair(t, "opencode/2.5.1-read-result.json", `,"usage":null`, openai.SelectedReply{}, errEngineStopped)
+	resp, choose := startManagedStream(t, "opencode/2.5.1-read-result.json", openai.SelectedReply{}, errEngineStopped)
+	checkHeaders(t, resp, 200, "text/event-stream")
+	reader := streamReader{Reader: bufio.NewReader(resp.Body), usageField: `,"usage":null`}
+	for _, reasoning := range []string{
+		`\nATLAS: draft (candidate 1)\n`, `First draft.\n`,
+		`\nATLAS: draft (candidate 2)\n`, `Second draft.\n`,
+		`\nATLAS: repair (candidate 3)\n`, `Checking the greeting.\n`,
+	} {
+		reader.choice(t, `{"reasoning_content":"`+reasoning+`"}`, "null")
+	}
+	close(choose) // All three stages reached the HTTP reader before the producer could return its choice.
 	checkJSON(t, reader.payload(t), `{"error":{"message":"fixture engine stopped","type":"server_error","param":null,"code":null}}`)
 	if rest := readBody(t, reader); len(rest) != 0 {
 		t.Fatalf("unexpected bytes after the error: %q", rest)

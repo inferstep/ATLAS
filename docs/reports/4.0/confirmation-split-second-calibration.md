@@ -41,6 +41,7 @@ The same command passed for the 60 medium tasks in their state on 2026-12-31: 60
 
 **Subjects.** The pool has 19,900 pairs of tasks, and 16,740 of them have one or two new tasks. A script ranked these 16,740 pairs by the words of their requests and documents.
 One reader then judged the 45 nearest pairs. No task repeats the work of another task.
+Added on 2027-01-02: a later check compared the selected tasks with the [development tasks](confirmation-split-similarity.md).
 
 ## Stored rows
 
@@ -305,6 +306,9 @@ The target is met, so a new annotated private tag freezes the two lists. The tag
 
 The commit adds only the two lists to the commit of `confirmation-candidates-v2`. No task changed.
 
+Added on 2027-01-02: the tag [`confirmation-split-v2`](confirmation-split-similarity.md#version-2-of-the-split) replaces these lists for the proof run.
+It has 3 other short tasks in the main set and 31 regression tasks. Its main set has 106 of 320 delivered runs. This page keeps the counts of version 1.
+
 ### Time and compute
 
 Both groups stayed inside their caps, and the budget script gave no ALERT.
@@ -353,4 +357,4 @@ The hours have no reserve. They assume that a run with ATLAS takes as long as a 
 - The groups are not equally difficult. The bare arm delivered 69 of 100 medium runs of the main set, 19 of 100 long runs and no session script.
 - All sealed runs used the card of the development server. No result of the long group went to the authors of the medium tasks before their tasks were final.
 
-**Next step.** The registration of the proof run uses the tag `confirmation-split-v1`. This page does not register it.
+**Next step.** The registration of the proof run uses the tag `confirmation-split-v1`. This page does not register it. Changed on 2027-01-02: it uses [`confirmation-split-v2`](confirmation-split-similarity.md#version-2-of-the-split).

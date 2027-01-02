@@ -45,7 +45,7 @@ This audit uses the results below and does not repeat them. When an issue owns a
 
 | Work | Date or commit | What this page takes from it |
 |---|---|---|
-| [gates.md, "Baselines on `dev`"](../../project/gates.md#baselines-on-dev) | 2026-10-06, `a413df4` | The names of the measures. The old values stay there |
+| [Check counts and baselines, "Baselines on `dev`"](../2026-10-check-counts-and-baselines.md#baselines-on-dev) | 2026-10-06, `a413df4` | The names of the measures. The old values stay there |
 | [baseline-4.0.md](../../project/baseline-4.0.md) | 2026-11-30, `3ef9c02a` | The method for test counts and job times |
 | [CODE_STYLE.md](../../project/CODE_STYLE.md) | the audit commit | The limits for size, complexity and structure |
 | [pipeline-inventory.md](pipeline-inventory.md) | 2026-12-20, `819ef893` | The state of each mechanism, on or off |
@@ -423,28 +423,29 @@ The order is the value: the first entry removes the most code or the largest ris
 
 - **State**: the result of the update after Gate G3. "Unchanged": the entry of the audit is still correct. "Corrected": the text has the facts of the update commit.
   "Waits": no work before a decision, which the entry names. "Closed": no work is left.
+  "Done": the work is finished after the update, and the line "Result" of the entry tells the change. The other lines of the entry keep the facts of the update commit.
 - **Can change**: the entry can change the behaviour or the content of the release, a registered experiment, both or neither ("no").
 
 | ID | Entry | Item | State | Can change |
 |---|---|---|---|---|
 | [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
-| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | corrected | release |
-| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
-| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
-| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
-| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
-| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
-| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
-| [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | corrected | no |
-| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | corrected | no |
+| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
+| [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | done | release |
+| [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | done | release |
+| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
+| [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | done | no |
+| [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | done | no |
+| [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | done | no |
+| [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | done | no |
+| [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
-| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | unchanged | no |
+| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
-| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
+| [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
 | [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
-| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | corrected | no |
+| [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
 
@@ -456,8 +457,9 @@ Delete the sandbox of release 3.x.
 - **Problem:** No install runs this service. CI still builds, scans and publishes its image, and a required job tests it for 174 seconds.
   [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md) already decides the deletion.
 - **Change:** Do step 6 of the [migration](scratch-sandbox-review.md). The search for an open issue that owns step 6 found none.
-- **Risk:** The evaluation builds its grader image from this folder ([scripts/eval/README.md](../../../scripts/eval/README.md)). It needs an image of its own first.
-  The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
+- **Ready:** The grader image of the evaluation has its own folder, `scripts/eval/grader-image/` ([scripts/eval/README.md](../../../scripts/eval/README.md)).
+  The test that needs a Docker engine runs in the job "e2e acceptance (proxy + sandbox + fake llama)". The deletion is still open.
+- **Risk:** The pinned images of registered protocols stay. Isaac must first remove "sandbox tests (containerized)" from the required checks.
 - **Gain:** 8,462 fewer lines, nothing more to build and publish for this service, and no finding of the rule `python:S8415` (16 now).
 
 ### Q-02
@@ -492,6 +494,8 @@ Delete the task contract and the task tier.
   With `services/proxy/internal/endpoint/` in that line, 8 tests failed: 2 in `test_pr_labels.py` and 6 in `test_atlas_bot.py`.
   The other Python tests that name the path use it only as sample text.
 - **Gain:** About 1,900 fewer lines and two packages less to read.
+- **Result:** Done. Both packages and their tests are deleted. `core_paths` names `services/proxy/internal/endpoint/` in place of `turnpolicy`,
+  and the two test files use an endpoint path. `wire.StrengthRank` and `wire.StrongestStrength` now have no caller. They leave with entry [Q-05](#q-05).
 
 ### Q-04
 
@@ -507,6 +511,8 @@ Delete the shell command code that the turn verifier does not need.
 - **Risk:** `command_evidence.go` line 801 uses the variable `headOnlyProbeRe` of `destructive.go`. Move the variable before you delete that file.
   The other functions still have tests. Run them after the change.
 - **Gain:** 32 fewer functions, and about 700 fewer lines of product code.
+- **Result:** Done. `destructive.go`, `shell_wrapper.go` and the two tests of their functions are deleted. `headOnlyProbeRe` is in `command_evidence.go`.
+  The other 89 functions stay.
 
 ### Q-05
 
@@ -521,6 +527,8 @@ Delete the unused types and functions of the old agent loop.
 - **Risk:** `wire` holds types that a program reads or writes as JSON. `deadcode` finds functions, not types. Search the name of each type before its deletion.
   The tests `test_event_contract.py` and `test_private_value_filtering.py` in `tests/contracts` name these packages: run them.
 - **Gain:** 37 fewer functions, and no comment that sends a reader to deleted code.
+- **Result:** Done. `wire` has only `events.go`, and `logsafe.go` has only `escapeControls`. `tool_io.go` left also. It had no functions.
+  The tests of the deleted code left with it, and the comments describe the endpoint.
 
 ### Q-06
 
@@ -534,6 +542,8 @@ Mark a change to the endpoint as high risk.
 - **Risk:** More pull requests get the label, so a reviewer gets more work. With the endpoint beside `turnpolicy` in the list, 2 tests of `test_pr_labels.py` fail.
   With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
+- **Result:** `core_paths` names the three folders of the endpoint. A change to only a test or a document in a core folder does not get the label.
+  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox leave with entry Q-01.
 
 ### Q-07
 
@@ -546,6 +556,9 @@ Show the research scripts in the coverage report.
 - **Change:** Set `include_namespace_packages = true` in the report section. A trial on the audit commit listed 114 files below `scripts` with the setting and 10 files without it.
 - **Risk:** The published coverage falls, but no test became worse. Say so in the pull request. Do not change a script with a published SHA-256 to raise the number.
 - **Gain:** The number is true, and it shows which measuring scripts have no test.
+- **Result:** Done. The report lists each tracked Python file below `scripts`. The setting alone was not enough: most tests of these scripts are in `tests/e2e`,
+  and the job for that folder measured no coverage. Thus 77 of the 78 files in the two folders showed 0 %, also those with a test. The job now measures coverage.
+  For GF-1336: the old total (81.7 %) and the new total (about 58 % in a trial) measure different sets of files. Do not read the difference as a loss of tests.
 
 ### Q-08
 
@@ -557,6 +570,7 @@ Delete four scripts that nothing uses.
 - **Change:** Delete the four files, and the two rows of `novel_tasks.py` in `.github/code-health-baseline.json`.
 - **Risk:** Low. No report uses their results by name, and none has a published SHA-256. Ask Isaac if someone starts one by hand.
 - **Gain:** 1,165 fewer lines, and two fewer functions over the complexity limit ([#976](https://github.com/inferstep/ATLAS/issues/976)).
+- **Result:** Done. The four files and the two rows are deleted. The folder `scripts/fixtures/aoc` stays.
 
 ### Q-09
 
@@ -568,6 +582,8 @@ Split the rules from the old records in `gates.md`.
 - **Change:** Move the dated records to `docs/reports/`. Keep the rules and one present list. Let the baselines point to this page.
 - **Risk:** The pinned issue [#442](https://github.com/inferstep/ATLAS/issues/442) and `tests/contracts/docs/test_gates_page_rules.py` use the page. Keep its path and the heading of the rules.
 - **Gain:** A contributor finds one list of the required checks.
+- **Result:** Done. The dated records are in [Check counts and baselines of October 2026](../2026-10-check-counts-and-baselines.md). The gates page has one list of the
+  34 required checks. The list agrees with the rules of `dev` on 2027-01-02.
 
 ### Q-10
 
@@ -581,6 +597,8 @@ Complete the index of the report pages.
 - **Change:** Add the eight pages to the index that exists. Do not make a second index. Remove the last number of the decision records from the text.
 - **Risk:** Low. These pages are checks and records, not benchmark results, so put them in a list of their own, without an evaluation class.
 - **Gain:** A reader finds the evidence for a claim of the release ([#1204](https://github.com/inferstep/ATLAS/issues/1204), [#1208](https://github.com/inferstep/ATLAS/issues/1208)).
+- **Result:** Done. The [index](../README.md#checks-and-records) has a list of checks and records without an evaluation class.
+  It names each page of `docs/reports/4.0/` that had no link. `docs/README.md` gives no last number for the decision records.
 
 ### Q-11
 
@@ -592,6 +610,8 @@ Correct the API page for the V3 routes.
 - **Change:** Correct the five sections and add the missing route. If Isaac decides to remove the service (entry Q-02), delete the sections together with the routes.
 - **Risk:** Low.
 - **Gain:** The page describes only release 4.0 ([#1204](https://github.com/inferstep/ATLAS/issues/1204)).
+- **Result:** Done. The five sections say that no caller in release 4.0 uses the route, and they give the limits of the code.
+  The page has a section for each of the eight routes.
 
 ### Q-12
 
@@ -618,6 +638,11 @@ Give a new contributor a short check first.
   It compares with `origin/dev`, and a fork that has only `main` does not have that branch: the command stops with an error.
   With the base `upstream/dev`, a new clone has no changed file, so the command runs no gate. Do not move the page: the pinned issue #442 links it.
 - **Gain:** A shorter wait before the first contribution, and a check command that also works in a fork with only `main`.
+- **Result:** Section 3 ends with the short gates, and section 4 names the check for the first change. The old sentence is corrected.
+  On 2027-01-02, two agents that did not write the steps followed sections 3 and 4 on an empty Ubuntu 24.04 machine.
+  The first one found that git did not ignore the `.venv` folder of the guide, so the check read 3,555 changed files. `.gitignore` now names the folder.
+  The guide now also names `python3.12-venv`, the normal user account, the git identity and the time of the first check.
+  The second one finished the set-up in 157 seconds, and its check passed.
 
 ### Q-14
 
@@ -638,6 +663,7 @@ Reduce the parameters of three endpoint functions.
 - **Change:** Put the values of one request in one struct.
 - **Risk:** This is the path of each request. Run the conformance and switch tests.
 - **Gain:** The main path of the product is easier to read.
+- **Result:** Done. `turnRequest` holds the values of one request, and `forwardSession`, `forwardQueued`, `serveChecked` and `formRun.unavailable` take it.
 
 ### Q-16
 
@@ -656,6 +682,11 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
+  The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
+  One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
+  Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
+  The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
 
 ### Q-17
 
@@ -679,6 +710,13 @@ Correct the issue texts with old facts.
 - **Change:** Write the numbers of the update commit in the issues. Find out why the weekly list of #445 stopped.
 - **Risk:** None.
 - **Gain:** A contributor who takes an issue starts from true numbers.
+- **Result:** Done. The six issues have the numbers of 2027-01-02 with their commit. The link to the gates page in
+  [#442](https://github.com/inferstep/ATLAS/issues/442) opens again.
+- **Why the weekly list stopped:** GitHub starts the weekly job from the workflow file on `main`. That file installs Go 1.26.6.
+  Since the run of 2026-10-26, `dev` needs a newer Go version, so `go vet` fails and the job stops before it writes the issue.
+  The workflow file on `dev` has the correct version. A run by hand on `dev` passed on 2027-01-02
+  ([run 53277086637](https://github.com/inferstep/ATLAS/actions/runs/53277086637)) and wrote a new list in #445.
+  The repair on `main` comes with the release. Until then, each run on the schedule fails.
 
 ### Q-19
 

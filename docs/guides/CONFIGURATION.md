@@ -43,6 +43,9 @@ and falls through. The CLI applies this order
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
 | `ATLAS_V3_PORT` | `8070` | V3 service host port |
 | `ATLAS_SAVED_START` | `true` | A new session starts from a saved state of the engine when an earlier session had the same system text and the same tools. `false` turns this off. It needs two or more engine slots and an engine in Docker. The files use at most 2 GiB of host memory ([how it works](../../services/proxy/README.md#the-saved-start-of-a-new-session)). |
+| `ATLAS_SESSION_STORE` | `true` | The endpoint saves each conversation on this computer. `false` turns this off ([OPERATIONS.md § Saved conversations](OPERATIONS.md#saved-conversations)). |
+| `ATLAS_SESSION_RETENTION_DAYS` | `14` | The endpoint removes a saved conversation after this number of days without use. A whole number from 1 to 3650. |
+| `LLAMA_ARG_LOG_VERBOSITY` | `1` | Log level of llama-server. `1` gives errors only. Level 2 and higher can write text of the user and of the model to the log, so use them for debugging only. Level 3 is the engine default: it also gives the load steps and the time of each call. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |
 | `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container. |
 | `ATLAS_PROXY_MEM` | `256m` | Memory cap on the atlas-endpoint container. |
@@ -59,7 +62,7 @@ and falls through. The CLI applies this order
 
 Docker Compose also sets inter-service URLs using Docker networking (e.g., `http://llama-server:8080`). These are fixed inside the Docker network and usually do not need to be configured by users. On macOS Metal, `deploy/compose/docker-compose.macos.yml` keeps the container-side URL at `llama-server:8080` but forwards it to the native host-side `${ATLAS_LLAMA_PORT:-8080}`, so the port can move when 8080 is already occupied.
 
-**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START` (atlas-endpoint) and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
+**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_SAVED_START`, `ATLAS_SESSION_STORE` and `ATLAS_SESSION_RETENTION_DAYS` (atlas-endpoint) and `ATLAS_GPU_INDEX` and `LLAMA_ARG_LOG_VERBOSITY` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
@@ -122,9 +125,10 @@ stops at the one step only you can do (the rebuild); the manual flow is:
 4. **Restart inference only**: `atlas compose up -d llama-server --no-deps --force-recreate`.
 
 5. **Confirm the engine recognizes the architecture.**
-   `docker compose logs -f llama-server` — a healthy load ends in
-   `server is listening`. If you instead see `error loading model: unknown
-   (model) architecture '<arch>'`, your `atlas-llama` image's bundled llama.cpp
+   `docker compose ps llama-server` shows `healthy` after a good load. The log
+   stays empty then, because the engine logs errors only. If the container does
+   not become healthy, read `docker compose logs llama-server`. If you see
+   `error loading model: unknown (model) architecture '<arch>'`, your `atlas-llama` image's bundled llama.cpp
    predates that architecture and **you must rebuild the inference image**:
    ```bash
    # The image pins llama.cpp (LLAMA_CPP_REV in services/inference/Dockerfile.v31).
@@ -163,8 +167,8 @@ place. #1146 removed it from the stack. Its settings are in § 8.9.
 | `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | File that holds the API key of the clients. `atlas serve` prints the key. |
 | `ATLAS_SAVED_START_FOLDER` | (none) (compose sets `/run/atlas-slots`) | Folder of the saved starts. It must be the `SLOT_SAVE_PATH` of llama-server. With no folder, there is no saved start. |
 
-`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_SAVED_START` of § 1
-also apply. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
+`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_SAVED_START`, `ATLAS_SESSION_STORE` and
+`ATLAS_SESSION_RETENTION_DAYS` of § 1 also apply. A wrong value of the last three stops the start. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
 
 ## 3. V3 Service
 
@@ -229,6 +233,7 @@ Both Docker Compose and K3s use the same image with the same entrypoint (`servic
 | `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Set to `UBATCH_SIZE` when larger: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
 | `SLOT_SAVE_PATH` | `/run/atlas-slots` (a memory volume shared with the endpoint) | `/tmp/slots` | Folder for saved slots (`/slots/0?action=save`). The entrypoint removes the files `atlas-*.slot` from it at each start. |
 | `LLAMA_ARG_CACHE_RAM` | `0` (entrypoint default) | `0` (entrypoint default) | Limit in MiB of the host prompt cache: copies of earlier prompts that the engine keeps in host memory. `0` turns the cache off. The engine default is `8192`. The entrypoint keeps a value that the container environment already has; Compose does not pass one from `.env`. See the memory note below the flag table before you set a limit. |
+| `LLAMA_ARG_LOG_VERBOSITY` | `1` (entrypoint default) | `1` (entrypoint default) | Log level of llama-server. `1` gives errors only. Level 2 and higher can write text of the user and of the model to the log, so use them for debugging only. Level 3 is the engine default: it also gives the load steps and the time of each call. See the log note below the flag table. |
 | `ATLAS_CONTROL_VECTOR` | (none) | same | ASA control-vector path (requires matching `.model` marker), for example `/models/ast_edit_steering.gguf`. Steering is off unless this is set. Compose forwards it from `.env`, like the three knobs below; an empty value keeps steering off. |
 | `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | same | Scale applied to the control vector |
 | `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (unset → all layers) | same | Optional layer restriction — two space-separated integers, e.g. `"24 30"`, passed to `--control-vector-layer-range` |
@@ -273,6 +278,11 @@ after the model load, in a load of eight sessions ([measurement](../reports/4.0/
 With the engine default of 8192 MiB, the engine held 9,673 MiB and did not fit in a container of 9 GiB.
 With the cache off, a session that returns to a slot after another session processes its prompt again: 17.5 seconds at the median for about 26,000 tokens, beside 1.8 seconds from the cache.
 Four slots and a Mac are not measured.
+
+The log level is `1`, so the engine log holds errors only. Two messages of the engine ignore the log level and quote the request.
+Below level 2, the launchers hide them and write one line in their place. To see all messages, set `LLAMA_ARG_LOG_VERBOSITY=3` in `.env` and start llama-server again.
+The scripts that read call times from the engine log (`scripts/eval/slot_choice.py` and `scripts/research/multi_call_cost.py`) need level 3.
+On K3s, `kubectl -n atlas set env deployment/llama-server LLAMA_ARG_LOG_VERBOSITY=3` does the same until the next install.
 
 Prompt caching stays enabled so each turn of a session reuses its encoded prefix.
 An erase of a slot does not remove a copy in the host prompt cache. With the shipped value of `0`, no such copy exists.
@@ -338,6 +348,8 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 |----------|---------|-------------|
 | `ATLAS_MODELS_DIR` | `/opt/atlas/models` | GGUF model files. Mounted into llama-server at `/models` (read-only) via `hostPath` in `deploy/k3s/llama-deployment.yaml.tmpl`. |
 | `ATLAS_PROJECTS_DIR` | `/opt/atlas/data/projects` | The project folder of the 3.x services. No K3s template mounts it since #1146. `uninstall.sh --data` removes this folder too, also when it is not inside `ATLAS_DATA_DIR`; the script lists it with its path before it asks. |
+| `ATLAS_SESSION_STORE` | `true` | The endpoint saves each conversation on the node. `false` turns this off ([OPERATIONS.md § Saved conversations](OPERATIONS.md#saved-conversations)). |
+| `ATLAS_SESSION_RETENTION_DAYS` | `14` | The endpoint removes a saved conversation after this number of days without use. A whole number from 1 to 3650. |
 | `ATLAS_DATA_DIR` | `/opt/atlas/data` | Parent of `ATLAS_PROJECTS_DIR`. atlas-endpoint keeps its sessions in the session folder `$ATLAS_DATA_DIR/endpoint`, which the installer makes for the user 1001 with mode 0700. Printed at install time; `uninstall.sh` removes it when `--data` is set, and refuses to run with `--data` when this setting or `ATLAS_PROJECTS_DIR` is empty, is not a full path, or names the root folder, your home folder or a folder that holds this repository. Only its session folder is mounted, in atlas-endpoint. |
 
 ### 8.3 Model & Inference

@@ -10,9 +10,6 @@
  },
  "files": {},
  "cognitive": {
-  "clients/tui/internal/app/demo.go:formatDemoModelLabel": 27,
-  "clients/tui/internal/app/model.go:extractPaneSelection": 18,
-  "clients/tui/internal/app/panes.go:stripPaneANSI": 17,
   "scripts/bot/atlas_bot.py:Bot._claim": 22,
   "scripts/bot/atlas_bot.py:Bot.rfc_dedupe": 18,
   "scripts/bot/atlas_bot.py:Bot.stale": 43,
@@ -26,8 +23,6 @@
   "scripts/ci/integrity_check.py:skip_helpers": 16,
   "scripts/ci/integrity_check.py:tests_and_marks": 20,
   "scripts/ci/integrity_check.py:top_level": 20,
-  "scripts/eval/novel_tasks.py:_ring_solve": 16,
-  "scripts/eval/novel_tasks.py:_stack_solve": 25,
   "scripts/server/atlas_queue.py:wait_for_the_lock": 21,
   "scripts/setup/flow_review.py:main": 32,
   "scripts/setup/project.py:main": 31,
@@ -40,8 +35,5 @@
   "tests/infrastructure/supply/test_dependency_pinning.py:_pip_packages": 20,
   "tests/validate_tests.py:validate_tests": 29
  },
- "cyclomatic": {
-  "clients/tui/internal/app/demo.go:formatDemoModelLabel": 21,
-  "clients/tui/internal/app/model.go:extractPaneSelection": 16
- }
+ "cyclomatic": {}
 }

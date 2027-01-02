@@ -117,23 +117,14 @@ func formatDemoModelLabel(id string) string {
 	kept := make([]string, 0, len(parts))
 	for _, part := range parts {
 		lower := strings.ToLower(part)
-		if len(lower) > 1 && lower[0] == 'q' && lower[1] >= '0' && lower[1] <= '9' {
-			break // quantization suffix (Q4_K_M, Q6_K, ...)
+		if startsQuantization(lower) {
+			break
 		}
 		if lower == "it" || lower == "instruct" || lower == "chat" {
 			continue
 		}
-		if len(lower) > 1 && lower[len(lower)-1] == 'b' {
-			allDigits := true
-			for _, r := range lower[:len(lower)-1] {
-				if r < '0' || r > '9' {
-					allDigits = false
-					break
-				}
-			}
-			if allDigits {
-				part = strings.ToUpper(part)
-			}
+		if isModelSize(lower) {
+			part = strings.ToUpper(part)
 		}
 		kept = append(kept, part)
 	}
@@ -144,6 +135,19 @@ func formatDemoModelLabel(id string) string {
 		kept[0] = strings.ToUpper(first[:1]) + first[1:]
 	}
 	return strings.Join(kept, " ")
+}
+
+// startsQuantization reports whether a lowercase part of a model name starts
+// the quantization suffix, such as q4 in Q4_K_M: a q and a digit.
+func startsQuantization(part string) bool {
+	return len(part) > 1 && part[0] == 'q' && part[1] >= '0' && part[1] <= '9'
+}
+
+// isModelSize reports whether a lowercase part of a model name is a size, such
+// as 10b: digits and a b.
+func isModelSize(part string) bool {
+	digits, endsInB := strings.CutSuffix(part, "b")
+	return endsInB && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
 var (

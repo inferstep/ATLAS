@@ -41,7 +41,9 @@ candidate, and `staging` to `main` as a release. See
 
 **Without a GPU.** Most of ATLAS can be built and tested without a GPU or a
 model: the quality gate, the unit tests, and the end-to-end tests, which use
-a scripted fake llama-server. You need Python 3.12, Go 1.26 and git. The
+a scripted fake llama-server. You need Python 3.12, [Go 1.26](https://go.dev/doc/install) and git.
+On Ubuntu, install the package `python3.12-venv` too. Use your normal user
+account, not root: some tests fail or are skipped as root. The
 tests install CI's own lock, which is made for Python 3.12; ATLAS itself
 runs on Python 3.9 or newer.
 
@@ -58,8 +60,13 @@ git checkout -b dev upstream/dev
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r .github/requirements/ci.txt
 pip install --no-deps -e .
-python scripts/ci/production-readiness.py
+git config user.name "<your name>"
+git config user.email "<your email>"
+python scripts/ci/production-readiness.py --only mypy-typed --only go-proxy-vet --only go-tui-vet --only go-harness-vet
 ```
+
+The last command is a short check of your setup: it reads the Python types and
+the Go code, and runs no test. Its last line is `Summary: 4 passed, 0 failed, 0 unavailable`.
 
 **With a GPU.** Install the full stack with [SETUP.md](../docs/guides/SETUP.md). Then
 use the dev mode in [Development workflow](#development-workflow), which runs your
@@ -67,19 +74,26 @@ working tree in the containers without a rebuild after every edit.
 
 ## 4. Run the quality gate
 
-Before you push, run the checks your change needs:
+Make your change on a branch of its own ([section 7](#7-branches-commits-and-pull-request-titles)).
+After your first change, and before each push, run the checks that your change needs:
 
 ```bash
-make verify        # fast: the gates that cover the files you changed
-make verify-full   # the same, plus the slow suites CI runs
+python scripts/ci/verify.py --base upstream/dev          # the gates that cover the files you changed
+python scripts/ci/verify.py --base upstream/dev --full   # the same, plus the slow suites CI runs
 ```
 
-It prints only what failed, each with how to fix it. To run it on every
-push, install the hook in `.pre-commit-config.yaml` with
+`make verify` and `make verify-full` run the same checks, but compare with
+`origin/dev`. In a fork that has only `main`, that branch is not there, and
+they stop with an error. Use the commands above.
+
+The first run can take 10 minutes, and later runs a few minutes. The check
+prints almost nothing until it ends. It then lists the gates that passed on
+one line. For a gate that failed, it prints the errors and how to fix them.
+To run it on every push, install the hook in `.pre-commit-config.yaml` with
 [prek](https://github.com/j178/prek) or pre-commit. The whole gate is:
 
 ```bash
-python scripts/ci/production-readiness.py            # everything
+python scripts/ci/production-readiness.py            # every gate of the list
 python scripts/ci/production-readiness.py --list     # the gates
 python scripts/ci/production-readiness.py --only ruff
 ```
@@ -89,9 +103,9 @@ processes when pytest-xdist is installed (`ci.txt` installs it). `make verify`
 runs them in one process. `--pytest-workers 1` runs them in one process.
 
 CI runs the same gates, so a green run here usually means a green pull
-request. An optional tool you haven't installed shows as `unavailable`,
-not as a pass. A test gate that ran no test fails, also when its command
-exited 0: every test skipped, a Go package with no test files, or a `-run`
+request. An optional tool you haven't installed shows as `skip` in the check
+of your change and as `unavailable` in the whole gate, not as a pass. A test
+gate that ran no test fails, also when its command exited 0: every test skipped, a Go package with no test files, or a `-run`
 pattern that matches nothing. More on tests is in [Testing](#testing).
 
 To measure test coverage as CI does, name a directory for the reports
@@ -167,8 +181,8 @@ type(scope): summary
 
 - **type**: `feat`, `fix`, `docs`, `chore`, `refactor`, `perf`, `test`,
   `build`, `ci`, `revert`, `style`
-- **scope**: the component: `proxy`, `tui`, `cli`, `v3`, `lens`, `sandbox`,
-  `inference`, `extensions`, `install`, `ci`, `docs`, `deps`, …
+- **scope**: the component: `proxy`, `tui`, `cli`, `v3`, `sandbox`, `inference`,
+  `extensions`, `install`, `ci`, `docs`, `deps`, …
 - **breaking change**: a `!` before the colon, e.g. `feat(proxy)!: …`, plus
   a `BREAKING CHANGE:` line in the description
 
@@ -215,7 +229,7 @@ of both kinds.
 | You see | What it means | What to do |
 |---|---|---|
 | `pr title` is red | The title is not in the form of [section 7](#7-branches-commits-and-pull-request-titles), or its summary has more than 100 characters | Edit the title. The check starts again by itself |
-| A test job is red | A test failed with your change | Open the job and read the first failure. `make verify` ([section 4](#4-run-the-quality-gate)) runs the same gates on your machine |
+| A test job is red | A test failed with your change | Open the job and read the first failure. The commands of [section 4](#4-run-the-quality-gate) run the same gates on your machine |
 | `code health (size)` is red | A Go, Python or shell function has more than 100 lines, a Go or Python function has a complexity over 15, or a Go, Python, shell, Kotlin, TypeScript or JavaScript file has more than 1,500 lines, and is not on the baseline; or one on the baseline grew | Split it into named steps. For a Go test table of one form, follow [the table complexity rule](../docs/project/CODE_STYLE.md#go-table-complexity). |
 | `checks ran` is red | What the paragraph above says. On a pull request from a fork it can say "waiting for a maintainer's approval" | Nothing for that one: a maintainer approves the run. For the rest, its output says what to do |
 | `integrity check` has a report | It is the check that reads your change, not the code ([Testing](#testing)) | Give each skip its reason. A maintainer reads the rest |
@@ -262,7 +276,7 @@ back.
 | Label | When |
 |---|---|
 | `size/S`, `size/M`, `size/L`, `size/XL` | By the lines the pull request adds and removes: under 100, from 100, from 400, from 1,000. The lines of lock files, tests and documents do not count |
-| `risk:high` | The pull request changes a core path (the agent loop, the guards); or it changes a model text file: the file with the text that the endpoint writes for the model, or a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
+| `risk:high` | The pull request changes a core path (the endpoint, the guards), and not only its tests or documents; or it changes a model text file: the file with the text that the endpoint writes for the model, or a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
 
 `risk:high` says where a mistake would cost most, so that review time goes
 there first. It is not a mark against you or your change. A change to a
@@ -466,8 +480,7 @@ python scripts/ci/integrity_check.py --base <commit>
 Guide for contributors actively editing ATLAS source. The default
 `docker compose up -d` flow is geared at end users — it COPYs source
 into images at build time, so every code change requires a rebuild.
-This page documents the opt-in dev iteration mode that skips the
-rebuild loop.
+This section describes the optional dev mode, which skips the rebuild.
 
 ### When to use dev mode
 

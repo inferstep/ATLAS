@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,7 +47,6 @@ func TestRegisteredRepairLimit(t *testing.T) {
 }
 
 func checkRepairExchange(t *testing.T, stream bool, success int) {
-	t.Helper()
 	storeDir := t.TempDir()
 	x := scriptedRoute(t, true, session.NewStore(session.Options{DataDir: storeDir}), func(call int, _ *http.Request) (*http.Response, error) {
 		msg, finish := repairMessage(cutArgs), "length"
@@ -61,72 +60,52 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 	request := repairRequest(t, stream)
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
+
 	response := x.post(request)
-	got := readClient(t, response.Body.String(), stream)
+
 	// A repair that passes goes to the client with the call identifiers of the first reply.
-	want, wantFinish, wantTokens, wantCalls, outcome := repairMessage(fixedArgs), "tool_calls", 5*success, success, "complete"
+	want := clientReply{message: repairMessage(fixedArgs), finish: "tool_calls", usage: &openai.Usage{CompletionTokens: 5 * success}}
+	wantCalls, outcome := success, "complete"
 	if success == 0 {
 		// No repair passes: the client gets the first reply, as with the checks off.
-		want, wantFinish, wantTokens, wantCalls, outcome = repairMessage(cutArgs), "length", 5, 3, "unrepaired"
+		want = clientReply{message: repairMessage(cutArgs), finish: "length", usage: &openai.Usage{CompletionTokens: 5}}
+		wantCalls, outcome = 3, "unrepaired"
 	}
-	if response.Code != http.StatusOK || got.failure != "" || !reflect.DeepEqual(got.message.ToolCalls, want.ToolCalls) ||
-		got.message.Content != nil || got.finish != wantFinish || got.usage == nil || got.usage.CompletionTokens != wantTokens {
-		t.Fatalf("status %d, failure %q, finish %q: wrong delivered reply or usage", response.Code, got.failure, got.finish)
+	got := readClient(t, response.Body.String(), stream)
+	got.message.ReasoningContent = "" // A stream also holds the progress text of the candidates.
+	if response.Code != http.StatusOK || !reflect.DeepEqual(got, want) {
+		t.Fatalf("status %d, reply %+v, usage %+v\nwant 200, reply %+v, usage %+v", response.Code, got, got.usage, want, want.usage)
 	}
 	if len(x.generations) != wantCalls {
-		t.Fatalf("generations = %d", len(x.generations))
+		t.Fatalf("generations = %d, want %d", len(x.generations), wantCalls)
 	}
 	for i, body := range x.generations[1:] {
-		remaining := []int{45, 35}[i]
-		checkRepairPrompt(t, body, request, remaining)
+		remaining := []string{"45", "35"}[i]
+		checkRepairPrompt(t, body, request, remaining, "Call 2, check length", "smaller step", "private-file", "sibling")
 	}
-	checkRepairLog(t, x.log.String(), levelDowns(t, sub), wantCalls-1, outcome)
-	checkStoredMessages(t, storeDir, got)
-}
-
-func checkRepairLog(t *testing.T, log string, downs, repairs int, outcome string) {
-	t.Helper()
-	final := fmt.Sprintf(`"repairs":%d,"outcome":"%s"`, repairs, outcome)
-	if !strings.Contains(log, `"check":"length"`) || !strings.Contains(log, final) || downs != 0 {
-		t.Fatal("wrong repair log")
+	log := x.log.String()
+	wantEnd := fmt.Sprintf(`"repairs":%d,"outcome":"%s"`, wantCalls-1, outcome)
+	if !strings.Contains(log, `"check":"length"`) || !strings.Contains(log, wantEnd) || levelDowns(t, sub) != 0 {
+		t.Fatalf("log without the length check or without %s, or a level_down event:\n%s", wantEnd, log)
 	}
-	for _, secret := range []string{"private task", "private-file", "smaller step", "interrupted the arguments"} {
-		if strings.Contains(log, secret) {
-			t.Fatal("private feedback appeared in log")
+	for _, private := range []string{"private task", "private-file", "smaller step", "interrupted the arguments"} {
+		if strings.Contains(log, private) {
+			t.Fatalf("log holds the private text %q:\n%s", private, log)
 		}
 	}
-}
-
-func checkStoredMessages(t *testing.T, storeDir string, delivered clientReply) {
-	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(storeDir, "sessions", "*", "messages"))
-	if len(files) != 1 {
-		t.Fatal("missing transcript")
+	// The session store gets the client message and the delivered reply, and no text of a repair.
+	wantStored := []openai.Message{
+		{Role: "user", Content: json.RawMessage(`"private task"`)},
+		{Role: "assistant", Content: json.RawMessage("null"), ToolCalls: want.message.ToolCalls},
 	}
-	data, err := os.ReadFile(files[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
-	wantRows := 1
-	if delivered.failure == "" {
-		wantRows = 2
-	}
-	if len(rows) != wantRows || bytes.Contains(data, []byte("smaller step")) {
-		t.Fatal("private repair entered transcript")
-	}
-	var stored struct{ Message openai.Message }
-	if json.Unmarshal(rows[0], &stored) != nil || stored.Message.Role != "user" || string(stored.Message.Content) != `"private task"` {
-		t.Fatal("stored client message changed")
-	}
-	if len(rows) == 2 {
-		if json.Unmarshal(rows[1], &stored) != nil || stored.Message.Role != "assistant" || !reflect.DeepEqual(stored.Message.ToolCalls, delivered.message.ToolCalls) {
-			t.Fatal("stored reply differs from delivery")
-		}
+	path := filepath.Join(storeDir, "sessions", session.Identify("", nil, wantStored[:1]).String(), "messages")
+	if stored := storedMessages(t, path); !reflect.DeepEqual(stored, wantStored) {
+		t.Fatalf("stored messages %+v\nwant %+v", stored, wantStored)
 	}
 }
 
-func checkRepairPrompt(t *testing.T, body, original []byte, remaining int) {
+// checkRepairPrompt compares a repair request with the request of the client. Only the output budget and one more message differ.
+func checkRepairPrompt(t *testing.T, body, original []byte, remaining string, feedback ...string) {
 	t.Helper()
 	var fields, base map[string]json.RawMessage
 	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(original, &base) != nil {
@@ -137,14 +116,15 @@ func checkRepairPrompt(t *testing.T, body, original []byte, remaining int) {
 			t.Fatalf("private generation changed %s", key)
 		}
 	}
-	if string(fields["max_completion_tokens"]) != fmt.Sprint(remaining) {
-		t.Fatal("wrong remaining output budget")
+	if got := string(fields["max_completion_tokens"]); got != remaining {
+		t.Fatalf("output budget of the repair = %s, want %s", got, remaining)
 	}
-	var messages []struct{ Role, Content string }
-	if json.Unmarshal(fields["messages"], &messages) != nil || len(messages) != 2 || messages[0].Content != "private task" {
+	var messages, sent []struct{ Role, Content string }
+	if json.Unmarshal(fields["messages"], &messages) != nil || json.Unmarshal(base["messages"], &sent) != nil ||
+		len(messages) != 2 || !slices.Equal(messages[:1], sent) {
 		t.Fatal("changed client transcript")
 	}
-	for _, want := range []string{"Call 2, check length", "smaller step", "private-file", "sibling"} {
+	for _, want := range feedback {
 		if !strings.Contains(messages[1].Content, want) {
 			t.Errorf("repair prompt missing %q", want)
 		}
@@ -235,7 +215,7 @@ func TestRepairFeedbackMatchesAcrossFormats(t *testing.T) {
 			t.Fatalf("stream=%t: got %d generations", stream, len(x.generations))
 		}
 		repair := x.generations[1]
-		checkRepairPrompt(t, repair, body, 45)
+		checkRepairPrompt(t, repair, body, "45", "Call 2, check length", "smaller step", "private-file", "sibling")
 		var request struct{ Messages []json.RawMessage }
 		if err := json.Unmarshal(repair, &request); err != nil {
 			t.Fatal(err)

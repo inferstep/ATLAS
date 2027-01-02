@@ -306,6 +306,62 @@ func TestExtractPaneSelectionSkipsTheBlankRowsAbove(t *testing.T) {
 	}
 }
 
+// A selection is cut to the columns of its first and its last row, in each
+// direction of the drag, and to the rows that the pane shows.
+func TestExtractPaneSelectionCutsColumnsAndRows(t *testing.T) {
+	old := paneSnaps
+	defer func() { paneSnaps = old }()
+	// Rows 5 to 9 show the lines "alpha one" to "echo five". Column 1 is the first character.
+	paneSnaps = []paneSnapshot{{name: "events", topY: 5, bottomY: 9, leftX: 1, rightX: 60, viewStart: 1,
+		lines: []string{"above", "alpha one", "bravo two", "charlie three", "delta four", "echo five", "below"}}}
+	for _, c := range []struct {
+		name                       string
+		startY, endY, startX, endX int
+		want                       string
+	}{
+		{"one row, left to right", 6, 6, 7, 10, "two"},
+		{"one row, right to left", 6, 6, 10, 7, "two"},
+		{"more rows, top to bottom", 5, 7, 7, 8, "one\nbravo two\ncharlie"},
+		{"more rows, bottom to top", 7, 5, 8, 7, "one\nbravo two\ncharlie"},
+		{"starts above the pane", 2, 6, 7, 6, "one\nbravo"},
+		{"starts above the pane and ends in its first row", 2, 5, 10, 7, "one"},
+		{"ends below the pane", 8, 12, 7, 5, "four\necho"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := extractPaneSelection("events", c.startY, c.endY, c.startX, c.endX); got != c.want {
+				t.Errorf("selection = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The selected rows lose their own styles and show in reverse video. The
+// other rows do not change.
+func TestTheSelectedRowsShowInReverseVideo(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(old)
+	lipgloss.SetColorProfile(0) // termenv.TrueColor: without a terminal, lipgloss writes no styles
+	// The pane shows these rows on the screen rows 5 to 7.
+	rendered := "\x1b[31mone\x1b[0m\n\x1b[31mtwo\x1b[0m\n\x1b[31mthree\x1b[0m"
+	for _, c := range []struct {
+		name         string
+		startY, endY int
+		want         string
+	}{
+		{"one row", 6, 6, "\x1b[31mone\x1b[0m\n\x1b[7mtwo\x1b[0m\n\x1b[31mthree\x1b[0m"},
+		{"bottom to top", 7, 6, "\x1b[31mone\x1b[0m\n\x1b[7mtwo\x1b[0m\n\x1b[7mthree\x1b[0m"},
+		{"starts above the pane", 2, 5, "\x1b[7mone\x1b[0m\n\x1b[31mtwo\x1b[0m\n\x1b[31mthree\x1b[0m"},
+		{"ends below the pane", 7, 12, "\x1b[31mone\x1b[0m\n\x1b[31mtwo\x1b[0m\n\x1b[7mthree\x1b[0m"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sel := selectionState{pane: "events", startY: c.startY, endY: c.endY}
+			if got := applySelectionOverlay(rendered, "events", sel, 5, 3); got != c.want {
+				t.Errorf("rows = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // The wheel scrolls the pane under the cursor. A left press there starts a
 // selection, and a release with no drag ends it without copying anything.
 func TestMouseScrollsAndSelectsThePaneUnderIt(t *testing.T) {

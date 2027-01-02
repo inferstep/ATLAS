@@ -166,6 +166,29 @@ def test_engine_and_endpoint_share_the_saved_starts_in_memory():
     assert "ATLAS_SAVED_START=${ATLAS_SAVED_START:-}" in endpoint["environment"]
 
 
+def test_each_published_port_is_on_the_loopback_address():
+    yaml = pytest.importorskip("yaml")
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+
+    ports = [port for service in services.values() for port in service.get("ports", [])]
+
+    assert ports
+    assert [port for port in ports if not port.startswith("127.0.0.1:")] == []
+
+
+def test_the_session_settings_reach_the_endpoint_of_compose_and_of_k3s():
+    yaml = pytest.importorskip("yaml")
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]["environment"]
+    template = (ROOT / "deploy/k3s/atlas-endpoint-deployment.yaml.tmpl").read_text()
+    deployment = next(yaml.safe_load_all(template))
+    container = deployment["spec"]["template"]["spec"]["containers"][0]
+    k3s = {row["name"]: row["value"] for row in container["env"]}
+
+    for name in ("ATLAS_SESSION_STORE", "ATLAS_SESSION_RETENTION_DAYS"):
+        assert f"{name}=${{{name}:-}}" in compose
+        assert k3s[name] == f"${{{name}}}"
+
+
 def test_serve_compose_env_renders_env_file_settings_when_shell_vars_are_empty(tmp_path):
     if not _docker_compose_available():
         if "CI" in os.environ:
@@ -178,11 +201,16 @@ def test_serve_compose_env_renders_env_file_settings_when_shell_vars_are_empty(t
         "ATLAS_MODEL_FILE=placeholder.gguf\n"
         "ATLAS_MODEL_NAME=placeholder\n"
         "ATLAS_SAVED_START=false\n"
+        "ATLAS_SESSION_STORE=false\n"
+        "ATLAS_SESSION_RETENTION_DAYS=3\n"
+        "LLAMA_ARG_LOG_VERBOSITY=3\n"
         "ATLAS_V3_PORT=18070\n"
     )
     caller_env = dict(
         os.environ,
         ATLAS_SAVED_START="",
+        ATLAS_SESSION_STORE="",
+        ATLAS_SESSION_RETENTION_DAYS="",
         ATLAS_V3_PORT="",
     )
     completed = subprocess.run(
@@ -199,7 +227,11 @@ def test_serve_compose_env_renders_env_file_settings_when_shell_vars_are_empty(t
     )
     assert completed.returncode == 0, completed.stderr
     services = json.loads(completed.stdout)["services"]
-    assert services["atlas-endpoint"]["environment"]["ATLAS_SAVED_START"] == "false"
+    endpoint = services["atlas-endpoint"]["environment"]
+    assert endpoint["ATLAS_SAVED_START"] == "false"
+    assert endpoint["ATLAS_SESSION_STORE"] == "false"
+    assert endpoint["ATLAS_SESSION_RETENTION_DAYS"] == "3"
+    assert services["llama-server"]["environment"]["LLAMA_ARG_LOG_VERBOSITY"] == "3"
     assert str(services["v3-service"]["ports"][0]["published"]) == "18070"
 
 

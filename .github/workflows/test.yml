@@ -505,6 +505,10 @@ jobs:
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
         # into a hard failure so the acceptance test can't silently stop
         # gating (skipif is for local dev boxes, never for this job).
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/coverage/.coverage.python
+          # Python 3.12 measures with less delay this way.
+          COVERAGE_CORE: sysmon
         run: |
           # The default `run:` shell is `bash -e {0}`, without pipefail, so a
           # pipeline's status is its LAST command's. Piped through tee, a
@@ -512,11 +516,39 @@ jobs:
           # the job concluded success (run 33548739140 on 365a0c9). pipefail
           # makes pytest's own status the step's.
           set -o pipefail
-          python -m pytest tests/e2e -v -rs --no-header | tee /tmp/e2e.out
+          mkdir -p "$RUNNER_TEMP/coverage"
+          python -m pytest tests/e2e -v -rs --no-header \
+            --cov --cov-report="lcov:$RUNNER_TEMP/coverage/python.lcov" | tee /tmp/e2e.out
           if grep -q "SKIPPED" /tmp/e2e.out; then
             echo "::error::e2e acceptance test skipped in CI — its preconditions are this job's responsibility"
             exit 1
           fi
+
+      - name: upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-python-e2e
+          path: ${{ runner.temp }}/coverage/
+          # The raw data file is a dotfile; it is needed to combine reports.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      # One test asks the Docker engine of this runner what it removes with
+      # an image's name by digest: the group `docker` of
+      # scripts/tests_counted.py. The nightly run removes its last image that
+      # way, and a stand-in for Docker cannot show what Docker does.
+      - name: the test that needs a real Docker engine
+        # `-rP` shows what the test printed: the version of the engine and
+        # its storage driver.
+        run: |
+          # shellcheck disable=SC2046  # the files of the group, each a word of its own
+          python -m pytest -m integration $(python scripts/tests_counted.py --files docker) -q -rsP -p no:cacheprovider \
+            --junitxml="$RUNNER_TEMP/docker-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
+
+      - name: the test of the Docker engine ran and passed
+        run: python scripts/tests_counted.py docker "$RUNNER_TEMP/docker-tests.xml"
 
   llama-patches-apply:
     # Checks that the Dockerfiles agree on LLAMA_CPP_REV, and that the
@@ -678,21 +710,6 @@ jobs:
       - name: every sandbox test ran and passed
         run: python scripts/tests_counted.py sandbox "$RUNNER_TEMP/sandbox-tests.xml"
 
-      # One test asks the Docker engine of this runner what it removes with
-      # an image's name by digest: the group `docker` of
-      # scripts/tests_counted.py. The nightly run removes its last image that
-      # way, and a stand-in for Docker cannot show what Docker does.
-      - name: the test that needs a real Docker engine
-        # `-rP` shows what the test printed: the version of the engine and
-        # its storage driver.
-        run: |
-          # shellcheck disable=SC2046  # the files of the group, each a word of its own
-          python -m pytest -m integration $(python scripts/tests_counted.py --files docker) -q -rsP -p no:cacheprovider \
-            --junitxml="$RUNNER_TEMP/docker-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
-
-      - name: the test of the Docker engine ran and passed
-        run: python scripts/tests_counted.py docker "$RUNNER_TEMP/docker-tests.xml"
-
       - name: the log of the sandbox, when a step failed
         if: failure()
         run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml logs --tail 120 sandbox
@@ -845,7 +862,7 @@ jobs:
     # nothing else. It runs only when the test jobs passed: a report from a
     # failed run would show coverage that is not real. The merge queue tests
     # a commit that the push to the branch reports again, so it is left out.
-    needs: [go-tests, python-tests]
+    needs: [go-tests, python-tests, e2e-acceptance]
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     permissions:
