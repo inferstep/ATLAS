@@ -659,9 +659,11 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
-- **Result for `atlas/` and `tests/atlas`:** The code of 27 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
-  The same repair of the private-value filter is in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
-  One finding stays: `python:S1192` for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
+- **Result for `atlas/` and `tests/atlas`:** The code of 26 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
+  The repair of `python:S5869` in the private-value filter is also in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
+  Two findings of `python:S1192` stay. One is for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
+  The other is for the replacement text in `atlas/redact.py`. A contract test holds the three copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
+  A trial with a named constant gave 14.6 % duplicated new lines, and the limit is 3 %.
   The other folders are open.
 
 ### Q-17
