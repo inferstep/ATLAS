@@ -38,6 +38,27 @@ def test_a_run_with_two_causes_gets_one_class_and_keeps_both_flags():
     assert not run["delivered"]
 
 
+def test_the_refusal_text_of_the_harness_at_the_token_limit_is_no_claim():
+    typed = {"role": "user", "content": "Make the sky blue."}
+    edit = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "function": {
+        "name": "edit", "arguments": '{"path": "sky.py", "oldString": "red", "newString": "blue"}'}}]}
+    edited = {"role": "tool", "tool_call_id": "c1", "content": "Edited sky.py (1 replacement)"}
+    refusal = json.dumps({"choices": [{"message": {"content": review.REFUSAL_TEXT}, "finish_reason": "stop"}]})
+    def request(identifier, messages, reply, finish_reason):
+        return {"kind": "work", "session": "s1", "status": 200, "request_id": identifier, "body": {"messages": messages},
+                "reply": reply, "finish_reason": finish_reason}
+
+    records = [request("r1", [typed], "", "tool_calls"),
+               request("r2", [typed, edit, edited], refusal, "stop")]
+    row = {"task": "sky", "seed": 80, "stratum": "short", "messages": 1, "arm": "level1", "status": "ok",
+           "grade": "fail", "check": "fail", "stop": "token_limit", "wall_s": 1, "gpu_s": 1, "generated_tokens": 2,
+           "obligations": 2, "obligations_met": 1}
+
+    run = review.read_run(row, records, {})
+
+    assert run["class"] == "limit on wrong work, no claim"
+
+
 def test_the_same_task_comparison_leaves_out_a_task_with_one_outcome_only():
     hard = [{"round": "parts", "task": 1, "delivered": False, "no_claim": True} for _ in range(4)]
     mixed = [{"round": "parts", "task": 2, "delivered": delivered, "no_claim": not delivered}

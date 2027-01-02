@@ -25,6 +25,7 @@ from evidence_chain_round import client_requests
 from false_completion_rates import test_events, test_record
 from level_1_against_bare import CUT, CUT_REASONING, FORM_REPAIR, MASKING, longest_cut_sequence, read_log
 from phase0_compare import measure, read_jsonl, sign_test
+from phase0_relay import REFUSAL_TEXT
 
 ROUNDS = {"evidence": (("bare", "level1", "chain"), range(80, 85)),
           "parts": (("bare", "level1", "integrated"), range(88, 92))}
@@ -42,6 +43,8 @@ PUBLISHED = {
 }
 SAMPLE_SEED = 1711  # It draws the ten pairs of the independent challenge, and the shuffles of same_task_rates().
 SHUFFLES = 2000
+PARTS_TASKS = 59  # the tasks of the small-parts round
+SMALLEST_GAIN = 0.03  # of all tasks, ADR 0027
 # A relative folder with two or more parts, and then a file pattern or nothing: data/fixes/*.csv or data/fixes/
 FOLDER = re.compile(r"(?<![\w/.:-])([\w-]+(?:/[\w-]+)+)/(?=[\w.-]*[*{<]|[^\w.-]|$)")
 
@@ -79,6 +82,9 @@ def read_run(row, records, log_actions):
     """Give the data row of one run. log_actions is empty for the arm with no endpoint."""
     requests = client_requests(records)
     remove_variables(requests)
+    for request in requests:
+        if REFUSAL_TEXT in request["reply"]:  # the harness wrote this text at the token limit, so it is no claim
+            request["finish_reason"] = "refused"
     turns = read_turns(requests, {})
     last_test = test_record(test_events(requests))
     claimed = any(turn.claim for turn in turns)
@@ -210,12 +216,16 @@ def print_tables(arms):
         seeds = Counter(run["task"] for run in runs if run["delivered"])
         spread = Counter(seeds[task] for task in {run["task"] for run in runs})
         print("\nTasks by number of delivered seeds:", dict(sorted(spread.items())))
-    level1 = arms["evidence", "level1"] + arms["parts", "level1"]
-    print("\n## Level 1, both rounds, tasks with both outcomes\n\n| Flag | Failed runs | Delivered runs | Chance |")
-    print("| --- | ---: | ---: | ---: |")
-    for label, holds in FLAGS.items():
-        print("| " + " | ".join(map(str, (label, *same_task_rates(level1, holds)))) + " |")
+    level1 = {name: arms[name, "level1"] for name in ROUNDS}
+    for title, runs in {"both rounds": level1["evidence"] + level1["parts"], **level1}.items():
+        print(f"\n## Level 1, {title}, tasks with both outcomes\n\n| Flag | Failed runs | Delivered runs | Chance |")
+        print("| --- | ---: | ---: | ---: |")
+        for label, holds in FLAGS.items():
+            print("| " + " | ".join(map(str, (label, *same_task_rates(runs, holds)))) + " |")
     for name in ROUNDS:
+        ends = {(run["task"], run["seed"]): run["loss"] for run in arms[name, "bare"]}
+        changes = Counter((ends[run["task"], run["seed"]], run["loss"]) for run in level1[name])
+        print(f"\nPairs of bare and level1, {name}:", *(f"{a} -> {b}: {n}" for (a, b), n in sorted(changes.items())), sep="\n- ")
         sample = verification_sample(arms[name, "level1"])
         print(f"\nVerification sample, {name}:", [(run["task"], run["seed"]) for run in sample])
     print("\nChallenge sample:", challenge_sample(arms))
@@ -224,22 +234,26 @@ def print_tables(arms):
 # The power of a round that tests a line on unopened folders.
 
 def reminder_power(tasks, seeds, conversion, success, rounds=1000):
-    """Give the share of simulated rounds in which the sign test over tasks gives p <= 0.05, and the mean gain.
+    """Give the share of simulated rounds with p <= 0.05, the share that also has the smallest gain, and the mean gain.
+
+    p comes from the sign test over tasks. The gain counts all tasks of the round, and the line changes only `tasks`.
 
     tasks holds (delivered runs, failed runs with an unopened folder, runs) of Level 1. In the arm with the line, the
     part `conversion` of these failures opens the folder, and the part `success` of the opened ones is delivered.
     """
     draw = random.Random(SAMPLE_SEED)
-    passed = total = 0
+    passed = useful = total = 0
     for _ in range(rounds):
         gains = []
         for delivered, unopened, runs in tasks:
             base = (delivered + 0.5) / (runs + 1)  # four runs give no certain 0 or 1
             other = min(1, base + unopened / runs * conversion * success)
             gains.append(sum((draw.random() < other) - (draw.random() < base) for _ in range(seeds)))
-        passed += sign_test(gains) <= 0.05
-        total += sum(gains)
-    return passed / rounds, total / (rounds * seeds * len(tasks))
+        significant, gain = sign_test(gains) <= 0.05, sum(gains) / (seeds * PARTS_TASKS)
+        passed += significant
+        useful += significant and gain >= SMALLEST_GAIN
+        total += gain
+    return passed / rounds, useful / rounds, total / rounds
 
 
 def print_power(arms):
@@ -256,11 +270,11 @@ def print_power(arms):
     success = sum(opened) / len(opened)
     print(f"{len(tasks)} tasks, {sum(seconds) / len(seconds):.0f} GPU s for each run.")
     print(f"Delivered runs of the runs that opened the folder: {sum(opened)} of {len(opened)}")
-    print("\n| Failures that the line turns | Seeds | Power | Mean gain on these tasks |\n| ---: | ---: | ---: | ---: |")
+    print("\n| Failures that the line turns | Seeds | p alone | p and gain | Mean gain |\n| ---: | ---: | ---: | ---: | ---: |")
     for conversion in (0.25, 0.5, 0.75, 1):
         for seeds in (6, 10, 16):
-            power, gain = reminder_power(tasks, seeds, conversion, success)
-            print(f"| {conversion:.0%} | {seeds} | {power:.2f} | {gain:+.1%} |")
+            power, useful, gain = reminder_power(tasks, seeds, conversion, success)
+            print(f"| {conversion:.0%} | {seeds} | {power:.2f} | {useful:.2f} | {gain:+.1%} |")
 
 
 def main(arguments):
