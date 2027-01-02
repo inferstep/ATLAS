@@ -39,7 +39,7 @@ WAITS = (10, 30, 60, 120)
 WORKFLOW = "test.yml"
 # The jobs of that workflow whose reports the coverage upload takes: it sends
 # coverage only when each of them passed.
-REPORT_JOBS = ("go test (", "pytest (")
+REPORT_JOBS = ("go test (", "pytest (", "e2e acceptance (proxy + sandbox + fake llama)")
 POLL_SECONDS = 30
 NOT_FROM_THE_QUEUE = "this commit did not come through the merge queue; start `tests` for it by hand"
 
