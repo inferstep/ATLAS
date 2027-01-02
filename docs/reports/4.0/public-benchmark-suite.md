@@ -581,6 +581,67 @@ This page gives no pass rate of the sample. Nobody selects a task, a client or a
 8. **Measures.** The records of Harbor give the seconds of the setup, the agent and the grading, and the reason of the end. The log of the client gives the time of each model request. The log of the engine gives the tokens of each request.
    Harbor counts no tokens for a reply that stops at the full context, so its own sums can be too low.
 
+### The result of the timed sample
+
+The sample ran on 2027-01-02. **It is complete: all 24 runs have a normal end.** The cap did not stop it. The rental took 8.31 hours and cost 1.78 dollars, with the setup, the connection test and the two failed runs.
+These numbers show time, cost and compatibility only.
+
+Both arms used one rented machine:
+
+| Part | Value |
+| --- | --- |
+| Card | NVIDIA GeForce RTX 5070 Ti, limit 300 W, driver 580.95.05 |
+| Machine | Intel Core Ultra 7 265KF, 19 processors and 50 GB of memory for the rental |
+| Engine image | `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` |
+| Engine settings | Two slots of 32,768 tokens, 16-bit cache, batch 1,024, no prompt cache in the memory of the host |
+| Model file | Gemma 4 12B, `Q4_K_M`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+| Endpoint | The code of dev commit `34b92e97`, with the product defaults |
+
+[The data file](data/terminal-bench-2.1-timed-sample.json) has one row for each run. The full records stay on our development server. The SHA-256 of their list of files is `b83a3007ca697ebc90f68436c984324b84b761f6590b917cd942f96bf3eb7c01`.
+The times in this table are in seconds:
+
+| Task | Arm | Total | Setup | Agent | Grading | Model calls | Refused calls | Generated tokens | End |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `build-pmars` | Bare | 466 | 31 | 390 | 25 | 19 | 0 | 12,564 | Client |
+| `build-pmars` | ATLAS | 1,399 | 23 | 1,331 | 24 | 50 | 0 | 52,013 | Client |
+| `reshard-c4-data` | Bare | 401 | 44 | 286 | 50 | 9 | 0 | 14,412 | Client |
+| `reshard-c4-data` | ATLAS | 1,205 | 77 | 1,053 | 51 | 14 | 0 | 58,876 | Client |
+| `caffe-cifar-10` | Bare | 7,302 | 49 | 7,201 | 19 | 924 | 668 | 213,889 | Time limit |
+| `caffe-cifar-10` | ATLAS | 5,211 | 36 | 5,137 | 18 | 1,149 | 888 | 224,315 | Episode limit |
+| `fix-git` | Bare | 346 | 43 | 268 | 15 | 14 | 0 | 11,581 | Client |
+| `fix-git` | ATLAS | 348 | 50 | 263 | 16 | 13 | 0 | 12,830 | Client |
+| `log-summary-date-ranges` | Bare | 202 | 48 | 115 | 19 | 4 | 0 | 5,589 | Client |
+| `log-summary-date-ranges` | ATLAS | 195 | 44 | 114 | 18 | 4 | 0 | 6,670 | Client |
+| `query-optimize` | Bare | 749 | 44 | 422 | 264 | 11 | 0 | 27,986 | Client |
+| `query-optimize` | ATLAS | 629 | 36 | 306 | 268 | 4 | 0 | 19,943 | Client |
+| `financial-document-processor` | Bare | 396 | 38 | 319 | 20 | 8 | 0 | 11,599 | Client |
+| `financial-document-processor` | ATLAS | 596 | 40 | 518 | 21 | 14 | 0 | 30,699 | Client |
+| `torch-pipeline-parallelism` | Bare | 1,037 | 43 | 651 | 324 | 4 | 0 | 48,769 | Client |
+| `torch-pipeline-parallelism` | ATLAS | 3,380 | 44 | 2,978 | 337 | 22 | 1 | 220,504 | Client |
+| `sqlite-with-gcov` | Bare | 309 | 42 | 228 | 19 | 11 | 0 | 7,686 | Client |
+| `sqlite-with-gcov` | ATLAS | 310 | 38 | 235 | 18 | 7 | 0 | 5,435 | Client |
+| `mteb-leaderboard` | Bare | 4,352 | 19 | 4,292 | 21 | 1,157 | 892 | 217,109 | Episode limit |
+| `mteb-leaderboard` | ATLAS | 4,427 | 40 | 4,348 | 20 | 1,105 | 848 | 217,144 | Episode limit |
+| `cancel-async-tasks` | Bare | 181 | 48 | 82 | 32 | 2 | 0 | 5,205 | Client |
+| `cancel-async-tasks` | ATLAS | 172 | 44 | 79 | 32 | 2 | 0 | 4,912 | Client |
+| `hf-model-inference` | Bare | 976 | 42 | 874 | 42 | 21 | 0 | 51,216 | Client |
+| `hf-model-inference` | ATLAS | 307 | 55 | 191 | 42 | 9 | 0 | 7,048 | Client |
+
+- **Model calls** contain the refused calls. **Generated tokens** come from the log of the engine, also for the replies that were cut at the full context.
+- **End.** "Client" means that the client reported the end of its work. This does not show that the work is correct.
+- **Time of the arms.** The bare arm took 4.64 hours in total, and the ATLAS arm took 5.05 hours. Each task ran once in each arm, so this difference does not show that one arm is slower.
+
+**Two runs were repeated.** At 09:49:44 UTC, the tunnel between our server and the rented machine closed once. It opened again after 2 seconds. We do not know the cause.
+Two runs of the ATLAS arm lost their Docker service and ended with an error: `financial-document-processor` after 6,960 seconds and `caffe-cifar-10` after 1,014 seconds.
+This is a fault of the connection, and rule 7 permits a repeat. We read no test result before this decision. The table has the repeats, and the cost of the rental contains the failed runs.
+
+**A long session fills the context.** Four runs did not end by the client: both runs of `mteb-leaderboard` and both runs of `caffe-cifar-10`. They took 61 % of the time of all 24 runs.
+
+- **Observation.** In these runs, the client sent requests of more than 32,768 tokens. The engine refused them with HTTP status 400. Most of the calls of these runs are refused calls.
+- **Cause.** Terminus 2 makes a summary of the session when its own count shows less than 8,000 free tokens. Its count for our model is too low: in these four runs, the client still counted 4,903 to 7,697 free tokens while the engine refused its requests.
+  The long summary request did not fit, and the client then used a short summary. The session stayed long, and the same steps came again for each command.
+- **Both arms.** The client does this in the bare arm and in the ATLAS arm. It is a behaviour of the official client with our context, and not a fault by rule 4 of [the scoring rule](#the-scoring-rule). We changed no setting because of it.
+
 ### The forecast for Terminal-Bench 2.1
 
 The forecast is for the full run: 89 tasks, both arms and 3 seeds, under the official conditions. It does not contain version 4.1.
@@ -603,11 +664,51 @@ The forecast is for the full run: 89 tasks, both arms and 3 seeds, under the off
 
 The three cases come from the same runs. In the cases (a) and (b2), only the time of the agent changes.
 
-**The answer.** The limit for all rentals is 200 dollars. The money for version 2.1 is this limit, minus the amount spent after the sample, minus the cost of [the proof run](proof-run-power.md). For each design of the proof run, this page gives one of three answers:
+**The answer.** The limit for all rentals is 200 dollars. The money for version 2.1 is this limit, minus the amount spent after the sample, minus the cost of [the proof run](proof-run-power-final.md). For each design of the proof run, this page gives one of three answers:
 
 - **Fits:** the high end of the interval fits, with the high cost of the proof run.
 - **Does not fit:** the central value does not fit, also with the low cost of the proof run.
 - **Not certain:** each other case.
+
+### The result of the forecast
+
+**The full run of version 2.1 takes about 121 hours on one rented card and costs about 26 dollars.** The 95 % interval is 4.47 to 47.39 dollars. This is the forecast of 2027-01-02 for 534 runs under the official conditions. It does not contain version 4.1.
+
+| Case | Value | Hours of the runs | Reserve, hours | Setup, hours | Cost, dollars |
+| --- | --- | ---: | ---: | ---: | ---: |
+| (a) Our trial limits | Low end | 23.6 | 2.4 | 2.10 | 6.02 |
+| (a) Our trial limits | Central | 37.7 | 3.8 | 2.10 | 9.36 |
+| (a) Our trial limits | High end | 51.8 | 5.2 | 2.10 | 12.69 |
+| **(b) Official conditions** | Low end | 17.0 | 1.7 | 2.10 | 4.47 |
+| **(b) Official conditions** | Central | 107.8 | 10.8 | 2.10 | 25.93 |
+| **(b) Official conditions** | High end | 198.7 | 19.9 | 2.10 | 47.39 |
+| (b2) Time limit of the makers | Low end | 21.0 | 2.1 | 2.10 | 5.40 |
+| (b2) Time limit of the makers | Central | 79.8 | 8.0 | 2.10 | 19.30 |
+| (b2) Time limit of the makers | High end | 138.6 | 13.9 | 2.10 | 33.19 |
+| Upper limit: each run uses its full time | | 547.9 | 54.8 | 2.10 | 129.92 |
+
+- **Price.** The rented machine cost 0.2148 dollars for each hour.
+- **Setup.** This is the rental without the time from the first start to the last end of the sample. It contains the connection test and the end of the rental.
+- **Uncertainty.** The interval is wide because two of the 12 tasks used most of the time. Nobody knows from 12 tasks how many of the 89 tasks are so long. The interval also does not contain the difference between machines.
+
+**The answer for the budget.** The limit is 200 dollars for all rentals, and 69.75 dollars were spent after the sample. The cost of the proof run comes from [its final plan of 2027-01-02](proof-run-power-final.md).
+
+| Design of the proof run | Cost of the proof run on rented cards, dollars | Left for version 2.1, dollars | Answer |
+| --- | ---: | ---: | --- |
+| Present design, 3 seeds | 22.80 to 30.03 | 100.22 to 107.45 | **Fits** |
+| Recommended design, 5 seeds | 38.00 to 50.05 | 80.20 to 92.25 | **Fits** |
+
+- **Present design:** with a proof run of 3 seeds, the full run of version 2.1 fits inside 200 dollars in total.
+- **Recommended design:** with a proof run of 5 seeds, the full run of version 2.1 fits inside 200 dollars in total.
+- Version 2.1 itself has 3 seeds in both cases.
+- **Highest price.** We can rent a card for at most 0.30 dollars for each hour. At this price, the central value is 36.22 dollars and the high end is 66.19 dollars. Both answers stay the same.
+- **Limit of the answer.** The upper limit of 129.92 dollars does not fit. It is the case in which each of the 534 runs uses its full time.
+
+**Other needs for the same money.** These two suites are separate from this answer. Both stay required, and both can finish after the release:
+
+- **Aider Polyglot:** 20.96 to 27.60 dollars for 1 repeat, and 62.87 to 82.80 dollars for 3 repeats, from [the same plan](proof-run-power-final.md).
+  After a proof run with 5 seeds and version 2.1, 32.81 to 66.32 dollars are left. This is enough for 1 repeat. It is not enough for 3 repeats.
+- **Terminal-Bench 4.1:** its cost is not measured. Its client, its sample and its cost follow in a separate step. The three tasks that need an H100 card do not delay the result of version 2.1.
 
 ## The Terminal-Bench 2.1 set
 
@@ -1179,6 +1280,12 @@ Note of 2027-01-01: all 225 exercises of Aider Polyglot and [the official progra
 2. Test the connection between the program at home and the rented machine.
 
 Note of 2027-01-01, later: the two steps are done. [The timed sample](#the-timed-sample) tested the connection, and it gives [the projection of the cost](#cost). The sample has one finished round of four. The choice of 1 or 3 repeats and the registration follow before a scored run.
+
+Note of 2027-01-02: for Terminal-Bench 2.1, [the connection of both arms](#the-result-of-the-connection-test), [the timed sample](#the-result-of-the-timed-sample) and [the forecast](#the-result-of-the-forecast) are done. These steps follow:
+
+1. Register all three suites before the first scored run of any suite.
+2. Run Terminal-Bench 2.1 before the release, because its forecast fits the budget.
+3. Measure the client, the time and the cost of Terminal-Bench 4.1. Version 4.1 and Aider Polyglot can finish after the release.
 
 There is no probe and no reserve for any set. The notes above with the word "probe" are the record of the earlier order.
 
