@@ -702,8 +702,9 @@ jobs:
         run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml down --volumes || true
 
   pipeline-connections:
-    # An install of the endpoint profile, built from the change and started by
-    # `atlas serve`. Only the engine is fake, so the job needs no GPU and no model.
+    # An install of the endpoint profile, built from the change: `atlas init` makes the
+    # settings and `atlas serve` starts it. The graphics card and the engine are stand-ins,
+    # so the job needs no GPU and no model.
     # The tests are the group `connections` of scripts/tests_counted.py.
     name: Pipeline connections
     runs-on: ubuntu-24.04
@@ -744,18 +745,22 @@ jobs:
           (cd "$client/node_modules/@opencode/cli" && HOME="$client" node postinstall.mjs)
           echo "$client/node_modules/.bin" >> "$GITHUB_PATH"
 
-      - name: the settings, the client key and the service token of the install
-        # These three settings lines (.env, the client key, the service token) replace `atlas init`,
-        # because `atlas init` refuses a host with no graphics card.
+      - name: a stand-in for the graphics card
+        # The runner has no graphics card, and `atlas init` refuses such a host. This nvidia-smi prints one
+        # card with the four fields that atlas/commands/tier.py reads: index, name, memory in MiB, compute capability.
         run: |
-          {
-            echo "ATLAS_MODEL_FILE=not-read-by-the-fake-engine"
-            echo "ATLAS_MODEL_NAME=toy"
-            echo "ATLAS_PROXY_UID=$(id -u)"
-            echo "ATLAS_PROXY_GID=$(id -g)"
-          } > .env
-          python -m atlas key --new > /dev/null
-          (umask 077; openssl rand -hex 32 > secrets/service-token)
+          mkdir "$RUNNER_TEMP/card"
+          printf '%s\n' '#!/bin/sh' 'echo "0, NVIDIA GeForce RTX 5060 Ti, 16311, 12.0"' > "$RUNNER_TEMP/card/nvidia-smi"
+          chmod +x "$RUNNER_TEMP/card/nvidia-smi"
+          echo "$RUNNER_TEMP/card" >> "$GITHUB_PATH"
+
+      - name: install the atlas command
+        # The install of docs/guides/SETUP.md, with no download: setuptools comes from the lock above.
+        run: pip install --no-deps --no-index --no-build-isolation -e .
+
+      - name: make the settings and the keys of the install
+        # The engine is fake and reads no model file, so the download is skipped.
+        run: atlas init --yes --skip-download
 
       - name: build the images of the endpoint and the fake engine
         # The fake engine runs in the image of v3-service, because that image has Python and curl.
@@ -763,7 +768,7 @@ jobs:
         run: docker compose build atlas-endpoint v3-service || docker compose build atlas-endpoint v3-service
 
       - name: start the install
-        run: python -m atlas serve --detach --json
+        run: atlas serve --detach --json
 
       - name: the connection tests
         # The next step reads the result file and gives the verdict.
