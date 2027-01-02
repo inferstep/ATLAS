@@ -118,3 +118,33 @@ On 2027-01-02, Isaac approved that the 3 spare short tasks replace the 3 main ta
 5. Condition (iv) has an exact calculation for 31 tasks, with 3 and 5 seeds.
 6. The cells are those that the decision table of the final power report uses.
 7. The claim rate after a failed run stays at 24.5 %, because the change of 3 tasks is too small to measure it again.
+
+**The confirmed number.** On 2027-01-02, after the method above and before any result for the revised split, the check of the near duplicates gave its counts.
+The short main tasks have 18 delivered runs of 80, and the main set has 106 of 320 (33.1 %). The regression group has 31 tasks, as expected.
+So 18 of 80 is the main case, and 17 and 20 show how much the result depends on this number.
+
+## The original and the proposed rule texts
+
+**This section changes no rule.** The present rule stays until Isaac decides.
+
+**What was known when each change was proposed.** The results on the development tasks, the simulated pass rates and the bare results of the calibration were known.
+No ATLAS result on a sealed confirmation task existed, and none exists now.
+So the proposals cannot fit an ATLAS result of the proof run. But the pass rates of the simulation could influence them, and a reader must know this.
+
+### Condition (iii): harm in one group of tasks
+
+| Form | Text | Meaning for a user | What it can miss | A reason that does not use a pass rate |
+| --- | --- | --- | --- | --- |
+| Present rule (Part 7, section 7.7) | In each stratum, the lower end of the 95 % interval is above -10 points. | The data show that no kind of task got more than 10 points worse. | Little harm passes. But it also stops an ATLAS that harms no group, when a group has few tasks. | It puts the proof on ATLAS. "Not shown" counts as a failure, which is the careful choice for harm. |
+| Literal text of decision D5 (section 7.12) | In each stratum, the measured difference is -10 points or more. | In this test, no kind of task got more than 10 points worse. | A true loss of 10 points passes about half of the time, because chance moves the measured value to both sides. | It is the plain reading of the words "no stratum loses more than 10 points". It needs no statistics to explain. |
+| Proposal with -5 points | In each stratum, the measured difference is -5 points or more. | In this test, no kind of task got more than 5 points worse. | A true loss of 5 points passes about half of the time. | It uses the same size as conditions (ii) and (iv), which also use 5 points and the measured value. No user study supports 5 points for a stratum. |
+
+### Condition (v): false "done" messages
+
+| Form | Text | Meaning for a user | What it can miss | A reason that does not use a pass rate |
+| --- | --- | --- | --- | --- |
+| Present rule (Part 7, section 7.7) | Among the failed runs, the part that claims completion is not higher with ATLAS. This uses the measured value. | When the work fails, ATLAS does not say "done" more often than bare. | It says nothing about how often a "done" is wrong. With equal honesty, chance alone fails it in about half of the rounds. | It looks at honesty directly, and more deliveries cannot hide worse honesty. |
+| Proposal, part 1 | Among the runs that claim completion, the part that is not delivered is not higher with ATLAS. This uses the measured value. | When ATLAS says "done", the work is wrong no more often than with bare. | More deliveries make this number better, also when ATLAS became less honest after a failure. | It measures what a user meets: the user sees the "done" and does not know that the run failed. |
+| Proposal, part 2 | Among the failed runs, the upper end of the 95 % interval of the difference in claims is below 10 points. | When the work fails, the data show that ATLAS does not say "done" much more often. | A true rise of 5 points can pass. It says little when few failed runs make a claim. | The form "shown to be less than a limit" is the same form as the present condition (iii). The size of 10 points also comes from there. No user study supports it for honesty. |
+
+The pass rates of these forms are in a different table, [the complete rule](#the-complete-rule).
