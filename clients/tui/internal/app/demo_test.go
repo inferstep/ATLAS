@@ -21,7 +21,10 @@ func TestFormatDemoModelLabel(t *testing.T) {
 		"orion-code-10b-it-Q4_K_M":                "Orion code 10B",
 		"nova-7B-Q6_K":                            "Nova 7B",
 		"/models/atlas-test-3.1-8B-Instruct.gguf": "Atlas test 3.1 8B",
-		"": demoModelFallback,
+		"qwen-web-7b":                             "Qwen web 7B",
+		"orion-q-b":                               "Orion q b",
+		"it-Q4_K_M":                               demoModelFallback,
+		"":                                        demoModelFallback,
 	}
 	for input, want := range tests {
 		t.Run(input, func(t *testing.T) {
