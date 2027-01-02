@@ -70,7 +70,7 @@ Task-oriented index for everything under `docs/`. The
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
   whose result is withdrawn.
-- [adr/](adr/README.md) — architecture decision records 0001-0027 (the trust
+- [adr/](adr/README.md) — the architecture decision records (the trust
   model, fail-soft V3, the release strategy, harness mechanisms, the
   repository layout and the records of release 4.0). The index also lists
   the records that a later record superseded or retired.
@@ -87,8 +87,9 @@ Task-oriented index for everything under `docs/`. The
 - [scripts/eval/README.md](../scripts/eval/README.md) — the held-out evaluation
   contract between the evaluation side and the development side.
 - [project/gates.md](project/gates.md) — the checks on a pull request,
-  which of them are required, how the outside tools are set, and the
-  measured baselines.
+  which of them are required, and how the outside tools are set.
+- [reports/2026-10-check-counts-and-baselines.md](reports/2026-10-check-counts-and-baselines.md) — the record of October 2026:
+  the measured baselines and the counts of the checks.
 - [project/baseline-4.0.md](project/baseline-4.0.md) — the test counts, the CI job times and the checks of `dev` before the 4.0 refactor.
 - [reports/4.0/repository-quality-audit.md](reports/4.0/repository-quality-audit.md) — the repository quality before the cleanup of 4.0, and the cleanup list.
 - [RELEASE.md](project/RELEASE.md) — the release contract, verification levels,
@@ -159,7 +160,7 @@ In order, each building on the last:
 7. [ARCHITECTURE.md](reference/ARCHITECTURE.md) — how the pieces fit
 8. [API.md](reference/API.md) — the full HTTP surface
 9. [SOURCES.md](reference/SOURCES.md) — the research it stands on
-10. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
+10. [adr/](adr/README.md) — the decisions, in order (0007 retired)
 11. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
 12. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
 13. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),

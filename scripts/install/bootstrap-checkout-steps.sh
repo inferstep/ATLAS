@@ -457,7 +457,7 @@ wait_for_healthy() {
     local interval=5
 
     log_info "Waiting up to ${timeout}s for all services to report healthy."
-    log_info "Tip: open another terminal and run \`$DC logs -f llama-server\` to watch model load."
+    log_info "Tip: open another terminal and run \`$DC ps\` to see the state. \`$DC logs llama-server\` shows errors only."
     echo
 
     local last_status=""

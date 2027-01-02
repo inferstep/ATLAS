@@ -39,6 +39,8 @@ spec:
         - {name: ATLAS_INFERENCE_URL,     value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
         - {name: ATLAS_ENDPOINT_KEY_FILE, value: "/run/atlas-secrets/endpoint-key"}
         - {name: ATLAS_PARALLEL_SLOTS,    value: "${ATLAS_PARALLEL_SLOTS}"}
+        - {name: ATLAS_SESSION_STORE,     value: "${ATLAS_SESSION_STORE}"}
+        - {name: ATLAS_SESSION_RETENTION_DAYS, value: "${ATLAS_SESSION_RETENTION_DAYS}"}
         volumeMounts:
         - name: secrets
           mountPath: /run/atlas-secrets

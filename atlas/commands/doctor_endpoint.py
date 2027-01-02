@@ -99,6 +99,8 @@ def check_session_store(atlas_root: str) -> CheckResult:
         state = None
     if state == "ok":
         return CheckResult("session_store", "pass", "The endpoint can save conversations.")
+    if state == "disabled":
+        return CheckResult("session_store", "pass", "Conversations are not saved, because ATLAS_SESSION_STORE is off.")
     if state == "store_off":
         return CheckResult("session_store", "warn", "store_off: the endpoint answers, but does not save conversations.",
                            "Free disk space, or give the user of the endpoint container write access to its data "

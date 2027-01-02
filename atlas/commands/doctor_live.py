@@ -2,7 +2,7 @@
 
 The check sends a fixed task through the client of `atlas chat`. Then it reads the saved turn of
 that exchange with the reader of `atlas record`. Each step has the status pass, fail or skip.
-After a failed step, each later step that needs its result is skipped and names the failed step.
+After a failed or skipped step, each later step that needs its result is skipped and names that step.
 """
 
 import argparse
@@ -110,9 +110,18 @@ def _tool_results(run: LiveRun) -> tuple:
     return "pass", 'write_file gave {"written": true}, and read_file returned the same text.'
 
 
+def _store_is_disabled() -> bool:
+    try:
+        return json.loads(chat.send("GET", "/health", None, {}, TIME_LIMIT)[2])["session_store"] == "disabled"
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return False  # The search for the saved turn then gives the problem.
+
+
 def _record(run: LiveRun) -> tuple:
     if run.turn_id is None:
         return "fail", "The first response had no X-Request-ID, so the saved turn cannot be found."
+    if _store_is_disabled():
+        return "skip", "The endpoint saves no conversations, because ATLAS_SESSION_STORE is off."
     deadline = time.monotonic() + RECORD_WAIT
     while True:
         try:
@@ -163,15 +172,17 @@ def run_steps(show: Callable[[CheckResult], None]) -> tuple[list[CheckResult], L
     """Run each step in order and give each result to show. Return the results and what they found."""
     run = LiveRun()
     results = []
-    stopped_by = {}  # A failed step, or a step skipped because of it: the failed step.
+    stopped_by = {}  # A step with no result for the later steps: the reason.
     for name, need, check in STEPS:
         if need in stopped_by:
             stopped_by[name] = stopped_by[need]
-            result = CheckResult(name, "skip", f"Skipped, because {stopped_by[need]} failed.")
+            result = CheckResult(name, "skip", f"Skipped, because {stopped_by[need]}.")
         else:
             result = CheckResult(name, *check(run))
             if result.status == "fail":
-                stopped_by[name] = name
+                stopped_by[name] = f"{name} failed"
+            elif result.status == "skip":
+                stopped_by[name] = f"{name} was skipped"
         results.append(result)
         show(result)
     return results, run

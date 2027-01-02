@@ -602,9 +602,7 @@ def _sample_plans(llm, prompt: str, plan_max_tokens: int, n_candidates: int,
             continue
         plan = _parse_plan_json(raw)
         if plan is None:
-            preview = raw[:500] if raw else "(empty)"
-            print(f"  [plan] candidate {i+1} unparseable. raw preview:\n{preview}\n",
-                  flush=True)
+            print(f"  [plan] candidate {i+1} unparseable ({len(raw or '')} chars)", flush=True)
             emit("plan_candidate_unparseable", f"candidate {i+1} didn't parse",
                  index=i)
             candidates.append((None, 0.0, ["unparseable"]))
