@@ -4,7 +4,7 @@ This page records the test counts, the CI job times and the checks of one commit
 The 4.0 refactor (#1087) moves and deletes code and renames jobs.
 Compare a later commit with this page to show that no test and no check is lost.
 
-Coverage and lint numbers are not here. The table "Baselines on dev" in [gates.md](gates.md) has them.
+Coverage and lint numbers are not here. The table "Baselines on dev" in the [record of October 2026](../reports/2026-10-check-counts-and-baselines.md#baselines-on-dev) has them.
 
 ## The commit
 
