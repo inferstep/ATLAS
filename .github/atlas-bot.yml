@@ -50,11 +50,14 @@ pull_requests:
     .md: documents
   # Path -> what it is. A pull request that changes one is high risk. An
   # entry is one file, a folder with all that is in it (it ends with "/"),
-  # or the start of a name (it ends with "*"). The workflows are not here:
+  # or the start of a name (it ends with "*"). A file of not_counted, for
+  # example a test, is not a core path. The workflows are not here:
   # the integrity check names a change to one on the pull request, for a
   # maintainer's approval.
   core_paths:
     services/proxy/internal/endpoint/*: the endpoint
+    services/proxy/internal/gates/*: the endpoint
+    services/proxy/cmd/atlas-endpoint/*: the endpoint
     services/proxy/internal/shellcmd/*: the guards
     services/proxy/internal/logsafe/*: the guards
     services/sandbox/executor_server.py: the guards
