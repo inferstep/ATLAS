@@ -14,7 +14,7 @@ Support levels used throughout:
 | **Preview** | Wired and tested in CI, but real-hardware/quality evidence is incomplete; behavior may change. |
 | **Experimental** | Complete and intentionally optional; off by default; enable-at-your-own-risk. |
 | **Community-tested** | Works per a community report we link to; not on maintainer hardware. |
-| **Research-only** | Exists for the benchmark/ablation pipeline; not part of the product runtime. |
+| **Research-only** | Exists for research or as a historical reference; not part of the product runtime. |
 | **Unsupported** | Not wired, not tested, or explicitly rejected; failure is expected and should be clear. |
 | **Roadmap** | Planned but not wired; tracked in an issue. No support claims until it ships. |
 
@@ -69,7 +69,7 @@ artifacts, and ATLAS has no command that downloads or builds them.
 
 ### Model contract
 
-ATLAS is **model-agnostic in its endpoint, per-model-bundle for
+ATLAS is **model-agnostic in its endpoint, per-model for
 ASA**: the endpoint makes no model-family assumptions and has no
 rule for a model name. An install has three services (`llama-server`,
 `v3-service`, and `atlas-endpoint`), and it scores no candidate
@@ -80,11 +80,11 @@ marker-gated at llama-server startup.
 
 | Mode | Level | Validation |
 |---|---|---|
-| Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
+| Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the endpoint |
 | macOS hybrid (native llama + compose) | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | K3s (generated manifests) | Preview | CI renders the templates, tests the K3s and Helm install, and deploys the endpoint with a fake engine. Deployment of the engine on a GPU remains untested in CI. Publishes the services and the endpoint on the node's network addresses. The endpoint checks the client key and the services check the service token, but use trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
-| Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
+| Offline / air-gapped | Unsupported | Model downloads require network; no offline bundle exists |
 | Rootless Docker / Docker Desktop (Linux) | Unsupported | Untested; no claims made. (Docker **on macOS** is part of the Supported hybrid path: it runs the two services that `atlas serve` starts, the `llama-server` port forward and `atlas-endpoint`. The guide names Docker Desktop; the 2026-12-14 run used OrbStack) |
 
 ## Sandbox languages
@@ -105,7 +105,6 @@ sandbox. For its languages, see the
 | Candidate scoring of release 3.x | Removed | Release 4.0 scores no candidate and does not install a scoring service ([ADR 0014](../adr/0014-the-lens-is-removed.md)) |
 | ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
 | Call-graph reasoning (#39) | Preview | A part of the V3 service, Python files only (the symbol index and the outline). No chat request of release 4.0 uses it. Hermetic tests; effect on task outcomes not yet measured |
-| Benchmark/ablation stack (`ATLAS_V3_*`) | Research-only | Never read by the product runtime (contract-tested) |
 | IDE integration (VS Code and JetBrains) | Preview | Both: one file edit on screen on Linux x64 with the built package, the 4.0 endpoint and the real model, in VS Code 1.151.1 and IntelliJ IDEA 2026.1.3 ([report](../reports/4.0/extension-acceptance.md)). Not tested in an editor on macOS or Windows. VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3) |
 
 ## Context lengths
@@ -130,9 +129,8 @@ fails fast at llama-server startup (fit is off).
 
 - **Supported versions:** the latest release (N) fully; N−1 receives
   security fixes and critical-bug fixes for 90 days after N ships.
-- **Registry / artifact bundle schemas:** additive changes only within
-  a minor release; consumers ignore unknown fields; identity
-  (`model_identity.json`) is mandatory in every bundle from V3.1.2 on.
+- **Model registry schema:** additive changes only within
+  a minor release; consumers ignore unknown fields.
 - **HTTP/SSE protocol:** additive event types are non-breaking (clients
   drop unknown types — the TUI does); field removals or renames require
   a major version and one release of deprecation notice.

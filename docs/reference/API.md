@@ -104,7 +104,7 @@ Each saved turn carries the version on its own line in a JSON Lines file.
 
 The turn identifies its session, task, turn and level. Its summary gives the outcome.
 The level of a turn is the level of its first request. A request that falls from Level 1 to Level 0 saves level 0 and one level_down event.
-Requests, stages and verifier scores use the same timing fields as the turn.
+Requests and stages use the same timing fields as the turn.
 A saved event uses the live envelope with a measured activity in its payload.
 An ordinary record contains only the fields that the format permits.
 With explicit debug capture, the turn can name a separate request file in the session directory.
@@ -181,7 +181,7 @@ Three stages of the endpoint report a fallback. By the rule above, a reader read
 
 ##### `metric`
 
-A measured value. The endpoint sends records of the debug format, version 1, as `metric` events. Such a payload has `record_type` (`candidate`, `verifier_score`, `gate`, `repair` or `checked_fact`) and the fields of that record, and no `name` or `value`. A reader checks `record_type` first.
+A measured value. The endpoint sends records of the debug format, version 1, as `metric` events. Such a payload has `record_type` (`candidate`, `gate` or `repair`) and the fields of that record, and no `name` or `value`. A reader checks `record_type` first.
 
 #### Producer endpoints
 
@@ -572,7 +572,7 @@ curl http://localhost:8080/v1/chat/completions \
 
 ### POST /completion
 
-Raw completion endpoint (no chat template). Used internally by the benchmark runner.
+Raw completion endpoint (no chat template). The endpoint uses it to prepare the saved start of a session.
 
 ### POST /embedding (not served)
 

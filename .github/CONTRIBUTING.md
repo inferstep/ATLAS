@@ -14,7 +14,7 @@ issue.
 ## 1. How ATLAS is organized
 
 ATLAS is a local endpoint for coding clients, made of a few services: the Go endpoint
-`atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
+`atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the optional terminal client (`clients/tui/`),
 the Python CLI (`atlas/`), the V3 service (`services/v3-service/`)
 and the llama.cpp images (`services/inference/`).
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
@@ -186,7 +186,7 @@ type(scope): summary
   a `BREAKING CHANGE:` line in the description
 
 Examples: `fix(proxy): stop the retry loop on a closed stream`,
-`feat(tui): show the plan stage`, `docs(setup): add the ROCm driver step`.
+`feat(tui): show the test chat`, `docs(setup): add the ROCm driver step`.
 
 Use the same format for your commit messages where you can. The PR title
 is what's kept.
@@ -533,9 +533,8 @@ docker compose up -d
 docker compose stop atlas-endpoint
 ```
 
-Then run the endpoint on the host. Its default URLs for the engine
-(`http://localhost:8080`) and the V3 service (`http://localhost:8070`)
-work, because Compose publishes each port on localhost:
+Then run the endpoint on the host. Its default URL for the engine
+(`http://localhost:8080`) works, because Compose publishes that port on localhost:
 
 ```bash
 cd services/proxy
@@ -565,7 +564,7 @@ fine:
 docker compose up -d --build atlas-endpoint
 ```
 
-This is what users on `main` get, ~30-60s per cycle.
+This builds the same image that users get, ~30-60s per cycle.
 
 ### Other services
 

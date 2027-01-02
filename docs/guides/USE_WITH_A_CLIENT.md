@@ -88,7 +88,7 @@ The terminal with `atlas serve` shows one line for each request of the client.
 atlas doctor
 ```
 
-`atlas doctor` checks the three containers, the endpoint, the client key and the model file.
+`atlas doctor` checks the two containers, the endpoint, the client key and the model file.
 For each check that fails, it gives the fix.
 
 ## When something fails

@@ -130,7 +130,7 @@ job on this list that does not start gives no red:
 |---|---|---|
 | `Protocol conformance` | Replays six clients’ recorded chat requests and checks streamed replies, complete replies, and errors. [Recordings and local command](../../tests/conformance/writer/README.md) | The branch rules do not require this job. |
 | `Name guard` | Reports client names in endpoint source files and their local dependencies. Reports retired component names in tracked files. | The branch rules do not require this job. |
-| `Import boundary` | Fails when the endpoint command uses the 3.x agent loop, or a package of its tools or its workspace. | The branch rules do not require this job. |
+| `Import boundary` | Fails when the endpoint command uses a package at a path of the deleted 3.x agent loop, its tools or its workspace. | The branch rules do not require this job. |
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
 | `Pipeline connections` | Installs the `atlas` command from the change and starts with `atlas init`, as a user does. Then it builds the endpoint from the change, starts it with `atlas serve`, and runs [8 tests](#tests-that-the-plain-jobs-leave-out). Two parts are stand-ins: the graphics card (an `nvidia-smi` that prints one card) and the engine. The tests prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, the token count of masking at the engine, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written, that `atlas doctor` passes the endpoint checks of this install, and that `atlas record` shows the turns that the endpoint container saved. The pinned OpenCode client, connected with `atlas connect opencode --write`, runs one task and one run with a wrong key. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
@@ -333,13 +333,6 @@ made twice.
 | A script keeps the downloads and logs of a run in a temporary folder that it makes for that run, and says where they are when the run fails | #409 | `tests/infrastructure/bootstrap/test_bootstrap_run_folder.py` |
 | A script that removes a folder names it first, and refuses a setting that is empty, is not a full path, or is or holds the home folder or the repository | #414 | `tests/infrastructure/bootstrap/test_uninstall_script.py` |
 | A research file that a report freezes keeps the bytes whose SHA-256 the report publishes | #1366 | `tests/contracts/docs/test_frozen_research_files.py` |
-
-### Product code
-
-| Rule | From | Held by |
-|---|---|---|
-| A path is judged by where it leads, not by its text: a read inside the workspace goes through the confined reader | #309, #338, #348 | the tests of #339 and of those changes |
-| A refusal gives its true reason | #353, #354 | the tests of those changes |
 
 ### Documents
 
@@ -774,8 +767,8 @@ What the nightly run needs on the server:
   writes the app's statuses (`--status-writer`);
 - the graphics card free for the run, which has a time limit of 60 minutes.
 
-The server needs no `javac`, `kotlinc`, `ruby` or `php`, no Go and no built
-TUI: the tests that needed them run in jobs on GitHub.
+The server needs no Go and no built TUI: the tests that need them run in
+jobs on GitHub.
 
 When a look with `--look` finds a run due, the timer stops the stack of the
 usual install when that stack runs. After the run it starts again only what
@@ -796,7 +789,7 @@ needs no change.
    above. No key and no token goes into it. From the `.env` of the usual
    install, which takes the settings of the model by their names and
    nothing else:
-   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GRAMMAR_MODE|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
+   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
    Then the folder of the model files, as a full path. With none, or with
    `./models`, the stack of the run looks inside its own copy of the
    repository, where no model is. Docker says where the usual model server

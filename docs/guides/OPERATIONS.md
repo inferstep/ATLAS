@@ -7,8 +7,8 @@ upgrades, rollback, and backup. Companion to TROUBLESHOOTING.md
 ## Health
 
 ```bash
-atlas doctor                         # the production contract: services,
-                                     # artifacts, identity, calibration, disk
+atlas doctor                         # host, containers, engine, endpoint, client key,
+                                     # session store, model file, image tags
 curl -s localhost:8090/health        # endpoint liveness and session store state
 curl -s localhost:8090/ready         # readiness: 200 only when the engine is healthy
 docker compose ps                    # container states + restarts
@@ -184,7 +184,7 @@ cp .env .env.bak         # config backup (one file holds all your settings)
 git pull
 docker compose pull      # fetch the target images
 docker compose up -d     # recreate changed services
-atlas doctor             # verify: services healthy, model/artifacts intact
+atlas doctor             # verify: services healthy, model file present
 ```
 
 Pin instead of tracking `latest` for production use: set
@@ -251,7 +251,7 @@ docker compose up -d --remove-orphans
 
 N-1 configs are supported: a `.env` written by the previous release
 boots the current one. From 3.1.7 to 4.0.0, on ROCm and Vulkan, that `.env` keeps
-llama-server as root, as in 3.1.7, until `atlas init --reconfigure`. Registry/artifact schema changes are additive
+llama-server as root, as in 3.1.7, until `atlas init --reconfigure`. Registry schema changes are additive
 within a minor version (SUPPORT_MATRIX.md § compatibility policy).
 
 ## Automated upgrade (`atlas upgrade`)
@@ -385,8 +385,8 @@ What actually holds state, where it lives, and what losing it costs.
 
 ## Restore
 
-Config/models/bundles: copy back into place, `docker compose up
--d`, `atlas doctor` (it re-checks artifact presence and identity; `atlas model verify`
+Config/models: copy back into place, `docker compose up
+-d`, `atlas doctor` (it checks that the model file is present; `atlas model verify`
 checks the hash of the model file).
 
 ## Honest gaps

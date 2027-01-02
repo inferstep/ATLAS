@@ -68,11 +68,7 @@ version but is only *evaluated* correctly on newer ones — a PEP 604 annotation
 `compileall` cannot see and the CI test matrix misses because it never runs
 3.9: it runs the tests of the V3 service on its container's Python (3.13),
 the other tests on 3.12, and the separate perf-gate job on 3.11. Adding `from __future__ import annotations` to the file clears it. They do not require a GPU, model
-download, or running ATLAS services. The developer gate also includes contract
-tests for V3 language-aware syntax verification.
-Full project build-command qualification still belongs to the container and
-release levels because it depends on the selected project's dependencies and
-toolchain state.
+download, or running ATLAS services.
 
 Optional checks run when their tools are installed. Missing optional tools are
 reported as `unavailable`, not as successful checks. A missing tool becomes a
@@ -424,8 +420,8 @@ Until 4.0.0 ships, `main` stays on 3.1.x and receives security fixes only.
 Release 3.2.0 will not ship. Release 4.0.0 will deliver a fully capable and reliable ATLAS.
 The release requires a full research-grade benchmark and proof that ATLAS can complete long tasks reliably.
 
-The 3.x agent loop receives security fixes only until its removal.
-[Architecture decision 0015](../adr/0015-the-agent-loop-is-deleted.md) schedules removal after the endpoint passes Phase 2 acceptance.
+The 3.x agent loop is deleted on `dev` ([architecture decision 0015](../adr/0015-the-agent-loop-is-deleted.md)).
+It stays on `main`, in the 3.1.x releases, with security fixes only until 4.0.0 ships.
 
 | Branch | Job | Gets code by | Artifacts |
 |---|---|---|---|
