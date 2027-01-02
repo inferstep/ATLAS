@@ -20,8 +20,6 @@ import logging
 import re
 
 PLACEHOLDER = "[FILTERED]"
-# Keeps the first group of a match (the name, "bearer" or the address) and masks the value after it.
-_MASKED_VALUE = r'\g<1>' + PLACEHOLDER
 
 _ASSIGNMENT = re.compile(
     r'(?i)([A-Z0-9_.-]{0,64}(?:api[_-]?key|apikey|token|secret|password'
@@ -39,9 +37,9 @@ def filter_private_values(text: str) -> str:
     if not text:
         return text
     text = _PRIVATE_KEY_BLOCK.sub(PLACEHOLDER, text)
-    text = _ASSIGNMENT.sub(_MASKED_VALUE, text)
-    text = _BEARER.sub(_MASKED_VALUE, text)
-    text = _URL_PASSWORD.sub(_MASKED_VALUE + r'\g<3>', text)
+    text = _ASSIGNMENT.sub(r'\g<1>' + PLACEHOLDER, text)
+    text = _BEARER.sub(r'\g<1>' + PLACEHOLDER, text)
+    text = _URL_PASSWORD.sub(r'\g<1>' + PLACEHOLDER + r'\g<3>', text)
     return text
 
 
