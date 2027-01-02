@@ -38,7 +38,7 @@ from atlas.gguf import read_gguf_kv
 # Shared ANSI colors + unicode-safe output primitives.
 from atlas.display import (
     RESET, BOLD, DIM, RED, GREEN, YELLOW as YELL,
-    DASH, OK_MARK as OK, NO_MARK as NO, WARN_MARK as WARN,
+    DASH, OK_MARK as OK, NO_MARK as NO,
     safe_print as _safe_print,
 )
 
@@ -192,7 +192,7 @@ def _start_llama_server(atlas_root: str, env: Dict[str, str], url: str, model_fi
 
 
 def _arch_supported(atlas_root: str, env: Dict[str, str], model_file: str,
-                    start: bool, color: bool) -> Tuple[bool, str]:
+                    start: bool) -> Tuple[bool, str]:
     """Returns (serving_this_model, log_excerpt). Confirms llama-server is
     actually serving THIS model — not just that *some* model is up. If a stale
     container is serving a different model (e.g. after a .env change), it is
@@ -315,7 +315,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Step 2/3 — preflight + arch gate.
     _safe_print("[2/3] Checking the inference engine can load it…")
     loaded, excerpt = _arch_supported(atlas_root, env, model_file,
-                                      start=not args.no_start, color=color)
+                                      start=not args.no_start)
     if not loaded:
         if compose_config.resolve_backend(atlas_root, values=env) == "metal":
             _safe_print()

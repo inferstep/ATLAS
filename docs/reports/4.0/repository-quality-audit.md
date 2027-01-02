@@ -444,7 +444,7 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
-| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
+| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | done | no |
 | [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
@@ -682,6 +682,11 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `atlas/` and `tests/atlas`:** The code of 26 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
+  The repair of `python:S5869` in the private-value filter is also in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
+  Two findings of `python:S1192` stay. One is for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
+  The other is for the replacement text in `atlas/redact.py`. A contract test holds the three copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
+  A trial with a named constant gave 14.6 % duplicated new lines, and the limit is 3 %.
 - **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
   The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
@@ -698,6 +703,8 @@ Delete five unused display functions.
 - **Change:** Delete them.
 - **Risk:** Low.
 - **Gain:** Less code in a module that most commands import.
+- **Result:** Done. Eight functions are deleted: `separator`, `phase_label`, `warn`, `progress_bar`, `progress_done`, `info`, `success` and `error`.
+  The last three were not in this entry. They also had no caller. The helpers and the constants that only these functions used are deleted too.
 
 ### Q-18
 

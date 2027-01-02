@@ -140,7 +140,7 @@ def _stages(run: LiveRun) -> tuple:
     stages = [event for event in run.turn["events"] if event["payload"]["record_type"] in ("stage", "request")]
     outcome = run.turn["summary"]["outcome"]
     if not stages:
-        return "fail", f"The saved turn has no stage event. The turn outcome is {outcome}."
+        return "fail", f"The saved turn has no stage event. The turn outcome is {outcome}.", None
     status = "pass" if outcome in PASSING_OUTCOMES else "fail"
     # The same lines as `atlas record` shows for these events.
     detail = "\n".join(record.event_text(event) for event in stages)

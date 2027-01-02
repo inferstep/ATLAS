@@ -1030,7 +1030,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.subcommand == "fit":
         from atlas.commands import fit as fit_module
-        return fit_module.emit_fit(args, color)
+        return fit_module.emit_fit(args)
 
     p = probe(install_dir=args.install_dir)
     t = classify(p)

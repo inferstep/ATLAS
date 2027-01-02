@@ -52,7 +52,7 @@ def _filtered_env(atlas_root: str) -> Dict[str, str]:
     return out
 
 
-def _service_health(atlas_root: str) -> Dict[str, object]:
+def _service_health() -> Dict[str, object]:
     services = {
         "proxy": compose_config.service_url("proxy"),
         "llama": compose_config.service_url("llama"),
@@ -86,16 +86,13 @@ def _recent_logs(atlas_root: str, lines: int) -> Dict[str, str]:
     return out
 
 
-def _doctor_json(atlas_root: str) -> object:
+def _doctor_json() -> object:
     """Embed the doctor report (already private-value-safe)."""
     from atlas.commands import doctor
     import io
     buf = io.StringIO()
-    # doctor.main exits via SystemExit on failure; the report on stdout is
-    # still what we want either way.
-    with contextlib.suppress(SystemExit):
-        with contextlib.redirect_stdout(buf):
-            doctor.main(["--quick", "--json"])
+    with contextlib.redirect_stdout(buf):
+        doctor.main(["--quick", "--json"])
     try:
         return json.loads(buf.getvalue() or "{}")
     except ValueError:
@@ -114,11 +111,11 @@ def _collect(atlas_root: str, log_lines: int) -> dict:
                                cwd=atlas_root).strip() or "(unknown)",
         },
         "config": _filtered_env(atlas_root),
-        "services": _service_health(atlas_root),
+        "services": _service_health(),
         "images": _run(compose_config.command(
             atlas_root, ["images"]), cwd=atlas_root),
         "recent_logs": _recent_logs(atlas_root, log_lines),
-        "doctor": _doctor_json(atlas_root),
+        "doctor": _doctor_json(),
     }
 
 

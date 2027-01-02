@@ -16,7 +16,7 @@ def test_metal_onboarding_never_starts_cuda_container(monkeypatch, tmp_path):
     monkeypatch.setattr(onboard, "_run", unexpected_run)
     ready, detail = onboard._arch_supported(
         str(tmp_path), {"ATLAS_BACKEND": "metal"}, "model.gguf",
-        start=True, color=False,
+        start=True,
     )
     assert ready is False
     assert "scripts/install/atlas-llama-macos.sh" in detail
@@ -37,7 +37,7 @@ def test_nonmetal_log_inspection_uses_backend_overlay(monkeypatch, tmp_path):
     monkeypatch.setattr(onboard, "_run", capture)
     ready, _ = onboard._arch_supported(
         str(tmp_path), {"ATLAS_BACKEND": "rocm"}, "model.gguf",
-        start=False, color=False,
+        start=False,
     )
     assert ready is False
     assert calls == [[
@@ -50,7 +50,7 @@ def test_metal_names_the_model_a_healthy_server_serves_instead(monkeypatch, tmp_
     monkeypatch.setattr(onboard, "_serving_this", lambda url, model: (True, False))
     monkeypatch.setattr(onboard, "_loaded_model_name", lambda url: "other.gguf")
     ready, detail = onboard._arch_supported(
-        str(tmp_path), {"ATLAS_BACKEND": "metal"}, "model.gguf", start=True, color=False)
+        str(tmp_path), {"ATLAS_BACKEND": "metal"}, "model.gguf", start=True)
     assert ready is False
     assert "serves 'other.gguf', not 'model.gguf'" in detail
 
@@ -108,7 +108,7 @@ def test_a_container_server_is_started_waited_for_and_its_logs_read(
 
     monkeypatch.setattr(onboard, "_run", run)
     got_ready, got_detail = onboard._arch_supported(
-        str(tmp_path), {"ATLAS_BACKEND": "cuda"}, "model.gguf", start=start, color=False)
+        str(tmp_path), {"ATLAS_BACKEND": "cuda"}, "model.gguf", start=start)
     assert got_ready is ready
     assert detail in got_detail
     assert calls == commands
