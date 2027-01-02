@@ -60,6 +60,8 @@ git checkout -b dev upstream/dev
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r .github/requirements/ci.txt
 pip install --no-deps -e .
+git config user.name "<your name>"
+git config user.email "<your email>"
 python scripts/ci/production-readiness.py --only mypy-typed --only go-proxy-vet --only go-tui-vet --only go-harness-vet
 ```
 
@@ -76,21 +78,22 @@ Make your change on a branch of its own ([section 7](#7-branches-commits-and-pul
 After your first change, and before each push, run the checks that your change needs:
 
 ```bash
-python scripts/ci/verify.py --base upstream/dev          # a few minutes: the gates that cover the files you changed
-python scripts/ci/verify.py --base upstream/dev --full   # longer: the same, plus the slow suites CI runs
+python scripts/ci/verify.py --base upstream/dev          # the gates that cover the files you changed
+python scripts/ci/verify.py --base upstream/dev --full   # the same, plus the slow suites CI runs
 ```
 
 `make verify` and `make verify-full` run the same checks, but compare with
 `origin/dev`. In a fork that has only `main`, that branch is not there, and
 they stop with an error. Use the commands above.
 
-The check lists the gates that passed on one line. For a gate that failed, it
-prints the errors and how to fix them. To run it on every
-push, install the hook in `.pre-commit-config.yaml` with
+The first run can take 10 minutes, and later runs a few minutes. The check
+prints almost nothing until it ends. It then lists the gates that passed on
+one line. For a gate that failed, it prints the errors and how to fix them.
+To run it on every push, install the hook in `.pre-commit-config.yaml` with
 [prek](https://github.com/j178/prek) or pre-commit. The whole gate is:
 
 ```bash
-python scripts/ci/production-readiness.py            # everything
+python scripts/ci/production-readiness.py            # every gate of the list
 python scripts/ci/production-readiness.py --list     # the gates
 python scripts/ci/production-readiness.py --only ruff
 ```
@@ -101,8 +104,8 @@ runs them in one process. `--pytest-workers 1` runs them in one process.
 
 CI runs the same gates, so a green run here usually means a green pull
 request. An optional tool you haven't installed shows as `skip` in the check
-of your change and as `unavailable` in the whole gate, not as a pass. A test gate that ran no test fails, also when its command
-exited 0: every test skipped, a Go package with no test files, or a `-run`
+of your change and as `unavailable` in the whole gate, not as a pass. A test
+gate that ran no test fails, also when its command exited 0: every test skipped, a Go package with no test files, or a `-run`
 pattern that matches nothing. More on tests is in [Testing](#testing).
 
 To measure test coverage as CI does, name a directory for the reports
