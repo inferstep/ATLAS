@@ -213,7 +213,47 @@ A result on a near duplicate can come from work on the older task. So this page 
 1. Take the 3 near duplicates out of the main set. Put the 3 unused short candidates in their places. The selection rule gives the same result when it runs without the 3 near duplicates.
 2. Take the near duplicate out of the regression group. No short candidate is then left to replace it, so the group has 31 tasks.
 
-This recommendation uses no result of ATLAS and no pass rate of a task. This check does not change the lists.
+This recommendation uses no result of ATLAS and no pass rate of a task.
+
+## Amendment after the freeze
+
+Written on 2027-01-02, before the new lists exist.
+
+**Decision.** Isaac, the owner of ATLAS, approved both parts of the recommendation on 2027-01-02. The proof run is not registered yet, and no arm of it ran.
+
+**Reason.** Each of the 4 tasks repeats the work of an older task that work on ATLAS could use. The confirmation split must show how ATLAS works on tasks that its development did not see. These tasks cannot show it.
+
+**Rule.** The [registered selection](../confirmation-split.md#selection) does not say what happens when a task leaves a list after the freeze. So this amendment adds that step. The precedent is the [candidate left out of the first calibration](../confirmation-split.md#candidate-left-out-of-the-selection): remove its rows before the ranking, and then apply the registered rules.
+
+**Options.** The options were to keep the 4 tasks, to write new tasks or to remove the 4 tasks.
+Keeping them leaves known repeats in the proof run. New tasks need new controls, new reviews and new bare runs. Removing them costs 4 of the 15 spare places of the short group.
+
+**Effect on the selection.** The other groups do not change.
+
+| Group | Candidates | Spare places | Places in the main set |
+| --- | ---: | ---: | ---: |
+| Short | 51, before 55 | 11, before 15 | 40 |
+| Medium | 60 | 10 | 50 |
+| Long, one message | 60 | 10 | 50 |
+| Session script | 25 | 5 | 20 |
+| **All** | **196**, before 200 | **36**, before 40 | **160** |
+
+**What was known before this amendment.** The stored bare runs of the calibration are known, and the first lists come from them. The expected result is known too: the 3 unused candidates enter the main set, and the regression group keeps 31 tasks.
+The choice of the 4 tasks uses only the labels of the readers. No ATLAS run of a sealed task exists.
+
+**Steps.** Each step stops the work when its result is different from the expected one.
+
+1. A private script calls the functions of the registered selection script. Without a removal, it must give the two frozen lists byte for byte. This test passed before this amendment.
+2. The same script runs without the 4 tasks. The expected result is a main set with exactly the 3 unused candidates as new tasks, and a regression group of 11 short, 10 medium and 10 long tasks.
+3. The script counts the delivered bare runs of the new main set from the stored rows. The [registered target](../confirmation-split.md#target) stays: 64 to 192 of 320 runs.
+4. The comparison script compares the 3 new tasks with the 188 other tasks of the new lists and with each other. This gives 567 pairs. The limits, the labels and the reading rules stay. A reader reads the flagged pairs, the three nearest pairs of each view and the 3 pairs between the new tasks. A near duplicate stops the work.
+5. The private repository gets a new commit and the new annotated tag `confirmation-split-v2`. The tag `confirmation-split-v1`, its lists and all tasks stay as they are.
+6. A session that did not make the lists counts the tasks, compares the two versions and checks the hashes with its own code.
+
+| Private file | SHA-256 |
+| --- | --- |
+| Script that applies the selection without the 4 tasks | `16e33cf8a67cfd32d7c45e616b3bbc3b9ce534ae4b066549fe36ae7fda7e59bc` |
+| Registered selection script, not changed | `ede3ff6aafbba901477d34cf9301e2fa8bc933754ec7a2dd4e72dfcff1ae42d6` |
 
 ## Contamination
 
