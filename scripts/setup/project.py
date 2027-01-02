@@ -155,7 +155,42 @@ def options_match(spec, existing) -> bool:
     return have == [tuple(s) for s in spec]
 
 
-def main() -> None:  # noqa: C901
+def sync_single_select_fields(project_id: str, have: dict, dry: bool) -> None:
+    for name, spec in SINGLE_SELECT.items():
+        f = have.get(name)
+        if f is None:
+            print(f"create  field {name} (single select: {', '.join(s[0] for s in spec)})")
+            if not dry:
+                graphql("""mutation($id: ID!, $name: String!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
+                    createProjectV2Field(input: {projectId: $id, dataType: SINGLE_SELECT, name: $name,
+                      singleSelectOptions: $opts}) { projectV2Field { ... on ProjectV2FieldCommon { id } } } }""",
+                        id=project_id, name=name, opts=option_input(spec, None))
+        elif options_match(spec, f.get("options")):
+            print(f"keep    field {name}")
+        else:
+            print(f"update  field {name} options → {', '.join(s[0] for s in spec)}")
+            if not dry:
+                graphql("""mutation($id: ID!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
+                    updateProjectV2Field(input: {fieldId: $id, singleSelectOptions: $opts}) {
+                      projectV2Field { ... on ProjectV2FieldCommon { id } } } }""",
+                        id=f["id"], opts=option_input(spec, f.get("options")))
+
+
+def sync_other_fields(project_number: str, owner: str, have: dict, dry: bool) -> None:
+    for name, dtype in OTHER_FIELDS.items():
+        f = have.get(name)
+        if f is None:
+            print(f"create  field {name} ({dtype.lower()})")
+            if not dry:
+                gh("project", "field-create", project_number, "--owner", owner,
+                   "--name", name, "--data-type", dtype)
+        elif f["dataType"] != dtype:
+            print(f"WARNING field {name} exists as {f['dataType']}, expected {dtype}; left alone")
+        else:
+            print(f"keep    field {name}")
+
+
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--owner", default="inferstep")
@@ -201,35 +236,8 @@ def main() -> None:  # noqa: C901
             gh("project", "link", num, "--owner", args.owner, "--repo", repo_full)
 
     have = fields(pid)
-    for name, spec in SINGLE_SELECT.items():
-        f = have.get(name)
-        if f is None:
-            print(f"create  field {name} (single select: {', '.join(s[0] for s in spec)})")
-            if not dry:
-                graphql("""mutation($id: ID!, $name: String!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
-                    createProjectV2Field(input: {projectId: $id, dataType: SINGLE_SELECT, name: $name,
-                      singleSelectOptions: $opts}) { projectV2Field { ... on ProjectV2FieldCommon { id } } } }""",
-                        id=pid, name=name, opts=option_input(spec, None))
-        elif options_match(spec, f.get("options")):
-            print(f"keep    field {name}")
-        else:
-            print(f"update  field {name} options → {', '.join(s[0] for s in spec)}")
-            if not dry:
-                graphql("""mutation($id: ID!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
-                    updateProjectV2Field(input: {fieldId: $id, singleSelectOptions: $opts}) {
-                      projectV2Field { ... on ProjectV2FieldCommon { id } } } }""",
-                        id=f["id"], opts=option_input(spec, f.get("options")))
-    for name, dtype in OTHER_FIELDS.items():
-        f = have.get(name)
-        if f is None:
-            print(f"create  field {name} ({dtype.lower()})")
-            if not dry:
-                gh("project", "field-create", num, "--owner", args.owner,
-                   "--name", name, "--data-type", dtype)
-        elif f["dataType"] != dtype:
-            print(f"WARNING field {name} exists as {f['dataType']}, expected {dtype}; left alone")
-        else:
-            print(f"keep    field {name}")
+    sync_single_select_fields(pid, have, dry)
+    sync_other_fields(num, args.owner, have, dry)
 
     sync_views(pid, dry)
     print(f"done. https://github.com/orgs/{args.owner}/projects/{num}")

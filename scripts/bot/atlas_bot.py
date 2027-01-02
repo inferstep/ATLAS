@@ -474,7 +474,17 @@ class Bot:
 
     # daily
     def stale(self) -> None:
-        c = self.cfg["claims"]
+        mentions = self._authors_who_name_each_issue()
+        for it in self.api.items(self.cfg):
+            if it["state"] != "open" or it["status"] != "In Progress" or not it["assignees"]:
+                continue
+            n = it["number"]
+            comments = [x for x in self.api.comments(n) if self._mine(x)]
+            for login in it["assignees"]:
+                self._remind_or_release(n, login, comments, mentions)
+
+    def _authors_who_name_each_issue(self) -> dict[int, set]:
+        """For each issue number that an open pull request names: the authors of those pull requests."""
         # GitHub links a pull request to an issue ("Closes #N") only when the
         # pull request targets main, and ours target dev. So an open pull
         # request by the claimant that names the issue also keeps the claim.
@@ -483,43 +493,42 @@ class Bot:
             text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
             for num in set(ISSUE_REF.findall(text)):
                 mentions.setdefault(int(num), set()).add((pr.get("user") or {}).get("login"))
-        for it in self.api.items(self.cfg):
-            if it["state"] != "open" or it["status"] != "In Progress" or not it["assignees"]:
-                continue
-            n = it["number"]
-            comments = [x for x in self.api.comments(n) if self._mine(x)]
-            for login in it["assignees"]:
-                claims = [x for x in comments if marker("claim", login) in x.get("body", "")]
-                if not claims:
-                    continue  # assigned by hand, not by /claim: not the bot's to release
-                since = parse_time(claims[-1]["created_at"])
-                if (self.now - since).days < int(c["ping_after_days"]):
-                    continue
-                if login in mentions.get(n, ()) or login in self.api.linked_open_pr_authors(n):
-                    continue
-                # A maintainer who assigns the claimant again, after a release
-                # or to give more time, starts the count again: the days run
-                # from the newest of the claim and the assignment.
-                assigned = self.api.assigned_at(n, login)
-                since = max(since, parse_time(assigned)) if assigned else since
-                days = (self.now - since).days
-                if days >= int(c["release_after_days"]):
-                    self.api.unassign(n, login)
-                    item = self.api.item(self.cfg, n)
-                    if item:
-                        self.api.set_status(self.cfg, item["id"], "Ready")
-                    self.api.comment(n, f"{marker('release', login)}\n@{login} this claim is released: "
-                                     f"no linked pull request after {c['release_after_days']} days. "
-                                     f"The issue is Ready again. You can `/claim` it again if it's still free.")
-                elif days >= int(c["ping_after_days"]):
-                    pinged = any(marker("ping", login) in x.get("body", "")
-                                 and parse_time(x["created_at"]) > since for x in comments)
-                    if not pinged:
-                        left = int(c["release_after_days"]) - days
-                        self.api.comment(n, f"{marker('ping', login)}\n@{login} how is it going? Open a draft "
-                                         f"pull request with `Closes #{n}` to keep this claim. Without one, "
-                                         f"it's released in {left} day{'s' if left != 1 else ''}. "
-                                         "Stuck? Ask here, or `/unclaim`.")
+        return mentions
+
+    def _remind_or_release(self, n: int, login: str, comments: list, mentions: dict) -> None:
+        """Release a claim that is too old, remind the claimant of one that is nearly too old, or do nothing."""
+        c = self.cfg["claims"]
+        claims = [x for x in comments if marker("claim", login) in x.get("body", "")]
+        if not claims:
+            return  # assigned by hand, not by /claim: not the bot's to release
+        since = parse_time(claims[-1]["created_at"])
+        if (self.now - since).days < int(c["ping_after_days"]):
+            return
+        if login in mentions.get(n, ()) or login in self.api.linked_open_pr_authors(n):
+            return
+        # A maintainer who assigns the claimant again, after a release
+        # or to give more time, starts the count again: the days run
+        # from the newest of the claim and the assignment.
+        assigned = self.api.assigned_at(n, login)
+        since = max(since, parse_time(assigned)) if assigned else since
+        days = (self.now - since).days
+        if days >= int(c["release_after_days"]):
+            self.api.unassign(n, login)
+            item = self.api.item(self.cfg, n)
+            if item:
+                self.api.set_status(self.cfg, item["id"], "Ready")
+            self.api.comment(n, f"{marker('release', login)}\n@{login} this claim is released: "
+                             f"no linked pull request after {c['release_after_days']} days. "
+                             f"The issue is Ready again. You can `/claim` it again if it's still free.")
+        elif days >= int(c["ping_after_days"]):
+            pinged = any(marker("ping", login) in x.get("body", "")
+                         and parse_time(x["created_at"]) > since for x in comments)
+            if not pinged:
+                left = int(c["release_after_days"]) - days
+                self.api.comment(n, f"{marker('ping', login)}\n@{login} how is it going? Open a draft "
+                                 f"pull request with `Closes #{n}` to keep this claim. Without one, "
+                                 f"it's released in {left} day{'s' if left != 1 else ''}. "
+                                 "Stuck? Ask here, or `/unclaim`.")
 
     # hourly
     def sync(self) -> None:
@@ -551,10 +560,9 @@ class Bot:
                 failures.append(f"Pull request #{n}: {cfg}")
             else:
                 self._label_pull(pr, cfg)
-            if self._first_pr(pr):
-                if not any(self._mine(x) and marker("welcome") in x.get("body", "")
-                           for x in self.api.comments(n)):
-                    self.api.comment(n, self._welcome_pr(pr["user"]["login"]))
+            if self._first_pr(pr) and not any(self._mine(x) and marker("welcome") in x.get("body", "")
+                                              for x in self.api.comments(n)):
+                self.api.comment(n, self._welcome_pr(pr["user"]["login"]))
         return failures
 
     def _label_pull(self, pr: dict, cfg: dict) -> None:

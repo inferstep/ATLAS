@@ -28,7 +28,7 @@ STRING_OR_COMMENT = re.compile(
 GO_DECLARATION = re.compile(r"^(?:const|func|type|var)\b", re.MULTILINE)
 GO_IMPORT = re.compile(r'["`]([^"`\n]+)["`]')
 GO_MOD_WORD = re.compile(r'([^\s"]+)')
-SCRIPT_IMPORT = re.compile(r"""\b(?:from|import|require)\b\s*\(?\s*['"`](\.[^'"`\n]*)['"`]""")
+SCRIPT_IMPORT = re.compile(r"""\b(?:from|import|require)\b\s*(?:\(\s*)?['"`](\.[^'"`\n]*)['"`]""")
 BUILD_FILE_PATH = re.compile(r"([\w@.*/${}-]*\.\.[\w@.*/${}-]*)")
 
 SCRIPT_SUFFIXES = {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
