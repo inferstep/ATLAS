@@ -730,6 +730,38 @@ The output of the program has 22 long passages that repeat the same text exactly
 The cause of this repetition is not known. The temperature of 0, the template and the model are possible causes, and this sample does not separate them.
 The bare run of complex-numbers took 268 seconds. It had only one such stop, and the prompt of that request already filled about half of the context.
 
+### The repeated text
+
+**Evaluation class:** [Class 3, modified external evaluation](../README.md#evaluation-classes). This is an engineering trial of the cause of the repeated text in [the timed sample](#the-timed-sample). It is not a comparison result.
+It gives no pass rate, and no person read if an answer is correct.
+
+**Question.** Does the temperature 0 or the thinking cause the repeats, or are they normal for this model file in this set-up?
+
+**Requests.** The official program ran in its image with no network and with a stub in place of the model. The stub stored the first request of pig-latin (Go), ocr-numbers (Java), book-store (JavaScript), zebra-puzzle (Python) and macros (Rust).
+In the timed sample, the first request of these five exercises repeated text in both arms. The first request of complex-numbers (C++) ended by itself in the ATLAS repeat call, so the check does not use it.
+
+**Conditions.** The engine image, the model file and the engine settings are those of the timed sample. The card is one RTX 5060 Ti. The requests go directly to the engine, one at a time, and the two slots are erased before each request.
+
+| Condition | Request |
+| --- | --- |
+| A | The stored request, with its temperature of 0 |
+| B | The same request without the temperature field, with seed 1. The engine then uses its defaults. |
+| C | The request of A with the thinking off |
+
+The check sends A, B and C of one exercise, then those of the next exercise. If time remains, it sends B again for each exercise with seed 2. The check uses at most 4 hours of the card, and no request starts after 3 hours and 30 minutes.
+
+**Rule, written on 2027-01-02 before the first request of the check:**
+
+1. **Repeat.** A reply is a repeat when its end is an exact periodic text with 5 copies or more and 6,000 characters or more. The function `periodic_run` of `scripts/research/reasoning_loop_count.py` finds the periodic text. The check then stops the request.
+   A reply that fills the context with a smaller periodic text that `periodic_run` counts is also a repeat.
+2. **Other ends.** The data file records separately a reply that ends by itself, and a reply that fills the context without a repeat.
+3. **Valid check.** At least 4 exercises have all of A, B and C, and A repeats in all of them except at most one. If not, the cause is still unknown.
+4. **Temperature.** This point uses all B replies. If 20 % or fewer repeat, and 80 % or more end by themselves, the temperature 0 is a necessary part of the cause for these requests.
+   If 80 % or more repeat, the temperature 0 is not the cause. With all other results, its part is unknown.
+5. **Thinking.** The same limits apply to the C replies.
+
+The two numbers of point 1 were tested on the stored replies of the timed sample before this rule was written. The stop occurs in all 22 replies with repeated text, and not in the one reply that ended by itself.
+
 ### Cost
 
 This projection is for all 225 exercises in both arms, with one RTX 5070 Ti at 0.2278 dollars for each hour, the price paid. It follows rule 8 of [the timed sample](#the-timed-sample).
