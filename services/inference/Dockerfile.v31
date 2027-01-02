@@ -53,7 +53,7 @@ RUN if command -v dnf >/dev/null 2>&1; then \
         dnf clean all; \
     else \
         apt-get update && apt-get install -y --no-install-recommends \
-            git cmake build-essential ccache ca-certificates && \
+            build-essential ca-certificates ccache cmake git && \
         rm -rf /var/lib/apt/lists/*; \
     fi
 # Use /llama.cpp/tmp for build temp to avoid /tmp space exhaustion
@@ -79,13 +79,13 @@ ARG LLAMA_CPP_REV=1579b02545274244eb159d204218d8dfab37baf0
 #    supports uploadpack.allowReachableSHA1InWant). http.postBuffer
 #    bump helps large packs; lowSpeedLimit/Time abort fast on dead
 #    connections. See docs/guides/TROUBLESHOOTING.md "llama.cpp clone times out".
-RUN git init /llama.cpp && \
-    cd /llama.cpp && \
+WORKDIR /llama.cpp
+RUN git init && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
     git -c http.postBuffer=524288000 \
         -c http.lowSpeedLimit=1000 \
         -c http.lowSpeedTime=60 \
-        fetch --depth 1 origin ${LLAMA_CPP_REV} && \
+        fetch --depth 1 origin "${LLAMA_CPP_REV}" && \
     git checkout FETCH_HEAD && \
     mkdir -p /llama.cpp/tmp
 
@@ -97,7 +97,6 @@ RUN git init /llama.cpp && \
 #    pin above. This image is not a release image.
 ARG HIDDEN_STATES_PATCH=0
 RUN if [ "$HIDDEN_STATES_PATCH" = "1" ]; then \
-        cd /llama.cpp && \
         git apply --check /patches/expose-hidden-states.patch && \
         git apply         /patches/expose-hidden-states.patch; \
     fi
@@ -117,7 +116,6 @@ RUN if [ "$HIDDEN_STATES_PATCH" = "1" ]; then \
 # Only the stats call may fail: a failed configure or compile must fail this step,
 # not surface later as a missing binary at COPY.
 RUN --mount=type=cache,id=llama-ccache,target=/root/.ccache,sharing=locked \
-    cd /llama.cpp && \
     cmake -B build \
         -DGGML_CUDA=ON \
         -DGGML_NATIVE=OFF \

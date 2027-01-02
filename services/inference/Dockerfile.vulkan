@@ -58,9 +58,8 @@ FROM ubuntu:${UBUNTU_TAG} AS builder
 #   pkg-config                       — cmake's FindVulkan uses it
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        git cmake build-essential ccache ca-certificates pkg-config \
-        libvulkan-dev vulkan-tools glslang-tools glslc \
-        spirv-headers spirv-tools && \
+        build-essential ca-certificates ccache cmake git glslang-tools glslc \
+        libvulkan-dev pkg-config spirv-headers spirv-tools vulkan-tools && \
     rm -rf /var/lib/apt/lists/*
 
 # Use /llama.cpp/tmp for build temp to avoid /tmp space exhaustion.
@@ -75,13 +74,13 @@ ARG LLAMA_CPP_REV=1579b02545274244eb159d204218d8dfab37baf0
 # compiled object files keyed on source content hash.
 
 # 1. Fetch llama.cpp at the pinned SHA. Invalidated by LLAMA_CPP_REV.
-RUN git init /llama.cpp && \
-    cd /llama.cpp && \
+WORKDIR /llama.cpp
+RUN git init && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
     git -c http.postBuffer=524288000 \
         -c http.lowSpeedLimit=1000 \
         -c http.lowSpeedTime=60 \
-        fetch --depth 1 origin ${LLAMA_CPP_REV} && \
+        fetch --depth 1 origin "${LLAMA_CPP_REV}" && \
     git checkout FETCH_HEAD && \
     mkdir -p /llama.cpp/tmp
 
@@ -99,7 +98,6 @@ RUN git init /llama.cpp && \
 # Only the stats call may fail: a failed configure or compile must fail this step,
 # not surface later as a missing binary at COPY.
 RUN --mount=type=cache,id=llama-ccache,target=/root/.ccache,sharing=locked \
-    cd /llama.cpp && \
     cmake -B build \
         -DGGML_VULKAN=ON \
         -DGGML_NATIVE=OFF \
@@ -137,8 +135,8 @@ ARG PACKAGE_REFRESH
 #                              reports healthy
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        libvulkan1 mesa-vulkan-drivers vulkan-tools \
-        libgomp1 ca-certificates curl && \
+        ca-certificates curl libgomp1 libvulkan1 \
+        mesa-vulkan-drivers vulkan-tools && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/

@@ -15,7 +15,7 @@ mkdir -p "$SLOT_SAVE_PATH"
 # The saved starts of an earlier engine: this engine can have another model or another build.
 rm -f "$SLOT_SAVE_PATH"/atlas-*.slot
 # As root, the engine must share its slot files with the group of this folder: the endpoint is in that group and must cut the files.
-if [ "$(id -u)" = "0" ]; then
+if [[ "$(id -u)" = "0" ]]; then
   chmod g+s "$SLOT_SAVE_PATH"
   umask 007
 fi
@@ -36,17 +36,12 @@ PORT="${PORT:-8080}"
 # `atlas tier fit` sizes the memory for a logical batch that is not larger
 # than the micro-batch. Set a larger logical batch to the micro-batch here,
 # and report the value ATLAS actually runs.
-case "$BATCH_SIZE:$UBATCH_SIZE" in
-  *[!0-9:]*|:*|*:)
-    echo "ERROR: BATCH_SIZE and UBATCH_SIZE must be positive integers" >&2
-    exit 1
-    ;;
-esac
-if [ "$BATCH_SIZE" -eq 0 ] || [ "$UBATCH_SIZE" -eq 0 ]; then
+if ! [[ "$BATCH_SIZE" =~ ^0*[1-9][0-9]*$ && "$UBATCH_SIZE" =~ ^0*[1-9][0-9]*$ ]]; then
   echo "ERROR: BATCH_SIZE and UBATCH_SIZE must be positive integers" >&2
   exit 1
 fi
-if [ "$BATCH_SIZE" -gt "$UBATCH_SIZE" ]; then
+# 10# reads a value with a leading zero as decimal, not as octal.
+if (( 10#$BATCH_SIZE > 10#$UBATCH_SIZE )); then
   BATCH_SIZE="$UBATCH_SIZE"
 fi
 
@@ -65,7 +60,7 @@ case "$ATLAS_BACKEND" in
     export GGML_CUDA_NO_PINNED="${GGML_CUDA_NO_PINNED:-0}"
     export CUDA_DEVICE_MAX_CONNECTIONS="${CUDA_DEVICE_MAX_CONNECTIONS:-1}"
     export CUDA_MODULE_LOADING="${CUDA_MODULE_LOADING:-LAZY}"
-    if [ -n "$ATLAS_GPU_INDEX" ] && [ -z "$CUDA_VISIBLE_DEVICES" ]; then
+    if [[ -n "$ATLAS_GPU_INDEX" ]] && [[ -z "$CUDA_VISIBLE_DEVICES" ]]; then
       export CUDA_VISIBLE_DEVICES="$ATLAS_GPU_INDEX"
     fi
     ;;
@@ -76,7 +71,7 @@ case "$ATLAS_BACKEND" in
     # CUDA_DEVICE_MAX_CONNECTIONS / CUDA_MODULE_LOADING vars are inert
     # under HIP and don't need to be set.
     export GGML_CUDA_NO_PINNED="${GGML_CUDA_NO_PINNED:-0}"
-    if [ -n "$ATLAS_GPU_INDEX" ] && [ -z "$HIP_VISIBLE_DEVICES" ]; then
+    if [[ -n "$ATLAS_GPU_INDEX" ]] && [[ -z "$HIP_VISIBLE_DEVICES" ]]; then
       export HIP_VISIBLE_DEVICES="$ATLAS_GPU_INDEX"
       # Newer ROCm (5.7+) prefers ROCR_VISIBLE_DEVICES; set both for
       # cross-version compatibility.
@@ -87,7 +82,7 @@ case "$ATLAS_BACKEND" in
     # variant) that should still work with a near-compatible target.
     # Example: ATLAS_HSA_OVERRIDE_GFX_VERSION=10.3.0 makes RDNA1 cards
     # masquerade as RDNA2 for HIP kernel selection.
-    if [ -n "$ATLAS_HSA_OVERRIDE_GFX_VERSION" ]; then
+    if [[ -n "$ATLAS_HSA_OVERRIDE_GFX_VERSION" ]]; then
       export HSA_OVERRIDE_GFX_VERSION="$ATLAS_HSA_OVERRIDE_GFX_VERSION"
     fi
     ;;
@@ -102,14 +97,14 @@ case "$ATLAS_BACKEND" in
     # GGML_VK_VISIBLE_DEVICES: equivalent to CUDA_VISIBLE_DEVICES /
     # HIP_VISIBLE_DEVICES — pins to a specific Vulkan physical device
     # index when the host has multiple ICDs (e.g. iGPU + dGPU).
-    if [ -n "$ATLAS_GPU_INDEX" ] && [ -z "$GGML_VK_VISIBLE_DEVICES" ]; then
+    if [[ -n "$ATLAS_GPU_INDEX" ]] && [[ -z "$GGML_VK_VISIBLE_DEVICES" ]]; then
       export GGML_VK_VISIBLE_DEVICES="$ATLAS_GPU_INDEX"
     fi
     # MESA_VK_DEVICE_SELECT: Mesa-specific selector ("vendorID:deviceID"
     # or "DeviceName"). Operator can set ATLAS_VK_DEVICE_SELECT to force
     # a specific physical device when GGML_VK_VISIBLE_DEVICES isn't
     # granular enough (e.g. two Intel Arc cards).
-    if [ -n "$ATLAS_VK_DEVICE_SELECT" ]; then
+    if [[ -n "$ATLAS_VK_DEVICE_SELECT" ]]; then
       export MESA_VK_DEVICE_SELECT="$ATLAS_VK_DEVICE_SELECT"
     fi
     ;;
@@ -140,24 +135,24 @@ MODEL_STEM="${MODEL_BASENAME%.gguf}"
 ATLAS_MODEL_ID="${ATLAS_MODEL_NAME:-$MODEL_STEM}"
 CVECTOR_FLAGS=()
 CVECTOR_STATUS="off (ATLAS_CONTROL_VECTOR is not set)"
-if [ -n "$ATLAS_CONTROL_VECTOR" ]; then
+if [[ -n "$ATLAS_CONTROL_VECTOR" ]]; then
   CVECTOR_STATUS="not present at $ATLAS_CONTROL_VECTOR — build it via scripts/research/steering/README.md"
 fi
-if [ -f "$ATLAS_CONTROL_VECTOR" ]; then
+if [[ -f "$ATLAS_CONTROL_VECTOR" ]]; then
   CVECTOR_MARKER="$ATLAS_CONTROL_VECTOR.model"
   CVECTOR_MODEL=""
-  if [ -f "$CVECTOR_MARKER" ]; then
+  if [[ -f "$CVECTOR_MARKER" ]]; then
     CVECTOR_MODEL="$(tr -d '\r\n' < "$CVECTOR_MARKER")"
   fi
   # Case-insensitive marker match.
   CVECTOR_MODEL_LC="$(printf '%s' "$CVECTOR_MODEL" | tr '[:upper:]' '[:lower:]')"
-  if [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$ATLAS_MODEL_ID" | tr '[:upper:]' '[:lower:]')" ] || \
-     [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_BASENAME" | tr '[:upper:]' '[:lower:]')" ] || \
-     [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_STEM" | tr '[:upper:]' '[:lower:]')" ] || \
-     [ "${ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED:-0}" = "1" ]; then
+  if [[ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$ATLAS_MODEL_ID" | tr '[:upper:]' '[:lower:]')" ]] || \
+     [[ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_BASENAME" | tr '[:upper:]' '[:lower:]')" ]] || \
+     [[ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_STEM" | tr '[:upper:]' '[:lower:]')" ]] || \
+     [[ "${ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED:-0}" = "1" ]]; then
     CVECTOR_SCALE="${ATLAS_CONTROL_VECTOR_SCALE:-0.5}"
     CVECTOR_FLAGS=(--control-vector-scaled "$ATLAS_CONTROL_VECTOR:$CVECTOR_SCALE")
-    if [ -n "$ATLAS_CONTROL_VECTOR_LAYER_RANGE" ]; then
+    if [[ -n "$ATLAS_CONTROL_VECTOR_LAYER_RANGE" ]]; then
       read -r -a CVECTOR_LAYER_RANGE <<< "$ATLAS_CONTROL_VECTOR_LAYER_RANGE"
       CVECTOR_FLAGS+=(--control-vector-layer-range "${CVECTOR_LAYER_RANGE[@]}")
     fi
@@ -201,7 +196,7 @@ if [[ -e "$TOKEN_FILE" && ! -r "$TOKEN_FILE" ]]; then
   echo "ERROR: uid $(id -u) cannot read $TOKEN_FILE. Set ATLAS_PROXY_UID and ATLAS_PROXY_GID in .env, or ATLAS_LLAMA_USER on ROCm and Vulkan, to the user who ran atlas init." >&2
   exit 1
 fi
-if [ -s "$TOKEN_FILE" ]; then
+if [[ -s "$TOKEN_FILE" ]]; then
   API_KEY_FLAGS=(--api-key-file "$TOKEN_FILE")
   echo "Internal auth: enabled (api-key-file)"
 fi

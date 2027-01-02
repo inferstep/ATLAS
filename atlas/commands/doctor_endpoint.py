@@ -12,7 +12,7 @@ import shlex
 import urllib.error
 from typing import Callable, Dict, List
 
-from atlas import compose, endpoint_key
+from atlas import compose, endpoint_key, env
 from atlas.commands import connect, doctor, serve
 from atlas.commands.doctor import CheckResult
 
@@ -36,7 +36,7 @@ def check_containers(services: List[Dict]) -> List[CheckResult]:
 
 
 def check_engine() -> CheckResult:
-    answered, body = doctor._http_get(f"{doctor.LLAMA_URL}/health")
+    answered, body = doctor._http_get(f"{env.LLAMA_URL}/health")
     if answered:
         return CheckResult("health/llama", "pass", "ok")
     return CheckResult("health/llama", "fail", "endpoint unreachable", f"{body[:200]}\n{SEE_LOGS}")

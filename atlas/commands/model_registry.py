@@ -256,7 +256,7 @@ def is_installed(model: Model, models_dir: str) -> bool:
     path = os.path.join(models_dir, model.model_file)
     try:
         st = os.stat(path)
-    except (FileNotFoundError, OSError):
+    except OSError:
         return False
     return st.st_size > 100 * 1024 * 1024
 
@@ -267,7 +267,7 @@ def installed_size_gb(model: Model, models_dir: str) -> Optional[float]:
     path = os.path.join(models_dir, model.model_file)
     try:
         return os.stat(path).st_size / (1024 ** 3)
-    except (FileNotFoundError, OSError):
+    except OSError:
         return None
 
 

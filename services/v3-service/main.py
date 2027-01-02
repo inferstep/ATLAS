@@ -24,6 +24,8 @@ WATCH_POLL_SEC = 0.25
 
 # The proxy forwards this; absence is normal for direct callers.
 REQUEST_ID_HEADER = "X-ATLAS-Request-ID"
+# The one route that needs no token.
+HEALTH_PATH = "/health"
 # The largest request body a route takes. The largest real one is a file with
 # its project context, a few MiB; 64 MiB is far above that, and keeps a
 # request without end from filling the service's memory.
@@ -254,7 +256,7 @@ class V3Handler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         """Token check for every route except /health. Constant-time
         compare; 401 bodies never echo token material."""
-        if not adapters.SERVICE_TOKEN or self.path == "/health":
+        if not adapters.SERVICE_TOKEN or self.path == HEALTH_PATH:
             return True
         import hmac
         got = self.headers.get("Authorization", "")
@@ -305,7 +307,7 @@ class V3Handler(BaseHTTPRequestHandler):
             self._handle_embedded_script_check()
         elif self.path == "/internal/orphaned_symbols":
             self._handle_orphaned_symbols()
-        elif self.path == "/health":
+        elif self.path == HEALTH_PATH:
             self._json_response(200, {"status": "ok"})
         else:
             self._refuse(404, {"error": "not found"})
@@ -315,7 +317,7 @@ class V3Handler(BaseHTTPRequestHandler):
         _set_rid(self.headers.get("X-ATLAS-Request-ID", ""))
         if not self._authorized():
             return
-        if self.path == "/health":
+        if self.path == HEALTH_PATH:
             self._json_response(200, {"status": "ok", "service": "v3-pipeline"})
         else:
             self._json_response(404, {"error": "not found"})

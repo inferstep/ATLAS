@@ -130,15 +130,23 @@ def read_restore_point(atlas_root: str) -> Optional[dict]:
         return None
 
 
+def _env_backup_path(atlas_root: str, point: dict) -> Optional[str]:
+    """The path of the .env backup that the restore point names. None when it names none, or a
+    file outside the restore folder: the restore point is data, and a ".." in it can name any file."""
+    if not point.get("env_backup"):
+        return None
+    folder = os.path.abspath(restore_dir(atlas_root))
+    backup = os.path.normpath(os.path.join(os.path.abspath(atlas_root), point["env_backup"]))
+    return backup if backup.startswith(folder + os.sep) else None
+
+
 def _restore(atlas_root: str, point: dict, steps: Steps) -> None:
     """Put the prior release back: restore .env (incl. its
     ATLAS_IMAGE_TAG) and bring the stack up on the previous tag."""
     steps.log(f"restoring previous release ({point['previous_tag']})…")
-    env_backup = point.get("env_backup")
-    if env_backup:
-        backup_abs = os.path.join(atlas_root, env_backup)
-        if os.path.isfile(backup_abs):
-            shutil.copy2(backup_abs, _env_path(atlas_root))
+    backup = _env_backup_path(atlas_root, point)
+    if backup and os.path.isfile(backup):
+        shutil.copy2(backup, _env_path(atlas_root))
     # Belt-and-suspenders: force the tag back even if the .env restore
     # was a no-op (e.g. .env absent when the restore point was written).
     steps.set_env_tag(atlas_root, point["previous_tag"])
@@ -284,14 +292,8 @@ def select_endpoint_profile(env_path: str) -> str:
 
 def env_backup_of_3x_install(atlas_root: str, point: dict) -> Optional[str]:
     """The .env backup of the restore point when it is the .env of a 3.x install."""
-    if not point.get("env_backup"):
-        return None
-    folder = os.path.abspath(restore_dir(atlas_root))
-    backup = os.path.normpath(os.path.join(os.path.abspath(atlas_root), point["env_backup"]))
-    # The restore point is data, so a ".." in it must not name a file outside the restore folder.
-    if not backup.startswith(folder + os.sep):
-        return None
-    return backup if is_3x_env(backup) else None
+    backup = _env_backup_path(atlas_root, point)
+    return backup if backup and is_3x_env(backup) else None
 
 
 def _put_env_back(atlas_root: str, backup: str) -> None:

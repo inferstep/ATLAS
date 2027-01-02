@@ -149,14 +149,18 @@ def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_versio
     assert "Fields that differ" not in body["body"]
 
 
-def test_an_open_issue_with_the_same_title_is_not_opened_again(tmp_path, local_github):
+def test_an_open_issue_with_the_same_title_is_not_opened_again(
+    tmp_path, local_github, monkeypatch
+):
     issue = {
         "title": "Client smoke: the request of OpenCode 2.5.1 differs from the recording",
         "body": "text",
     }
     (tmp_path / "client-smoke-newest").mkdir()
     (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
-    LocalGitHub.open_issues = [{"number": 9000, "title": issue["title"]}]
+    monkeypatch.setattr(
+        LocalGitHub, "open_issues", [{"number": 9000, "title": issue["title"]}]
+    )
 
     published = publish(tmp_path, local_github)
 
@@ -319,9 +323,10 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
     ],
 )
 def test_a_request_without_the_key_must_get_401_and_the_way_to_the_key(
-    status, message, failed
+    status, message, failed, monkeypatch
 ):
-    Endpoint.status, Endpoint.message = status, message
+    monkeypatch.setattr(Endpoint, "status", status)
+    monkeypatch.setattr(Endpoint, "message", message)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -498,8 +503,9 @@ def test_a_strata_file_with_a_task_of_another_stratum_is_refused_before_the_inst
         "grader_image": "grader",
         "client_image": "client",
     }
+    command = strata_command(tmp_path, monkeypatch, strata)
     with pytest.raises(SystemExit) as refused:
-        smoke.main(strata_command(tmp_path, monkeypatch, strata))
+        smoke.main(command)
     assert (
         str(refused.value)
         == "client smoke live: the task of the key medium has another stratum in its task.json"
@@ -516,8 +522,9 @@ def test_a_strata_file_with_an_unknown_key_is_refused_before_the_install(
         "client_image": "client",
         "seed": 7,
     }
+    command = strata_command(tmp_path, monkeypatch, strata)
     with pytest.raises(SystemExit) as refused:
-        smoke.main(strata_command(tmp_path, monkeypatch, strata))
+        smoke.main(command)
     assert (
         str(refused.value)
         == "client smoke live: the strata file has the unknown key seed"

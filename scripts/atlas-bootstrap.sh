@@ -787,12 +787,11 @@ install_nvidia_toolkit() {
     if command -v nvidia-ctk &>/dev/null; then
         log_info "Trying CDI mode as a fallback…"
         $SUDO mkdir -p /etc/cdi
-        if $SUDO nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml >/dev/null 2>&1; then
-            if $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all "$nvidia_image" nvidia-smi &>/dev/null; then
-                log_ok "CDI mode works (legacy mode does not). Compose may need updating to use CDI."
-                log_info "  See: https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/docs/cdi.md"
-                return
-            fi
+        if $SUDO nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml >/dev/null 2>&1 \
+            && $DOCKER_PREFIX docker run --rm --device=nvidia.com/gpu=all "$nvidia_image" nvidia-smi &>/dev/null; then
+            log_ok "CDI mode works (legacy mode does not). Compose may need updating to use CDI."
+            log_info "  See: https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/docs/cdi.md"
+            return
         fi
     fi
 
@@ -1015,59 +1014,64 @@ prepare_env_file() {
     rm -f "$tmp"
 }
 
+# Leaves the script in the install folder, so the next steps work in the checkout.
+clone_or_update_checkout() {
+    local install_dir="${ATLAS_INSTALL_DIR:-/opt/atlas}"
+    local repo_url="${ATLAS_REPO_URL:-https://github.com/inferstep/ATLAS.git}"
+
+    local pin_ref="${ATLAS_BOOTSTRAP_REF:-}"
+    log_info "Not in a checkout. Cloning $repo_url to $install_dir…"
+    if [[ -d "$install_dir/.git" ]]; then
+        # Git commands run as the checkout's owner, mirroring the
+        # clone below. Running git as root in a user-owned checkout
+        # trips git's "dubious ownership" safety check and fails
+        # the re-run.
+        if [[ -n "$pin_ref" ]]; then
+            log_info "Existing checkout at $install_dir — pinning to $pin_ref"
+            run_as_target git -C "$install_dir" fetch --tags origin \
+                || die "git fetch failed in $install_dir"
+            run_as_target git -C "$install_dir" checkout --detach "$pin_ref" \
+                || die "git checkout $pin_ref failed in $install_dir"
+        elif run_as_target git -C "$install_dir" symbolic-ref -q HEAD >/dev/null; then
+            log_info "Existing checkout at $install_dir — pulling latest"
+            run_as_target git -C "$install_dir" pull --ff-only \
+                || die "git pull failed in $install_dir"
+        else
+            # Detached HEAD from a previous pinned install: `pull`
+            # would fail. Stay put and say so.
+            log_info "Existing checkout at $install_dir is pinned ($(run_as_target git -C "$install_dir" describe --tags --always)); keeping it. Set ATLAS_BOOTSTRAP_REF to move, or 'git checkout main' to track latest."
+        fi
+    else
+        $SUDO mkdir -p "$install_dir"
+        # Pre-chown the dir so the clone goes in user-owned, then
+        # re-chown after to catch any leftover root-owned bits (rare,
+        # but safer than assuming git inherits perms cleanly).
+        $SUDO chown -R "$TARGET_UID:$TARGET_GID" "$install_dir"
+        if [[ "$(id -u)" == "0" && "$TARGET_USER" != "root" ]]; then
+            # Run the clone as the target user when bootstrapping via
+            # sudo, so .git/config, hooks, etc. get the right ownership.
+            run_as_target git clone "$repo_url" "$install_dir" \
+                || die "git clone failed"
+        else
+            git clone "$repo_url" "$install_dir" || die "git clone failed"
+        fi
+        if [[ -n "$pin_ref" ]]; then
+            run_as_target git -C "$install_dir" checkout --detach "$pin_ref" \
+                || die "git checkout $pin_ref failed (no such tag/sha?)"
+            log_ok "Checkout pinned to $pin_ref"
+        fi
+        $SUDO chown -R "$TARGET_UID:$TARGET_GID" "$install_dir"
+    fi
+    cd "$install_dir"
+    log_ok "Working in $install_dir (owner: $TARGET_USER)"
+}
+
 ensure_repo_and_env() {
     log_step "Step 4: Repo, .env, and ATLAS CLI"
 
     # If we're not in a checkout, clone to ATLAS_INSTALL_DIR
     if [[ ! -f "./docker-compose.yml" || ! -d "./services/proxy" ]]; then
-        local install_dir="${ATLAS_INSTALL_DIR:-/opt/atlas}"
-        local repo_url="${ATLAS_REPO_URL:-https://github.com/inferstep/ATLAS.git}"
-
-        local pin_ref="${ATLAS_BOOTSTRAP_REF:-}"
-        log_info "Not in a checkout. Cloning $repo_url to $install_dir…"
-        if [[ -d "$install_dir/.git" ]]; then
-            # Git commands run as the checkout's owner, mirroring the
-            # clone below. Running git as root in a user-owned checkout
-            # trips git's "dubious ownership" safety check and fails
-            # the re-run.
-            if [[ -n "$pin_ref" ]]; then
-                log_info "Existing checkout at $install_dir — pinning to $pin_ref"
-                run_as_target git -C "$install_dir" fetch --tags origin \
-                    || die "git fetch failed in $install_dir"
-                run_as_target git -C "$install_dir" checkout --detach "$pin_ref" \
-                    || die "git checkout $pin_ref failed in $install_dir"
-            elif run_as_target git -C "$install_dir" symbolic-ref -q HEAD >/dev/null; then
-                log_info "Existing checkout at $install_dir — pulling latest"
-                run_as_target git -C "$install_dir" pull --ff-only \
-                    || die "git pull failed in $install_dir"
-            else
-                # Detached HEAD from a previous pinned install: `pull`
-                # would fail. Stay put and say so.
-                log_info "Existing checkout at $install_dir is pinned ($(run_as_target git -C "$install_dir" describe --tags --always)); keeping it. Set ATLAS_BOOTSTRAP_REF to move, or 'git checkout main' to track latest."
-            fi
-        else
-            $SUDO mkdir -p "$install_dir"
-            # Pre-chown the dir so the clone goes in user-owned, then
-            # re-chown after to catch any leftover root-owned bits (rare,
-            # but safer than assuming git inherits perms cleanly).
-            $SUDO chown -R "$TARGET_UID:$TARGET_GID" "$install_dir"
-            if [[ "$(id -u)" == "0" && "$TARGET_USER" != "root" ]]; then
-                # Run the clone as the target user when bootstrapping via
-                # sudo, so .git/config, hooks, etc. get the right ownership.
-                run_as_target git clone "$repo_url" "$install_dir" \
-                    || die "git clone failed"
-            else
-                git clone "$repo_url" "$install_dir" || die "git clone failed"
-            fi
-            if [[ -n "$pin_ref" ]]; then
-                run_as_target git -C "$install_dir" checkout --detach "$pin_ref" \
-                    || die "git checkout $pin_ref failed (no such tag/sha?)"
-                log_ok "Checkout pinned to $pin_ref"
-            fi
-            $SUDO chown -R "$TARGET_UID:$TARGET_GID" "$install_dir"
-        fi
-        cd "$install_dir"
-        log_ok "Working in $install_dir (owner: $TARGET_USER)"
+        clone_or_update_checkout
     else
         log_ok "Already in an ATLAS checkout: $(pwd)"
     fi

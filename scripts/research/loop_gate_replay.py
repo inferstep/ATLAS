@@ -13,7 +13,6 @@ import tempfile
 from pathlib import Path
 
 import loop_text_check as reference
-from loop_text_check import LONG_TOKENS, first_fire, signals
 from phase0_silent_replies import frames
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -252,9 +251,9 @@ def distinct_streams(folders):
             stream = kept.setdefault((channel, "".join(tokens)), new)
             stream["read"] = stream["read"] or finish == "length"
     streams = list(kept.values())
-    for stream in [s for s in streams if len(s["tokens"]) >= LONG_TOKENS]:
+    for stream in [s for s in streams if len(s["tokens"]) >= reference.LONG_TOKENS]:
         # The reference check: the setting of docs/reports/4.0/loop-text-check-replay.md.
-        if first_fire(signals(stream["tokens"], 250), 3, 6):
+        if reference.first_fire(reference.signals(stream["tokens"], 250), 3, 6):
             stream["read"] = True
     return streams, total
 

@@ -65,18 +65,16 @@ class Recorder(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-@pytest.fixture()
-def rec():
-    Recorder.seen = []
-    Recorder.mode = "ok"
+@pytest.fixture
+def rec(monkeypatch):
+    monkeypatch.setattr(Recorder, "seen", [])
+    monkeypatch.setattr(Recorder, "mode", "ok")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    old = adapters.INFERENCE_URL
-    adapters.INFERENCE_URL = f"http://127.0.0.1:{srv.server_address[1]}"
+    monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{srv.server_address[1]}")
     try:
         yield srv
     finally:
-        adapters.INFERENCE_URL = old
         srv.shutdown()
         srv.server_close()
 
@@ -141,8 +139,8 @@ def test_successful_response_parses_identically(rec):
     assert bo == bn
 
 
-def test_large_response_is_identical(rec):
-    Recorder.mode = "large"
+def test_large_response_is_identical(rec, monkeypatch):
+    monkeypatch.setattr(Recorder, "mode", "large")
     so, bo = via_urlopen(PAYLOAD)
     sn, bn = via_httpclient(PAYLOAD)
     assert so == sn
@@ -150,16 +148,16 @@ def test_large_response_is_identical(rec):
     assert len(bn) > 100_000
 
 
-def test_empty_response_is_identical(rec):
-    Recorder.mode = "empty"
+def test_empty_response_is_identical(rec, monkeypatch):
+    monkeypatch.setattr(Recorder, "mode", "empty")
     so, bo = via_urlopen(PAYLOAD)
     sn, bn = via_httpclient(PAYLOAD)
     assert so == sn == 200
     assert bo == bn == b""
 
 
-def test_non_200_raises_the_same_class(rec):
-    Recorder.mode = "500"
+def test_non_200_raises_the_same_class(rec, monkeypatch):
+    monkeypatch.setattr(Recorder, "mode", "500")
     with pytest.raises(urllib.error.HTTPError) as old:
         via_urlopen(PAYLOAD)
     with pytest.raises(urllib.error.HTTPError) as new:
@@ -167,20 +165,16 @@ def test_non_200_raises_the_same_class(rec):
     assert old.value.code == new.value.code == 500
 
 
-def test_connection_refusal_is_an_oserror_either_way():
-    old = adapters.INFERENCE_URL
-    adapters.INFERENCE_URL = "http://127.0.0.1:9"
-    try:
-        with pytest.raises(OSError):
-            via_urlopen(PAYLOAD)
-        with pytest.raises(OSError):
-            via_httpclient(PAYLOAD)
-    finally:
-        adapters.INFERENCE_URL = old
+def test_connection_refusal_is_an_oserror_either_way(monkeypatch):
+    monkeypatch.setattr(adapters, "INFERENCE_URL", "http://127.0.0.1:9")
+    with pytest.raises(OSError):
+        via_urlopen(PAYLOAD)
+    with pytest.raises(OSError):
+        via_httpclient(PAYLOAD)
 
 
-def test_malformed_stream_body_reaches_the_parser_unchanged(rec):
-    Recorder.mode = "malformed"
+def test_malformed_stream_body_reaches_the_parser_unchanged(rec, monkeypatch):
+    monkeypatch.setattr(Recorder, "mode", "malformed")
     so, bo = via_urlopen(PAYLOAD)
     sn, bn = via_httpclient(PAYLOAD)
     assert bo == bn, "the parser would see different bytes"
