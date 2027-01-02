@@ -423,7 +423,7 @@ The order is the value: the first entry removes the most code or the largest ris
 
 - **State**: the result of the update after Gate G3. "Unchanged": the entry of the audit is still correct. "Corrected": the text has the facts of the update commit.
   "Waits": no work before a decision, which the entry names. "Closed": no work is left.
-  "Done": the cleanup did the entry, and the entry has its result.
+  "Done": the work is finished after the update, and the line "Result" of the entry tells the change. The other lines of the entry keep the facts of the update commit.
 - **Can change**: the entry can change the behaviour or the content of the release, a registered experiment, both or neither ("no").
 
 | ID | Entry | Item | State | Can change |
@@ -433,14 +433,14 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | done | release |
 | [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | done | release |
-| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | corrected | no |
+| [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
 | [Q-07](#q-07) | Show the research scripts in the coverage report | GF-1335 | corrected | no |
 | [Q-08](#q-08) | Delete four scripts that nothing uses | GF-1335 | unchanged | no |
 | [Q-09](#q-09) | Split the rules from the old records in `gates.md` | GF-1335 | corrected | no |
 | [Q-10](#q-10) | Complete the index of the report pages | GF-1335 | corrected | no |
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | corrected | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
-| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | unchanged | no |
+| [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
 | [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | corrected | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
@@ -541,6 +541,8 @@ Mark a change to the endpoint as high risk.
 - **Risk:** More pull requests get the label, so a reviewer gets more work. With the endpoint beside `turnpolicy` in the list, 2 tests of `test_pr_labels.py` fail.
   With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
+- **Result:** `core_paths` names the three folders of the endpoint. A change to only a test or a document in a core folder does not get the label.
+  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox leave with entry Q-01.
 
 ### Q-07
 
@@ -625,6 +627,11 @@ Give a new contributor a short check first.
   It compares with `origin/dev`, and a fork that has only `main` does not have that branch: the command stops with an error.
   With the base `upstream/dev`, a new clone has no changed file, so the command runs no gate. Do not move the page: the pinned issue #442 links it.
 - **Gain:** A shorter wait before the first contribution, and a check command that also works in a fork with only `main`.
+- **Result:** Section 3 ends with the short gates, and section 4 names the check for the first change. The old sentence is corrected.
+  On 2027-01-02, two agents that did not write the steps followed sections 3 and 4 on an empty Ubuntu 24.04 machine.
+  The first one found that git did not ignore the `.venv` folder of the guide, so the check read 3,555 changed files. `.gitignore` now names the folder.
+  The guide now also names `python3.12-venv`, the normal user account, the git identity and the time of the first check.
+  The second one finished the set-up in 157 seconds, and its check passed.
 
 ### Q-14
 
