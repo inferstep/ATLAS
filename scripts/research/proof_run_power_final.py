@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from functools import cache
 from itertools import accumulate, product
-from math import exp, log, sqrt
+from math import log, sqrt
 from pathlib import Path
 from statistics import NormalDist
 
@@ -191,9 +191,9 @@ class FinalCase:
 def zero_bare_delivery_outcomes(gain_points, spread, seeds):
     """Exact delivery outcomes when Arm A has 0% bare rate (e.g., session scripts)."""
     target = max(0.0, min(1.0, gain_points / 100.0))
-    if target == 0.0:
+    if target <= 0.0:
         return Counter({(0, 0): 1.0})
-    if spread == 0.0:
+    if spread <= 0.0:
         return Counter({(0, b): base.binomial(b, seeds, target) for b in range(seeds + 1)})
     centre = base.solve(lambda m: sum(w * base.logistic(m + spread * z) for z, w in base.GAIN_GRID), target)
     chance = Counter()
@@ -251,7 +251,7 @@ def conditional_power_unbiased(differences, tasks, future_gain=None):
     needed = max(0.05, Z * sd / sqrt(tasks))
     expected = (n * mean + (tasks - n) * (mean if future_gain is None else future_gain)) / tasks
     error = sd * sqrt(tasks - n) / tasks
-    if error == 0.0:
+    if error <= 0.0:
         return float(expected >= needed)
     return NormalDist().cdf((expected - needed) / error)
 

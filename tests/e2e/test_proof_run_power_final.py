@@ -52,8 +52,8 @@ def test_preselection_bias_is_zero_at_zero_gain_variance_and_matches_mc():
     mid_mc = final.preselection_bias_mc(0.012, seeds=5, runs=600)
     high_mc = final.preselection_bias_mc(0.048, seeds=5, runs=600)
 
-    assert zero_an["main_bias_pp"] == 0.0
-    assert zero_an["reg_bias_pp"] == 0.0
+    assert zero_an["main_bias_pp"] == pytest.approx(0.0)
+    assert zero_an["reg_bias_pp"] == pytest.approx(0.0)
     assert mid_an["main_bias_pp"] > 0.0
     assert mid_an["reg_bias_pp"] < 0.0
     assert high_an["main_bias_pp"] > mid_an["main_bias_pp"]
