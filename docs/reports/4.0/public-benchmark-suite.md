@@ -29,9 +29,9 @@ This page cites the ATLAS 4.0 plan by part and section only. The plan is not in 
 | Term | Meaning |
 | --- | --- |
 | AA | Artificial Analysis, a company that measures models and publishes the results |
-| Bare arm (arm A) | The client sends its requests directly to the model server. OpenCode is the client of the engineering trials. Aider is the client of [its official evaluation](#the-client) |
+| Bare arm (arm A) | The client sends its requests directly to the model server. OpenCode is the client of the engineering trials with our own limits. Terminus 2 is the client of [Terminal-Bench 2.1 under the official conditions](#the-connection-of-both-arms-to-harbor). Aider is the client of [its official evaluation](#the-client) |
 | ATLAS arm (arm B) | The same client sends its requests to ATLAS, and ATLAS uses the same model server |
-| Client | The program that sends the requests of a task to the model and applies its replies. OpenCode also gives the model tools and runs the tool calls. Aider gives no tools. A benchmark source can call it a harness or an agent |
+| Client | The program that sends the requests of a task to the model and applies its replies. OpenCode also gives the model tools and runs the tool calls. Aider and Terminus 2 give no tools. A benchmark source can call it a harness or an agent |
 | Run | One task, one arm and one seed |
 | Seed | The start number of the random choices of the model server |
 | Delivered | The hidden tests of the task pass after the run |
@@ -114,6 +114,7 @@ We counted the values of the two Terminal-Bench sets, SWE-Atlas and Aider Polygl
 ### Grading, fit and estimate
 
 The estimate uses 40 tasks, 2 arms and 3 seeds, thus 240 runs. The section [Estimates](#estimates) gives the inputs.
+Note of 2027-01-02: for all 89 tasks of Terminal-Bench 2.1, [the forecast from the timed sample](#the-result-of-the-forecast) replaces the values of this table.
 Each candidate that runs with our model uses the same graphics memory, because the model server is the same. The fit column thus gives the other conditions.
 
 | Candidate | Grading | Fit with one 16 GB card and our model | Published score of our model or a near model | GPU hours | Cost, dollars |
@@ -220,6 +221,9 @@ The preparation makes no scored run. It has three parts:
 2. The check of the 66 tasks of version 4.1. It gives the feasibility and the cost of the three tasks that need a graphics card and of the task that needs 1,024 GB of disk.
 3. The connection of both arms to Harbor, a small sample with measured times, one table with all 155 names, and the estimate for two cases: our present limits, and the official limits. This part first tests the clients of AA in both arms: Terminus 2 for version 2.1 and mini-swe-agent 3.1.0 for version 4.1.
    OpenCode replaces a client only when the test shows that this client does not work. The page then reports it as a difference.
+
+Note of 2027-01-02: part 3 is done for version 2.1. [The connection](#the-connection-of-both-arms-to-harbor) works with Terminus 2 in both arms, and [the forecast](#the-result-of-the-forecast) gives the cost.
+[The list of the 155 names](terminal-bench-tasks.md) is also done. The client, the sample and the cost of version 4.1 follow.
 
 These rules of the maintainer, also of 2026-12-31, apply to the final evaluation:
 
@@ -534,6 +538,20 @@ Differences from the method of AA:
 | Model file | The exact file is not found | A 4-bit file, `Q4_K_M` |
 | Place of the task | A sandbox of the company E2B | A Docker container on a rented machine |
 | Network | No rule on the page | The network control, with its list of blocked hosts |
+
+### The result of the connection test
+
+The test ran on 2027-01-02, from 06:05 to 07:03 UTC, with the task `chess-best-move`. **The connection works in both arms, and Terminus 2 works in both arms.** Thus OpenCode does not replace it.
+
+- **Sampler.** The engine reported the sampler values above for both arms, with no limit of the output.
+- **Tests and solution.** A search ran in each arm during the session of the model. The container had no file with the name of a test file or the solution file, and no folder for them.
+  A second search compared the contents of all files on the rented machine, with the files of the containers. No file was equal to one of the two test files or the solution file of the task.
+  This second search found its control, a file that we knew to be on the machine. After the searches, the container still had no folder of the tests.
+- **Network.** The test of [the network control](#network-control) passed on the rented machine before the first session.
+- **Requests.** Before the rental, both arms ran with a small program in place of the engine, and this program recorded the fields of each request. Each request had only the messages, the model name and the seed.
+
+**No tool definitions.** Terminus 2 sends no tool definitions. The model writes its commands as text, and the client reads them from the reply. The endpoint forwards such requests unchanged.
+Thus the result of version 2.1 can show that ATLAS does no harm. It cannot show a gain from the mechanisms of ATLAS that work on tools.
 
 ### The timed sample of Terminal-Bench 2.1
 
@@ -1118,6 +1136,8 @@ The two arms of one task and one seed run on the same card, one after the other.
 ## Estimates
 
 Note of 2026-12-31: the rows of the main set are for the first set of 40 tasks. New estimates for all 89 and all 66 tasks follow, for two cases: our present limits, and the official limits.
+
+Note of 2027-01-02: for version 2.1, [the forecast from the timed sample](#the-result-of-the-forecast) replaces the row of the main set. The row stays as the record of the first set. The estimate for version 4.1 follows.
 
 Inputs:
 
