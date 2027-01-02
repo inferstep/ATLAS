@@ -41,8 +41,8 @@ A pull request that changes the file gets the label `risk:high`.
 
 ## Tests
 
-Lines 6 to 10 were checked on 2027-01-02 at `d964778883fc310130ad14d646edcca99fd6135a`.
-This is a commit of the pull request that adds these rows. Its base is `984b269f980adc9731d1d540743c5183567f845e` on `dev`.
+Lines 6 to 10 were checked on 2027-01-02 at `e0f94c61f14adc154cc04f2ec984ed877a077687`.
+This is a commit of the pull request that adds these rows. Its base is `9eeca5d5b42b40a066193daa2cf00e7bf9de4c6d` on `dev`.
 
 | Number | Line | Evidence link | State |
 |---|---|---|---|
@@ -112,7 +112,7 @@ The form gate has its own limit of two repairs. This limit is not the last row o
 
 ### Line 9: the two client versions
 
-The [client smoke run of 2027-01-02](https://github.com/inferstep/ATLAS/actions/runs/53261518579) passed for OpenCode 2.2.7 and for 2.7.0, at the base commit.
+The [client smoke run of 2027-01-02](https://github.com/inferstep/ATLAS/actions/runs/53261518579) passed for OpenCode 2.2.7 and for 2.7.0. It ran on `dev` at `984b269f980adc9731d1d540743c5183567f845e`.
 [The recordings](../../../tests/conformance/opencode/README.md) hold the first smoke request of each version.
 The [conformance list](../../../tests/conformance/writer/recordings.json) has recorded requests of both versions.
 `TestRecordedRequests` replays each request of the list, and `TestSwitchMatrix` sends each one with every switch on and off.
