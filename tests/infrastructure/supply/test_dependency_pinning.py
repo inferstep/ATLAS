@@ -27,6 +27,7 @@ REQUIREMENTS_FILES = [
     "services/sandbox/requirements-runtime.txt",
     "services/sandbox/requirements-verify.txt",
     "services/v3-service/requirements.txt",
+    "scripts/eval/grader-image/requirements.txt",
 ]
 
 # Production Dockerfiles scanned for inline `pip install <pkg>`.
@@ -34,6 +35,7 @@ DOCKERFILES = [
     "services/proxy/Dockerfile",
     "services/v3-service/Dockerfile",
     "services/sandbox/Dockerfile",
+    "scripts/eval/grader-image/Dockerfile",
 ]
 
 def _requirement_lines(path: Path):
@@ -129,21 +131,12 @@ def test_production_bases_are_digest_pinned():
     package versions are not individually pinned across the board — that
     fights distro security patching — so the digest-pinned base plus the
     pinned Python/apk layers above are the reproducibility mechanism.
-    See docs/project/CONTAINER_PACKAGING.md.
-    A FROM line passes when it has a digest, or when it names a stage that
-    an earlier FROM ... AS line of the same file defined."""
+    See docs/project/CONTAINER_PACKAGING.md."""
     offenders = []
     for rel in DOCKERFILES:
-        stages = set()
         for line in (REPO / rel).read_text().splitlines():
-            words = line.split()
-            if not words or words[0] != "FROM":
-                continue
-            base = words[1]
-            if "@sha256:" not in base and base not in stages:
-                offenders.append(f"{rel}: {line.strip()}")
-            if len(words) == 4 and words[2].upper() == "AS":
-                stages.add(words[3])
+            if line.startswith("FROM ") and "@sha256:" not in line:
+                offenders.append(f"{rel}: {line}")
     assert not offenders, (
         "production base images must be digest-pinned:\n  "
         + "\n  ".join(offenders))
