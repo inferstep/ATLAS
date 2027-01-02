@@ -88,7 +88,8 @@ Other distros with `ID_LIKE` matching one of the above (e.g. Linux Mint, Pop!_OS
 The bootstrap works around EPEL, the missing-libnvidia-ml.so.1 case (RHEL minimal installs), and the "user added to docker group but current shell doesn't see it yet" race; on RHEL-family hosts it warns when nouveau is loaded and prints the steps to blacklist it.
 
 **Docker group security:** The bootstrap may add your user to the `docker`
-group so Docker commands can run without `sudo`. Membership in the `docker`
+group so Docker commands can run without `sudo`. It does this also when Docker
+is already installed and your user has no access to it. Membership in the `docker`
 group grants root-level privileges on the host. Only grant this access to
 trusted users. To manage Docker installation and group membership yourself,
 set `ATLAS_BOOTSTRAP_SKIP_DOCKER=1` before running the bootstrap.
@@ -190,7 +191,7 @@ curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-
   | ATLAS_INSTALL_DIR=$HOME/atlas bash
 ```
 
-When complete, prints a green "ATLAS ready" banner with quick-start commands.
+When the services run, the installer ends with the banner `ATLAS is ready.` and the quick-start commands. With `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1`, the banner says `ATLAS is installed, but not started.` and gives the command that starts ATLAS. If the `atlas` command is not found or Docker refuses access, log out and log in again.
 
 If you'd rather do each step manually, use Method 1 below.
 

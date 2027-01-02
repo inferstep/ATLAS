@@ -11,14 +11,16 @@
 #   3. Detects GPU vendor (NVIDIA or AMD) and installs the matching runtime:
 #        NVIDIA -> nvidia-container-toolkit (+ release-specific driver packages on RHEL)
 #        AMD    -> verifies /dev/kfd + adds user to render/video groups
-#        (Apple Silicon / Intel Arc not yet supported — V3.1.2 roadmap)
+#        (Apple Silicon has its own macOS setup: docs/guides/SETUP_MACOS.md.
+#        Intel Arc is on the roadmap.)
 #   4. RHEL-family: enables EPEL, warns about nouveau. (Firewalld ports are
 #      opt-in via ATLAS_BOOTSTRAP_OPEN_FIREWALL=1 — services bind loopback.)
 #   5. Copies .env.example to .env if missing, and writes the service token.
 #   6. Downloads the model GGUF from HuggingFace.
 #   7. `docker compose up -d` and waits for all services healthy.
 #      (ROCm hosts: brings up with -f deploy/compose/docker-compose.rocm.yml override.)
-#   8. Prints a green "ATLAS ready" banner and the next-step command.
+#   8. Prints a banner and the next-step command. The banner says "ATLAS is ready."
+#      With ATLAS_BOOTSTRAP_SKIP_COMPOSE=1 it says that ATLAS is installed, but not started.
 #
 # Idempotent — safe to re-run. Each step checks "already done" before acting.
 #
@@ -467,8 +469,6 @@ detect_gpu() {
         log_info "GPU: ${BOLD}${GPU_NAME}${NC} [${GPU_VENDOR}]"
     else
         log_warn "No GPU detected. ATLAS can run CPU-only but inference will be very slow."
-        log_warn "Set ATLAS_BOOTSTRAP_SKIP_GPU=1 to install CPU-only"
-        log_warn "  to suppress GPU steps and continue."
         if [[ "${ATLAS_BOOTSTRAP_SKIP_GPU:-0}" != "1" ]]; then
             die "No GPU detected. Re-run with ATLAS_BOOTSTRAP_SKIP_GPU=1 to install CPU-only."
         fi
@@ -478,6 +478,20 @@ detect_gpu() {
 # ---------------------------------------------------------------------------
 # Step 1: Docker Engine + Compose plugin
 # ---------------------------------------------------------------------------
+
+# A user who can already use Docker stays out of the group, because the group grants root-level privileges.
+add_target_user_to_docker_group() {
+    if [[ "$TARGET_USER" == "root" ]] \
+        || grep -qx docker <<< "$(id -nG "$TARGET_USER" | tr ' ' '\n')" \
+        || run_as_target docker info &>/dev/null; then
+        return
+    fi
+    if $SUDO usermod -aG docker "$TARGET_USER"; then
+        log_warn "Added $TARGET_USER to the docker group. The docker group grants root-level privileges. Set ATLAS_BOOTSTRAP_SKIP_DOCKER=1 to manage Docker manually. Log out and back in for it to take effect."
+    else
+        log_warn "Could not add $TARGET_USER to the docker group. To run Docker without sudo, run: sudo usermod -aG docker $TARGET_USER"
+    fi
+}
 
 install_docker() {
     log_step "Step 1: Docker Engine"
@@ -489,6 +503,7 @@ install_docker() {
 
     if command -v docker &>/dev/null && docker compose version &>/dev/null; then
         log_ok "Docker + compose plugin already installed ($(docker --version | awk '{print $3}' | tr -d ','))"
+        add_target_user_to_docker_group
         return
     fi
 
@@ -529,14 +544,7 @@ install_docker() {
     # Enable + start the daemon
     $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
 
-    # Add invoking user to docker group so they can run without sudo
-    if [[ -n "${SUDO_USER:-}" ]]; then
-        $SUDO usermod -aG docker "$SUDO_USER" 2>/dev/null || true
-        log_warn "Added $SUDO_USER to the docker group. The docker group grants root-level privileges. Set ATLAS_BOOTSTRAP_SKIP_DOCKER=1 to manage Docker manually. Log out and back in for it to take effect."
-    elif [[ "$(id -u)" != "0" ]]; then
-        $SUDO usermod -aG docker "$USER" 2>/dev/null || true
-        log_warn "Added $USER to the docker group. The docker group grants root-level privileges. Set ATLAS_BOOTSTRAP_SKIP_DOCKER=1 to manage Docker manually. Log out and back in for it to take effect."
-    fi
+    add_target_user_to_docker_group
 
     log_ok "Docker installed: $(docker --version | awk '{print $3}' | tr -d ',')"
 }
@@ -950,7 +958,10 @@ compose_files_args() {
 # ---------------------------------------------------------------------------
 
 configure_rhel_extras() {
-    [[ "$DISTRO_FAMILY" != "rhel" ]] && return
+    if [[ "$DISTRO_FAMILY" != "rhel" ]]; then
+        log_skip "Step 3: RHEL-family extras — not a RHEL-family system"
+        return
+    fi
 
     log_step "Step 3: RHEL-family extras"
 
@@ -1018,6 +1029,15 @@ prepare_env_file() {
 clone_or_update_checkout() {
     local install_dir="${ATLAS_INSTALL_DIR:-/opt/atlas}"
     local repo_url="${ATLAS_REPO_URL:-https://github.com/inferstep/ATLAS.git}"
+
+    if ! command -v git &>/dev/null; then
+        log_info "git is missing — installing…"
+        if [[ "$DISTRO_FAMILY" == "debian" ]]; then
+            # A package source that fails here can still leave git available, so only the install decides.
+            $SUDO $PKG update -y >/dev/null || true
+        fi
+        $SUDO $PKG install -y git >/dev/null || die "Could not install git. Install git, then run this again."
+    fi
 
     local pin_ref="${ATLAS_BOOTSTRAP_REF:-}"
     log_info "Not in a checkout. Cloning $repo_url to $install_dir…"
