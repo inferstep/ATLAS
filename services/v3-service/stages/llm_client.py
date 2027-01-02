@@ -96,9 +96,7 @@ def strip_reasoning_leak(text: str) -> str:
         out = out.split("</think>", 1)[1]
     # Orphan opening tag (reasoning truncated mid-thought, no close): the real
     # content, if any, precedes the open; everything after is reasoning.
-    if "<think>" in out:
-        out = out.split("<think>", 1)[0]
-    return out.lstrip()
+    return out.split("<think>", 1)[0].lstrip()
 
 
 def chatml_to_messages(prompt: str) -> List[Dict[str, str]]:

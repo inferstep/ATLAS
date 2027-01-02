@@ -448,7 +448,7 @@ def _cwd_deployment_root() -> Optional[str]:
     return None
 
 
-def emit_fit(args: argparse.Namespace, color: bool) -> int:
+def emit_fit(args: argparse.Namespace) -> int:
     from atlas.commands.tier import detect_gpu, primary_gpu, _safe_print
 
     model = _model_to_fit(args)

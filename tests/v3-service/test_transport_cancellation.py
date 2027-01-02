@@ -85,22 +85,20 @@ class Upstream(BaseHTTPRequestHandler):
                 rec["end"] = time.time()
 
 
-@pytest.fixture()
-def upstream():
-    Upstream.calls = []
-    Upstream.header_delay = 0.0
-    Upstream.chunk_gap = 0.05
-    Upstream.chunks = 6
+@pytest.fixture
+def upstream(monkeypatch):
+    monkeypatch.setattr(Upstream, "calls", [])
+    monkeypatch.setattr(Upstream, "header_delay", 0.0)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.05)
+    monkeypatch.setattr(Upstream, "chunks", 6)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     port = srv.server_address[1]
-    old = adapters.INFERENCE_URL
-    adapters.INFERENCE_URL = f"http://127.0.0.1:{port}"
+    monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{port}")
     try:
         yield srv
     finally:
-        adapters.INFERENCE_URL = old
         srv.shutdown()
         srv.server_close()
 
@@ -166,9 +164,9 @@ def test_cancel_before_connection_refuses(upstream):
 
 # --- 4-5: cancellation while sending / waiting for headers --------------------
 
-def test_cancel_while_waiting_before_headers(upstream):
+def test_cancel_while_waiting_before_headers(upstream, monkeypatch):
     """The real before-headers case: the call is BLOCKED in getresponse()."""
-    Upstream.header_delay = 6.0
+    monkeypatch.setattr(Upstream, "header_delay", 6.0)
     scope = adapters.CancelScope("c5")
     t, err = run_call(scope)
     # Wait until the upstream has the request and is deliberately silent.
@@ -193,9 +191,9 @@ def test_cancel_while_waiting_before_headers(upstream):
 
 # --- 6-8: cancellation after headers, mid-stream, and in a silent gap ---------
 
-def test_cancel_mid_stream(upstream):
-    Upstream.chunks = 200
-    Upstream.chunk_gap = 0.05
+def test_cancel_mid_stream(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 200)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.05)
     scope = adapters.CancelScope("c7")
     got = []
     t, err = run_call(scope, collect=got)
@@ -214,9 +212,9 @@ def test_cancel_mid_stream(upstream):
     assert rec["sent"] < Upstream.chunks, "the upstream produced its whole stream"
 
 
-def test_cancel_during_a_long_silent_gap(upstream):
-    Upstream.chunks = 3
-    Upstream.chunk_gap = 4.0
+def test_cancel_during_a_long_silent_gap(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 3)
+    monkeypatch.setattr(Upstream, "chunk_gap", 4.0)
     scope = adapters.CancelScope("c8")
     t, err = run_call(scope)
     for _ in range(100):
@@ -272,8 +270,8 @@ def test_cancel_after_normal_completion_is_harmless(upstream):
 
 # --- 12, 15: parallel and neighbouring invocations ---------------------------
 
-def test_parallel_calls_all_cancel(upstream):
-    Upstream.chunks = 200
+def test_parallel_calls_all_cancel(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 200)
     scope = adapters.CancelScope("c12")
     threads = [run_call(scope)[0] for _ in range(4)]
     for _ in range(200):
@@ -297,9 +295,9 @@ def test_parallel_calls_all_cancel(upstream):
     assert gone == seen, f"only {gone} of {seen} upstream calls saw the disconnect"
 
 
-def test_a_healthy_neighbour_is_unaffected(upstream):
-    Upstream.chunks = 40
-    Upstream.chunk_gap = 0.05
+def test_a_healthy_neighbour_is_unaffected(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 40)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.05)
     doomed, healthy = adapters.CancelScope("c15a"), adapters.CancelScope("c15b")
     td, _ = run_call(doomed)
     th, eh = run_call(healthy)
@@ -319,10 +317,10 @@ def test_a_healthy_neighbour_is_unaffected(upstream):
 
 # --- 18: stubborn upstream ----------------------------------------------------
 
-def test_stubborn_upstream_still_releases_the_worker(upstream):
+def test_stubborn_upstream_still_releases_the_worker(upstream, monkeypatch):
     """An upstream that ignores the close must not hold the worker forever."""
-    Upstream.chunks = 400
-    Upstream.chunk_gap = 0.02
+    monkeypatch.setattr(Upstream, "chunks", 400)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.02)
     scope = adapters.CancelScope("c18")
     t, _ = run_call(scope)
     for _ in range(200):
@@ -339,9 +337,9 @@ def test_stubborn_upstream_still_releases_the_worker(upstream):
 
 # --- leak checks --------------------------------------------------------------
 
-def test_no_thread_or_registry_growth_across_many_calls(upstream):
-    Upstream.chunks = 2
-    Upstream.chunk_gap = 0.0
+def test_no_thread_or_registry_growth_across_many_calls(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 2)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.0)
     before = threading.active_count()
     for _ in range(40):
         scope = adapters.CancelScope("leak")
@@ -404,14 +402,14 @@ def test_abort_never_raises_on_a_hostile_object():
 
 # --- the five races -----------------------------------------------------------
 
-def test_race_between_creation_and_registration(upstream):
+def test_race_between_creation_and_registration(upstream, monkeypatch):
     """Cancel concurrently with connection setup, many times.
 
     A deterministic pre-cancel proves nothing about the window between
     HTTPConnection() and scope.register(). This drives that window repeatedly.
     """
-    Upstream.chunks = 3
-    Upstream.chunk_gap = 0.01
+    monkeypatch.setattr(Upstream, "chunks", 3)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.01)
     leaked = 0
     before = threading.active_count()
     for i in range(60):
@@ -430,8 +428,8 @@ def test_race_between_creation_and_registration(upstream):
     print(f"registration race: 60 trials, {leaked} completed before cancellation")
 
 
-def test_cancel_while_a_large_body_is_being_sent(upstream):
-    Upstream.chunks = 2
+def test_cancel_while_a_large_body_is_being_sent(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 2)
     big = json.dumps({"blob": "x" * 4_000_000}).encode()
     scope = adapters.CancelScope("bigbody")
     t, err = run_call(scope, payload=big)
@@ -442,9 +440,9 @@ def test_cancel_while_a_large_body_is_being_sent(upstream):
     assert len(scope._live) == 0
 
 
-def test_cancel_after_the_final_chunk_before_cleanup(upstream):
-    Upstream.chunks = 1
-    Upstream.chunk_gap = 0.0
+def test_cancel_after_the_final_chunk_before_cleanup(upstream, monkeypatch):
+    monkeypatch.setattr(Upstream, "chunks", 1)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.0)
     scope = adapters.CancelScope("tail")
     got = []
     t, err = run_call(scope, collect=got)
@@ -456,10 +454,10 @@ def test_cancel_after_the_final_chunk_before_cleanup(upstream):
     assert rec["finished"], "a completed call was wrongly torn down"
 
 
-def test_a_second_scope_survives_the_first_being_cancelled(upstream):
+def test_a_second_scope_survives_the_first_being_cancelled(upstream, monkeypatch):
     """Two model calls run side by side, and a client cancels only the first one."""
-    Upstream.chunks = 30
-    Upstream.chunk_gap = 0.05
+    monkeypatch.setattr(Upstream, "chunks", 30)
+    monkeypatch.setattr(Upstream, "chunk_gap", 0.05)
     doomed, repair = adapters.CancelScope("gen"), adapters.CancelScope("repair")
     td, _ = run_call(doomed)
     tr, er = run_call(repair)

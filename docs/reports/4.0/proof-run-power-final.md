@@ -4,6 +4,16 @@
 
 Date 2027-01-02. The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+> **Note of 2027-01-02.** A [separate check with new code](proof-run-power-check.md) confirmed all pass rates of the complete rule in this report. It corrected 4 single rates. The numbers below stay as they were. Read them with these corrections:
+>
+> - **The model of the gain.** This report uses one spread of the gain for all groups, from an older development round. The text does not say this. With a fitted spread in each group and 5 seeds, an ATLAS with no gain holds condition (iv) in 0.755 of the rounds and not in 0.789. The looks stop 61.6 % of these rounds and not 64.7 %.
+> - **The long stratum.** At a uniform gain of 5 points and 5 seeds, its interval is above 0 in 0.482 of the rounds and not in 0.526.
+> - **The gradient gain of 10 points** with 5 seeds and condition (iii) of section 7.7: 0.68 is at the high end. Use 0.65 for 32 regression tasks.
+> - **The interval.** The script uses a normal interval that is not stratified. The checklist asks for the stratified bootstrap. The registration must use the stratified bootstrap. The difference is small.
+> - **The split.** `confirmation-split-v2` replaces `confirmation-split-v1`. It has 31 regression tasks, and bare delivered 106 of 320 runs in its main set. The check has the [numbers for this split](proof-run-power-check.md#the-revised-split).
+>
+> No recommendation of the decision table changes.
+
 This report gives the final power calculation for the ATLAS 4.0 proof run after the [second calibration](confirmation-split-second-calibration.md) froze the split.
 It integrates the [false-completion study](false-completion-measure.md), answers all five points of the independent audit pilot, and updates the rental budget inside the 200-dollar limit.
 It uses no new run on a graphics card (GPU), changes no pass rule, and changes no registration, grader, or product code.

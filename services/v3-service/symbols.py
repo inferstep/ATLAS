@@ -838,7 +838,7 @@ def orphaned_new_symbols(previous_text: str, source_text: str) -> list:
     for name, kind, start_byte, _end in after:
         if kind != "function" or name in before:
             continue
-        if name.startswith("_") or name.startswith("test_"):
+        if name.startswith(("_", "test_")):
             continue  # private helpers and pytest-collected tests
         def_line = source_text[:start_byte].count("\n")
         if not _named_on_another_line(name, lines, def_line):

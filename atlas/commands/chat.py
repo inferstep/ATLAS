@@ -66,13 +66,12 @@ def _file_result(root: Path, name: str, arguments: str) -> dict:
             with _open_target(root, relative, os.O_RDONLY | os.O_DIRECTORY) as directory:
                 return {"entries": sorted(os.listdir(directory))}
         if name == "read_file":
-            with _open_target(root, relative, os.O_RDONLY) as fd:
-                with open(fd, "rb", closefd=False) as source:
-                    return {"content": source.read().decode("utf-8")}
+            with _open_target(root, relative, os.O_RDONLY) as fd, open(fd, "rb", closefd=False) as source:
+                return {"content": source.read().decode("utf-8")}
         data = args["content"].encode("utf-8")
-        with _open_target(root, relative, os.O_WRONLY | os.O_CREAT | os.O_TRUNC) as fd:
-            with open(fd, "wb", closefd=False) as destination:
-                destination.write(data)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        with _open_target(root, relative, flags) as fd, open(fd, "wb", closefd=False) as destination:
+            destination.write(data)
         return {"written": True}
     except (ValueError, OSError, RuntimeError):
         # Filesystem exceptions can contain the resolved name outside the directory.

@@ -42,9 +42,9 @@ def test_collect_excludes_source_and_has_schema(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=m.gguf\n")
 
     # Stub the network/subprocess collectors so the test is hermetic.
-    monkeypatch.setattr(diagnostics, "_service_health", lambda root: {})
+    monkeypatch.setattr(diagnostics, "_service_health", lambda: {})
     monkeypatch.setattr(diagnostics, "_recent_logs", lambda root, n: {})
-    monkeypatch.setattr(diagnostics, "_doctor_json", lambda root: {})
+    monkeypatch.setattr(diagnostics, "_doctor_json", lambda: {})
     monkeypatch.setattr(diagnostics, "_run", lambda *a, **k: "")
 
     bundle = diagnostics._collect(str(tmp_path), 10)
@@ -90,7 +90,7 @@ def test_service_health_saves_filtered_addresses(tmp_path, monkeypatch):
     reply.read.return_value = b'{"token": "fake-token"}'
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
 
-    services = diagnostics._service_health(str(tmp_path))
+    services = diagnostics._service_health()
 
     assert services == {
         "proxy": {"url": "https://demo:[FILTERED]@proxy.invalid:8090",

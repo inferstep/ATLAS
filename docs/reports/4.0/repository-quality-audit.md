@@ -441,10 +441,10 @@ The order is the value: the first entry removes the most code or the largest ris
 | [Q-11](#q-11) | Correct the API page for the V3 routes | GF-1335 | done | no |
 | [Q-12](#q-12) | Make `README.md` show release 4.0 | GF-1335 | corrected | no |
 | [Q-13](#q-13) | Give a new contributor a short check first | GF-1335 | done | no |
-| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | unchanged | release |
+| [Q-14](#q-14) | Split two install functions over 100 lines | GF-1335 | done | release |
 | [Q-15](#q-15) | Reduce the parameters of three endpoint functions | GF-1334 | done | release |
 | [Q-16](#q-16) | Finish the findings that an issue already owns | both | corrected | both |
-| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | unchanged | no |
+| [Q-17](#q-17) | Delete five unused display functions | GF-1334 | done | no |
 | [Q-18](#q-18) | Correct the issue texts with old facts | GF-1335 | done | no |
 | [Q-19](#q-19) | Mechanisms that left with GF-1614 | GF-1334 | closed | no |
 | [Q-20](#q-20) | No work on the checked facts before GF-731 has its answer | GF-1334 | corrected, waits | release |
@@ -653,6 +653,8 @@ Split two install functions over 100 lines.
 - **Change:** Split each function at its steps. Then remove its row from the baseline.
 - **Risk:** Each user runs the installer. Run the install matrix on the change.
 - **Gain:** No function over the limit stays ([#981](https://github.com/inferstep/ATLAS/issues/981)).
+- **Result:** `clone_or_update_checkout` now holds the clone and the update of the checkout, and `check_cluster` holds the two checks of the cluster.
+  Each function has fewer than 100 lines, and the two rows are gone from the baseline. New tests in `tests/infrastructure/bootstrap/test_install_folder.py` run both parts.
 
 ### Q-15
 
@@ -682,17 +684,40 @@ Finish the findings that an issue already owns. This table only assigns them; th
 - **Change:** Repair each finding, or keep it with a written reason. Do entries Q-01 and Q-03 to Q-05 first, because they delete some of the findings.
 - **Risk:** A repair in a script with a published SHA-256 breaks a registration. Keep such a finding with that reason.
 - **Gain:** Each new finding is visible.
+- **Result for `atlas/` and `tests/atlas`:** The code of 26 of the 28 SonarQube Cloud findings and of the 5 unused imports of CodeQL is repaired.
+  The repair of `python:S5869` in the private-value filter is also in its two copies under `services/`. The rollback now copies a saved `.env` only from the restore folder.
+  Two findings of `python:S1192` stay. One is for `"Apache-2.0"` in `atlas/commands/model_registry.py`. The table of models is data, and each row shows its own license.
+  The other is for the replacement text in `atlas/redact.py`. A contract test holds the three copies of this file equal, so SonarQube Cloud counts each changed line as duplicated.
+  A trial with a named constant gave 14.6 % duplicated new lines, and the limit is 3 %.
 - **Result for `clients/tui`:** The 9 lint findings are repaired, with the 3 functions over cognitive complexity 15 among them. `.github/code-health-baseline.json` has no row for this folder now.
   The repairs also cover two SonarQube Cloud findings: a variable with the name `max` (`go:S978`) and a function with 8 parameters (`go:S107`).
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
   Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
   The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
+- **Result for `services/` and `tests/v3-service`:** 72 SonarQube Cloud findings and the unused import of CodeQL are repaired. Four findings stay:
+  - `shell:S7677` in `services/inference/entrypoint-v3.1.sh`. The line is part of the start banner that explains a later failure. It is not an error.
+    The banner must stay together on one stream.
+  - `python:S6019` in `services/v3-service/stages/llm_client.py`. The short match ends at the end mark or at the end of the text, and that is correct.
+    A pattern without it is more difficult to read.
+  - `python:S5332` in `services/v3-service/main.py`. The service speaks HTTP in the private container network, and `docker-compose.yml` publishes its port on 127.0.0.1 only.
+  - `go:S8242` in `services/proxy/internal/openai/stream.go`. The writer lives only for one call that gives it the context.
+    Without the field, 11 small methods must pass the context on.
+
+  The findings in `services/sandbox` go with entry [Q-01](#q-01), which deletes the folder.
+- **Result for the shell scripts in `scripts/`:** This part is finished: 15 of the 18 findings of SonarQube Cloud are repaired. These three stay:
+
+  | Finding | Reason |
+  |---|---|
+  | `shell:S1192` in `detect_gpu` of `scripts/atlas-bootstrap.sh`: the text `nvidia` repeats | The code compares this value. A constant would not help the reader. |
+  | `shell:S131` in `install_nvidia_toolkit` of `scripts/atlas-bootstrap.sh`: a `case` has no default | The system family is only `debian` or `rhel`. The installer stops earlier on each other system. |
+  | `shell:S5332` in `main` of `scripts/install/install.sh`: an address starts with `http://` | The line prints the address of the user's own cluster node, and that service speaks HTTP only. |
+
 - **Result for the Python scripts and their tests:** Done for `scripts/` without the shell files, and for `tests/` without `tests/atlas/` and `tests/v3-service/`.
   Six functions over cognitive complexity 15 are split: `Bot.stale`, `run_python`, `run_go`, the `main` of `flow_review.py`, the `main` of `project.py` and `validate_tests`.
   20 code smells and the double import in `loop_gate_replay.py` (CodeQL alert 1533) are repaired.
-  18 functions and 68 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `028fd860`, without the repaired ones.
-- **Parts that stay open:** GF-1709 owns the shell files, and GF-1715 owns `atlas/` and `tests/atlas/`. GF-1334 owns `services/` and `tests/v3-service/`.
+  18 functions and 70 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `a5104b60`, without the repaired ones.
   Entry [Q-08](#q-08) deleted four scripts with 2 functions over the limit and 7 other findings. The tables do not count them.
+- **Parts that stay open:** GF-1334 owns the findings in `clients/harness`, `clients/extensions` and the shell files of `clients/`, and entry Q-01 for `services/sandbox`.
 
 These 18 functions stay over the limit, with their row in `.github/code-health-baseline.json`:
 
@@ -710,12 +735,12 @@ These 18 functions stay over the limit, with their row in `.github/code-health-b
 | `not_from_the_own_commit` | `tests/infrastructure/pipeline/test_workflow_local_actions.py` | The same |
 | `_pip_packages` | `tests/infrastructure/supply/test_dependency_pinning.py` | The same |
 
-These 68 code smells of SonarQube Cloud stay. "Registered" means that the file has a [published SHA-256](#files-with-a-published-sha-256):
+These 70 code smells of SonarQube Cloud stay. "Registered" means that the file has a [published SHA-256](#files-with-a-published-sha-256):
 
 | Files | Rule and number | Reason |
 |---|---|---|
 | Registered, in `scripts/research/`: `client_fact_rules.py` (2), `evidence_chain_early_check.py` (1), `evidence_chain_round.py` (1), `python_write_replay.py` (1), `second_change_replies.py` (4) | `S8786` 2, `S7492` 1, `S5843` 1, `S7519` 1, `S8520` 3, `S3358` 1 | The scripts measured published results. A change of one byte breaks the match |
-| Not registered, in `scripts/research/`: `context_replay.py` (3), `false_completion_rates.py` (3), `phase0_recall_events.py` (1), `reasoning_loop_count.py` (1), `reasoning_loop_gain.py` (1) | `S6353` 4, `S6019` 1, `S5843` 1, `S3358` 2, `S7517` 1 | The scripts measured published results. A change of style can break the match between the script and the result |
+| Not registered, in `scripts/research/`: `context_replay.py` (3), `false_completion_rates.py` (3), `lost_context.py` (2), `phase0_recall_events.py` (1), `reasoning_loop_count.py` (1), `reasoning_loop_gain.py` (1) | `S6353` 4, `S6019` 1, `S5843` 1, `S3358` 3, `S7517` 2 | The scripts measured published results. A change of style can break the match between the script and the result |
 | Not registered, in `scripts/eval/`: `grading.py` (1), `phase0_relay.py` (1), `saved_start.py` (2), `terminal_bench_check.py` (1), `verifier_reader_test.py` (3) | `S5886` 1, `S3358` 2, `S7494` 2, `S7517` 2, `S8786` 1 | The same. `terminal_bench_check.py` wrote the data files of [public-benchmark-suite.md](public-benchmark-suite.md) |
 | `scripts/eval/saved_start.py` | `S1515` 11 | Each inner function runs in its own pass of the loop, so it reads the correct values |
 | `scripts/eval/aider-polyglot/Dockerfile` (2), `scripts/eval/aider-polyglot/Dockerfile.official` (1), `scripts/eval/grader-image/Dockerfile` (1) | `S7026` 2, `S7020` 1, `S7031` 1 (Docker rules) | The files build the images of the measurements. A change makes a different image |
@@ -739,6 +764,8 @@ Delete five unused display functions.
 - **Change:** Delete them.
 - **Risk:** Low.
 - **Gain:** Less code in a module that most commands import.
+- **Result:** Done. Eight functions are deleted: `separator`, `phase_label`, `warn`, `progress_bar`, `progress_done`, `info`, `success` and `error`.
+  The last three were not in this entry. They also had no caller. The helpers and the constants that only these functions used are deleted too.
 
 ### Q-18
 
