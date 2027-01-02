@@ -29,29 +29,28 @@ SANDBOX_DIR = Path(__file__).resolve().parents[2] / "services" / "sandbox"
 
 
 @pytest.fixture(scope="module")
-def executor(tmp_path_factory, request):
+def executor(tmp_path_factory):
     root = tmp_path_factory.mktemp("ws-staging")
     (root / "baseline.py").write_text("BASE = 1\n")
     (root / "input.txt").write_text("7\n")
     base = tmp_path_factory.mktemp("sandbox-base")
     # Put the environment and sys.path back after the module, also when the
     # import fails.
-    env = pytest.MonkeyPatch()
-    request.addfinalizer(env.undo)
-    env.setenv("ATLAS_SANDBOX_WORKSPACE_ROOT", str(root))
-    env.setenv("WORKSPACE_BASE", str(base))
-    env.syspath_prepend(str(SANDBOX_DIR))
-    spec = importlib.util.spec_from_file_location(
-        "executor_server_staging", SANDBOX_DIR / "executor_server.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    try:
-        spec.loader.exec_module(mod)
-    except Exception:
-        sys.modules.pop(spec.name, None)
-        raise
-    mod._TEST_WORKSPACE_ROOT = root
-    return mod
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("ATLAS_SANDBOX_WORKSPACE_ROOT", str(root))
+        env.setenv("WORKSPACE_BASE", str(base))
+        env.syspath_prepend(str(SANDBOX_DIR))
+        spec = importlib.util.spec_from_file_location(
+            "executor_server_staging", SANDBOX_DIR / "executor_server.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            sys.modules.pop(spec.name, None)
+            raise
+        mod._TEST_WORKSPACE_ROOT = root
+        yield mod
 
 
 def sha(text):

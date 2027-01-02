@@ -712,7 +712,47 @@ Finish the findings that an issue already owns. This table only assigns them; th
   | `shell:S131` in `install_nvidia_toolkit` of `scripts/atlas-bootstrap.sh`: a `case` has no default | The system family is only `debian` or `rhel`. The installer stops earlier on each other system. |
   | `shell:S5332` in `main` of `scripts/install/install.sh`: an address starts with `http://` | The line prints the address of the user's own cluster node, and that service speaks HTTP only. |
 
-- **Open:** The findings in the Python scripts and their tests. The findings in the shell files of `services/` and `clients/` belong to GF-1334.
+- **Result for the Python scripts and their tests:** Done for `scripts/` without the shell files, and for `tests/` without `tests/atlas/` and `tests/v3-service/`.
+  Six functions over cognitive complexity 15 are split: `Bot.stale`, `run_python`, `run_go`, the `main` of `flow_review.py`, the `main` of `project.py` and `validate_tests`.
+  20 code smells and the double import in `loop_gate_replay.py` (CodeQL alert 1533) are repaired.
+  18 functions and 70 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `a5104b60`, without the repaired ones.
+  Entry [Q-08](#q-08) deleted four scripts with 2 functions over the limit and 7 other findings. The tables do not count them.
+- **Parts that stay open:** GF-1334 owns the findings in `clients/harness`, `clients/extensions` and the shell files of `clients/`, and entry Q-01 for `services/sandbox`.
+
+These 18 functions stay over the limit, with their row in `.github/code-health-baseline.json`:
+
+| Function | File | Reason |
+|---|---|---|
+| `Bot._claim`, `Bot.rfc_dedupe`, `parse_config` | `scripts/bot/atlas_bot.py` | A list of steps that reads from top to bottom |
+| `changed_lines` | `scripts/ci/fix_tests.py` | The same |
+| `more_left_out`, `new_markers`, `skip_helpers` | `scripts/ci/integrity_check.py` | The same |
+| `sync_views` | `scripts/setup/project.py` | The same |
+| `imports_of`, `tests_and_marks`, `top_level` | `scripts/ci/integrity_check.py` | A read of a syntax tree that calls itself or walks the tree in one place |
+| `wait_for_the_lock` | `scripts/server/atlas_queue.py` | A wait loop with shared state |
+| `GitHub.take`, `Night.did` | `tests/infrastructure/nightly/test_nightly_run.py` | A test or a test helper where a split hides the check |
+| `asked_by` | `tests/infrastructure/pipeline/test_atlas_bot.py` | The same |
+| `test_every_check_required_on_dev_is_reported_by_a_job` | `tests/infrastructure/pipeline/test_branch_rules_setup.py` | The same |
+| `not_from_the_own_commit` | `tests/infrastructure/pipeline/test_workflow_local_actions.py` | The same |
+| `_pip_packages` | `tests/infrastructure/supply/test_dependency_pinning.py` | The same |
+
+These 70 code smells of SonarQube Cloud stay. "Registered" means that the file has a [published SHA-256](#files-with-a-published-sha-256):
+
+| Files | Rule and number | Reason |
+|---|---|---|
+| Registered, in `scripts/research/`: `client_fact_rules.py` (2), `evidence_chain_early_check.py` (1), `evidence_chain_round.py` (1), `python_write_replay.py` (1), `second_change_replies.py` (4) | `S8786` 2, `S7492` 1, `S5843` 1, `S7519` 1, `S8520` 3, `S3358` 1 | The scripts measured published results. A change of one byte breaks the match |
+| Not registered, in `scripts/research/`: `context_replay.py` (3), `false_completion_rates.py` (3), `lost_context.py` (2), `phase0_recall_events.py` (1), `reasoning_loop_count.py` (1), `reasoning_loop_gain.py` (1) | `S6353` 4, `S6019` 1, `S5843` 1, `S3358` 3, `S7517` 2 | The scripts measured published results. A change of style can break the match between the script and the result |
+| Not registered, in `scripts/eval/`: `grading.py` (1), `phase0_relay.py` (1), `saved_start.py` (2), `terminal_bench_check.py` (1), `verifier_reader_test.py` (3) | `S5886` 1, `S3358` 2, `S7494` 2, `S7517` 2, `S8786` 1 | The same. `terminal_bench_check.py` wrote the data files of [public-benchmark-suite.md](public-benchmark-suite.md) |
+| `scripts/eval/saved_start.py` | `S1515` 11 | Each inner function runs in its own pass of the loop, so it reads the correct values |
+| `scripts/eval/aider-polyglot/Dockerfile` (2), `scripts/eval/aider-polyglot/Dockerfile.official` (1), `scripts/eval/grader-image/Dockerfile` (1) | `S7026` 2, `S7020` 1, `S7031` 1 (Docker rules) | The files build the images of the measurements. A change makes a different image |
+| `atlas_bot.py` (1), `canary.py` (1), `fix_tests.py` (3), `integrity_check.py` (4), `nightly_run.py` (4), `atlas_queue.py` (1), `audit.py` (1), `weekly_cleanup.py` (3) | `S1192` 18 | The repeated text is a file name, a step name, a fixed phrase or a word of a table. It is clearer in its place than behind a constant |
+| `scripts/ci/fix_tests.py` (1), `scripts/ci/integrity_check.py` (1) | `S8786` 2 | The input of the pattern is one short line, so the run time stays small |
+| `scripts/ci/integrity_check.py` | `S6395` 1 | The group shows that `^` belongs to the first alternative only. Without the group, rule `S5850` asks for it again |
+| `scripts/ci/interfaces_absent.py` | `S5843` 1 | The pattern has one alternative for each kind of string and comment. Smaller patterns cannot take a string whole |
+| `scripts/ci/repeated_text.py` | `S7494` 1 | `dict()` takes the pairs of `split` directly. A comprehension must first name the two parts |
+| `scripts/nightly_clients.py` | `S1940` 1 | `not value >= 0` also refuses a value that is not a number (NaN). `value < 0` does not |
+| `scripts/server/atlas_queue.py` | `S7504` 1 | The loop deletes files of the folder that it reads, so it needs the full list first |
+| `scripts/star-history-chart.py` | `S9454` 1 | Each `append` adds one element of the picture, in the order of the drawing |
+| `tests/infrastructure/nightly/test_nightly_run.py` | `S5778` 1 | The wait must be inside the time limit that the test checks |
 
 ### Q-17
 

@@ -667,8 +667,9 @@ def test_a_target_settings_failure_is_reported_after_the_other_sync_work_finishe
     })
     monkeypatch.setattr(api, "config_at", recorded.config_at)
 
+    bot = run(api, cfg)
     with pytest.raises(RuntimeError, match=reason) as error:
-        run(api, cfg).sync()
+        bot.sync()
 
     report = str(error.value)
     assert f"Pull request #64: Cannot read .github/atlas-bot.yml at inferstep/ATLAS@{commit}:" in report
