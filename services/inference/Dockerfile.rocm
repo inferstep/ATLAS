@@ -39,7 +39,7 @@ ARG GFX_TARGET=gfx1100;gfx1101;gfx1102;gfx1030;gfx90a
 # across LLAMA_CPP_REV bumps (#117).
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        git cmake build-essential ccache ca-certificates && \
+        build-essential ca-certificates ccache cmake git && \
     rm -rf /var/lib/apt/lists/*
 
 # Use /llama.cpp/tmp for build temp to avoid /tmp space exhaustion.
@@ -55,13 +55,13 @@ ARG LLAMA_CPP_REV=1579b02545274244eb159d204218d8dfab37baf0
 
 # 1. Fetch llama.cpp at the pinned SHA. Invalidated by LLAMA_CPP_REV.
 #    See docs/guides/TROUBLESHOOTING.md "llama.cpp clone times out".
-RUN git init /llama.cpp && \
-    cd /llama.cpp && \
+WORKDIR /llama.cpp
+RUN git init && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
     git -c http.postBuffer=524288000 \
         -c http.lowSpeedLimit=1000 \
         -c http.lowSpeedTime=60 \
-        fetch --depth 1 origin ${LLAMA_CPP_REV} && \
+        fetch --depth 1 origin "${LLAMA_CPP_REV}" && \
     git checkout FETCH_HEAD && \
     mkdir -p /llama.cpp/tmp
 
@@ -80,7 +80,6 @@ RUN git init /llama.cpp && \
 # Only the stats call may fail: a failed configure or compile must fail this step,
 # not surface later as a missing binary at COPY.
 RUN --mount=type=cache,id=llama-ccache,target=/root/.ccache,sharing=locked \
-    cd /llama.cpp && \
     cmake -B build \
         -DGGML_HIP=ON \
         -DGGML_NATIVE=OFF \
@@ -110,7 +109,7 @@ FROM docker.io/rocm/dev-ubuntu-22.04:${ROCM_TAG}
 # findings. The server does not use these header files. The install upgrades
 # the package to the current Ubuntu version, so do not remove it.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates linux-libc-dev && \
+    apt-get install -y --no-install-recommends ca-certificates curl linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/

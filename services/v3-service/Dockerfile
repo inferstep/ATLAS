@@ -42,7 +42,7 @@ COPY services/v3-service/graph/ /app/graph/
 # failure here rather than a service that starts, fails at import and is
 # discovered by a container that will not come up: the COPY list above
 # enumerates the modules, so it silently excludes a new one.
-RUN cd /app && python -c "import main, adapters"
+RUN python -c "import main, adapters"
 
 # Non-root application account created inside this image. The V3 service
 # writes only to HOME (library caches) — everything else it does is proxied

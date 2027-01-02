@@ -694,6 +694,16 @@ Finish the findings that an issue already owns. This table only assigns them; th
   One finding stays: `go:S8242`, for the context that `demoModel` in `internal/app/demo.go` holds.
   Bubble Tea calls `Init` without arguments, so the model must hold the context of its one request.
   The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
+- **Result for `services/` and `tests/v3-service`:** 72 SonarQube Cloud findings and the unused import of CodeQL are repaired. Four findings stay:
+  - `shell:S7677` in `services/inference/entrypoint-v3.1.sh`. The line is part of the start banner that explains a later failure. It is not an error.
+    The banner must stay together on one stream.
+  - `python:S6019` in `services/v3-service/stages/llm_client.py`. The short match ends at the end mark or at the end of the text, and that is correct.
+    A pattern without it is more difficult to read.
+  - `python:S5332` in `services/v3-service/main.py`. The service speaks HTTP in the private container network, and `docker-compose.yml` publishes its port on 127.0.0.1 only.
+  - `go:S8242` in `services/proxy/internal/openai/stream.go`. The writer lives only for one call that gives it the context.
+    Without the field, 11 small methods must pass the context on.
+
+  The findings in `services/sandbox` go with entry [Q-01](#q-01), which deletes the folder.
 - **Result for the shell scripts in `scripts/`:** This part is finished: 15 of the 18 findings of SonarQube Cloud are repaired. These three stay:
 
   | Finding | Reason |
