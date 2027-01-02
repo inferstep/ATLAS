@@ -472,17 +472,6 @@ class Bot:
             self.api.set_status(self.cfg, item["id"], "Ready")
         self.api.comment(n, f"{marker('unclaim', user)}\n@{user} released. The issue is Ready for someone else.")
 
-    # daily
-    def stale(self) -> None:
-        mentions = self._authors_who_name_each_issue()
-        for it in self.api.items(self.cfg):
-            if it["state"] != "open" or it["status"] != "In Progress" or not it["assignees"]:
-                continue
-            n = it["number"]
-            comments = [x for x in self.api.comments(n) if self._mine(x)]
-            for login in it["assignees"]:
-                self._remind_or_release(n, login, comments, mentions)
-
     def _authors_who_name_each_issue(self) -> dict[int, set]:
         """For each issue number that an open pull request names: the authors of those pull requests."""
         # GitHub links a pull request to an issue ("Closes #N") only when the
@@ -494,6 +483,17 @@ class Bot:
             for num in set(ISSUE_REF.findall(text)):
                 mentions.setdefault(int(num), set()).add((pr.get("user") or {}).get("login"))
         return mentions
+
+    # daily
+    def stale(self) -> None:
+        mentions = self._authors_who_name_each_issue()
+        for it in self.api.items(self.cfg):
+            if it["state"] != "open" or it["status"] != "In Progress" or not it["assignees"]:
+                continue
+            n = it["number"]
+            comments = [x for x in self.api.comments(n) if self._mine(x)]
+            for login in it["assignees"]:
+                self._remind_or_release(n, login, comments, mentions)
 
     def _remind_or_release(self, n: int, login: str, comments: list, mentions: dict) -> None:
         """Release a claim that is too old, remind the claimant of one that is nearly too old, or do nothing."""

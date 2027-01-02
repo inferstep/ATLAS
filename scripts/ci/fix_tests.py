@@ -69,6 +69,7 @@ PYTEST_RESULT = re.compile(r"^(PASSED|FAILED|ERROR) ([^\s\[]+)(.*)$")
 PYTEST_SKIPPED = re.compile(r"^SKIPPED \[\d+\] ([^:]+):(\d+): (.*)$")
 PYTEST_FAILURE = re.compile(r"^_{3,} (.+?) _{3,}$")
 FRAME = re.compile(r"^(\S+?):\d+: in ")
+GO_TEST_ENDING = "_test.go"
 ISOLATE_AT_MOST = 6
 
 
@@ -164,7 +165,7 @@ def go_tests(path: str, source: str) -> list[Test]:
 
 def tests_of(path: str, source: str) -> list[Test] | None:
     """The tests of a file this check can run, or None for a file it does not read."""
-    if path.endswith("_test.go"):
+    if path.endswith(GO_TEST_ENDING):
         return go_tests(path, source)
     if path.endswith(".py") and (Path(path).name.startswith("test_") or path.endswith("_test.py")):
         return python_tests(path, source)
@@ -364,7 +365,7 @@ def go_failure(lines: list[str]) -> Outcome:
     place = Path(frames[0]).name if frames else ""
     where = ""
     if place:
-        where = "in the test" if place.endswith("_test.go") else f"in product code ({place})"
+        where = "in the test" if place.endswith(GO_TEST_ENDING) else f"in product code ({place})"
     panic = next(line.strip() for line in text.splitlines() if "panic:" in line)
     return Outcome("fail", f"an error (panic){', raised ' + where if where else ''}: {panic}"[:220])
 
@@ -445,7 +446,7 @@ def one_file_at_a_time(root: Path, base_tree: Path, material: list[str], tests: 
     for path in stuck:
         git(base_tree, "checkout", "--quiet", "--", ".")
         git(base_tree, "clean", "--quiet", "-fd")
-        lay_over(root, base_tree, [path] + [m for m in material if not m.endswith("_test.go")])
+        lay_over(root, base_tree, [path] + [m for m in material if not m.endswith(GO_TEST_ENDING)])
         out.update(run_go(base_tree, [t for t in tests if t.path == path], tools["go"], limit))
     return out, []
 

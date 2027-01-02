@@ -674,8 +674,8 @@ Finish the findings that an issue already owns. This table only assigns them; th
   The findings in `clients/harness` and `clients/extensions` stay with [#978](https://github.com/inferstep/ATLAS/issues/978).
 - **Result for the Python scripts and their tests:** Done for `scripts/` without the shell files, and for `tests/` without `tests/atlas/` and `tests/v3-service/`.
   Six functions over cognitive complexity 15 are split: `Bot.stale`, `run_python`, `run_go`, the `main` of `flow_review.py`, the `main` of `project.py` and `validate_tests`.
-  20 code smells and the double import in `loop_gate_replay.py` (CodeQL alert 1533) are repaired.
-  18 functions and 68 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `028fd860`, without the repaired ones.
+  21 code smells and the double import in `loop_gate_replay.py` (CodeQL alert 1533) are repaired.
+  18 functions and 67 code smells stay. The two tables below give the reasons. The numbers are the live findings of `dev` at commit `028fd860`, without the repaired ones.
 - **Parts that stay open:** GF-1708 owns four scripts: `scripts/code_quality.py`, `scripts/eval/novel-baseline.py`, `scripts/eval/novel_tasks.py` and `scripts/fixtures/snake_app.py`.
   They have 9 code smells and 2 functions over the limit, which the tables do not count. GF-1709 owns the shell files, and GF-1715 owns `atlas/` and `tests/atlas/`.
   GF-1334 owns `services/` and `tests/v3-service/`.
@@ -696,7 +696,7 @@ These 18 functions stay over the limit, with their row in `.github/code-health-b
 | `not_from_the_own_commit` | `tests/infrastructure/pipeline/test_workflow_local_actions.py` | The same |
 | `_pip_packages` | `tests/infrastructure/supply/test_dependency_pinning.py` | The same |
 
-These 68 code smells of SonarQube Cloud stay. "Registered" means that the file has a [published SHA-256](#files-with-a-published-sha-256):
+These 67 code smells of SonarQube Cloud stay. "Registered" means that the file has a [published SHA-256](#files-with-a-published-sha-256):
 
 | Files | Rule and number | Reason |
 |---|---|---|
@@ -704,8 +704,8 @@ These 68 code smells of SonarQube Cloud stay. "Registered" means that the file h
 | Not registered, in `scripts/research/`: `context_replay.py` (3), `false_completion_rates.py` (3), `phase0_recall_events.py` (1), `reasoning_loop_count.py` (1), `reasoning_loop_gain.py` (1) | `S6353` 4, `S6019` 1, `S5843` 1, `S3358` 2, `S7517` 1 | The scripts measured published results. A change of style can break the match between the script and the result |
 | Not registered, in `scripts/eval/`: `grading.py` (1), `phase0_relay.py` (1), `saved_start.py` (2), `terminal_bench_check.py` (1), `verifier_reader_test.py` (3) | `S5886` 1, `S3358` 2, `S7494` 2, `S7517` 2, `S8786` 1 | The same. `terminal_bench_check.py` wrote the data files of [public-benchmark-suite.md](public-benchmark-suite.md) |
 | `scripts/eval/saved_start.py` | `S1515` 11 | Each inner function runs in its own pass of the loop, so it reads the correct values |
-| `scripts/eval/aider-polyglot/Dockerfile` (2), `scripts/eval/aider-polyglot/Dockerfile.official` (1), `scripts/eval/grader-image/Dockerfile` (1) | `docker:S7026` 2, `docker:S7020` 1, `docker:S7031` 1 | The files build the images of the measurements. A change makes a different image |
-| `atlas_bot.py` (1), `canary.py` (1), `fix_tests.py` (4), `integrity_check.py` (4), `nightly_run.py` (4), `atlas_queue.py` (1), `audit.py` (1), `weekly_cleanup.py` (3) | `S1192` 19 | The repeated text is a file name, a step name, a fixed phrase or a word of a table. It is clearer in its place than behind a constant |
+| `scripts/eval/aider-polyglot/Dockerfile` (2), `scripts/eval/aider-polyglot/Dockerfile.official` (1), `scripts/eval/grader-image/Dockerfile` (1) | `S7026` 2, `S7020` 1, `S7031` 1 (Docker rules) | The files build the images of the measurements. A change makes a different image |
+| `atlas_bot.py` (1), `canary.py` (1), `fix_tests.py` (3), `integrity_check.py` (4), `nightly_run.py` (4), `atlas_queue.py` (1), `audit.py` (1), `weekly_cleanup.py` (3) | `S1192` 18 | The repeated text is a file name, a step name, a fixed phrase or a word of a table. It is clearer in its place than behind a constant |
 | `scripts/ci/fix_tests.py` (1), `scripts/ci/integrity_check.py` (1) | `S8786` 2 | The input of the pattern is one short line, so the run time stays small |
 | `scripts/ci/interfaces_absent.py` | `S5843` 1 | The pattern has one alternative for each kind of string and comment. Smaller patterns cannot take a string whole |
 | `scripts/ci/repeated_text.py` | `S7494` 1 | `dict()` takes the pairs of `split` directly. A comprehension must first name the two parts |
