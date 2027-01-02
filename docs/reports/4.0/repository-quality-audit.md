@@ -467,7 +467,7 @@ Delete the sandbox of release 3.x.
 - **Result:** Done. The two folders are deleted, with nine files of `tests/infrastructure` that tested or served only this service.
   CI has no job, image build, scan, lock or dependency update for it. Thirteen Python packages left the CI lock.
   The job "e2e acceptance (proxy + sandbox + fake llama)" keeps its name, because that name is a required check on three branches.
-  The complete test suite (`make verify-full`) passed on 2027-01-02 on commit `46e413db0c9787cfb58be11b3c296fdc0babab49` of the branch of this change.
+  The complete test suite (`make verify-full`) passed on 2027-01-02 on commit `990ff4be71073ed990f0ac797a60f27fb0fe0421` of the branch of this change.
 
   These places still name `services/sandbox`, `tests/infrastructure/sandbox` or the image `atlas-sandbox`:
 
