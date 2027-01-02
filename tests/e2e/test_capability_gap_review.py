@@ -46,3 +46,21 @@ def test_the_same_task_comparison_leaves_out_a_task_with_one_outcome_only():
     failed, delivered, _ = review.same_task_rates(hard + mixed, lambda run: run["no_claim"])
 
     assert (failed, delivered) == ("2/2", "0/2")
+
+
+def test_a_folder_from_a_document_counts_as_unopened_until_a_tool_call_names_it():
+    def read(identifier, path, content):
+        call = {"id": identifier, "function": {"name": "read", "arguments": json.dumps({"path": path})}}
+        return [{"role": "assistant", "content": "", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": identifier, "content": content}]
+
+    def request(messages):
+        reply = json.dumps({"choices": [{"message": {"content": "Done."}, "finish_reason": "stop"}]})
+        return {"body": {"messages": messages}, "reply": reply}
+
+    typed = {"role": "user", "content": "Count the birds in logs/birds.csv."}
+    handbook = read("c1", "handbook.md", "handbook.md\nCount logs/birds.csv. Then apply data/fixes/*.csv.")
+    fixes = read("c2", "data/fixes/may.csv", "data/fixes/may.csv\n3 robins")
+
+    assert review.has_unopened_folder([request([typed, *handbook])])
+    assert not review.has_unopened_folder([request([typed, *handbook, *fixes])])

@@ -5,16 +5,18 @@ docs/reports/4.0/capability-gap-review.md holds the rules and the result. The da
 Usage:
   python3 capability_gap_review.py count ROUND FOLDER     print one JSON row for each run. ROUND is evidence or parts
   python3 capability_gap_review.py tables DATA.json       check the published totals and print the tables
+  python3 capability_gap_review.py power DATA.json        print the power of a round that tests a line on unopened folders
 DATA.json is one list with the rows of both rounds: jq -sc . evidence.jsonl parts.jsonl
 """
 import json
 import random
+import re
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from client_results import user_kind
+from client_results import reply_calls, user_kind
 from evidence_chain_count import read_turns
 from evidence_chain_early_check import remove_variables
 from evidence_chain_loss_classes import (DELIVERED, ERROR, FALSE_CLAIM, LIMIT_ON_CORRECT_WORK, LIMIT_ON_WRONG_WORK,
@@ -22,7 +24,7 @@ from evidence_chain_loss_classes import (DELIVERED, ERROR, FALSE_CLAIM, LIMIT_ON
 from evidence_chain_round import client_requests
 from false_completion_rates import test_events, test_record
 from level_1_against_bare import CUT, CUT_REASONING, FORM_REPAIR, MASKING, longest_cut_sequence, read_log
-from phase0_compare import measure, read_jsonl
+from phase0_compare import measure, read_jsonl, sign_test
 
 ROUNDS = {"evidence": (("bare", "level1", "chain"), range(80, 85)),
           "parts": (("bare", "level1", "integrated"), range(88, 92))}
@@ -40,6 +42,8 @@ PUBLISHED = {
 }
 SAMPLE_SEED = 1711  # It draws the ten pairs of the independent challenge, and the shuffles of same_task_rates().
 SHUFFLES = 2000
+# A relative folder with two or more parts, and then a file pattern or nothing: data/fixes/*.csv or data/fixes/
+FOLDER = re.compile(r"(?<![\w/.:-])([\w-]+(?:/[\w-]+)+)/(?=[\w.-]*[*{<]|[^\w.-]|$)")
 
 
 def primary_class(loss, last_test, claimed):
@@ -54,6 +58,23 @@ def primary_class(loss, last_test, claimed):
 def is_summary_request(request):
     last = request["body"]["messages"][-1]
     return last["role"] == "user" and user_kind(last["content"]) in ("summary request", "summary retry")
+
+
+def has_unopened_folder(requests):
+    """Tell if a Markdown file that the model read names a folder that is in no user message and in no tool call."""
+    arguments, asked, documents = {}, set(), set()
+    for request in requests:
+        for message in request["body"]["messages"]:
+            arguments |= {call["id"]: call["function"]["arguments"] for call in message.get("tool_calls") or ()}
+            if message["role"] == "user" and user_kind(message["content"]) == "user":
+                asked |= set(FOLDER.findall(message["content"]))
+            elif message["role"] == "tool":
+                call = arguments.get(message["tool_call_id"], "")
+                if len(call) < 400 and re.search(r"\.md\b", call):  # a longer call writes the file
+                    documents |= set(FOLDER.findall(message["content"].partition("\n")[2]))
+    last_calls = [call["arguments"] for call in reply_calls(requests[-1]["reply"])] if requests else []
+    calls = "\n".join([*arguments.values(), *last_calls])
+    return any(folder not in calls for folder in documents - asked)
 
 
 def read_run(row, records, log_actions):
@@ -78,7 +99,7 @@ def read_run(row, records, log_actions):
         "client_summaries": len(summaries),
         "masked_summaries": sum(MASKING in log_actions.get(request.get("request_id"), ()) for request in summaries),
         "masked_requests": actions[MASKING], "returns_of_cut_reasoning": actions[CUT_REASONING],
-        "form_repairs": actions[FORM_REPAIR],
+        "form_repairs": actions[FORM_REPAIR], "unopened_folder": has_unopened_folder(requests),
         "gpu_s": round(row["gpu_s"], 1), "generated_tokens": row["generated_tokens"],
     }
 
@@ -152,6 +173,7 @@ FLAGS = {
     "masking": lambda run: run["masked_requests"] > 0,
     "return of cut reasoning": lambda run: run["returns_of_cut_reasoning"] > 0,
     "form repair": lambda run: run["form_repairs"] > 0,
+    "unopened folder": lambda run: run["unopened_folder"],  # added after the first count, see the report
 }
 
 
@@ -201,15 +223,57 @@ def print_tables(arms):
     print("\nChallenge sample:", challenge_sample(arms))
 
 
+# The power of a round that tests a line on unopened folders.
+
+def reminder_power(tasks, seeds, conversion, success, rounds=1000):
+    """Give the share of simulated rounds in which the sign test over tasks gives p <= 0.05, and the mean gain.
+
+    tasks holds (delivered runs, failed runs with an unopened folder, runs) of Level 1. In the arm with the line, the
+    part `conversion` of these failures opens the folder, and the part `success` of the opened ones is delivered.
+    """
+    draw = random.Random(SAMPLE_SEED)
+    passed = total = 0
+    for _ in range(rounds):
+        gains = []
+        for delivered, unopened, runs in tasks:
+            base = (delivered + 0.5) / (runs + 1)  # four runs give no certain 0 or 1
+            other = min(1, base + unopened / runs * conversion * success)
+            gains.append(sum((draw.random() < other) - (draw.random() < base) for _ in range(seeds)))
+        passed += sign_test(gains) <= 0.05
+        total += sum(gains)
+    return passed / rounds, total / (rounds * seeds * len(tasks))
+
+
+def print_power(arms):
+    """Use the tasks in which a run of any arm of the small-parts round has an unopened folder."""
+    named = {run["task"] for (name, _), runs in arms.items() if name == "parts" for run in runs if run["unopened_folder"]}
+    tasks, opened, seconds = [], [], []
+    for task in sorted(named):
+        runs = [run for run in arms["parts", "level1"] if run["task"] == task]
+        unopened = sum(run["unopened_folder"] and not run["delivered"] for run in runs)
+        tasks.append((sum(run["delivered"] for run in runs), unopened, len(runs)))
+        seconds += [run["gpu_s"] for run in runs]
+        if unopened:  # the success after the folder is open comes from the tasks that the line can change
+            opened += [run["delivered"] for run in runs if not run["unopened_folder"]]
+    success = sum(opened) / len(opened)
+    print(f"{len(tasks)} tasks, {sum(seconds) / len(seconds):.0f} GPU s for each run.")
+    print(f"Delivered runs of the runs that opened the folder: {sum(opened)} of {len(opened)}")
+    print("\n| Failures that the line turns | Seeds | Power | Mean gain on these tasks |\n| ---: | ---: | ---: | ---: |")
+    for conversion in (0.25, 0.5, 0.75, 1):
+        for seeds in (6, 10, 16):
+            power, gain = reminder_power(tasks, seeds, conversion, success)
+            print(f"| {conversion:.0%} | {seeds} | {power:.2f} | {gain:+.1%} |")
+
+
 def main(arguments):
     if len(arguments) == 3 and arguments[0] == "count" and arguments[1] in ROUNDS:
         count(arguments[1], Path(arguments[2]))
-    elif len(arguments) == 2 and arguments[0] == "tables":
+    elif len(arguments) == 2 and arguments[0] in ("tables", "power"):
         arms = defaultdict(list)
         for run in json.loads(Path(arguments[1]).read_text(encoding="utf-8")):
             arms[run["round"], run["arm"]].append(run)
         check_published(arms)
-        print_tables(arms)
+        (print_tables if arguments[0] == "tables" else print_power)(arms)
     else:
         raise SystemExit(__doc__)
 
