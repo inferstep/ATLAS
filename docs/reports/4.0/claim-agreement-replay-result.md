@@ -1,5 +1,7 @@
 # Result of the claim agreement replay
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Result of the [registration of the claim agreement replay](claim-agreement-replay.md). Part 3c, section 3c.6 and Part 5, section 5.6 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 This page holds counts and SHA-256 values (Secure Hash Algorithm 256-bit digests) only. It holds no message, no file content and no task name.

@@ -1,5 +1,7 @@
 # Does context management help the client finish tasks?
 
+**Evaluation class:** [Class 1, internal development benchmark](README.md#evaluation-classes). This result supports no external performance claim.
+
 Phase 0 experiment P0-5 compares three ways to give a coding client the information it needs.
 The primary measure is delivery. The comparison counts a delivery when the driver records a valid run with a passing grade.
 The registered comparison uses 24 tasks, three sampler seeds and three designs, for 216 runs. [Experiment issue](https://github.com/inferstep/ATLAS/issues/1092)

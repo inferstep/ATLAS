@@ -1,5 +1,7 @@
 # Confirmation split: candidate pool
 
+**Evaluation class:** [Class 2, internal confirmation study](README.md#evaluation-classes). This result is not a comparison result and is not a result of a confirmation study.
+
 This report records the candidate pool of the confirmation split of the ATLAS 4.0 evaluation.
 This revision covers all 7 parts: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates, the freeze of the pool and the calibration.
 The calibration is complete with 400 runs, and it missed its target: the bare arm delivered 21 of the 320 runs of the main set, and the target needs 64 to 192.

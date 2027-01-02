@@ -1,5 +1,7 @@
 # Result of the second round of the test of a higher output limit for the client
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **The outcome is No result.** Validity check 3 of the registration failed. One request of arm 12,288 has a later masking budget that is equal to the budget before it.
 The registration asks for a larger budget.
 

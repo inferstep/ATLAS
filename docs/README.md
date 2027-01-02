@@ -66,6 +66,7 @@ Task-oriented index for everything under `docs/`. The
   endpoint, the engine and the V3 service.
 - [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
+- [Evaluation reports](reports/README.md) list the studies and explain what each result can show.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
   whose result is withdrawn.

@@ -1,5 +1,7 @@
 # Python writes that do not parse: repeat of the replay with two new seeds
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Registered on 2026-12-13, before any scored call of this repeat. The results come after the last booking.
 
 The [first replay](python-write-replay.md) sent 101 recorded requests to the engine again, with two model files.

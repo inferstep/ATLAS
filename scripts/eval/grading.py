@@ -92,7 +92,19 @@ def build_workspace(task, dest: Path, overlay: Optional[Path] = None) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     for src in (task.seed, overlay):
         if src is not None and src.is_dir():
-            shutil.copytree(src, dest, dirs_exist_ok=True)
+            make_room(src, dest)
+            shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True)
+
+
+def make_room(src: Path, dest: Path) -> None:
+    """Remove from dest what src replaces. A copy onto a link would write to the
+    target of the link, which can be a file outside dest."""
+    for path in sorted(src.rglob("*")):  # a folder comes before its content
+        old = dest / path.relative_to(src)
+        if old.is_symlink() or old.is_file():
+            old.unlink()
+        elif old.is_dir() and (path.is_symlink() or not path.is_dir()):
+            shutil.rmtree(old)
 
 
 def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
@@ -156,11 +168,11 @@ def restore_protected(protected: set, seed: Path, copy: Path) -> None:
             elif folder.is_dir():
                 folder.chmod(folder.stat().st_mode | 0o700)  # the session can have made it read-only
         original = seed / path
-        if original.is_dir():
-            shutil.copytree(original, copy / path)
-        elif original.exists():
+        if original.is_symlink() or original.is_file():
             (copy / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(original, copy / path)
+            shutil.copy2(original, copy / path, follow_symlinks=False)
+        elif original.is_dir():
+            shutil.copytree(original, copy / path, symlinks=True)
 
 
 class RunChecks:
@@ -289,17 +301,18 @@ def resolve_image(image: str, run=subprocess.run) -> str:
 
 
 def grader_argv(task, copy: Path, image: str) -> list:
-    """A throwaway container from the image of the task, or else from the sandbox image: no network, the caller's
-    uid, the copy at /w, the grader (and its data, if any) read-only. Its name
-    is the name of the copy's temporary folder, which no other grade has."""
+    """A throwaway container from the grader image or the image of the task, or else from the sandbox image: no network,
+    the caller's uid, the copy at the work folder of the task or at /w, the grader (and its data, if any) read-only.
+    Its name is the name of the copy's temporary folder, which no other grade has."""
+    folder = task.work_folder or "/w"
     argv = ["docker", "run", "--rm", "--network", "none", "--name", copy.parent.name,
             "--user", f"{os.getuid()}:{os.getgid()}",
-            "-v", f"{copy}:/w", "-v", f"{task.grader}:/grade:ro"]
+            "-v", f"{copy}:{folder}", "-v", f"{task.grader}:/grade:ro"]
     data = task.dir / "grader"
     if data.is_dir():
         argv += ["-v", f"{data}:/grader:ro"]
-    return argv + ["-w", "/w", "--entrypoint", "timeout", task.image or image,
-                   "-k", str(KILL_AFTER_S), str(task.grader_timeout_s), "/grade", "/w"]
+    return argv + ["-w", folder, "--entrypoint", "timeout", task.grader_image or task.image or image,
+                   "-k", str(KILL_AFTER_S), str(task.grader_timeout_s), "/grade", folder]
 
 
 def outcome_of(code: int, stdout: str, stderr: str, timeout_s: int) -> Grade:

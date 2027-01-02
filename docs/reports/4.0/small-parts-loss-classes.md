@@ -1,5 +1,7 @@
 # Search of the integrated round for parts that offset each other
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-30. [Issue #1199](https://github.com/inferstep/ATLAS/issues/1199).
 This page searches the stored records of the
 [integrated round with the small parts](integrated-round-small-parts-results.md)

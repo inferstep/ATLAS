@@ -1,5 +1,7 @@
 # Result of the third round of the test of a higher output limit for the client
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 **The outcome is No difference.** Arm 12,288 delivered 77 of 108 runs, and arm 4,096 delivered 80 of 108 runs.
 Neither one-sided p-value is 0.10 or less. All validity checks passed.
 

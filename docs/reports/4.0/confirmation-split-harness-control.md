@@ -1,5 +1,7 @@
 # Control of the harness for the confirmation split
 
+**Evaluation class:** [Class 2, internal confirmation study](../README.md#evaluation-classes). This result is not a comparison result and is not a result of a confirmation study.
+
 Registered on 2026-12-31, before the first scored run of the control.
 This page cites the 4.0 plan by part and section only: Part 7, sections 7.4 and 7.5.
 

@@ -1,5 +1,7 @@
 # The apply gate: rule and harm replay
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-22. [Issue #1187](https://github.com/inferstep/ATLAS/issues/1187).
 The first sections are about edits. [The parse check of a written file](#the-parse-check-of-a-written-file) is the second part of the gate.
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.

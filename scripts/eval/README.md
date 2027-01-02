@@ -25,23 +25,25 @@ tasks/<id>/
 - `mode` is `work` or `question`: the task contract's `task_mode`.
 - `runtime` is `python3.13`, `go` or `node`: a runtime the sandbox image has.
   A task with `image` can leave it out.
-- `image`, `limit_generated_tokens` and `protected` are optional:
+- `image`, `grader_image`, `work_folder`, `limit_generated_tokens` and `protected` are optional:
   see [A task that brings its own image, limits and tests](#a-task-that-brings-its-own-image-limits-and-tests).
 - `kind` and `lang` are optional labels. `report` gives pass rates by `kind`,
   so a kind is a category that several tasks share, never a task's name.
 - The driver refuses a suite whose files differ from `suite.json`, including
-  a file added after the freeze.
+  a file added after the freeze. A link in a task folder stays a link:
+  `suite.json` holds `link:` and its target text in place of a SHA-256.
 
 ## The grader
 
 - It runs on a copy of the finished workspace, in a throwaway container from
-  the sandbox image, or from the `image` of the task. The container has no network, runs as the caller's uid,
+  the sandbox image, or from the `grader_image` or the `image` of the task. The container has no network, runs as the caller's uid,
   and is stopped after `grader_timeout_s`.
 - The driver resolves `--image` to its image ID once, and grades every
   session of a run, and every control in `check`, with that ID. A tag that
   moves during a block cannot change the grader.
 - It is called as `/grade /w`, with the copy at `/w` as its cwd, and reads
-  only the workspace.
+  only the workspace. A task with `work_folder` has the copy at that path, and
+  the grader gets that path in place of `/w`.
 - The copy keeps links as links, as the sandbox saw them. A link can point
   anywhere in the grader's container, so a grader that compares the work with
   its own data checks that the work's paths resolve inside `/w`.
@@ -66,20 +68,29 @@ tasks/<id>/
   the seconds of each part: the copy, the container start, the check, the
   container removal and the removal of the copy. The line holds no task id,
   no path and no grader output.
-  It does not read `image` or `protected`, so do not use it for a task that has one of them.
+  It does not read `image`, `grader_image`, `work_folder` or `protected`, so do not use it for a task that has one of them.
 
 ## A task that brings its own image, limits and tests
 
 A task of a public benchmark brings its own container image, its own limits
-and test files that the session must not change. Three optional fields of
+and test files that the session must not change. Five optional fields of
 `task.json` hold them. `suite.json` has the SHA-256 of `task.json`, so the
 fields are the same in each arm.
 
 - `image`: the ID of a Docker image, `sha256:` and 64 lowercase hex digits. A
   tag is refused, because a tag can move. The client container and each grader
-  container of the task start from this image. The work folder stays
-  `/workspace` for the client and `/w` for the grader. `phase0.py` stops before
+  container of the task start from this image. `phase0.py` stops before
   the first run if Docker does not have the image.
+- `grader_image`: the ID of a second image, in the same form. Only the grader
+  starts from it, so it can hold the packages of the tests. The grader takes
+  `grader_image` first, then `image`, then the image of the command line.
+  `phase0.py` also stops if Docker does not have this image.
+- `work_folder`: the absolute path where the task expects its files, for example
+  `/app`. The client container has the workspace there and starts each message
+  there. The grader container has the copy there. Without the field, the paths are
+  `/workspace` and `/w`. The path must not be `/`, and it must have no `..` part,
+  colon or comma. It must not be in or above a folder that the harness uses:
+  `/config`, `/relay`, `/grade`, `/grader`, `/phase0-client` or `/tmp`.
 - `limit_generated_tokens`: a whole number from 1. With
   `--generated-token-budget`, the run uses this limit and the `limit_calls` of
   the task, also when the task has a `stratum`. Without the option, the field
@@ -99,6 +110,156 @@ starts with its own Node. This has these conditions:
   An Alpine image does not work.
 - The image must work for the caller's uid and with no network.
 - The mount needs Docker 28 or later. Docker 29.4.1 calls it experimental.
+
+### The tasks of Terminal-Bench 2.1
+
+`terminal_bench_suite.py` builds a suite of such tasks from a checkout of
+[terminal-bench-2-1](https://github.com/harbor-framework/terminal-bench-2-1) at its
+registered commit. It needs Python 3.11, git, Docker and a network. It uses no model.
+
+```
+python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT
+python3 scripts/eval/terminal_bench_suite.py CHECKOUT OUT --tasks NAME,NAME --keep-images
+```
+
+- [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that
+  selects the tasks. The command takes the tasks in the order of the rule, one after the other. It stops when 40 tasks passed the reference check.
+- `image` is the official image of the task. `seed/` is the content of its work folder.
+- `grader_image` is the official image after one run of the official test script with a network. The packages of the tests are in it, and the test files are not.
+  The grader then runs the same script with no network and with the user ID of the caller.
+- The reference check runs the official solution with no network and with the user ID of the caller, as a session does.
+  The grader must pass that work folder and fail the untouched one.
+- `controls/pass` holds the files that the official solution added or changed. The benchmark supplies no wrong
+  solution, so `controls/fail` is only one extra file with a placeholder text.
+- A second start with the same `OUT` continues after the last finished task. It repeats a check only if the check stopped with an error.
+  For a task whose check cannot get a result, write the status `no result` and a `cause` into `OUT/record/TASK/result.json`. The command then goes on without the task.
+- The command removes the images of a task after its check, so `driver.py check` and `phase0.py` cannot start that suite.
+  For a run, name the tasks with `--tasks` and use `--keep-images`. An image that Docker had before the start always stays.
+- `OUT/record` holds the logs. They have text of the benchmark, so keep `OUT` out of the repository.
+  `OUT/selection.json` holds only names, digests and causes.
+
+### The official check of Terminal-Bench 2.1
+
+This check runs all 89 tasks under their official conditions, with a network.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#the-official-conditions-of-terminal-bench)
+gives the rules, the blocked hosts and the results.
+
+**Use an isolated machine that has no secret and no other work. Do not run this check on the development server.**
+The task containers have a root user and a network, and the network script changes the firewall and restarts Docker.
+The machine needs Ubuntu, Docker, git, uv, at least 8 processors, 32 GB of memory and 100 GB of disk.
+
+1. As root, set the network rules. Then prove them from the container of a task image. The last line must be `PASS`.
+   Run `setup` again after a restart of the machine.
+
+   ```
+   scripts/eval/rented_network.sh setup
+   scripts/eval/rented_network.sh test alexgshaw/regex-log:20251031
+   ```
+
+2. As a user of the group `docker`, get Harbor and the tasks:
+
+   ```
+   uv venv --python 3.12 harbor-env
+   uv pip install --python harbor-env/bin/python harbor==0.32.0
+   git clone https://github.com/harbor-framework/terminal-bench-2-1 tb21
+   git -C tb21 checkout 12b7565679ce5006230b820666353673a133db93
+   ```
+
+3. Run the two agents on each task. `oracle` runs the official solution, and `nop` does nothing:
+
+   ```
+   export HARBOR_TELEMETRY=off
+   mkdir -p records/images
+   for folder in tb21/tasks/*/; do
+     task=$(basename "$folder")
+     image=$(sed -n 's/^docker_image = "\(.*\)"/\1/p' "$folder/task.toml")
+     for agent in oracle nop; do
+       harbor-env/bin/harbor run --yes -p "tb21/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-1"
+     done
+     docker image inspect "$image" > "records/images/$task.json"
+     docker image rm "$image"
+   done
+   ```
+
+   For a second try, use the same command with a new job name, for example `NAME-oracle-2`.
+4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
+5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
+6. On a computer with a checkout of this repository and of the tasks, make the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_check.py tb21 records docs/reports/4.0/data/terminal-bench-2.1-official-check.json
+   ```
+
+The records have text of the benchmark. Keep them out of the repository.
+
+### The official check of Terminal-Bench 4.1
+
+This check runs 63 of the 66 tasks under their official conditions. The 3 other tasks need an NVIDIA H100 and get the status `not_run`.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md#check-of-the-66-tasks-of-terminal-bench-41)
+gives the results.
+
+The rules of [the check of Terminal-Bench 2.1](#the-official-check-of-terminal-bench-21) apply: **an isolated machine, and never the development server.**
+The machine needs Ubuntu, Docker, git, uv, at least 16 processors, 32 GB of memory and 100 GB of disk.
+
+Each task of this version has a Dockerfile and no finished image. Harbor builds one image for the task and one for its separate grading container.
+
+1. As a user of the group `docker`, get Harbor as in step 2 of version 2.1. Then get the tasks:
+
+   ```
+   git clone https://github.com/harbor-framework/terminal-bench tb41
+   git -C tb41 checkout 4070d6cef56a7d20cb5dc98d5e10ada88a6b9440
+   ```
+
+2. As root, set the network rules. Build the image of one task behind them, and prove the rules from its container. The last line must be `PASS`.
+   Run `setup` again after a restart of the machine.
+
+   ```
+   scripts/eval/rented_network.sh setup
+   docker build --no-cache -t task-image tb41/tasks/foodstuff-beta-activity/environment
+   scripts/eval/rented_network.sh test task-image
+   docker image rm task-image
+   ```
+
+3. Run the two agents on each task. `--no-delete` keeps the images, so that the loop can record the image of the task.
+   The loop runs one task at a time. It removes all images, volumes and the build cache of the machine after each task, so start nothing else there.
+   `attempt` is the number of the try, for both agents and for the image record:
+
+   ```
+   export HARBOR_TELEMETRY=off
+   attempt=1
+   mkdir -p records/images
+   for folder in tb41/tasks/*/; do
+     task=$(basename "$folder")
+     grep -q '^gpus = 1' "$folder/task.toml" && continue
+     for agent in oracle nop; do
+       harbor-env/bin/harbor run --yes -p "tb41/tasks/$task" -a "$agent" --jobs-dir records/jobs --job-name "$task-$agent-$attempt" --no-delete
+     done
+     trial=$(basename "$(ls -d "records/jobs/$task-oracle-$attempt"/*__*)" | tr '[:upper:]' '[:lower:]')
+     docker image inspect "${trial}__env-main" > "records/images/$task.json" || continue
+     docker system prune --all --force --volumes
+     docker volume prune --all --force
+   done
+   ```
+
+   When the image record fails, the loop does no cleanup and goes to the next task. The usual cause is a failed image build: its log is in `records/jobs`. Repeat that task as a second try.
+   For a second try, set `attempt=2` and name only the tasks to repeat in the `for folder in` line, for example `tb41/tasks/coq-block-bound/`.
+   Both agents run again, and the image record then belongs to the second try.
+
+   This loop runs each task alone, which is always correct. To save time, small tasks can share the machine while the sum of their processors and memory fits.
+   Do not use the cleanup of this loop then, because it removes the images of the other tasks. These tasks must always run alone:
+   - each task with 8 or more processors in the task or in its grader
+   - each task whose grader measures speed, for example `kv-live-surgery`
+   - each repeat of a failure
+4. As root, copy the traffic log: `scripts/eval/rented_network.sh log records/network`.
+5. Write `records/notes.json`. The text at the start of `terminal_bench_check.py` gives its form.
+   Each of the 3 tasks with the status `not_run` needs an entry with its cause, evidence and proposed solution.
+6. On a computer with a checkout of this repository and of the tasks, make the data file:
+
+   ```
+   python3 scripts/eval/terminal_bench_check.py tb41 records docs/reports/4.0/data/terminal-bench-4.1-official-check.json
+   ```
+
+The records have text of the benchmark. Keep them out of the repository.
 
 ## The runs
 
@@ -421,9 +582,11 @@ The rules are those of the task specification of the 4.0 plan. In rule 2, `limit
    The same holds when the client exits because it cannot use the reply with the last token: the stop is `token_limit`.
    If tokens are left after such a reply, the row has the status `infra_error`.
 
-The relay sends the reply headers of a request at once. While a stream
+The relay sends the reply headers of a stream request of the client at once. While the
 request waits for its turn, and while the relay holds its reply, it gets one
-comment line every 5 seconds, so the client does not stop waiting.
+comment line every 5 seconds, so the client does not stop waiting. Each other
+request gets its headers with the complete reply: a request with no stream, and
+each request at the engine door.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
@@ -445,7 +608,23 @@ A reply that reports more generated tokens than the relay permitted stops the ru
 the same way. The row keeps the reported count and has the stop
 `usage_over_allowance`.
 
-A request that gets an error reply (not HTTP 200) also makes the status
+One error reply does not stop the run: a context refusal. The engine sends it when a
+request is too long for its context. It has the HTTP status 400, and its JSON body has the
+`error.type` `exceed_context_size_error`. These rules apply to it in each arm:
+
+- It counts as one model call with 0 tokens. The row counts it in `context_refusals` and not in `upstream_errors`.
+- The sender gets the error of the engine, and the relay admits the next request. The client can then
+  make its session shorter and continue.
+- A stream request of the client gets the error as one `data:` event, because the relay sent the status 200 before.
+- At the engine door, the endpoint gets the status 400 and the unchanged body. The endpoint recognizes an error
+  of the engine by its status, and it passes the error on to the client.
+- A client that repeats the refused request stops at the call limit.
+- If the client exits with an error after a context refusal, the row has the status `infra_error`.
+
+Rows with no `context_refusals` used an older rule: a context refusal stopped the run like each other error
+reply. Do not mix these rows with newer rows. To replay such a run with `phase0_replay.py`, use the driver commit of its row.
+
+A request that gets another error reply (not HTTP 200) also makes the status
 `infra_error`, and `upstream_errors` counts such requests. The client gets
 the refusal text in place of the error reply. The relay admits the next
 request if the error reply has a token count.
@@ -506,10 +685,13 @@ OUT/client/<run>.log         what the client printed
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - `task_image`: the `image` of the task, or null for a task with none;
+- `work_folder`: the `work_folder` of the task, or null for a task with none;
 - the six fields of the task that the command only carries (`stratum` and so on);
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
   (the suite hash, the two image identifiers, the driver commit);
+- `context_refusals`: the model calls that the engine refused because the request was too long for the context.
+  Older rows do not have this field;
 - `gpu_s`: the GPU seconds of the run. It is the sum of `elapsed_s` of the records that have a `call` number.
   A refused request adds nothing. A call with no reply at the end of the run has no time, so it also adds nothing.
 
@@ -553,6 +735,8 @@ Two copies are equal when each path, type, mode, file content, link target and m
 The harness compares the copies before it restores the protected files. When a part of a copy cannot be read, the grader runs and nothing is stored.
 A check that still runs has no grade, so an equal copy that arrives meanwhile starts its own grader.
 A broken check is never reused, and the final work folder always gets a new grader run. Older records do not have `reused`.
+`context_refused` is true when the engine refused the request because it was too long for the context.
+The reply of the record is then the error of the engine. Older records do not have this field.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.
 
@@ -829,7 +1013,59 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
 ```
 
-## The Aider Polyglot suite
+## The official Aider Polyglot program
+
+The external evaluation uses the official program of [Aider](https://github.com/Aider-AI/aider) with all 225 exercises, the original prompts and two tries.
+[The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the official method, its sources and each difference that stays.
+
+Clone Aider at the commit of that page as `AIDER`. Build the official image, and then the image with the exercises and the packages. The builds need the network:
+
+```sh
+docker build --file AIDER/benchmark/Dockerfile -t atlas-aider-official-base:gf1680 AIDER
+docker build --build-arg AIDER_IMAGE=atlas-aider-official-base:gf1680 -t atlas-aider-official:gf1680 \
+    - < scripts/eval/aider-polyglot/Dockerfile.official
+```
+
+Check the exercises of one language: `cpp`, `go`, `java`, `javascript`, `python` or `rust`. The check needs no network, no model and no graphics card.
+`OUT` is a folder outside the repository, because the logs hold text of the tests. The command skips each exercise that `OUT/LANGUAGE.jsonl` has:
+
+```sh
+docker run --rm --init --network none --cpus 2 --memory 6g -v "$PWD:/atlas:ro" -v OUT:/out atlas-aider-official:gf1680 \
+    python3 /atlas/scripts/eval/aider_official_check.py check LANGUAGE /out
+```
+
+After all six languages, write the data file:
+
+```sh
+python3 scripts/eval/aider_official_check.py merge OUT docs/reports/4.0/data/aider-polyglot-official-check.json
+```
+
+The program runs with no network: its container reaches one Unix socket, and behind the socket is the engine for the bare arm or the endpoint for the ATLAS arm.
+`SOCKETS` is an empty folder of the server that runs the program. `PORT` is the port of the engine or of the endpoint on the machine where you give this command.
+The command makes the socket and holds it. Use one folder for each arm, and remove an old `SOCKETS/sock` first:
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -R SOCKETS/sock:127.0.0.1:PORT SERVER
+```
+
+Run the official program for one arm. `ARM` is a name for the run, and `OPENAI_API_KEY` holds the key of the endpoint, or any text for the engine.
+`RESULTS` is a folder outside the repository. `KEYWORDS` selects exercises by a part of their path, for example `go/exercises/practice/forth,rust/exercises/practice/say`.
+Remove `--keywords "$1"` and `KEYWORDS` for all 225 exercises. `phase0-client/forward.js` connects port 8080 of the container with the socket.
+It needs its own output file: it makes its output non-blocking, and the official program stops at a long reply when both share one output:
+
+```sh
+docker run --rm --init --network none --cpus 2 --memory 6g \
+    -v RESULTS:/results -v SOCKETS:/relay:ro -v "$PWD/scripts/eval/phase0-client/forward.js:/forward.js:ro" \
+    -e OPENAI_API_BASE=http://127.0.0.1:8080/v1 -e OPENAI_API_KEY -e AIDER_BENCHMARK_DIR=/results \
+    atlas-aider-official:gf1680 sh -c 'node /forward.js > /results/forward.log 2>&1 & sleep 1
+        exec ./benchmark/benchmark.py "$0" --new --model openai/default --threads 1 \
+            --exercises-dir /benchmarks/polyglot-benchmark --keywords "$1"' \
+    ARM KEYWORDS
+```
+
+## The Aider Polyglot suite (engineering trial)
+
+This suite of 40 exercises is an engineering trial. It supports no external claim, because it has its own client, limits and interface texts.
 
 [The page of the public benchmarks](../../docs/reports/4.0/public-benchmark-suite.md) gives the rule that selects the 40 exercises, and the image ID of the round.
 A clone of [Aider-AI/polyglot-benchmark](https://github.com/Aider-AI/polyglot-benchmark) at the commit of that page is `CHECKOUT`.

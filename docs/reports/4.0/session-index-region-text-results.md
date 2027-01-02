@@ -1,5 +1,7 @@
 # Results of the cause test of the session index regions
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-24. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195). Part 3b, sections 3b.4 and 3b.6, and Part 8, section 8.2.
 This report gives the result of the registered three-arm test. [Registration](session-index-invalid-replies.md#registration-of-the-three-arm-test)
 

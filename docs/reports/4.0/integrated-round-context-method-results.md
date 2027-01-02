@@ -1,5 +1,7 @@
 # Results of the integrated round of the context method
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result supports no external performance claim.
+
 Date 2026-12-26. [Issue #1195](https://github.com/inferstep/ATLAS/issues/1195). Part 3b, sections 3b.5 and 3b.6, Part 5, section 5.7, and Part 8, section 8.2 of the 4.0 plan.
 This page gives the result of the [registered round](integrated-round-context-method.md). The registration defines the terms.
 

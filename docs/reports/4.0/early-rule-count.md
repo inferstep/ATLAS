@@ -1,5 +1,7 @@
 # The early rule of the candidate step on stored changes
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 Date 2026-12-17. Issues #1192 and #1196. Part 3c, section 3c.8.
 
 **Note of 2026-12-25:** the candidate step left release 4.0 ([ADR 0030](../../adr/0030-the-candidate-step-leaves-release-4-0.md)). Its code and its tests are under the tag `research/4.0/candidate-step`.

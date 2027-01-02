@@ -1,5 +1,7 @@
 # The replay of the text check for the loop detector, 2026-11-30
 
+**Evaluation class:** [Class 1, internal development benchmark](../README.md#evaluation-classes). This result is not a comparison result and supports no external performance claim.
+
 **Date:** 2026-11-30. **Cause:** issue #1100 (4.0 plan: Part 8, `8-roadmap.md`, row 1.9 of the work breakdown). **Machines:** a CPU only. No process used a GPU.
 
 The 4.0 plan makes the loop detector of the endpoint a plain text check (Part 4, `4-research-items.md`, section 4.1). The plan files are not in the repository. This note gives the check its first numbers.
