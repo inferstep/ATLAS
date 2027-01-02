@@ -276,7 +276,7 @@ back.
 | Label | When |
 |---|---|
 | `size/S`, `size/M`, `size/L`, `size/XL` | By the lines the pull request adds and removes: under 100, from 100, from 400, from 1,000. The lines of lock files, tests and documents do not count |
-| `risk:high` | The pull request changes a core path (the endpoint, the agent loop, the guards), and not only its tests or documents; or it changes a model text file: the file with the text that the endpoint writes for the model, or a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
+| `risk:high` | The pull request changes a core path (the endpoint, the guards), and not only its tests or documents; or it changes a model text file: the file with the text that the endpoint writes for the model, or a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
 
 `risk:high` says where a mistake would cost most, so that review time goes
 there first. It is not a mark against you or your change. A change to a

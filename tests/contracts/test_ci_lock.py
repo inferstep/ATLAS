@@ -199,14 +199,16 @@ def test_no_workflow_installs_a_copied_pin_from_its_product_file():
 
 
 def test_every_pip_install_of_a_workflow_checks_the_hashes():
+    # The one install with no hashes: it downloads nothing, and it puts the `atlas` command of the checkout on the PATH.
+    checkout_install = "run: pip install --no-deps --no-index --no-build-isolation -e ."
     installs = [(name, number, line) for name, number, line in _workflow_lines() if "pip install" in line]
     assert len(installs) >= 5, (
         f"only {len(installs)} pip installs were found; this test reads the workflows wrongly")
     for name, number, line in installs:
-        assert "--require-hashes" in line, (
+        assert "--require-hashes" in line or line.strip() == checkout_install, (
             f"{name}:{number} installs with no hash check: {line.strip()}. Fix: install from a hashed "
-            "lock with `pip install --require-hashes -r`. The tests import ATLAS from the checkout, "
-            "so no step installs ATLAS.")
+            "lock with `pip install --require-hashes -r`. The tests import ATLAS from the checkout. "
+            f"A job that needs the `atlas` command uses `{checkout_install}`.")
 
 
 def test_workflows_install_locked_tools_only_through_the_lock():

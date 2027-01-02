@@ -430,7 +430,7 @@ The order is the value: the first entry removes the most code or the largest ris
 |---|---|---|---|---|
 | [Q-01](#q-01) | Delete the sandbox of release 3.x | GF-1334 | corrected | both |
 | [Q-02](#q-02) | Keep the V3 routes until Isaac decides on the service | GF-1334 | corrected, waits | release |
-| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | corrected | release |
+| [Q-03](#q-03) | Delete the task contract and the task tier | GF-1334 | done | release |
 | [Q-04](#q-04) | Delete the shell command code that the turn verifier does not need | GF-1334 | corrected | release |
 | [Q-05](#q-05) | Delete the unused types and functions of the old agent loop | GF-1334 | corrected | release |
 | [Q-06](#q-06) | Mark a change to the endpoint as high risk | GF-1335 | done | no |
@@ -493,6 +493,8 @@ Delete the task contract and the task tier.
   With `services/proxy/internal/endpoint/` in that line, 8 tests failed: 2 in `test_pr_labels.py` and 6 in `test_atlas_bot.py`.
   The other Python tests that name the path use it only as sample text.
 - **Gain:** About 1,900 fewer lines and two packages less to read.
+- **Result:** Done. Both packages and their tests are deleted. `core_paths` names `services/proxy/internal/endpoint/` in place of `turnpolicy`,
+  and the two test files use an endpoint path. `wire.StrengthRank` and `wire.StrongestStrength` now have no caller. They leave with entry [Q-05](#q-05).
 
 ### Q-04
 
@@ -536,7 +538,7 @@ Mark a change to the endpoint as high risk.
   With the endpoint in place of `turnpolicy`, 8 tests fail (entry [Q-03](#q-03)).
 - **Gain:** The label shows the changes that can break the product.
 - **Result:** `core_paths` names the three folders of the endpoint. A change to only a test or a document in a core folder does not get the label.
-  The scope `lens` is gone, and `area/proxy` describes the endpoint. The rows of `turnpolicy` and of the sandbox leave with entries Q-03 and Q-01.
+  The scope `lens` is gone, and `area/proxy` describes the endpoint. The row of `turnpolicy` left with entry Q-03. The rows of the sandbox leave with entry Q-01.
 
 ### Q-07
 
