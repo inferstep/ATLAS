@@ -198,6 +198,7 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [Aider Polyglot set of 40 exercises](4.0/public-benchmark-suite.md#the-aider-polyglot-engineering-trial) | 3 | Smoke test (engineering trial), not a comparison result |
 | [All 225 exercises of Aider Polyglot](4.0/public-benchmark-suite.md#the-official-aider-polyglot-evaluation) | 4 | Check of the exercises without a model, no result |
 | [Timed sample of the official Aider evaluation](4.0/public-benchmark-suite.md#the-timed-sample) | 3 | Engineering trial of time and cost, not a comparison result |
+| [Repeated text in the timed Aider sample](4.0/public-benchmark-suite.md#the-repeated-text) | 3 | Engineering trial of the cause, not a comparison result |
 | [Terminal-Bench 4.1](4.0/public-benchmark-suite.md#the-smoke-test-of-terminal-bench-41) | 3 | Smoke test, not a comparison result |
 | [Claims on public exercises](4.0/verifier-claim-test.md) | 3 | Engineering trial, not a comparison result |
 | [Output limit on public exercises](4.0/output-limit-exercises.md) | 3 | Comparison, no valid result |
@@ -227,3 +228,18 @@ A replay uses stored sessions, replies or runs. A comparison by replay compares 
 | [CHANGELOG, 2.0.0 results](../../CHANGELOG.md#benchmark-results-run-id-v2_run_20260217_125310) | 3 | Scored run without a comparison, LiveCodeBench part withdrawn |
 | [CHANGELOG, V1 suite, HumanEval and MBPP](../../CHANGELOG.md#100---2026-02-04) | 3 | Scored run without a comparison |
 | [Quality standard for release 4.0](4.0/quality-standard.md) | None | Evidence list, no run of a model |
+
+## Checks and records
+
+These pages are checks and records, not evaluations. They have no evaluation class.
+
+- [OpenCode and Crush with the real model](4.0/client-live-run.md)
+- [Stock llama.cpp conformance](4.0/engine-conformance.md)
+- [One file edit in each editor with the built packages](4.0/extension-acceptance.md)
+- [One harness program for both editor extensions](4.0/extension-harness-form.md)
+- [The installed commands with the real model](4.0/installed-live-check.md)
+- [The nightly run after a pause](4.0/nightly-pause-check.md)
+- [Registered container images and model files](4.0/registered-artifacts.md)
+- [Repository quality before the cleanup of release 4.0](4.0/repository-quality-audit.md)
+- [Merged pull requests and linked issues, December 2, 2026](2026-12-02-linked-issues.md)
+- [Check counts and baselines of October 2026](2026-10-check-counts-and-baselines.md)
