@@ -74,7 +74,7 @@ Both validator-only runs used zero engine calls. The registered endpoint replay 
 ## Registered endpoint replay
 
 The registered chat route uses `ChatCompletions.FormChecks` to enable the checks and private repairs together.
-Its default is off. The endpoint forwards requests without tools in either position.
+The Go field is off by default, and `cmd/atlas-endpoint` turns it on. The endpoint forwards requests without tools in either position.
 Only the client runs tools.
 
 Run these commands from `services/proxy`. The first test also runs in the regular proxy suite.

@@ -1,8 +1,7 @@
 """API error-taxonomy and owned-sender contract.
 
-The error envelope schema holds the closed set of error codes, and the SSE
-envelope schema names its required fields. Every owned Python sender of an
-agent request declares a task mode. Parsing only.
+The error envelope schema holds the closed set of error codes. Every owned
+Python sender of an agent request declares a task mode. Parsing only.
 """
 
 import json
@@ -26,13 +25,6 @@ def test_error_schema_enum_matches():
     enum = schema["properties"]["error"]["enum"]
     assert enum == CANONICAL_CODES, (
         "error_envelope schema enum drifted from the canonical set")
-
-
-def test_sse_envelope_schema_present():
-    schema = json.loads(
-        (REPO / "docs" / "reference" / "schemas" / "sse_envelope.schema.json").read_text())
-    assert "type" in schema["required"]
-    assert "data" in schema["required"]
 
 
 # --- The structured task contract, sent by every owned client ----------------

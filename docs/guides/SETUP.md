@@ -241,7 +241,7 @@ atlas tier --json       # machine-readable (for scripts)
 
 ## Method 1: Docker Compose (Recommended)
 
-This is the most heavily exercised deployment method: CI validates the compose files and drives the full control plane deterministically (fake inference), and releases are smoke-tested under Compose on real hardware. Real GPU inference behavior is validated on the cards listed in the hardware table below, not in GitHub-hosted CI.
+This is the most heavily exercised deployment method: CI validates the compose files and drives the endpoint deterministically (fake inference), and releases are smoke-tested under Compose on real hardware. Real GPU inference behavior is validated on the cards listed in the hardware table below, not in GitHub-hosted CI.
 
 ### Additional Prerequisites
 
@@ -916,10 +916,10 @@ To swap in a non-default GGUF, see [CONFIGURATION.md § Adding your own model](C
 
 ## ASA Steering Vector (Optional)
 
-A residual-stream steering vector that biases the model toward
-`structural_edit` over `edit_file` for whole-function / class / element
-rewrites. Strictly optional — ATLAS continues to work
-without it, just with an unsteered tool-selection bias.
+A steering vector changes the internal state of the model while the model
+generates text. It is optional, and ATLAS works without it. The research scripts in
+this repository make a vector for two tools of release 3.x, `structural_edit`
+and `edit_file`. Release 4.0 has no such tools: the coding client owns the tools.
 
 The installer builds no steering vector, and ATLAS has no command that builds one.
 Steering is off by default. To apply a vector of your own, set
@@ -935,8 +935,7 @@ residual-space artifacts tied to one model
 against one model to a host running a different base model).
 
 > The `ast_edit_steering` filename is intentional and stable: the `.model`
-> marker sits beside it, so it keeps the name
-> even though the tool it steers is now called `structural_edit`.
+> marker sits beside it.
 
 **Override behavior** (set in `.env` if you want to tune):
 

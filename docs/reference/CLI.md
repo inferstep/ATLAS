@@ -103,7 +103,7 @@ Type `/record` in `atlas-tui` to see the saved turns of the session that saved
 a turn last. Type `/record SESSION` to see the turns of one session. The notes
 pane shows the same data as `atlas record`
 ([Read the saved turns](#read-the-saved-turns)): a head line for each turn and
-a line for each stage, candidate, verifier score, gate, repair and checked fact.
+a line for each stage, candidate, gate and repair.
 
 `/record` runs the installed `atlas record --json`, so the `atlas` command must
 be on `PATH`. `atlas-tui` does not read the sessions folder itself. When
@@ -204,10 +204,10 @@ The doctor shows these steps in this order. Each step has the status pass, fail 
 | `live_tool_calls` | The model calls `write_file`, then `read_file` on the same path. |
 | `live_tool_results` | The write gives `{"written": true}`, and the read gives the same text. |
 | `live_record` | The endpoint saved the turn with the request ID of the first reply. The doctor waits up to 10 s for it. |
-| `live_stages` | The saved turn has a stage event, and the turn outcome is `successful` or `not_verified`. The doctor shows each stage event as `atlas record` does. |
-| `live_verifier` | The saved turn has a verifier score. The message shows each score. |
+| `live_stages` | The saved turn has a stage event, and the turn outcome is `not_verified`. The doctor shows each stage event as `atlas record` does. |
+| `live_verifier` | This step is always skip, because release 4.0 saves no verifier score. |
 
-A saved turn with no verifier score shows `live_verifier` as skip, with the message "The saved turn has no verifier score."
+The message of `live_verifier` is "The saved turn has no verifier score."
 When a step fails, each later step that needs its result is skip, and the message names the failed step.
 Each request has a time limit of 120 s. When the endpoint sends no answer within the limit, the step fails.
 
@@ -238,7 +238,7 @@ With `--turn` and no session, the command skips a session that it cannot read. W
 
 The text output gives one block for each turn: the turn ID, the task, the level, the outcome, the duration and the tokens.
 Below it, each line is one saved event in its saved order: the record type, the stage and the details.
-A candidate without a verifier score shows "no score".
+Each candidate shows "no score", because release 4.0 saves no verifier score.
 The JSON output is an array of the saved turns, unchanged. With `--turn`, the array holds one turn.
 
 The command refuses a damaged record. It prints the file and the line number on stderr and exits 1.

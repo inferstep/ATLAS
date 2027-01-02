@@ -52,11 +52,11 @@ change one thing without reading everything else.
 ## Structure
 
 - **One package or module per concern.** In Go, a package groups the
-  code for one thing (the transcript, the gates, the V3 client, the
+  code for one thing (the transcript, the gates, the
   session store, the HTTP server) and exposes a small surface. In Python, one
   module per concern.
-- **Dependencies point one way.** Lower layers (the transcript, the V3
-  client) never import higher ones (the HTTP server).
+- **Dependencies point one way.** Lower layers (the transcript, the
+  gates) never import higher ones (the HTTP server).
 - **Extend the design, don't layer on it.** A fix belongs where the
   behaviour lives. A new check that repeats an existing one with a special
   case means the existing one needs the change.
@@ -67,17 +67,18 @@ change one thing without reading everything else.
   interface with one implementation, a wrapper that only forwards, or a
   factory for one type makes the code harder to follow.
 - **Extract repeated logic on the third copy,** not the first.
-- **No switches for core behaviour.** ATLAS has one behaviour for V3 and
-  verification. A flag that turns a core part off is a second
-  product to test. Configuration is for the environment (paths, ports,
-  models), not for the design.
+- **A switch only for a mechanism of the endpoint.** Such a mechanism has a
+  switch, and CI tests both positions
+  ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)).
+  Other configuration is for the environment (paths, ports, models), not for
+  the design.
 
 ## Names
 
 - Names say what a thing is or does: `repairOpenFiles`, not `handle2` or
   `doIt`.
-- Use the project's words: *session*, *candidate*, *deliverable*,
-  *verification*, *transcript*. The same thing keeps the same name everywhere.
+- Use the project's words: *session*, *turn*, *transcript*,
+  *masking*, *form check*. The same thing keeps the same name everywhere.
 - No abbreviations beyond common ones (`ctx`, `err`, `id`, `url`).
 
 ## Comments
@@ -139,8 +140,8 @@ and can still change it in a year.
   does not give one as such. What counts is that a planted fault turns a
   test red.
 
-An example. Five tests of one function, each a copy of the others but for
-its values. Two of the five:
+An example from the agent loop of release 3.x, which is deleted. Five tests of
+one function, each a copy of the others but for its values. Two of the five:
 
 ```go
 func TestTierMaxTurnsEnvOverride(t *testing.T) {

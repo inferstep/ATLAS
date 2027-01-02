@@ -39,7 +39,7 @@ body:
     id: logs
     attributes:
       label: Relevant logs
-      description: "Proxy or v3-service logs around the failure (`docker compose logs atlas-proxy` / `docker compose logs v3-service`)."
+      description: "Endpoint or engine logs around the failure (`docker compose logs atlas-endpoint` / `docker compose logs llama-server`)."
       render: text
   - type: dropdown
     id: cause

@@ -44,8 +44,7 @@ Task-oriented index for everything under `docs/`. The
 
 - [API.md](reference/API.md) — HTTP reference for atlas-endpoint, v3-service and llama-server, and the typed SSE event envelope.
 - [schemas/](reference/schemas/) — machine-readable contracts:
-  [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
-  [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
+  [error_envelope.schema.json](reference/schemas/error_envelope.schema.json).
 
 ### Fix a problem
 
@@ -64,7 +63,7 @@ Task-oriented index for everything under `docs/`. The
 
 - [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the services of release 4.0: the
   endpoint, the engine and the V3 service.
-- [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
+- [architecture/](architecture/README.md) — the parts and the levels of release 4.0 in one diagram, and its decision records with their requests for comment.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [Evaluation reports](reports/README.md) list the studies and explain what each result can show.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
@@ -177,7 +176,7 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 
 | Directory | Owns | More |
 |---|---|---|
-| `services/` | The services of the stack, one folder each. `proxy/` is the Go endpoint (`cmd/atlas-endpoint`): the OpenAI Chat Completions interface, the form gates and masking, with one package for each subject in `internal/`. `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
+| `services/` | The services of the stack, one folder each. `proxy/` is the Go endpoint (`cmd/atlas-endpoint`): the OpenAI Chat Completions interface, the form gates and masking, with one package for each subject in `internal/`. `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `v3-service/` is the Python HTTP service that makes a plan for a task and checks code with a parser (`graph/` holds the call graph). The endpoint does not call it | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
 | `clients/` | The clients of the endpoint in this repository, one folder each. A coding client, for example OpenCode, comes from outside this repository. `tui/` is the Bubbletea terminal interface, an optional debug tool: it shows the stages and the events of the endpoint (`/events`), and it can send one test message. `harness/` is the program that runs the tools of the editor extensions and asks for permission. `extensions/` holds the editor extensions: `extensions/vscode/` for VS Code and `extensions/jetbrains/` for the JetBrains IDEs. Each one has a chat that uses the program in `harness/`. Each one also shows the state of the endpoint in the status bar, shows the saved turns and can send one test message. | [reference/CLI.md § The terminal interface](reference/CLI.md#the-terminal-interface), [clients/harness/README.md](../clients/harness/README.md), [clients/extensions/vscode/README.md](../clients/extensions/vscode/README.md), [clients/extensions/jetbrains/README.md](../clients/extensions/jetbrains/README.md) |
 | `atlas/` | Python CLI package: `atlas` subcommand dispatch (init, doctor, tier, model, onboard, compose, upgrade, rollback, diagnostics, config). It is the product's own package and stays at the root, where `pyproject.toml` builds it | — |
 | `deploy/` | How the stack is deployed: `compose/` holds the Docker Compose overlays (rocm, vulkan, cpu, macos) layered on the root `docker-compose.yml`, and the dev-mode override example; `k3s/` holds the K3s manifest templates rendered from `atlas.conf` via envsubst | — |

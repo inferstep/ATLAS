@@ -17,7 +17,7 @@ or third-party model-provider API key. It creates a local per-installation
 service token for communication between ATLAS services, and nothing is billed
 per token.
 
-One expectation to set: a compact local model with verification is a
+One expectation to set: a compact local model with checked replies is a
 different experience from a frontier hosted model. It shines on bounded,
 well-described tasks and earns trust incrementally; it is not magic on
 sprawling underspecified ones.

@@ -21,7 +21,7 @@ The premise behind ATLAS: scaling inference compute on a frozen model can match 
 
 - **Brown et al., 2024.** *Large Language Monkeys: Scaling Inference Compute with Repeated Sampling.* arXiv [2407.21787](https://arxiv.org/abs/2407.21787). Weaker models exceed stronger ones with enough samples — the core motivation for every ATLAS version.
 - **Wang et al., 2023.** *Self-Consistency Improves Chain of Thought Reasoning in Language Models.* [ICLR 2023](https://openreview.net/forum?id=1PL1NIMMrw). Majority voting over sampled CoTs — conceptual predecessor to the candidate step, which release 4.0 does not have.
-- **Lightman et al., 2023.** *Let's Verify Step by Step.* arXiv [2305.20050](https://arxiv.org/abs/2305.20050). Process reward models — conceptual basis for the verification and repair phases.
+- **Lightman et al., 2023.** *Let's Verify Step by Step.* arXiv [2305.20050](https://arxiv.org/abs/2305.20050). Process reward models — conceptual basis for the verification and repair stages, which release 4.0 does not have.
 
 ### Candidate step (removed)
 
@@ -49,7 +49,7 @@ Release 3.x scored candidates with a learned energy function over the embeddings
 
 ### Structural code reasoning (shipped)
 
-Tree-sitter-backed structural tooling: `structural_edit`, the symbol index, and the call-graph layer (always on, Python files only). Delivered under [issue #39](https://github.com/inferstep/ATLAS/issues/39).
+Tree-sitter-backed structural tooling of the V3 service, which the endpoint does not call: `structural_edit`, the symbol index, and the call-graph layer (always on, Python files only). Delivered under [issue #39](https://github.com/inferstep/ATLAS/issues/39).
 
 - **Sotnikov, D., 2026.** *chiasmus: tree-sitter + solver call graph for code analysis.* GitHub [yogthos/chiasmus](https://github.com/yogthos/chiasmus). Inspiration for the structural code-reasoning layer.
 

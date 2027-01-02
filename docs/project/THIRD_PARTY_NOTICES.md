@@ -72,14 +72,13 @@ under `itigges22/*`, hash-pinned in the registry.
 ## Research implementations
 
 ATLAS implements techniques from published research (clean-room, from
-the papers): activation steering,
-speculative-decode-era patches, and others — the full citation list
+the papers): activation steering
+and others — the full citation list
 with arXiv links is
 `docs/reference/SOURCES.md`. No third-party research *code* is vendored.
 
 ## Benchmarks
 
-LiveCodeBench, HumanEval, MBPP/EvalPlus, GPQA, SciCode task sets are
-fetched at benchmark time under their own licenses/terms; revisions are
-recorded in benchmark run metadata. The in-repo custom task set
-(`benchmark/custom/`) is original and covered by the repo license.
+The benchmark stack of release 3.x fetched the LiveCodeBench, HumanEval,
+MBPP/EvalPlus, GPQA and SciCode task sets under their own licenses/terms.
+Release 4.0 does not have this stack.

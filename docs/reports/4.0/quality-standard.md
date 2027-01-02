@@ -159,14 +159,32 @@ The debug setting is `LLAMA_ARG_LOG_VERBOSITY`, for the model server only: [leve
 
 ## Documents
 
-Lines 18 to 20 were checked on 2027-01-02 at `f868714237e7b0255df2a7c5877cc6fda7aa8117`.
+Lines 19 and 20 were checked on 2027-01-02 at `f868714237e7b0255df2a7c5877cc6fda7aa8117`.
 This is a commit of the pull request that adds these rows. Its base is `984b269f980adc9731d1d540743c5183567f845e` on `dev`.
 
 | Number | Line | Evidence link | State |
 |---|---|---|---|
-| 18 | No document describes a release 3.2.0 or the old architecture as current. | Open work: [#1204](https://github.com/inferstep/ATLAS/issues/1204) | Open |
+| 18 | No document describes a release 3.2.0 or the old architecture as current. | [`name_guard.py`](../../../scripts/ci/name_guard.py) | True |
 | 19 | A person can follow the guide "Use ATLAS with a client" from a new install, and CI runs it. | [`test_guide_with_a_client.py`](../../../tests/infrastructure/test_guide_with_a_client.py) | True |
 | 20 | Each architecture decision record (ADR) that the plan lists is accepted: 0013 to 0024, 0026 and 0027. ADR 0011 is superseded by ADR 0014. | [The index of the records](../../adr/README.md#index) | True |
+
+**Line 18.** This line was checked on 2027-01-02 at `50d0af3de35daf3f792c6b2bc1c95404e2ed1180`.
+This is a commit of the pull request that closes this line. Its base is `8d9bd0b385f7ad284acb8ec9f60af490c8e2af42` on `dev`.
+An agent read these English pages in full and corrected each old statement that it found:
+
+- `README.md` and `docs/README.md`;
+- the pages in `docs/architecture/`, `docs/guides/` and `docs/reference/`;
+- the pages in `docs/project/`, but not `baseline-4.0.md` and `task-specification-4.0.md`;
+- the community pages, the issue forms and the discussion forms in `.github/`;
+- the README files in `clients/`, `services/`, `scripts/` and `tests/`, and the exercise pages in `scripts/eval/aider-polyglot/interfaces/`.
+
+The name guard fails when a tracked file names a removed part that is on its list.
+It finds names only. It does not judge the meaning of a text.
+The history files can name removed parts: `CHANGELOG.md`, `docs/adr/`, `docs/reports/`, `baseline-4.0.md` and `task-specification-4.0.md`.
+They were not read for this line.
+The translations in `docs/lang/` were searched for old names and not read in full.
+The search found one old paragraph in the three translated `SETUP.md` pages: the steering vector still names a tool of release 3.x.
+[#1212](https://github.com/inferstep/ATLAS/issues/1212) brings the translations up to date.
 
 **Line 19.** The job `Pipeline connections` runs `atlas init` and the next commands of the guide on a new checkout.
 The graphics card and the engine are stand-ins. The workflow `install matrix` tests the installer separately.

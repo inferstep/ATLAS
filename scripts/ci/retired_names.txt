@@ -14,6 +14,7 @@ scripts/ci/reference_client.py
 scripts/ci/smoke_result.py
 scripts/ci/staging-integration.py
 docs/reference/schemas/proxy_openapi.yaml
+docs/reference/schemas/sse_envelope.schema.json
 # The 3.x evaluation runners (#1719). scripts/eval/reliability_ is the prefix of five modules.
 scripts/eval/atlas_arm.py
 scripts/eval/baseline_arm.py
@@ -27,6 +28,26 @@ services/sandbox/
 tests/infrastructure/sandbox/
 # The sandbox calls of V3 (#1720).
 services/v3-service/runtime_verification.py
+# The parts that left the endpoint and the V3 service (ADR 0020, 0030, 0031 and 0032).
+# services/v3-service/candidate_ is the prefix of several modules.
+services/proxy/internal/candidates
+services/proxy/internal/compiler
+services/proxy/internal/ledger
+services/proxy/internal/relevance
+services/proxy/internal/taskcontract
+services/proxy/internal/v3client
+services/v3-service/candidate_
+services/v3-service/contract.py
+services/v3-service/parse_check.py
+services/v3-service/pipeline.py
+services/v3-service/pool_capture.py
+services/v3-service/run_steps.py
+services/v3-service/scoring.py
+services/v3-service/stage_telemetry.py
+stages/constraint_refinement
+stages/failure_analysis
+stages/pr_cot
+stages/refinement_loop
 # The 3.x services atlas-proxy and sandbox (#1715).
 atlas/runtime.py
 atlas/commands/workspace.py

@@ -44,7 +44,7 @@ tasks/<id>/
 - It is called as `/grade /w`, with the copy at `/w` as its cwd, and reads
   only the workspace. A task with `work_folder` has the copy at that path, and
   the grader gets that path in place of `/w`.
-- The copy keeps links as links, as the sandbox saw them. A link can point
+- The copy keeps links as links, as the session left them. A link can point
   anywhere in the grader's container, so a grader that compares the work with
   its own data checks that the work's paths resolve inside `/w`.
 - Each check has a `grader_state` in the record.
@@ -792,8 +792,8 @@ A record with `withheld` has the reply of the model, which the client did not ge
 
 ## P0-5: the comparison of the arms
 
-P0-5 compares three ways to run the same client. A uses the bare engine.
-B masks old tool results and checks the form of each reply. C uses the same reply check with a ledger and a compiled prompt.
+P0-5 compared three ways to run the same client. A used the bare engine.
+B masked old tool results and checked the form of each reply. C used the same reply check with a ledger and a compiled prompt, which release 4.0 does not have.
 Compare the three output folders with Python 3.9 or later.
 
 ```sh
