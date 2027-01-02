@@ -1121,7 +1121,81 @@ The hours of the home card are hours of the booking. They are the GPU seconds ti
 
 ### Decision of Isaac
 
-Open. This section will hold his decision and its date.
+**Keep.** Isaac decided this on 2027-01-02. This is his complete reply:
+
+> Keep.
+>
+> I approve retaining the current Gate G3 configuration for V4.0 and proceeding toward confirmation under the separately approved experimental design.
+>
+> Capability improvement remains a primary objective of ATLAS. Efficiency, consistency and reliability remain important complementary objectives.
+>
+> Preserve the complete findings of GF-1711, GF-1704 and GF-1705, including the independent challenge, unresolved hypotheses, proposed experiments, estimated costs and limitations, as the research foundation for V4.1.
+>
+> Defer the optional five-hour replay and additional capability experiments to V4.1. Do not initiate them now.
+>
+> Ensure the V4.0 research documentation explicitly distinguishes improvements in successful delivery from improvements in underlying reasoning, distinct task coverage, error recovery and verification quality. Do not attribute gains to individual mechanisms without supporting evidence.
+>
+> Document the known weaknesses transparently for the eventual white paper and public research materials.
+>
+> Continue addressing material correctness, security and experimental validity defects through the existing review process.
+>
+> Create no additional investigation or workstream through this item. Preserve the existing experimental integrity requirements and $200 rental ceiling.
+>
+> This decision resolves the candidate selection question. Existing owner holds remain under my control.
+
+The Gate G3 configuration at commit `7b14148c` goes to the freeze, the soak test and the proof run under the separately approved design. The start of each step stays with Isaac.
+The recommendation above says that the replay of experiment 1 can follow after the proof run. Isaac deferred it to V4.1.
+
+## What improved and what did not
+
+These are results on development tasks ([class 1](../README.md#evaluation-classes)). Only the proof run can confirm a gain.
+The table compares Level 1 with the bare engine in the evidence round and the small-parts round, 536 runs in each arm.
+
+| Kind of improvement | Finding | Evidence | What is not shown |
+| --- | --- | --- | --- |
+| Successful delivery | More delivered runs | [372 against 343 of 536 runs](#number-and-shares) | A confirmed gain. In the evidence round alone, the delivery rate shows [no clear change](level-1-against-bare.md#results-level-1-against-bare): +2.7 points (-1.3 to +6.7) |
+| Underlying reasoning | Not measured. No measurement shows an improvement | Both arms use [the same model file and the same engine settings](client-errors-and-arm-parity.md#parity-of-the-two-arms) | The causes inside the model. The records show [what the model did, and not why](#what-this-page-does-not-show) |
+| Distinct task coverage | No improvement shown. The records show more reliable delivery, and no larger set of solvable tasks | Small-parts round: [52 tasks against 53, of 59](#more-delivered-runs-but-not-more-distinct-tasks). Evidence round: [49 against 48, of 60](integrated-round-evidence-chain.md#results). In the small-parts round, [17 of the 21 additional runs](#more-delivered-runs-but-not-more-distinct-tasks) are in tasks that the bare engine also solves with some seed | That the coverage is equal. The measure is [weak](#more-delivered-runs-but-not-more-distinct-tasks): one lucky run moves it |
+| Error recovery | The clearest difference | [Errors: 0 against 13. Stops at a limit on wrong work: 32 against 48](#number-and-shares) | Recovery from wrong work. [36 false claims of the bare engine are delivered in Level 1, and 29 delivered runs of the bare engine are false claims in Level 1](#number-and-shares) |
+| Verification quality | No improvement shown | [132 false claims in each arm](#number-and-shares). In [82 of the 132](#number-and-shares) of Level 1, the last test of the model passed. In [29 of 32 read runs](#b-verification-of-each-requirement) of this group, the tests did not examine the wrong part | That a request for one concrete missing step helps. [No stored test has such a request](#b-verification-of-each-requirement) |
+
+**Which gain belongs to which mechanism.** Only the return of cut reasoning has a measured gain in delivery of its own: [14 against 6 of 36 runs](cut-reasoning-return-results.md), one-sided p = 1/16. This test used 12 public exercises with 3 seeds.
+
+A separate count uses the three rounds with this part on. There, Level 1 delivered [a net of 34 more runs](client-errors-and-arm-parity.md#delivery):
+
+- 8 are probably creditable to the return of cut reasoning. This is an estimate and not a proven gain.
+- 4 have no known cause.
+- 2 come from the old harness rule.
+- 20 cannot be separated.
+
+Do not mix this net of 34 runs in three rounds with the 536 runs of two rounds in the table.
+
+## Known weaknesses
+
+- **Finished wrong work.** ATLAS has no general sign of it at run time. It is the largest class: [132 of the 164 failed Level 1 runs](#number-and-shares).
+- **Losses of information.** The [five confirmed losses](#confirmed-losses-and-their-smallest-repairs) stay in the release candidate. Their effect on delivery is not known.
+- **Masking.** It costs [2 % to 3 % of the GPU time](client-errors-and-arm-parity.md#the-cost-of-masking) of Level 1.
+- **Client summaries.** After a client summary, the original task message is [no longer in the next request](client-errors-and-arm-parity.md#lost-context). The client does this, in both arms.
+- **The complete release candidate.** [No round compared it with the bare engine](gate-g3.md#limits-of-this-gate), and [no scored round has the saved start](#schedule-for-keep-and-for-revise).
+- **Repeated text.** In the timed public Aider sample, [22 of 23 stored replies](public-benchmark-suite.md#the-repeated-text) repeated text until the context was full. This occurred in both arms, and the full cause is not known.
+- **Narrow evidence.** The results of the table come from [one model file, one client and the development tasks](integrated-round-evidence-chain.md#limits) of this project.
+- **Task text.** About [38 of the 102 failed Level 1 runs](#causes-of-wrong-work-across-the-classes) of the evidence round are at least partly a defect of the task text.
+
+## Foundation for V4.1
+
+Isaac deferred the replay and all further capability experiments to V4.1. None is started, registered or scheduled.
+These pages keep the findings:
+
+- **This page (GF-1711):**
+  - the [challenge](#challenge), with the point that stays in dispute;
+  - the [causes that are not decided](#causal-effect-correlation-or-consequence);
+  - the [remedies that no stored test measured](#detection-recovery-and-headroom-of-each-class);
+  - [experiment 1](#experiment-1-name-the-folder-that-nobody-opened), with its cost of about 3.8 GPU hours (limit 5 hours, 0 dollars), and the withdrawn live stage;
+  - the [review of the architecture](#architecture-mechanisms-not-built-removed-or-inconclusive) and the [limits](#what-this-page-does-not-show).
+- **Client errors and parity of the two arms (GF-1704):** [six tests with their GPU hours and dollars](client-errors-and-arm-parity.md#for-the-capability-review), and [the limits of that page](client-errors-and-arm-parity.md#what-this-page-does-not-show).
+- **Public benchmarks (GF-1705):** [the repeated text](public-benchmark-suite.md#the-repeated-text), with what the check did not separate.
+
+One rule stays in force. The [sessions that read hidden checks or grades](#protected-facts) must not write the text of experiment 1. They must not choose its states, tasks, seeds or limits.
 
 ## Challenge
 
