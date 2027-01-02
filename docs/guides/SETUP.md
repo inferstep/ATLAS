@@ -772,9 +772,9 @@ again from the defaults. The old file stays in `.env.bak`.
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|
 | GPU VRAM | 10 GB by estimate for the models with a download source (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
-| System RAM | 12 GB | 16 GB+ | PyTorch runtime + container overhead |
+| System RAM | 12 GB | 16 GB+ | The engine while it loads the model, the endpoint, the saved starts and the operating system |
 | Disk | 20 GB | 25 GB | Model (4.4–23 GB depending on tier) + container images (5–8 GB) + working space |
-| CPU | 4 cores | 8+ cores | The endpoint, llama-server and the V3 service share the cores |
+| CPU | 4 cores | 8+ cores | The endpoint and llama-server share the cores |
 
 ### Supported GPUs
 
