@@ -4,6 +4,8 @@
 
 Date 2026-12-31. The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+> **Final recommendation:** this page is the provisional calculation from before the second calibration ended. See [proof-run-power-final.md](proof-run-power-final.md) for the final recalculation with the second calibration, the five audit-pilot answers, the false-completion integration, and the combined recommendation to Isaac.
+
 The proof run compares the bare model with ATLAS on sealed tasks, one time. Its result decides the release.
 This page calculates how often this round passes when the true gain is known. It is a calculation on stored records. No model ran for it.
 It changes no pass rule, no registered round and no published result.
