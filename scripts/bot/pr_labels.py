@@ -11,8 +11,9 @@ files, tests and documents do not count (`not_counted`). The label is the
 largest size whose first number of lines is not above that sum.
 
 High risk, when one of these holds:
-  - the pull request changes a core path (`core_paths`: the agent loop, the
-    guards);
+  - the pull request changes a core path (`core_paths`: the endpoint, the
+    agent loop, the guards). A file that does not count for the size, for
+    example a test, is not a core path;
   - it changes the file with the text that the endpoint writes for the model,
     or a file of v3-service that holds a prompt or shapes the request to the
     model (`model_text_paths`). No recorded reply shows how a change of such a
@@ -87,8 +88,11 @@ def parts_of(files: list, listed: dict | None) -> list:
 
 
 def core_parts(files: list, settings: dict) -> list:
-    """The core parts that the pull request changes, and after them the files with text that the model reads."""
-    return parts_of(files, settings.get("core_paths")) + parts_of(files, settings.get("model_text_paths"))
+    """The core parts that the pull request changes, and after them the files with text that the model reads.
+
+    A test, a document or a lock file in a core folder is not a core part."""
+    product_files = [f for f in files if counts(f["filename"], settings)]
+    return parts_of(product_files, settings.get("core_paths")) + parts_of(files, settings.get("model_text_paths"))
 
 
 def labels_for(files: list, first_time: bool, settings: dict) -> Labels:

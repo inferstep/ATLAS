@@ -197,7 +197,7 @@ def test_every_core_path_of_the_settings_names_a_file_that_is_there():
     assert not gone, (
         f"{gone} in `core_paths` of .github/atlas-bot.yml name no file of the repository, so a change to what they "
         "meant is no longer marked high risk. Fix: give each the path that the file or folder has now.")
-    assert set(SETTINGS["core_paths"].values()) == {"the agent loop", "the guards"}
+    assert set(SETTINGS["core_paths"].values()) == {"the endpoint", "the agent loop", "the guards"}
 
 
 def test_every_executor_module_of_the_sandbox_is_named_as_a_guard() -> None:
@@ -262,8 +262,8 @@ def test_a_small_change_to_the_text_that_the_endpoint_writes_for_the_model_is_hi
     labels = rules.labels_for([changed("services/proxy/internal/modeltext/modeltext.go", 1, 1)], False, SETTINGS)
     assert labels == rules.Labels("size/S", 2, (
         "it changes the text that the endpoint writes for the model (services/proxy/internal/modeltext/modeltext.go)",))
-    for path in ("services/proxy/internal/modeltext/modeltext_test.go", "services/proxy/internal/endpoint/mask.go"):
-        assert rules.labels_for([changed(path, 1, 1)], False, SETTINGS).reasons == (), path
+    test_file = "services/proxy/internal/modeltext/modeltext_test.go"
+    assert rules.labels_for([changed(test_file, 1, 1)], False, SETTINGS).reasons == ()
 
 
 def test_a_change_to_a_workflow_is_not_high_risk_by_the_label_and_the_integrity_check_names_it():
@@ -309,6 +309,25 @@ def test_a_change_to_the_agent_loop_of_this_repository_is_high_risk_and_a_small_
         rules.Labels("size/S", 0, ()))
     lock = rules.labels_for([changed(".github/requirements/ci.txt", 900, 800), changed("pyproject.toml", 2, 2)], False, SETTINGS)
     assert lock == rules.Labels("size/S", 4, ())
+
+
+@pytest.mark.parametrize("path", [
+    "services/proxy/internal/endpoint/mask.go",
+    "services/proxy/internal/gates/form.go",
+    "services/proxy/cmd/atlas-endpoint/main.go",
+])
+def test_a_small_change_to_a_product_file_of_the_endpoint_is_high_risk(path):
+    labels = rules.labels_for([changed(path, 2, 1)], False, SETTINGS)
+    assert labels == rules.Labels("size/S", 3, (f"it changes the endpoint ({path})",))
+
+
+@pytest.mark.parametrize("path", [
+    "services/proxy/internal/endpoint/mask_test.go",
+    "services/proxy/internal/gates/form_test.go",
+    "services/proxy/cmd/atlas-endpoint/main_test.go",
+])
+def test_a_change_to_only_a_test_file_of_the_endpoint_is_not_high_risk(path):
+    assert rules.labels_for([changed(path, 2, 1)], False, SETTINGS) == rules.Labels("size/S", 0, ())
 
 
 def test_contributing_states_the_sizes_and_the_reasons_as_the_settings_have_them():
