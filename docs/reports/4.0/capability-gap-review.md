@@ -8,7 +8,7 @@ It uses stored development records only. No model runs for this page.
 
 ## Short answer
 
-**State: draft.** The results of GF-1705 and the challenge by another model provider are still open. They can change each conclusion.
+**State: draft.** The challenge by another model provider is open. It can change each conclusion.
 
 - **The gap.** In the two largest rounds, Level 1 delivered 372 of 536 runs, and the bare engine delivered 343. Level 1 removed 13 errors and 16 stops at a limit. Both arms have 132 runs that claim complete work with wrong work.
 - **The reason for most failures.** The model misses a stated rule in its first reading, and its own tests do not examine this rule. This was so in 32 of 35 read runs. ATLAS has no general sign of it at run time.
@@ -115,11 +115,12 @@ A session that read hidden checks for this page writes no prompt text and choose
 ### Changes of the rules after the first count
 
 The rules are in commit `ed0422c9`. The first count is in commit `3040eec4`.
-After the first count, the author added one flag and one calculation. No class, total or earlier flag changed.
+After the first count, the author added one flag, one calculation and one count. No class, total or earlier flag changed.
 
 - **Unopened folder**: a Markdown file that the model read names a folder, and no user message and no tool call names this folder.
   The reading of failed runs gave the idea. So the flag is post hoc, and it has an overfitting risk.
 - The command `power` of the script calculates the power of the proposed test. The reason is that a reader must be able to repeat the numbers.
+- **Exact repeats**: the number of stored replies in which `periodic_run` finds an exact repeat at the end of the reasoning. The reason is the check of the repeated text, which came after the first count.
 
 ## Nine-part configuration
 
@@ -516,7 +517,29 @@ This is the result of the [parity page](client-errors-and-arm-parity.md):
 - **Harness**: one old rule of the harness gave two of the net 34 runs.
 - Of the net 34 more delivered runs, about 8 probably come from the return of cut reasoning, 4 from client summaries with no known cause and 2 from the old harness rule. Twenty cannot be separated.
 
-**Repeated generation**: open. The results of GF-1705 are not in this page yet.
+### Repeated generation
+
+The [check of the repeated text](public-benchmark-suite.md#the-repeated-text) (GF-1705) examined five requests of the timed Aider sample. These are first requests of one turn, with no tools, and Aider sets the temperature to 0.
+
+| Condition | Replies | Exact repeat | Ended by itself | Full context without a repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Temperature 0, thinking on | 5 | 5 | 0 | 0 |
+| No temperature in the request, thinking on | 10 | 2 | 7 | 1 |
+| Temperature 0, thinking off | 5 | 0 | 5 | 0 |
+
+- **Established there:** the thinking is a necessary part of the cause for these requests. The full cause is **unknown**, also the part of the temperature. The check does not show a limit of the model as the cause.
+- **The same condition is not in the rounds of this page.** No request of `bare` or `level1` in the two rounds names a temperature. So the engine uses the value of the model file, which is 1.0. Each reply also has a limit of 4,096 tokens.
+- **Repeats in the rounds.** The same function `periodic_run` of [reasoning_loop_count.py](../../../scripts/research/reasoning_loop_count.py) read the reasoning of each stored reply. An exact repeat at the end is rare in both arms:
+
+| Arm | Evidence round | Small-parts round | Runs with a repeat | Of these, delivered |
+| --- | ---: | ---: | ---: | ---: |
+| `bare` | 4 replies | 5 replies | 9 of 536 | 5 |
+| `level1` | 7 replies | 5 replies | 11 of 536 | 5 |
+
+- The output limit stopped each of these replies. Most cut replies have no exact repeat.
+- **So fewer repeats are not the source of the gain of Level 1.** Level 1 has no fewer of them. The difference is after a cut reply: in the rounds with the return of cut reasoning, a second cut reply follows in 8 of 146 Level 1 runs and in 40 of 177 `bare` runs ([parity page](client-errors-and-arm-parity.md)).
+- Of the 11 Level 1 runs with a repeat, 6 failed. So a remedy for exact repeats can give at most 1.1 points in these rounds.
+- The Aider check does not explain results of this page, and this page does not explain results of Aider. The temperature, the tools and the output limit are different.
 
 ## The five priority questions
 
@@ -528,7 +551,7 @@ The chat template of the model shows reasoning only after the last user message.
 - **Of the failed reply**: the code sets it to an empty text. ATLAS does not send it.
 - **Of the earlier steps of the open turn**: ATLAS still sends it, but the template hides it.
 
-This is the finding of the [parity page](client-errors-and-arm-parity.md), and it is confirmed in the code and in 18 of 18 Level 1 repair calls that reached the engine. This page read the 18 calls for their content:
+This is the finding of the [parity page](client-errors-and-arm-parity.md), and it is confirmed in the code and in 21 of 21 repair calls that reached the engine in three rounds. This page read the 18 calls of its two rounds for their content:
 
 - All 18 follow an **empty** reply: the model wrote its complete final answer as reasoning, and the visible reply was empty.
 - The repair then asks for a correction of a reply that it shows as empty. So the model must write its final answer again without the first one.
@@ -713,7 +736,7 @@ The facts are from the [parity page](client-errors-and-arm-parity.md).
 | Client and harness | Text of tool results, dates, the old harness rule | 41, 33 | **Explains** a part of the gain: 2 runs by the old rule |
 
 - The newline is incidental and useful: the engine reuses its last reply in the cache. **No removal is proposed.** A behavior is not wrong because it was not planned.
-- Level 1 generates 9.6 % fewer tokens in the evidence round. The cause is not established.
+- Level 1 generates 9.6 % fewer tokens in the evidence round. Calls that the output limit cut are 33 % of the saved tokens there, and 40 % in the small-parts round. The cause of the other part is not established.
 
 ## Timing of interventions
 
@@ -952,7 +975,8 @@ The next table shows the power of the live stage. The command `power` of the scr
 **Keep the release candidate of Gate G3.** Start the freeze, the soak test and the proof run with it.
 Experiment 1 can follow after the proof run. If Isaac wants to know more before the proof run, stage 1 alone costs at most 5 GPU hours and 0 dollars.
 
-This recommendation waits for the results of GF-1705 and for the challenge. Both can change it.
+The check of the repeated text (GF-1705) does not change this recommendation: exact repeats are rare in both arms of these rounds.
+This recommendation waits for the challenge.
 
 ### The eight questions
 
@@ -1000,7 +1024,7 @@ Open. This section will hold his decision and its date.
 
 ## Challenge
 
-Open. A model of another provider challenges this page after the results of GF-1705 are in it.
+Open. A model of another provider challenges this page.
 
 ## Protected facts
 
